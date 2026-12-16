@@ -1,35 +1,36 @@
 /*
- * Two palettes, one identity: jade on paper.
+ * Two palettes, one identity: graphite and jade.
  *
- * Dark is a deep jade-black with mint-jade controls and near-black text on
- * them; light is cool jade paper with the same jade at full strength and white
- * text. Every surface, text tone and state is a token here, so a component only
- * names an intent.
+ * Graphite carries the surfaces and text in both modes; jade is reserved for
+ * controls, links and highlights. Dark is charcoal graphite with mint-jade
+ * controls and near-black text on them; light is porcelain graphite with deep
+ * jade controls and white text. Every surface, text tone and state is a token
+ * here, so a component only names an intent.
  */
 :root {
   color-scheme: dark;
 
   /* Surfaces: three steps with real distance between them. */
-  --bg: #07120f;
-  --panel: #0f1d19;
-  --panel-2: #162923;
-  --border: #264339;
-  --hover: #1c342c;
+  --bg: #0b0d0e;
+  --panel: #121618;
+  --panel-2: #191e21;
+  --border: #2a3135;
+  --hover: #20272b;
 
   /* Text */
-  --text: #e8f4ee;
-  --muted: #95ada3;
-  --reason: #c6dad1;
-  --link: #97edd0;
+  --text: #e9efed;
+  --muted: #97a4a0;
+  --reason: #c8d2cf;
+  --link: #8fe3c9;
 
   /* Brand and calls to action */
-  --accent: #5ee0c0;
-  --accent-hover: #7febd4;
-  --accent-active: #49c9aa;
-  --accent-disabled: #17352c;
-  --on-accent: #031712;
+  --accent: #63d9b8;
+  --accent-hover: #7be8ca;
+  --accent-active: #4dc3a2;
+  --accent-disabled: #1b2c28;
+  --on-accent: #041310;
   --on-danger: #ffffff;
-  --focus-ring: rgba(94, 224, 192, .32);
+  --focus-ring: rgba(99, 217, 184, .30);
 
   /* Status */
   --good: #58d6a5;
@@ -49,25 +50,25 @@
   --bad-border: rgba(224, 139, 156, .38);
 
   /* Buttons */
-  --btn-bg: #163029;
-  --btn-bg-hover: #1d3c33;
-  --btn-bg-active: #0f231d;
-  --btn-border-hover: #2f5a4c;
-  --ghost-hover: #12261f;
-  --ghost-active: #0b1a15;
-  --disabled-bg: #0d1d18;
-  --disabled-text: #6f847b;
+  --btn-bg: #1c2225;
+  --btn-bg-hover: #242c30;
+  --btn-bg-active: #12171a;
+  --btn-border-hover: #3a4449;
+  --ghost-hover: #171c1f;
+  --ghost-active: #0e1214;
+  --disabled-bg: #14181a;
+  --disabled-text: #6d787d;
   --pressed-shadow: inset 0 2px 5px rgba(0, 0, 0, .5);
 
   /* Chips, highlights, depth */
-  --tag-bg: #123a2e;
-  --apply-border: #2f7a63;
-  --on-brand: #031712;
-  --mark-bg: #5ee0c0;
-  --mark-text: #031712;
-  --shadow: 0 20px 50px rgba(2, 10, 7, .6);
+  --tag-bg: #17362e;
+  --apply-border: #2f7e69;
+  --on-brand: #041310;
+  --mark-bg: #63d9b8;
+  --mark-text: #041310;
+  --shadow: 0 20px 50px rgba(2, 6, 6, .6);
   --card-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset;
-  --scrim: rgba(2, 10, 7, .82);
+  --scrim: rgba(3, 8, 8, .84);
 
   --radius: 12px;
   --stale-opacity: .55;
@@ -77,25 +78,25 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  /* Soft jade paper: body #edf5f1, header and footer #ffffff. */
-  --bg: #edf5f1;
+  /* Porcelain graphite: body #eff2f1, header and footer #ffffff. */
+  --bg: #eff2f1;
   --panel: #ffffff;
-  --panel-2: #e9f4ef;
-  --border: #bfd5ca;
-  --hover: #ddeee7;
+  --panel-2: #e9efed;
+  --border: #ccd6d3;
+  --hover: #e0e8e5;
 
-  --text: #12231d;
-  --muted: #526a60;
-  --reason: #344a41;
-  --link: #0b6b52;
+  --text: #141c1a;
+  --muted: #56645f;
+  --reason: #35433f;
+  --link: #0a6955;
 
-  --accent: #0b7560;
+  --accent: #0b7660;
   --accent-hover: #096350;
   --accent-active: #07513f;
-  --accent-disabled: #cfe5dc;
+  --accent-disabled: #cde0d9;
   --on-accent: #ffffff;
   --on-danger: #ffffff;
-  --focus-ring: rgba(11, 117, 96, .24);
+  --focus-ring: rgba(11, 118, 96, .22);
 
   --good: #0b7a4b;
   --done: #12704a;
@@ -113,24 +114,24 @@
   --bad-bg-hover: #f7e0e5;
   --bad-border: #e6b5bf;
 
-  --btn-bg: #f2f8f5;
-  --btn-bg-hover: #e6f1ec;
-  --btn-bg-active: #d9e9e2;
-  --btn-border-hover: #abc8bb;
-  --ghost-hover: #eaf4ef;
-  --ghost-active: #dcece5;
-  --disabled-bg: #edf4f1;
-  --disabled-text: #71867d;
+  --btn-bg: #f3f6f5;
+  --btn-bg-hover: #e7eeec;
+  --btn-bg-active: #dae5e1;
+  --btn-border-hover: #b3c5bf;
+  --ghost-hover: #eaf0ee;
+  --ghost-active: #dce8e4;
+  --disabled-bg: #eef2f1;
+  --disabled-text: #74827d;
   --pressed-shadow: inset 0 2px 5px rgba(10, 35, 27, .2);
 
-  --tag-bg: #dcefe7;
-  --apply-border: #a9d3c2;
-  --on-brand: #031712;
-  --mark-bg: #d8f0e6;
-  --mark-text: #0a5c45;
-  --shadow: 0 20px 45px rgba(14, 40, 30, .14);
-  --card-shadow: 0 1px 2px rgba(14, 40, 30, .06), 0 1px 3px rgba(14, 40, 30, .04);
-  --scrim: rgba(14, 40, 30, .4);
+  --tag-bg: #daeee7;
+  --apply-border: #a4d0bf;
+  --on-brand: #041310;
+  --mark-bg: #d7eee5;
+  --mark-text: #0a5746;
+  --shadow: 0 20px 45px rgba(14, 24, 21, .14);
+  --card-shadow: 0 1px 2px rgba(14, 24, 21, .06), 0 1px 3px rgba(14, 24, 21, .04);
+  --scrim: rgba(14, 24, 21, .4);
   --stale-opacity: .72;
 }
 

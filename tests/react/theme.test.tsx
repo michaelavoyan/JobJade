@@ -27,9 +27,9 @@ test("the browser chrome follows the theme", () => {
   document.head.append(meta);
 
   useThemeStore.getState().set("dark");
-  expect(meta.content).toBe("#07120f");
+  expect(meta.content).toBe("#0b0d0e");
   useThemeStore.getState().set("light");
-  expect(meta.content).toBe("#edf5f1");
+  expect(meta.content).toBe("#eff2f1");
 
   meta.remove();
 });
