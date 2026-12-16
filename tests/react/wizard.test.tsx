@@ -5,13 +5,13 @@ import { renderWithClient } from "./helpers.tsx";
 import { fakeServer } from "./server.ts";
 import { useRunStore } from "../../src/ui/state/run.ts";
 
-test("the CV panel shows the file name, not the person's name", async () => {
+test("the CV panel greets the person by name and shows the CV file name", async () => {
   fakeServer();
   const { container } = renderWithClient(<App />);
 
   expect(await screen.findByText("CV: jane-doe.pdf")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Welcome Jane Doe" })).toBeTruthy();
   expect(container.querySelector("#dropTitle")?.textContent).toBe("jane-doe.pdf");
-  expect(container.textContent).not.toMatch(/Jane Doe/);
   expect(container.querySelector("#cvStatus")?.textContent).toMatch(/19 years experience/);
 });
 
