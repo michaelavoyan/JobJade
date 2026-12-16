@@ -7,8 +7,8 @@ export function BrandMark() {
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="jj-bg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#464b4d" />
-          <stop offset="1" stopColor="#3d4142" />
+          <stop offset="0" stopColor="#181e20" />
+          <stop offset="1" stopColor="#0d1113" />
         </linearGradient>
         <linearGradient id="jj-front" x1="0.1" y1="0.05" x2="0.9" y2="0.95">
           <stop offset="0" stopColor="#c9fdef" />
@@ -22,7 +22,7 @@ export function BrandMark() {
         </linearGradient>
       </defs>
       <rect width="512" height="512" rx="112" fill="url(#jj-bg)" />
-      <rect x="20" y="20" width="472" height="472" rx="92" fill="none" stroke="#565d60" strokeWidth="5" />
+      <rect x="20" y="20" width="472" height="472" rx="92" fill="none" stroke="#2c3538" strokeWidth="5" />
       <g transform="translate(332 274) scale(-.76 .76) translate(-232 -258)">
         <path
           d="M 332 126 V 284 C 332 350 290 390 232 390 C 176 390 138 356 132 304"

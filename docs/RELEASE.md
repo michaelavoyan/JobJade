@@ -104,6 +104,7 @@ secrets** and it must run on `workflow_dispatch` or `main` only — never on
 | `v0.3.1` | 2026-12-16 | CV step greets the loaded candidate by name instead of showing the generic “Your CV” heading. |
 | `v0.4.0` | 2026-12-16 | Adopted the chosen graphite mirror-pair mark as the app icon, tab icon and header mark. |
 | `v0.4.1` | 2026-12-17 | Lightened the graphite logo tile background and rim by 20% while keeping the jade Js unchanged. |
+| `v0.4.2` | 2026-12-17 | Restored the original `1-mirror-pair-base` logo tile and rim everywhere. |
 
 Each release page carries the full notes:
 <https://github.com/michaelavoyan/JobJade/releases>
