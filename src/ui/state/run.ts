@@ -1,0 +1,106 @@
+import { create } from "zustand";
+import type { RunSummary } from "../../shared/api.ts";
+
+export type RunStatus = "idle" | "running" | "failed";
+
+export interface RunProgress {
+  stage: "directory" | "collect" | "score";
+  done: number;
+  total: number;
+  found?: number;
+  postings?: number;
+}
+
+/** What the run is doing, so the page-level panel can name it. */
+export type RunPhase = "scan" | "search" | "follow";
+
+/** What the engine reports as it works. */
+export interface RunCounters {
+  companies: number;
+  postings: number;
+  scored: number;
+}
+
+interface RunStore {
+  status: RunStatus;
+  /** When the current run started, for a ticking elapsed time. */
+  startedAt: number | null;
+  /** The company sweep, while it runs. */
+  progress: RunProgress | null;
+  phase: RunPhase | null;
+  /** The engine's current stage, by name. */
+  stage: string | null;
+  counters: RunCounters;
+  /** The start label, then the last log line, then the outcome. */
+  label: string;
+  summary: RunSummary | null;
+  /** A failed connection or a non-zero exit, for the status line's styling. */
+  kind: "bad" | null;
+  start: (label: string) => void;
+  setProgress: (value: RunProgress | null) => void;
+  setPhase: (value: RunPhase | null) => void;
+  setStage: (value: string | null) => void;
+  addBatch: (value: { companies: number; postings: number; scored: number }) => void;
+  log: (line: string) => void;
+  finish: (message: string, summary: RunSummary | null, bad?: boolean) => void;
+  fail: (message: string) => void;
+}
+
+/**
+ * One run at a time, and its state belongs to the session rather than to a
+ * query: a stream has a lifecycle, a single consumer and no cache.
+ */
+export const useRunStore = create<RunStore>((set) => ({
+  status: "idle",
+  startedAt: null,
+  progress: null,
+  phase: null,
+  stage: null,
+  counters: { companies: 0, postings: 0, scored: 0 },
+  label: "",
+  summary: null,
+  kind: null,
+  start: (label) =>
+    set({
+      status: "running",
+      label,
+      summary: null,
+      kind: null,
+      progress: null,
+      stage: null,
+      startedAt: Date.now(),
+      counters: { companies: 0, postings: 0, scored: 0 },
+    }),
+  setProgress: (value) => set({ progress: value }),
+  setPhase: (value) => set({ phase: value }),
+  setStage: (value) => set({ stage: value }),
+  addBatch: (value) =>
+    set((state) => ({
+      counters: {
+        companies: state.counters.companies + value.companies,
+        postings: state.counters.postings + value.postings,
+        scored: state.counters.scored + value.scored,
+      },
+    })),
+  log: (line) => set({ label: line }),
+  finish: (message, summary, bad = false) =>
+    set({
+      status: "idle",
+      label: message,
+      summary,
+      kind: bad ? "bad" : null,
+      progress: null,
+      phase: null,
+      stage: null,
+    }),
+  fail: (message) =>
+    set({
+      status: "failed",
+      label: message,
+      summary: null,
+      kind: "bad",
+      progress: null,
+      phase: null,
+      stage: null,
+    }),
+}));

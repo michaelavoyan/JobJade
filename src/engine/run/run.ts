@@ -1,0 +1,588 @@
+import type { Db } from "../../storage/db.ts";
+import {
+  listBoards,
+  finishRun,
+  markEvaluated,
+  recordLearningRun,
+  recordRejects,
+  attemptedNames,
+  recordAttempts,
+  recordBoardYield,
+  reviveProductiveBoards,
+  saveScores,
+  getMeta,
+  setMeta,
+  saveShadowScores,
+  shadowedJobIds,
+  startRun,
+  stats,
+  topScored,
+  unscoredJobs,
+  upsertBoards,
+  upsertJobs,
+} from "../../storage/db.ts";
+import {
+  enabledTracksForFields,
+  fieldsForProfile,
+  loadMarket,
+  loadProfile,
+  loadTracks,
+  profileHash,
+} from "../config.ts";
+import { collect, enabledSourceNames, SOURCES } from "../ingest/index.ts";
+import { loadPlan, planInputKey, planRun, savePlan } from "../plan.ts";
+import { prefilterJobs } from "../filter/prefilter.ts";
+import { jobAllowedInMarket } from "../filter/location.ts";
+import { discoverBeforeRun } from "../auto-discover.ts";
+import { boardToCompany } from "../discovery.ts";
+import { combineScoreOutcomes } from "../score/merge.ts";
+import { scoreJobs } from "../score/rerank.ts";
+import type { ScoreRequest } from "../score/rerank.ts";
+import { provider } from "../score/llm.ts";
+import { discoverFromList } from "../discover-list.ts";
+import { BoundedQueue, withRetry } from "../run/queue.ts";
+import {
+  defaultOptions,
+  type RunEvents,
+  type RunMode,
+  type RunOptions,
+} from "../run/types.ts";
+import { israelHighTechCompanies, ISRAEL_HIGH_TECH_DIRECTORY } from "../company-list.ts";
+import { configureScheduler, scheduler } from "../concurrency.ts";
+import { buildLearning, hasLearning, LEARNING_VERSION, renderLearning } from "../learn.ts";
+import { renderDigest, writeDigest } from "../deliver/digest.ts";
+import { pushTelegram } from "../deliver/telegram.ts";
+import { configDir, log, nowIso, setRunSignal, warn } from "../util.ts";
+import { backupIfNeeded } from "../../storage/backup.ts";
+import { join } from "node:path";
+import type { Score, SourceError } from "../types.ts";
+
+/**
+ * The seams the run path is built from. Production passes nothing and gets the
+ * real implementations; tests pass stubs, which is why this file can now be
+ * exercised without a network, a model key or a real market.
+ */
+/** Thrown when the caller aborts a run; not a failure of the engine. */
+import {
+  isRunAbort,
+  normName,
+  optionsOf,
+  stopIfCancelled,
+  withDeps,
+  type PipelineDeps,
+} from "./deps.ts";
+import { collectBoards, growCompanyDirectory, runCollect } from "./collect-stage.ts";
+import { runScore } from "./score-stage.ts";
+
+export async function runScan(
+  db: Db,
+  deps: Partial<PipelineDeps> = {},
+): Promise<{ added: number; matchedRoles: number; seconds: number }> {
+  const d = withDeps(deps);
+  const options = optionsOf(d, "scan");
+  configureScheduler();
+  setRunSignal(options.signal ?? null);
+  const started = Date.now();
+  try {
+    stopIfCancelled(options.signal);
+    const before = listBoards(db, false).length;
+    const market = d.loadMarket();
+    d.events?.stage?.("directory");
+    await growCompanyDirectory(db, d, options);
+    stopIfCancelled(options.signal);
+    let matchedRoles = 0;
+    if (options.discover) {
+      try {
+        d.events?.stage?.("discovery");
+        log("discovery: searching the market for company boards…");
+        const found = await discoverBeforeRun(db, market);
+        matchedRoles = found?.matchedRoles ?? 0;
+      } catch (error) {
+        if (isRunAbort(options.signal, error)) throw error;
+        warn(`discovery skipped: ${(error as Error).message}`);
+      }
+    }
+    stopIfCancelled(options.signal);
+    setMeta(db, "scan.at", nowIso());
+    return {
+      added: Math.max(0, listBoards(db, false).length - before),
+      matchedRoles,
+      seconds: Math.round((Date.now() - started) / 100) / 10,
+    };
+  } finally {
+    setRunSignal(null);
+  }
+}
+
+/**
+ * Plan the run before anything is fetched. A failure keeps the previous plan;
+ * a run without any plan is refused instead of spending a collection on a
+ * search nobody defined.
+ */
+async function ensurePlan(db: Db, d: PipelineDeps, options: RunOptions): Promise<void> {
+  let planFailed: string | null = null;
+  try {
+    const profile = d.loadProfile();
+    const market = d.loadMarket();
+    const key = planInputKey(profile, market, enabledSourceNames(market));
+    const previous = loadPlan();
+    const reuse = previous !== null && getMeta(db, "plan.key") === key && !options.replan;
+    if (reuse) {
+      // Same CV, same market, same prompt: asking again would buy the same
+      // answer and cost a minute.
+      log("plan: reused · the CV and the market are unchanged");
+    } else {
+      const plan = await d.plan(profile, market, {
+        sources: SOURCES.map((source) => source.name),
+        countries: [market.country],
+      });
+      savePlan(plan);
+      setMeta(db, "plan.key", key);
+      setMeta(db, "plan.error", "");
+      log(`plan: ${plan.field.label} · ${plan.tracks.map((t) => t.label).join(" · ")}`);
+    }
+  } catch (err) {
+    // A stop is not a plan failure: the previous plan is still the right one,
+    // and "signal is aborted" must never reach the page as a planner error.
+    if (isRunAbort(options.signal, err)) throw err;
+    planFailed = (err as Error).message;
+    warn(`run plan not generated: ${planFailed}`);
+    setMeta(db, "plan.error", `${new Date().toISOString()} ${planFailed}`);
+  }
+
+  if (!loadPlan()) {
+    throw new Error(`no plan — the run needs a target${planFailed ? `: ${planFailed}` : ""}`);
+  }
+}
+
+export interface FollowSummary {
+  added: number;
+  collected: number;
+  inserted: number;
+  scored: number;
+  /** True when the run stopped at its token or cost budget. */
+  partial: boolean;
+  seconds: number;
+}
+
+/**
+ * The early search, interleaved: what the directory already has is searched
+ * first, then three things run at once — the sweep probes names, a collector
+ * fetches each batch of boards it finds, and one scoring worker consumes the
+ * postings that arrive. Collection never waits for scoring, and the visitor
+ * sees jobs while the sweep is still running.
+ */
+export async function runFollow(
+  db: Db,
+  deps: Partial<PipelineDeps> = {},
+): Promise<FollowSummary> {
+  const d = withDeps(deps);
+  const options = optionsOf(d, "follow");
+  configureScheduler();
+  setRunSignal(options.signal ?? null);
+  const started = Date.now();
+  const before = listBoards(db, false).length;
+  let collected = 0;
+  let inserted = 0;
+  let scored = 0;
+  let tokens = 0;
+  let costUsd = 0;
+  let partial = false;
+
+  const overBudget = (): boolean => {
+    if (options.budget.maxTokens !== undefined && tokens >= options.budget.maxTokens) return true;
+    if (options.budget.maxCostUsd !== undefined && costUsd >= options.budget.maxCostUsd) return true;
+    return false;
+  };
+
+  const collectBatch = async (
+    boards: { ats: string; ident: string; name: string; token?: string }[],
+  ): Promise<number> => {
+    if (!boards.length) return 0;
+    const c = await collectBoards(db, d, boards);
+    collected += c.fetched;
+    inserted += c.inserted;
+    d.events?.batch?.({ companies: boards.length, postings: c.fetched, scored: 0 });
+    log(
+      `batch: ${boards.length} compan${boards.length === 1 ? "y" : "ies"} · ` +
+        `${c.fetched} posting(s)`,
+    );
+    return c.fetched;
+  };
+
+  const scoreNew = async (): Promise<number> => {
+    if (!d.provider()) {
+      warn("no LLM key configured — nothing scored.");
+      return 0;
+    }
+    if (overBudget()) {
+      partial = true;
+      return 0;
+    }
+    const s = await runScore(db, d, { newOnly: true });
+    scored += s.scored;
+    tokens += s.tokensIn + s.tokensOut;
+    costUsd += s.costUsd;
+    if (s.scored) d.events?.batch?.({ companies: 0, postings: 0, scored: s.scored });
+    return s.scored;
+  };
+
+  try {
+    stopIfCancelled(options.signal);
+    // The plan is one long model call. Start it while the companies already
+    // found are being read, so the search starts at once instead of waiting
+    // on a "reading your CV" stage after the visitor pressed Search.
+    const planReady = ensurePlan(db, d, options);
+    let planSettled = false;
+    planReady.then(
+      () => {
+        planSettled = true;
+      },
+      () => {
+        planSettled = true;
+      },
+    );
+
+    // 1. The companies already found: results appear before the sweep resumes.
+    const existing = listBoards(db, false);
+    if (existing.length) {
+      d.events?.stage?.("existing");
+      log(
+        `searching ${existing.length} compan${existing.length === 1 ? "y" : "ies"} ` +
+          "already found",
+      );
+      await collectBatch(existing);
+    }
+    if (!planSettled) d.events?.stage?.("prepare");
+    await planReady;
+    stopIfCancelled(options.signal);
+    if (existing.length) {
+      await scoreNew();
+      stopIfCancelled(options.signal);
+    }
+
+    // 2. Three workers: the sweep, one collector, one scorer.
+    const queue = new BoundedQueue<{ ats: string; ident: string; name: string; token?: string }[]>(
+      4,
+    );
+    let collectorDone = false;
+    let wake: (() => void) | null = null;
+    const notify = () => {
+      wake?.();
+      wake = null;
+    };
+    const waitForWork = () =>
+      new Promise<void>((resolve) => {
+        wake = resolve;
+      });
+
+    d.events?.stage?.("sweep");
+    const sweep = (async () => {
+      try {
+        await growCompanyDirectory(
+          db,
+          {
+            ...d,
+            onBoards: (boards) => {
+              if (boards.length) void queue.push(boards);
+            },
+          },
+          options,
+        );
+      } finally {
+        queue.close();
+      }
+    })();
+
+    const collector = (async () => {
+      try {
+        for (;;) {
+          const batch = await queue.take();
+          if (!batch) return;
+          stopIfCancelled(options.signal);
+          try {
+            await withRetry(() => collectBatch(batch), {
+              signal: options.signal,
+              onRetry: (error, attempt, wait) =>
+                warn(
+                  `batch retry ${attempt} in ${wait}ms: ${(error as Error).message}`,
+                ),
+            });
+          } catch (error) {
+            if (isRunAbort(options.signal, error)) throw error;
+            warn(`batch skipped: ${(error as Error).message}`);
+          } finally {
+            notify();
+          }
+        }
+      } finally {
+        collectorDone = true;
+        notify();
+      }
+    })();
+
+    const scorer = (async () => {
+      for (;;) {
+        stopIfCancelled(options.signal);
+        if (unscoredJobs(db, 1).length) {
+          const before = scored;
+          await scoreNew();
+          if (overBudget()) {
+            warn("budget reached — remaining postings stay unscored.");
+            partial = true;
+            return;
+          }
+          if (scored === before && !d.provider()) return;
+          continue;
+        }
+        if (collectorDone) return;
+        await waitForWork();
+      }
+    })();
+
+    await Promise.all([sweep, collector, scorer]);
+    stopIfCancelled(options.signal);
+
+    // The market sweep is a different action: it belongs to "find more
+    // companies", not to a search of the companies already found.
+    setMeta(db, "scan.at", nowIso());
+    return {
+      added: Math.max(0, listBoards(db, false).length - before),
+      collected,
+      inserted,
+      scored,
+      partial,
+      seconds: Math.round((Date.now() - started) / 100) / 10,
+    };
+  } finally {
+    setRunSignal(null);
+  }
+}
+
+export interface DigestSummary {
+  matches: number;
+  path?: string;
+  pushed: boolean;
+}
+
+export async function runDigest(db: Db, deps: Partial<PipelineDeps> = {}): Promise<DigestSummary> {
+  const d = withDeps(deps);
+  const profile = d.loadProfile();
+  const plan = loadPlan();
+  const tracks = plan
+    ? plan.tracks.filter((track) => track.enabled)
+    : enabledTracksForFields(d.loadTracks(), fieldsForProfile(profile));
+  const digestTuning = optionsOf(d, "search");
+  const minScore = digestTuning.minScore;
+  const maxRows = digestTuning.maxDigestRows;
+
+  const market = loadMarket();
+  const jobs = topScored(db, {
+    minScore,
+    limit: 200,
+    eligible: (job) => jobAllowedInMarket(job, market),
+  });
+  const markdown = d.renderDigest(jobs, tracks, { minScore, maxRows });
+  const path = d.writeDigest(markdown);
+  const pushed = await d.pushTelegram(
+    [...jobs].sort((a, b) => b.score - a.score).slice(0, 5),
+    5,
+  );
+
+  log(`${jobs.length} match(es) at or above ${minScore}${pushed ? " · pushed to telegram" : ""}`);
+  return { matches: jobs.length, path, pushed };
+}
+
+/**
+ * Add companies from the public Israeli directory and the search sweep.
+ * Used by a full run and by the scan-only action; it never fetches postings.
+ */
+export async function runAll(
+  db: Db,
+  deps: Partial<PipelineDeps> = {},
+): Promise<{
+  collected: number;
+  inserted: number;
+  evaluated: number;
+  eligible: number;
+  scored: number;
+  costUsd: number;
+  matches: number;
+  digest?: string;
+  seconds: number;
+  sources: number;
+}> {
+  const d = withDeps(deps);
+  const options = optionsOf(d, "search");
+  configureScheduler();
+  const startedAt = nowIso();
+  const startedAtMs = Date.now();
+  const stage: Record<string, number> = {};
+  let mark = startedAtMs;
+  const lap = (name: string) => {
+    const now = Date.now();
+    stage[name] = now - mark;
+    mark = now;
+  };
+  const runId = startRun(db);
+  let collected = 0;
+  let inserted = 0;
+  let filtered = 0;
+  let evaluated = 0;
+  let eligible = 0;
+  let scored = 0;
+  let tokensIn = 0;
+  let tokensOut = 0;
+  let costUsd = 0;
+  let errors: SourceError[] = [];
+  let digestMatches = 0;
+  let digestPath: string | undefined;
+  let sourcesRead: Record<string, number> = {};
+
+  // Every HTTP call of this run reads the signal, so a stop cancels the request
+  // in flight instead of waiting for the stage to finish.
+  setRunSignal(options.signal ?? null);
+  try {
+    stopIfCancelled(options.signal);
+    await ensurePlan(db, d, optionsOf(d, "search"));
+    lap("plan");
+    // One consistent snapshot, kept only when the candidate's decisions or
+    // confirmed rules changed, with a weekly floor. Jobs are refetchable and
+    // scores recomputed, so a copy of those on every run was mostly waste.
+    const backup = backupIfNeeded(db, join(configDir(), "backups"));
+    if (backup.path) log(`backup: ${backup.path} (${backup.reason})`);
+    else log("backup: not needed · decisions unchanged");
+    stopIfCancelled(options.signal);
+
+    // Optional: grow the directory before collecting, so a new board is used
+    // in the same run. Names probed before are skipped, so this is a one-off
+    // cost rather than a daily sweep of every company ever seen.
+    if (options.discoverOnRun > 0) {
+      const boards = listBoards(db, false);
+      const skip = new Set([
+        ...boards.map((b) => normName(b.name)),
+        ...[...attemptedNames(db)].map(normName),
+      ]);
+      const found = await d.discoverFromList({
+        limit: options.discoverLimit,
+        skip,
+      });
+      const fresh = found.hits.filter(
+        (h) => !boards.some((b) => b.ats === h.source && b.ident === h.ident),
+      );
+      if (fresh.length) {
+        upsertBoards(
+          db,
+          fresh.map((h) => ({ ats: h.source, ident: h.ident, name: h.name })),
+        );
+      }
+      recordAttempts(db, found.checked);
+      log(`discovery: ${found.probed} company(ies) checked · ${fresh.length} new board(s)`);
+    }
+
+    await growCompanyDirectory(db, d, optionsOf(d, "search"));
+
+    stopIfCancelled(options.signal);
+    lap("board");
+    const c = await runCollect(db, d);
+    lap("collect");
+    collected = c.fetched;
+    inserted = c.inserted;
+    errors = c.errors;
+    sourcesRead = c.perSource;
+
+    stopIfCancelled(options.signal);
+    const s = await runScore(db, d);
+    lap("score");
+    filtered = s.evaluated - s.eligible;
+    evaluated = s.evaluated;
+    eligible = s.eligible;
+    scored = s.scored;
+    tokensIn = s.tokensIn;
+    tokensOut = s.tokensOut;
+    costUsd = s.costUsd;
+
+    stopIfCancelled(options.signal);
+    const digest = await runDigest(db, d);
+    lap("digest");
+    digestMatches = digest.matches;
+    digestPath = digest.path;
+
+    const yields = recordBoardYield(db, {
+      at: nowIso(),
+      runStart: startedAt,
+      threshold: options.minScore,
+      scored: scored > 0,
+    });
+    if (yields.retired.length) {
+      warn(
+        `${yields.retired.length} board(s) retired after 14 runs with no eligible posting: ` +
+          yields.retired.slice(0, 5).join(", "),
+      );
+    }
+
+    const st = stats(db);
+    const seconds = ((Date.now() - startedAtMs) / 1000).toFixed(1);
+    const parts = Object.entries(stage).map(([name, ms]) => `${name} ${(ms / 1000).toFixed(1)}s`);
+    log(`\nstage times · ${parts.join(" · ")} · total ${seconds}s`);
+    const calls = scheduler.stats().filter((entry) => entry.peak > 0);
+    if (calls.length) {
+      log(
+        `calls · ${calls
+          .slice(0, 10)
+          .map((entry) => `${entry.key} ${entry.peak}/${entry.limit}`)
+          .join(" · ")}`,
+      );
+    }
+    const throttled = calls.filter((entry) => entry.throttled > 0);
+    if (throttled.length) {
+      log(
+        `throttled · ${throttled
+          .map((entry) => `${entry.key} limit ${entry.limit} after ${entry.throttled} pause(s)`)
+          .join(" · ")}`,
+      );
+    }
+    log(
+      `\nrun complete · ${st.jobs} postings known · ${st.scored} scores · ${st.decisions} labelled`,
+    );
+  } catch (err) {
+    warn(`run failed: ${(err as Error).message}`);
+    finishRun(db, runId, {
+      collected,
+      newJobs: inserted,
+      filtered,
+      scored,
+      tokensIn,
+      tokensOut,
+      costUsd,
+      errors: [...errors, { source: "run", message: (err as Error).message }],
+    });
+    setRunSignal(null);
+    throw err;
+  }
+
+  setRunSignal(null);
+  finishRun(db, runId, {
+    collected,
+    newJobs: inserted,
+    filtered,
+    scored,
+    tokensIn,
+    tokensOut,
+    costUsd,
+    errors,
+  });
+
+  return {
+    collected,
+    inserted,
+    evaluated,
+    eligible,
+    scored,
+    costUsd,
+    matches: digestMatches,
+    digest: digestPath,
+    seconds: (Date.now() - startedAtMs) / 1000,
+    sources: Object.keys(sourcesRead).length,
+  };
+}

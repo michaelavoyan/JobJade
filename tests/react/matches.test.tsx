@@ -1,0 +1,320 @@
+import { expect, test } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import App from "../../src/ui/App.tsx";
+import { renderWithClient } from "./helpers.tsx";
+import { useRunStore } from "../../src/ui/state/run.ts";
+import { fakeServer, jobFixture } from "./server.ts";
+
+test("a card shows the score, the company and the two decisions", async () => {
+  fakeServer();
+  renderWithClient(<App />);
+
+  expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
+  expect(screen.getByText("84%")).toBeTruthy();
+  expect(screen.getByText("Via · Tel Aviv")).toBeTruthy();
+  expect(screen.getByText("direct domain match")).toBeTruthy();
+  expect(screen.getByText("team size unspecified")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Applied/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Skip/ })).toBeTruthy();
+  expect(screen.getByText("1 posting, best fit first")).toBeTruthy();
+});
+
+test("a decision updates the match count", async () => {
+  fakeServer();
+  renderWithClient(<App />);
+  expect(await screen.findByText("1 posting, best fit first")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
+
+  expect(
+    await screen.findByText("No posting scored above zero — press Find jobs to try again."),
+  ).toBeTruthy();
+});
+
+test("the apply link opens safely in a new tab", async () => {
+  fakeServer();
+  renderWithClient(<App />);
+
+  const link = (await screen.findByRole("link", { name: /Open posting/ })) as HTMLAnchorElement;
+  expect(link.href).toBe("https://example.com/1");
+  expect(link.target).toBe("_blank");
+  expect(link.rel).toMatch(/noopener/);
+});
+
+test("job text is rendered as text, never as markup", async () => {
+  fakeServer({ jobs: [{ ...jobFixture, company: "<img src=x onerror=alert(1)>" }] });
+  const { container } = renderWithClient(<App />);
+
+  await screen.findByText("Mobile Team Lead");
+  expect(container.querySelectorAll("img").length).toBe(0);
+  expect(screen.getByText(/<img src=x/)).toBeTruthy();
+});
+
+test("a card shows one location and keeps the rest in the tooltip", async () => {
+  fakeServer({
+    jobs: [
+      {
+        ...jobFixture,
+        locations: ["Tel Aviv-Yafo, Gush Dan, Israel", "Tel Aviv, Israel - HQ"],
+      },
+    ],
+  });
+  renderWithClient(<App />);
+
+  const meta = await screen.findByText(/Via · Tel Aviv-Yafo/);
+  expect(meta.textContent).not.toMatch(/Israel - HQ/);
+  expect(meta.getAttribute("title")).toMatch(/Israel - HQ/);
+});
+
+test("before a CV the match controls keep their place but are disabled", async () => {
+  fakeServer({
+    state: {
+      profile: null,
+      profileError: "no profile yet",
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  renderWithClient(<App />);
+
+  expect(await screen.findByText(/Your matches appear here after the first search/)).toBeTruthy();
+  const search = screen.getByLabelText("Search jobs") as HTMLInputElement;
+  const band = screen.getByLabelText("min fit") as HTMLInputElement;
+  const remote = screen.getByRole("button", { name: "Remote only" }) as HTMLButtonElement;
+  expect(search.disabled).toBe(true);
+  expect(band.disabled).toBe(true);
+  expect(remote.disabled).toBe(true);
+  // No manual Refresh: the list refreshes on every batch, decision and focus.
+  expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Preview open roles" })).toBeNull();
+});
+
+test("before a CV the site's company list can be previewed", async () => {
+  fakeServer({
+    sharedBoards: [{ ats: "lever", ident: "acme", name: "Acme" }],
+    state: {
+      profile: null,
+      profileError: "no profile yet",
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  renderWithClient(<App />);
+
+  expect(await screen.findByRole("button", { name: "Preview open roles" })).toBeTruthy();
+  expect(screen.getByText(/nothing is scored until you do/)).toBeTruthy();
+});
+
+test("collected postings are listed before a CV, unscored", async () => {
+  fakeServer({
+    previewJobs: [
+      {
+        id: "abc",
+        title: "Mobile Team Lead",
+        company: "Via",
+        url: "https://example.com/1",
+        locations: ["Tel Aviv"],
+        remote: false,
+      },
+    ],
+    state: {
+      profile: null,
+      profileError: "no profile yet",
+      stats: { jobs: 1690, active: 1690, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  renderWithClient(<App />);
+
+  expect(await screen.findByText(/1,690 open roles collected/)).toBeTruthy();
+  expect(screen.getByText("Mobile Team Lead")).toBeTruthy();
+  expect(screen.getByText(/Add your CV to score them/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Preview open roles" })).toBeNull();
+});
+
+test("a score is green, amber or red by its band", async () => {
+  fakeServer({
+    jobs: [
+      { ...jobFixture, id: "high", title: "High Fit", score: 82 },
+      { ...jobFixture, id: "mid", title: "Mid Fit", score: 64 },
+      { ...jobFixture, id: "low", title: "Low Fit", score: 30 },
+    ],
+  });
+  const { container } = renderWithClient(<App />);
+  await screen.findByText("High Fit");
+
+  const bands = [...container.querySelectorAll(".job")].map((node) => node.className);
+  expect(bands).toEqual(["job band-high best", "job band-mid", "job band-low"]);
+  const scores = [...container.querySelectorAll(".score")].map((node) => node.textContent);
+  expect(scores).toEqual(["82%", "64%", "30%"]);
+});
+
+test("nothing collected is named as the cause of no matches", async () => {
+  fakeServer({
+    jobs: [],
+    boards: 0,
+    state: { stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 } },
+  });
+  renderWithClient(<App />);
+
+  expect(await screen.findByText(/Nothing collected yet/)).toBeTruthy();
+});
+
+test("a retired directory with postings is not called empty", async () => {
+  // Boards can be switched off while their postings stay in the database.
+  fakeServer({ jobs: [], boards: 0 });
+  renderWithClient(<App />);
+
+  expect(
+    await screen.findByText("No posting scored above zero — press Find jobs to try again."),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Nothing collected yet/)).toBeNull();
+});
+
+test("a dead server is reported instead of an empty list", async () => {
+  fakeServer({ failJobs: true });
+  renderWithClient(<App />);
+
+  expect(await screen.findByText(/Could not reach the server/)).toBeTruthy();
+});
+
+test("a skip hides the card, offers undo, and undo brings it back", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  await screen.findByText("Mobile Team Lead");
+
+  fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
+
+  const toast = await screen.findByRole("status");
+  expect(toast.textContent).toMatch(/Skipped · Via — Mobile Team Lead/);
+  await waitFor(() => expect(screen.queryByText("Mobile Team Lead")).toBeNull());
+  expect(
+    server.calls.some(
+      (call) => call.url.includes("/api/feedback") && call.body?.includes('"label":"skipped"'),
+    ),
+  ).toBe(true);
+
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+  await waitFor(() => {
+    expect(
+      server.calls.some((call) => call.url.includes("/api/undo") && call.body?.includes("abc123")),
+    ).toBe(true);
+  });
+  expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+test("a decision that cannot be saved puts the card back and says so", async () => {
+  fakeServer({ failFeedback: true });
+  renderWithClient(<App />);
+  await screen.findByText("Mobile Team Lead");
+
+  fireEvent.click(screen.getByRole("button", { name: /Applied/ }));
+
+  const toast = await screen.findByRole("status");
+  expect(toast.textContent).toMatch(/Could not save that decision/);
+  expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
+});
+
+test("a skip takes an optional note and sends it with the decision", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  await screen.findByText("Mobile Team Lead");
+
+  fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
+  const input = await screen.findByLabelText("Why you skipped this job");
+  fireEvent.change(input, { target: { value: "no outsourcing" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+
+  await waitFor(() => {
+    expect(
+      server.calls.some(
+        (call) => call.url.includes("/api/feedback") && call.body?.includes("no outsourcing"),
+      ),
+    ).toBe(true);
+  });
+});
+
+test("a run marks the previous cards as stale instead of emptying the list", async () => {
+  fakeServer();
+  useRunStore.setState({ status: "running", label: "Collecting postings…" });
+  try {
+    const { container } = renderWithClient(<App settingsOn version="0.0.0" />);
+    await screen.findByText("84%");
+    const section = container.querySelector(".results") as HTMLElement;
+    expect(section.getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByText("updating")).toBeTruthy();
+    expect(screen.getByText("84%")).toBeTruthy();
+  } finally {
+    useRunStore.setState({ status: "idle", label: "" });
+  }
+});
+
+test("the fit input narrows the list and the address", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  await screen.findByText("1 posting, best fit first");
+
+  const input = screen.getByLabelText("min fit");
+  // Empty means every score.
+  expect((input as HTMLInputElement).value).toBe("");
+  fireEvent.change(input, { target: { value: "70" } });
+
+  await waitFor(() => {
+    expect(
+      server.calls.some((call) => call.url.includes("/api/jobs") && call.url.includes("min=70")),
+    ).toBe(true);
+  });
+  expect(await screen.findByText(/at 70% or above/)).toBeTruthy();
+});
+
+test("search asks the server for the whole directory", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  await screen.findByText("1 posting, best fit first");
+
+  fireEvent.change(screen.getByLabelText("Search jobs"), { target: { value: "mobile" } });
+
+  await waitFor(
+    () => {
+      expect(
+        server.calls.some((call) => call.url.includes("/api/jobs") && call.url.includes("q=mobile")),
+      ).toBe(true);
+    },
+    { timeout: 2_000 },
+  );
+  expect(await screen.findByText(/for “mobile”/)).toBeTruthy();
+  const marks = screen.getAllByText("Mobile");
+  expect(marks.some((node) => node.tagName === "MARK")).toBe(true);
+});
+
+test("an empty filtered list names the active filters instead of asking for a run", async () => {
+  fakeServer();
+  renderWithClient(<App />);
+  await screen.findByText("1 posting, best fit first");
+
+  fireEvent.change(screen.getByLabelText("Search jobs"), { target: { value: "zzz" } });
+  fireEvent.change(screen.getByLabelText("min fit"), { target: { value: "90" } });
+  fireEvent.click(screen.getByRole("button", { name: "Remote only" }));
+
+  expect(
+    await screen.findByText(
+      "No posting matches these filters: search “zzz”, min fit 90%, Remote only.",
+    ),
+  ).toBeTruthy();
+});
+
+test("remote only is sent to the server", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  await screen.findByText("1 posting, best fit first");
+
+  fireEvent.click(screen.getByRole("button", { name: "Remote only" }));
+  await waitFor(() => {
+    expect(
+      server.calls.some((call) => call.url.includes("/api/jobs") && call.url.includes("remote=1")),
+    ).toBe(true);
+  });
+
+  expect(screen.getByRole("button", { name: "Remote only" }).getAttribute("aria-pressed")).toBe(
+    "true",
+  );
+});

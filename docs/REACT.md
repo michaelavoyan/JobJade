@@ -1,0 +1,332 @@
+# The React page — architecture and migration record
+
+> **Status:** implemented. The React components live in `src/ui`; the
+> local-first site in `src/web` assembles and deploys them. Build, storage and
+> hosting are in [`WEB.md`](./WEB.md); this document records the React
+> architecture and the migration to it.
+
+The page used to be three plain files — `index.html`, `style.css` and an
+886-line `app.js` that manipulated the DOM by hand. It worked. It also grew
+streaming output, optimistic updates, a four-step wizard, a hidden-jobs panel
+and a learning review, which is a state machine written by hand. This document
+says what replaced it, what the replacement costs, and how the swap was done
+without a flag day.
+
+---
+
+## 1. What changed
+
+| Before | After |
+|---|---|
+| plain files, no build | Vite build to `dist/web` |
+| DOM built and patched by hand | React components |
+| data fetched ad hoc, refreshed by rewriting the page | one query cache with explicit invalidation |
+| toast and run state in module variables | two small Zustand stores |
+| tests evaluated `app.js` in jsdom | Testing Library against components |
+
+**Goal:** the same product, made maintainable at the point where the page had
+become a hand-written state machine.
+
+**Non-goals:** a router, server-side rendering, a component library, theming,
+internationalisation, or moving business logic into the browser. At the time
+the server owned the data; the later local-first site moved the engine into a
+worker (see [`WEB.md`](./WEB.md)). React still only renders and collects input.
+
+---
+
+## 2. Rules
+
+Written into `AGENTS.md` before the first React commit:
+
+- `src/ui/` holds the React components; `src/web/` is the entry and worker,
+  built by Vite to `dist/web/`.
+- `dist/` is gitignored. CI and the deploy workflow build the site.
+- `src/ui/` may import its own files and **types** from `src/shared/`; never
+  server or engine code.
+- `src/web/` may use the engine and storage; it never imports the server.
+- One screen, so no router.
+
+`DECISIONS.md` 12 (“No build step”) now applies to Node code only; decision 26
+records the page's build and what would reverse it.
+
+---
+
+## 3. Structure
+
+```
+src/
+  shared/api.ts            request/response DTOs, imported by both sides
+  ui/
+    index.html             Vite entry
+    main.tsx               QueryClient + <App/>
+    App.tsx
+    api/client.ts          the only place that calls fetch
+    state/
+      queries.ts           keys, defaults, invalidation set
+      run.ts               the live run
+      results.ts           whether the scored cards predate the current CV
+      debug.ts             diagnostics: on only for the owner's address
+      theme.ts             appearance: system, light or dark
+      guide.ts             first-visit guide flag
+      results.ts           whether scores predate the current CV
+      privacy.ts           whether the privacy notice is open
+      terms.ts             terms dialog
+      support.ts           support card/prompt and enabled flag
+      toast.ts             one toast with optional Undo
+    hooks/
+      useFeedback.ts       optimistic decision, rollback, Undo
+      useDecisions.ts      hidden rows, restore, stage change
+      useLearning.ts       learning read and constraint writes
+      useProfileMutations.ts  CV, field, market, interests, company
+      useRunStream.ts      EventSource lifecycle
+      useElapsed.ts        ticking timer for the run panel
+      useMasonry.ts        row spans so cards flow under the wizard
+      useDialogFocus.ts    dialog focus, restore and Escape
+    components/
+      Header.tsx           title, status, the Settings button
+      Footer.tsx           copyright, version, Privacy, GitHub/LinkedIn/Medium
+      SettingsPanel.tsx    the key fields (autosaved) and .env import
+      ResetDialog.tsx      the destructive confirmation
+      Guide.tsx            first-visit guide dialog and Gate
+      progressText.ts      plain progress and stage sentences
+      platforms.ts         adapter labels for the page
+      Privacy.tsx          your-data notice, opened from the CV step and footer
+      Toast.tsx
+      RunControls.tsx      Find jobs and the live run status
+      ProgressPanel.tsx    stage-by-stage panel for a run and a CV read
+      SettingsDialog.tsx   keys, data (export/import/clear) and the tour
+      wizard/              Cv, Field, Market, Interests
+      matches/             Matches, JobCard, Preview
+      hidden/              HiddenPanel, HiddenRow
+      learning/            LearningPanel, ConstraintRow
+    styles.css             the stylesheet, unchanged
+src/web/                   the worker, browser shims and site entry
+dist/web/                  build output, gitignored
+vite.web.config.ts
+```
+
+---
+
+## 4. Runtime
+
+```
+development                         production
+────────────                        ──────────
+npm run dev:web   :5174             npm run build:web
+  worker + HMR                        any static host with COOP/COEP
+  browser storage                     dist/web
+```
+
+The API shapes did not change: the site maps the same routes to the worker.
+The optional local server keeps the HTTP origin guard and SSE contract for the
+CLI path; the static root there is `dist/ui`.
+
+---
+
+## 5. State management
+
+The decision is **which state belongs to whom**:
+
+| Kind | Owner | Tool |
+|---|---|---|
+| server data (jobs, decisions, learning, state) | the database | TanStack Query |
+| a live run (SSE) | the session | Zustand |
+| the toast | the session | Zustand, one toast by design |
+
+| form input not yet saved | the component | `useState` |
+
+No state is duplicated: the browser caches what the server returns and
+invalidates it after a mutation. The database stays the source of truth.
+
+### 5.1 Queries
+
+```ts
+keys = {
+  state: ["state"],
+  jobs: (min = 1, q = "", remote = false) => ["jobs", min, q, remote],
+  decisions: ["decisions"],
+  learning: ["learning"],
+}
+```
+
+Defaults: `staleTime: 0` (the API sends `no-store`), `gcTime: 5 min`,
+`retry: 1`, `refetchOnWindowFocus: true`. `state` also polls every 20 seconds,
+replacing the old `setInterval`; `jobs` keeps the previous page while a new
+threshold loads.
+
+### 5.2 Invalidation
+
+One helper, `invalidateAfterDecision`, names what a decision touches: `jobs`,
+`decisions`, `learning`, `state`.
+
+| Mutation | Invalidates |
+|---|---|
+| feedback, undo, restore all, finished run | jobs, decisions, learning, state (run also preview) |
+| constraint confirm / reject | `learning` |
+| CV, field, market, interests | `state` |
+| add company | `state`, `jobs` |
+
+**Optimistic feedback only.** A decision removes the card and prepends the
+hidden row before the server answers, offers Undo in the toast, and restores
+the snapshot with the server's message on failure. Restoring, interests and
+constraints are fast local writes; a spinner is cheaper than a rollback path
+that is rarely exercised.
+
+### 5.3 Stores
+
+```ts
+// run.ts
+{ status, startedAt, progress, phase, stage, counters, label, summary, kind,
+  start(label), setProgress(value), setPhase(value), setStage(name),
+  addBatch(value), log(line), finish(message, summary, bad), fail(message) }
+// progress = { stage: "directory" | "collect" | "score", done, total, found?, postings? }
+
+// toast.ts
+{ toast: { message, undo?, note?, kind? } | null, show(toast), dismiss() }
+
+// guide.ts
+{ show, open(), close() }   // close() stores jobjade.guide.v1
+```
+
+Selectors keep an SSE log line from re-rendering the job list. Context was
+rejected because every event would re-render every consumer; Redux because
+there is no time travel, middleware or shared domain state to justify it.
+
+### 5.4 The run stream
+
+The stream lives outside React in `src/ui/run/session.ts` (one per page, survives dialog/component unmount). Events:
+
+```
+run(url, label, describe) → EventSource
+  stage    → setStage(name), clear stale progress
+  progress → structured {stage, done, total, found?, postings?}
+  batch    → add counters + invalidate ["jobs"]
+  log      → label (shown only in debug view)
+  done     → close, describe(done), invalidate afterRun
+  error    → close, "Connection lost — try again."
+```
+
+Visitor status renders `progressLine ?? stageLine`; the elapsed timer lives in the run panel, not the inline status. The store is reset to idle in test setup between cases.
+
+### 5.5 Dependencies
+
+Runtime: `react`, `react-dom`, `@tanstack/react-query`, `zustand`. Everything
+else is dev-only (Vite, Vitest, Testing Library, Playwright, types).
+
+---
+
+## 6. Components
+
+```
+App
+├─ Header                 title, CV file name, status pill, Settings
+├─ main (board grid; useMasonry spans on desktop)
+│  ├─ Wizard
+│  │  ├─ CvStep           upload, drag-and-drop, read status
+│  │  ├─ FieldStep        read-only plan target and tracks
+│  │  ├─ MarketStep       country, currency and period
+│  │  ├─ InterestsStep    chips: comma, Enter, blur, backspace
+│  │  └─ SearchRun        Find jobs / Start setup, live status, early search
+│  └─ Matches
+│     ├─ results-top      heading, Search, min fit, Remote only, hint
+│     ├─ JobCard[]        score band, reasons, flags, Applied/Skip tints
+│     ├─ Preview          real postings before a CV
+│     ├─ HiddenPanel → HiddenRow[]
+│     └─ LearningPanel → ConstraintRow[]
+├─ Footer                 copyright, How it works, Privacy, Terms, License
+├─ RunPanel               page-level progress and Stop
+├─ GuideGate              first-visit guide + reopen
+├─ PrivacyGate, TermsGate, SupportGate, SupportPrompt
+└─ Toast
+```
+
+The learning panel sits in the results column. State is read by containers and
+passed down; presentational components receive data and callbacks.
+
+---
+
+## 7. Styling
+
+`src/ui/styles.css` holds the two token palettes, the board masonry grid, the guide/settings dialogs, card bands and key tints. No CSS-in-JS, Tailwind or component library.
+
+---
+
+## 8. Testing
+
+| Layer | Runner | Notes |
+|---|---|---|
+| engine, server, storage | `node:test` | offline; the Node suite |
+| components and hooks | Vitest + Testing Library | jsdom; fetch stubbed at `api/client.ts`; 111 tests in 13 files |
+
+The legacy suite was a parity checklist: every one of its 40 assertions was
+replaced before `tests/ui.test.ts` was deleted. `npm test` builds the page,
+type-checks and runs the Node suite; `npm run test:ui` runs the page's tests.
+
+---
+
+## 9. Build and CI
+
+- `npm run build:web` → `dist/web`.
+- `npm test` builds the legacy page first (`pretest`) because the optional API
+  tests assert it; the site is built separately by CI and the deploy workflow.
+- Required CI job: `npm ci && npm run build:ui && npm run build:web && npm test
+  && npm run test:ui`; a browser job runs `npm run test:web`.
+- Releases are source releases; the install builds. `dist/` is not committed.
+- The size job ignores `dist/`.
+
+Bundle budget: **300 KB** uncompressed; the current build is about 319 KB, above the original estimate. The budget is still a target; the growth is application code (layout, guide, dialogs), not new dependencies.
+
+---
+
+## 10. The migration
+
+Every phase merged to trunk; both pages shipped behind `UI_IMPL=legacy|react`
+until the last one, so `main` stayed usable and releasable throughout.
+
+| Phase | Landed |
+|---|---|
+| **R0** | Vite, React, the flag, two static roots, shared package, CI build; legacy unchanged and still default |
+| **R1** | DTOs, typed client, query cache, header; server payloads annotated with the shared types |
+| **R2** | matches, job cards, optimistic decisions with Undo, hidden panel; bundle 265 KB |
+| **R3** | the wizard steps; profile writes share one mutation key |
+| **R4** | learning panel: gates, Use it, comparison, constraints; shared min-score store |
+| **R5** | SSE run stream and Find jobs |
+| **R6** | parity, flag removed, legacy page and its tests deleted, screenshot regenerated |
+
+Later, the **Companies** step was removed: the URL
+contract confused more than it helped, and the directory is data that the CLI
+builds. The page now reads whatever boards its database holds; see
+[`WEB.md`](./WEB.md).
+
+Two defects were found by running the built page rather than by the suite:
+
+1. **A posting scored in two tracks came back twice.** `scores` is keyed by
+   posting and track; `topScored` returned both rows and `countScored` counted
+   rows, so the same card appeared twice and the hint disagreed with the list.
+   Fixed to one row per posting (best track) and a count of postings, with a
+   store test. The legacy page had the same bug; React's duplicate keys made it
+   visible.
+2. **A JSX text escape rendered literally** (`\u201c` in a constraint note).
+   Fixed with the characters themselves; the component test had used a regex
+   that matched either way.
+
+The last verification was a real run in Chromium against a copy of the
+database, with scoring off: the stream went from the start label to the funnel,
+the button came back, and no console errors appeared.
+
+---
+
+## 11. Out of scope
+
+- router or multi-page navigation
+- SSR or a hosted deployment
+- moving scoring, filtering or any decision into the browser
+- a design-system rewrite
+- replacing the server API with GraphQL or tRPC
+
+---
+
+## 12. Rollback
+
+There is no flag any more. Rollback is reverting the change; the API, database
+and configuration were never part of it.

@@ -1,0 +1,42 @@
+{
+  // Workers Builds deploys the static site from this directory. The Worker
+  // name is the visible brand.
+  "name": "jobjade",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "routes": [
+    // Canonical apex plus www, redirected in the Worker fetch handler.
+    // Custom domains are attached by `wrangler deploy`.
+    { "pattern": "jobjade.com", "custom_domain": true },
+    { "pattern": "www.jobjade.com", "custom_domain": true }
+  ],
+  "preview_urls": false,
+  "main": "src/worker/index.ts",
+  // Diagnostics: funnel counts, reject reasons, the plan's tracks and
+  // exclusions, and the CV's years line. "true" shows them to the addresses in
+  // the DEBUG_IPS secret only. The page asks /debug once per load, so this
+  // needs a deploy, not a rebuild.
+  "vars": {
+    "DEBUG_UI": "true",
+    // Owner-funded abuse control. One full run is roughly 250 model calls and
+    // 640 searches; these allow a run or two per IP per day. Set 0 to disable.
+    "OWNER_LLM_DAILY": "1000",
+    "OWNER_SEARCH_DAILY": "1500"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "RUN_LIMIT", "class_name": "RunLimit" }]
+  },
+  "r2_buckets": [
+    { "binding": "COMPANIES", "bucket_name": "jobjade-companies" }
+  ],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RunLimit"] }],
+  "assets": {
+    "directory": "./dist/web",
+    "binding": "ASSETS",
+    // Run the Worker before static assets so the www and legacy-domain
+    // redirects cover the HTML and SPA routes too; asset responses still come
+    // from env.ASSETS.
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application"
+  }
+}

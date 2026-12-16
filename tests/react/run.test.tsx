@@ -1,0 +1,520 @@
+import { expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import App from "../../src/ui/App.tsx";
+import { renderWithClient, stateFixture } from "./helpers.tsx";
+import { fakeServer } from "./server.ts";
+
+class FakeEventSource {
+  static last: FakeEventSource | null = null;
+  listeners: Record<string, ((event: { data: string }) => void)[]> = {};
+  onerror: (() => void) | null = null;
+  readonly url: string;
+  closed = false;
+
+  constructor(url: string) {
+    this.url = url;
+    FakeEventSource.last = this;
+  }
+
+  addEventListener(type: string, listener: (event: { data: string }) => void) {
+    (this.listeners[type] ??= []).push(listener);
+  }
+
+  stopped = false;
+
+  close() {
+    this.closed = true;
+  }
+
+  stop() {
+    this.stopped = true;
+  }
+
+  emit(type: string, payload: unknown) {
+    for (const listener of this.listeners[type] ?? []) {
+      listener({ data: JSON.stringify(payload) });
+    }
+  }
+
+  fail() {
+    this.onerror?.();
+  }
+}
+
+function installStreams() {
+  FakeEventSource.last = null;
+  vi.stubGlobal("EventSource", FakeEventSource);
+}
+
+test("before a CV the drop zone is the only action", async () => {
+  fakeServer({
+    state: {
+      profile: null,
+      profileError: "no profile yet",
+      boards: 0,
+      lastScan: null,
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  renderWithClient(<App />);
+
+  expect(await screen.findByRole("heading", { name: "What happens next" })).toBeTruthy();
+  // The platform names live in Settings, not in the setup steps.
+  expect(screen.queryByText(/Checked:/)).toBeNull();
+  expect(screen.queryByText(/Ashby, Comeet, Greenhouse/)).toBeNull();
+  expect(screen.getByText("Drop your CV here, or click to choose")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Find jobs/ })).toBeNull();
+  // Nothing to decide yet: the country and the interests come from the CV.
+  expect(screen.queryByRole("heading", { name: "Where" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Also open to" })).toBeNull();
+});
+
+test("before a CV the match pane promises matches, not a button that cannot be pressed", async () => {
+  fakeServer({
+    state: {
+      profile: null,
+      profileError: "no profile yet",
+      boards: 0,
+      lastScan: null,
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  renderWithClient(<App />);
+
+  expect(await screen.findByText(/Your matches appear here after the first search/)).toBeTruthy();
+  expect(screen.queryByText(/press Find jobs/)).toBeNull();
+});
+
+test("a follow run reports what the continuing sweep found", async () => {
+  fakeServer({
+    state: {
+      boards: 0,
+      lastScan: null,
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  installStreams();
+  renderWithClient(<App />, { debug: false });
+  await screen.findByText(/CV: jane-doe.pdf/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Start setup and search" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=scan"));
+  const scan = FakeEventSource.last!;
+  scan.emit("progress", { stage: "directory", done: 30, total: 200, found: 12 });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Search the 12 companies found so far" }),
+  );
+  scan.emit("done", { code: 1, summary: null, error: "cancelled" });
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=follow"));
+
+  FakeEventSource.last!.emit("done", {
+    code: 0,
+    summary: { added: 11, collected: 130, scored: 40, sources: null, seconds: 723 },
+  });
+
+  expect(
+    await screen.findByText("Found 11 more companies · 130 postings · 40 scored. Took 12m 3s."),
+  ).toBeTruthy();
+});
+
+test("the directory line is hidden while a run is working", async () => {
+  fakeServer({
+    state: {
+      boards: 14,
+      lastScan: "2026-12-14T08:00:00.000Z",
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  installStreams();
+  renderWithClient(<App />, { debug: false });
+  expect(await screen.findByText(/14 companies in the directory/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
+  expect(screen.queryByText(/14 companies in the directory/)).toBeNull();
+
+  FakeEventSource.last!.emit("stage", { name: "existing" });
+  expect(await screen.findByText("Reading the companies' job boards…")).toBeTruthy();
+  // The inline status has no timer; the panel carries it.
+  const status = document.querySelector("#searchStatus")?.textContent ?? "";
+  expect(status).toBe("Reading the companies' job boards…");
+  expect(document.querySelector(".run-progress .note")?.textContent).toMatch(/· \d+s/);
+
+  FakeEventSource.last!.emit("done", { code: 0, summary: { collected: 1, scored: 1 } });
+  expect(await screen.findByText(/14 companies in the directory/)).toBeTruthy();
+});
+
+test("batch events feed the panel and refresh the list without polling", async () => {
+  const server = fakeServer({
+    state: {
+      boards: 0,
+      lastScan: null,
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText(/CV: jane-doe.pdf/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Start setup and search" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=scan"));
+
+  const source = FakeEventSource.last!;
+  const reads = () => server.calls.filter((call) => call.url.includes("/api/jobs")).length;
+  const before = reads();
+  source.emit("batch", { companies: 10, postings: 25, scored: 0 });
+  source.emit("batch", { companies: 0, postings: 0, scored: 8 });
+
+  expect(
+    await screen.findByText(/10 companies · 25 postings · 8 scored/),
+  ).toBeTruthy();
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+});
+
+test("a run shows a plain progress sentence for the scoring stage", async () => {
+  fakeServer();
+  installStreams();
+  renderWithClient(<App />, { debug: false });
+  await screen.findByText("Mobile Team Lead");
+
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  const source = FakeEventSource.last!;
+  source.emit("stage", { name: "score" });
+  expect(await screen.findByText("Scoring postings against your CV…")).toBeTruthy();
+  expect(document.querySelector("#searchStatus")?.textContent).toBe(
+    "Scoring postings against your CV…",
+  );
+  expect(document.querySelector(".run-progress .note")?.textContent).toMatch(/· \d+s/);
+
+  source.emit("progress", { stage: "score", done: 800, total: 3163 });
+  expect(
+    (await screen.findAllByText("Scoring postings — 800 of 3,163 checked")).length,
+  ).toBeGreaterThan(0);
+  expect(document.querySelector("#searchStatus")?.textContent).toBe(
+    "Scoring postings — 800 of 3,163 checked",
+  );
+
+  // A new stage clears the previous stage's count instead of showing it stale.
+  source.emit("stage", { name: "prepare" });
+  expect(
+    await screen.findByText("Preparing scoring for the companies found…"),
+  ).toBeTruthy();
+  expect(document.querySelector("#searchStatus")?.textContent).toBe(
+    "Preparing scoring for the companies found…",
+  );
+});
+
+test("a stopped run is not reported as a failure", async () => {
+  fakeServer({
+    state: {
+      boards: 0,
+      lastScan: null,
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText(/CV: jane-doe.pdf/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Start setup and search" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=scan"));
+
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  FakeEventSource.last!.emit("done", { code: 1, summary: null, error: "cancelled" });
+
+  // A stop is an outcome, not an error: the line must not turn red.
+  await waitFor(() =>
+    expect(document.querySelector("#searchStatus")?.className).toBe("note"),
+  );
+});
+
+test("the sweep shows its count and hands over to the search early", async () => {
+  fakeServer({
+    state: {
+      boards: 0,
+      lastScan: null,
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText(/CV: jane-doe.pdf/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Start setup and search" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=scan"));
+  const scan = FakeEventSource.last!;
+
+  scan.emit("progress", { stage: "directory", done: 120, total: 909, found: 23 });
+  expect(
+    await screen.findByText(/Finding companies — 120 of 909 names checked, 23 with open roles/),
+  ).toBeTruthy();
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Search the 23 companies found so far" }),
+  );
+  expect(scan.stopped).toBe(true);
+
+  scan.emit("done", { code: 1, summary: null, error: "cancelled" });
+
+  // One run does the rest: existing companies first, then each batch the sweep
+  // finds, collected and scored as it lands.
+  await waitFor(() =>
+    expect(FakeEventSource.last?.url).toContain("action=follow"),
+  );
+  // The sweep continues inside the follow run, and the page says so.
+  expect(await screen.findByText("Searching and finding companies")).toBeTruthy();
+  FakeEventSource.last!.emit("progress", { stage: "directory", done: 120, total: 909, found: 23 });
+  expect(
+    await screen.findByText(/Finding companies — 120 of 909 names checked, 23 with open roles/),
+  ).toBeTruthy();
+
+  FakeEventSource.last!.emit("done", {
+    code: 0,
+    summary: { collected: 120, added: 200, scored: 40 },
+  });
+  expect(await screen.findByText(/120 collected/)).toBeTruthy();
+});
+
+test("the scan result pauses before the chained search", async () => {
+  fakeServer({
+    state: {
+      boards: 0,
+      lastScan: null,
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText(/CV: jane-doe.pdf/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Start setup and search" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=scan"));
+  expect(await screen.findByRole("button", { name: /Building/ })).toBeTruthy();
+
+  FakeEventSource.last!.emit("done", { code: 0, summary: { added: 221 } });
+
+  const chained = (await screen.findByRole("button", {
+    name: "Starting the search…",
+  })) as HTMLButtonElement;
+  expect(chained.disabled).toBe(true);
+  expect(await screen.findByText(/221 companies found/)).toBeTruthy();
+});
+
+test("the guide does not block a returning visitor", async () => {
+  fakeServer();
+  renderWithClient(<App />);
+  await screen.findByText(/CV: jane-doe.pdf/);
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a search streams, shows the last line, and refreshes the matches", async () => {
+  const server = fakeServer();
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText("Mobile Team Lead");
+
+  const before = server.calls.filter((call) => call.url.includes("/api/jobs")).length;
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  expect(screen.getByText("AI is working")).toBeTruthy();
+
+  const source = FakeEventSource.last!;
+  expect(source.url).toContain("action=run");
+
+  const searching = (await screen.findByRole("button", { name: /Searching/ })) as HTMLButtonElement;
+  expect(searching.disabled).toBe(true);
+
+  source.emit("log", { text: "collecting boards\nscoring 4 postings\n" });
+  expect((await screen.findAllByText(/scoring 4 postings/)).length).toBeGreaterThan(0);
+
+  source.emit("done", {
+    code: 0,
+    summary: { collected: 10, evaluated: 10, eligible: 2, scored: 2 },
+  });
+
+  expect(
+    await screen.findByText("10 collected · 10 checked · 2 scored"),
+  ).toBeTruthy();
+  await waitFor(() =>
+    expect(server.calls.filter((call) => call.url.includes("/api/jobs")).length).toBeGreaterThan(
+      before,
+    ),
+  );
+  expect((screen.getByRole("button", { name: "Find jobs" }) as HTMLButtonElement).disabled).toBe(
+    false,
+  );
+});
+
+test("a scan started from Settings survives the dialog closing", async () => {
+  fakeServer({
+    state: {
+      profile: null,
+      profileError: "no profile yet",
+      boards: 0,
+      lastScan: null,
+      discovery: { configured: true },
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText(/add your CV to begin/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh company list" }));
+
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=scan"));
+  const scan = FakeEventSource.last!;
+  // The dialog is gone, the stream is not.
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(scan.closed).toBe(false);
+
+  // Progress and Stop are page-level, so a run with no CV still has them.
+  expect(await screen.findByText("Finding companies")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(scan.stopped).toBe(true);
+
+  scan.emit("done", { code: 1, summary: null, error: "cancelled" });
+  await waitFor(() => expect(screen.queryByText("Finding companies")).toBeNull());
+});
+
+test("a fresh install gets a first-run screen", async () => {
+  fakeServer({
+    state: {
+      boards: 0,
+      lastScan: null,
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  renderWithClient(<App />);
+  await screen.findByText(/CV: jane-doe.pdf/);
+
+  expect(await screen.findByRole("heading", { name: "Find companies, then jobs" })).toBeTruthy();
+  expect(screen.queryByText(/Checked:/)).toBeNull();
+  expect(screen.queryByText(/Ashby, Comeet, Greenhouse/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Start setup and search" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Find jobs" })).toBeNull();
+});
+
+test("postings without a directory are not a first run", async () => {
+  fakeServer({
+    state: {
+      boards: 0,
+      lastScan: null,
+      stats: { jobs: 6, active: 6, scored: 6, decisions: 0, rejects: 0 },
+    },
+  });
+  renderWithClient(<App />);
+  await screen.findByText(/CV: jane-doe.pdf/);
+
+  expect(screen.queryByRole("heading", { name: "Find companies, then jobs" })).toBeNull();
+  const search = screen.getByRole("button", { name: "Find jobs" }) as HTMLButtonElement;
+  expect(search.disabled).toBe(false);
+  expect(
+    (await screen.findByText(/No company list stored/)).textContent,
+  ).toMatch(/re-scores the 6 postings/);
+});
+
+test("a built company list shows the search, not the setup screen", async () => {
+  fakeServer({
+    state: {
+      boards: 221,
+      lastScan: "2026-12-13T10:00:00.000Z",
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  renderWithClient(<App />);
+  await screen.findByText(/CV: jane-doe.pdf/);
+
+  expect(screen.getByRole("button", { name: "Find jobs" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Find companies, then jobs" })).toBeNull();
+  expect(screen.getByText(/221 companies/)).toBeTruthy();
+});
+
+test("a profile file without a CV is still the pre-CV state", async () => {
+  fakeServer({
+    state: {
+      profile: { ...stateFixture.profile!, cvFile: null },
+      boards: 0,
+      lastScan: null,
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  renderWithClient(<App />);
+
+  expect(await screen.findByRole("heading", { name: "What happens next" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Find jobs/ })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Find companies, then jobs" })).toBeNull();
+});
+
+test("a run that ends with an error says so instead of showing success", async () => {
+  fakeServer();
+  installStreams();
+  const { container } = renderWithClient(<App />);
+  await screen.findByText("Mobile Team Lead");
+
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  FakeEventSource.last!.emit("done", { code: 1, summary: null });
+
+  const status = await screen.findByText("The run failed — try again.");
+  expect(status.className).toMatch(/bad/);
+  expect(container.querySelector("#searchStatus")).toBe(status);
+});
+
+test("a lost connection is reported and the button comes back", async () => {
+  fakeServer();
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText("Mobile Team Lead");
+
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  FakeEventSource.last!.fail();
+
+  expect(await screen.findByText("Connection lost — try again.")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Find jobs" }) as HTMLButtonElement).disabled).toBe(
+    false,
+  );
+});
+
+test("Stop asks the engine to stop and waits for it to confirm", async () => {
+  fakeServer();
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText("Mobile Team Lead");
+
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  const source = FakeEventSource.last!;
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+
+  // The stream stays open until the run actually ends, so a second run cannot
+  // start against a worker that is still winding down.
+  expect(source.stopped).toBe(true);
+  expect(source.closed).toBe(false);
+  expect(await screen.findByText("Stopping…")).toBeTruthy();
+  expect(
+    (screen.getByRole("button", { name: /Searching/ }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+
+  source.emit("done", { code: 1, summary: null, error: "cancelled" });
+  expect(await screen.findByText("Stopped — results may be partial.")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Find jobs" }) as HTMLButtonElement).disabled).toBe(
+    false,
+  );
+});
+
+test("a failed run names its reason instead of pointing at a log", async () => {
+  fakeServer();
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText("Mobile Team Lead");
+
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  FakeEventSource.last!.emit("done", {
+    code: 1,
+    summary: null,
+    error: "no model key configured",
+  });
+
+  const status = await screen.findByText("The run failed: no model key configured");
+  expect(status.className).toMatch(/bad/);
+});

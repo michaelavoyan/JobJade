@@ -1,0 +1,304 @@
+# The local-first site
+
+The page is a static site. There is no server, no account and no database
+outside the browser. Everything the product knows lives in the browser profile
+that opened it.
+
+## Run it
+
+```bash
+npm install
+npm run dev:web      # http://127.0.0.1:5174
+npm run build:web    # dist/web
+npm run preview:web  # serve the build with the required headers
+```
+
+The deployed site is <https://jobjade.com>. Deployment
+is a `v*` tag; see [`DEPLOY.md`](./DEPLOY.md).
+
+The dev and preview servers set `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp`. SQLite's OPFS filesystem needs
+that isolation. On a static host, copy `src/web/public/_headers` (Netlify,
+Cloudflare Pages) or set the same two headers; a host that cannot set them
+cannot run this build.
+
+## Themes
+
+Two palettes share one set of tokens, so a component names an intent and not a
+colour: surfaces (`--bg`, `--panel`, `--panel-2`, `--border`, `--hover`), text
+(`--text`, `--muted`, `--reason`, `--link`), brand (`--accent`, `--on-accent`,
+`--mark-bg`, `--on-brand`) and status (`--good`, `--bad`, `--warn`, `--danger`).
+
+- **Dark — Indigo ink.** A deep indigo-black page (`#0b0d17`) with navy panels (`#141829`, `#1c2238`), hairline borders (`#2a3252`) and periwinkle controls (`#8e9bff`) carrying near-black text. Status colours are mint (`#58d6a5`), amber (`#f0c266`) and coral (`#c97a8a`).
+- **Light — Reference blue-gray.** A light blue-gray page (`#ebf2f8`) with white cards (`#ffffff`), hairline borders (`#c5d2e0`) and indigo (`#4453c8`) carrying white text. Status colours are `#0b7a4b`, `#8a5b00` and `#b24a5c`.
+- Cards use the band as a 4px left rule and keep the score in ink; 80+ earns **Best fit**. **Applied** carries a quiet green tint and **Skip** a quiet red one; both pass AA in both themes.
+
+Every button, input and card reads from those tokens. Buttons have four
+different looks in both themes (enabled, hover, pressed, disabled), and a busy
+button keeps the accent instead of looking switched off. Focus is a ring
+(`--focus-ring`), not only a border swap. Text contrast is checked against WCAG
+AA for the text and status pairs; disabled text is deliberately quieter.
+
+While a run replaces the list, the previous cards fade but stay readable:
+`--stale-opacity` is `.55` in dark and `.72` in light, because a uniform 35%
+fade on white read as a broken page rather than as stale results. The light
+surfaces follow the reference: body `#ebf2f8`, header, footer and panels
+`#ffffff`, border `#ccd8e4`.
+
+The icon (`favicon.svg`, `docs/icon.svg`) and the mobile browser chrome (`theme-color`) use the same indigo-to-violet brand gradient. The script size job still enforces the 300 KB uncompressed budget.
+
+## First open
+
+A first-visit guide opens once, remembered in `localStorage` (`jobjade.guide.v1`). It covers the three steps and what stays in the browser; **Get started**, Escape or the backdrop dismisses it. It reopens from the footer **How it works** button or **Settings → About → How it works**. The page also explains itself where the visitor is: the CV step with **What happens next** underneath (one-time company list build, then much faster searches), the first-run panel when a CV exists but no directory does, and the live status line while a run is in flight.
+
+The **What** step is read-only: the target and its tracks come from the run
+plan, which the model derives from the CV. There is no selector and no shipped
+catalog; a profile without a CV has no target and cannot run. The target is
+planned at the start of a run, so a fresh CV has no plan until the first run. A
+new CV rewrites the profile, so the scored cards are marked **outdated** until
+the next run replaces them.
+
+While a run is in flight the cards dim and the heading says **updating**; the
+new answer replaces them when it ends, and a failed run leaves the old ones.
+
+## Diagnostics
+
+The funnel counts, the reject reasons, the plan's tracks and exclusions and the
+CV's years line are the owner's diagnostics, not the product. The page asks
+`/debug` once per load; the Worker answers true only when `DEBUG_UI` is on and
+the caller's address is in `DEBUG_IPS`. See [`PROXY.md`](./PROXY.md).
+
+`./start.sh` (the optional Node page) uses the same gate.
+
+## The first run
+
+Before a CV there is one action, the drop zone, and the page says what the
+upload buys: **What happens next**, three steps — read the CV, build the company
+list once across the platforms the market enables (the page counts them; the
+names live in Settings) in about 15–20 minutes, then search and score much
+faster on later runs. **Where** and **Also open to** stay hidden until a CV has been
+read: before one there is nothing to decide. The field and the roles come from
+the CV; the country starts at the site's default and is the visitor's to change.
+The match pane promises matches rather than telling a visitor to press a button
+that is not there. When the site already has a shared company list, it also
+offers **Preview open roles**: the directory is imported, the postings are read
+and their titles and companies are listed — real jobs, no scores, no CV. The
+page says adding a CV scores the same postings. Without a shared list there is
+nothing to preview, so the action is not offered.
+
+On a fresh install with a CV and no directory the page shows a **first-run
+screen**: “Find companies, then jobs”, one sentence stating the wait and the
+platforms the market reads — 15–20 minutes, no postings — a start button, and the
+keep-tab-open/owner-cost note. The steps are not repeated here; they were
+already shown before the CV. **Start setup and search** runs the scan, then the
+search.
+
+The action first checks a shared snapshot of the public company list (cached per
+Cloudflare location for a day) and imports it when present, so a later visitor
+can skip the scan; importing it also replaces the first-run screen with the
+normal search. Otherwise it finds companies that hire for the candidate's kind
+of role — reading the CV, checking the public directory against the platforms
+the market enables,
+about 15–20 minutes, no postings, no scoring — then searches their open
+positions and scores them. The page says this before it starts, including that
+owner-funded access uses a large share of the daily limit.
+
+While the scan finishes, the result stays on screen for two seconds and the
+button is disabled, so a second start cannot overlap the chained search.
+
+The page renders structured progress, not log lines: `Finding companies — 142 of 909 names checked, 37 with open roles`, then `Reading job boards — 4 of 9 platforms, 1,210 postings so far`, then `Scoring postings — 800 of 3,163 checked`. The elapsed timer lives only in the run panel. Once ten companies exist, a second action appears — **Search the 37 companies found so far**.
+
+That action runs one interleaved search (`action=follow`): the companies already found are collected while the scoring plan is generated in parallel, then scored and shown while the directory sweep continues. If collection finishes first the status says `Preparing scoring for the companies found…`. Three workers then run at once — the sweep probes names, one collector fetches each batch of ten boards it finds, and one scoring worker consumes postings as they arrive. Only new postings are scored (`SCORE_NEW_ONLY`). The market sweep is left to **Refresh company list**. Stopping stops all workers.
+
+There is no separate step strip; the first-run screen and the live status carry the sequence. The directory line reads `221 companies in the directory · last checked 13 Dec` and is hidden while a run refreshes it. **Settings →
+Companies → Refresh company list** runs the same scan on demand. A non-empty directory from
+an import also enables search; the list is not required to be built by this
+page. If a run's tab is hidden, the page says a suspended tab can pause it.
+
+**Partial results.** With one model sample (the default), each scoring batch is saved as it completes and its `batch` event invalidates the job query, so matches appear before the run ends without polling. With `SCORE_SAMPLES` above one, the saved batch is a single sample rather than the combined score, so nothing is saved per batch and the list appears at the end.
+
+## Companies
+
+The page has no company management, and it does not need one. **A scan, not a
+search, builds the directory**: it asks the configured search provider for
+company career pages on the eight ATS domains, probes each board and keeps the
+ones that have open roles. Every city in the market is searched against every
+ATS domain, plus up to eight queries from the plan — about 632 searches per
+scan. `Find jobs` then collects from the stored boards and skips discovery; it
+runs the scan automatically only when no boards exist. There is no separate
+scan button: the prerequisite is part of the first search.
+
+A run is owned by the page, not by the component that starts it. The progress
+panel and **Stop** live above the wizard, so a scan started from Settings keeps
+running after that dialog closes, and a scan started before a CV still shows its
+progress. **Stop** aborts the request in flight, not only the next stage.
+
+**Settings → Companies** states the result — *"N companies in the directory. JobJade checks K platforms: …"* — and holds **Refresh company list**, which runs the same market sweep on demand. One note carries the cost: each city in the market on every platform with the search key, about 15 minutes, keeping companies with open roles in the field. It reports companies added and roles found, and the run panel shows progress.
+
+For Israel the run also reads a public company directory
+([israelhightech.com/directory](https://www.israelhightech.com/directory/)),
+skips names already in the directory, and probes the rest against every platform
+that can be addressed by a slug. The site's public anon key is read from its own
+bundle on each run; no key is stored in this repository. The list is read in
+full every run, so expect several minutes before collection starts.
+
+Owner mode always has a search key. A per-user install without one falls back to
+the global RemoteOK feed; the CLI can still build a directory
+(`discover-web`, `discover-list`, `discover -- <url>`) and **Import data** brings
+it in. Import lives in Settings in both modes, so owner mode has it too.
+
+## Where the data lives
+
+| Data | Place |
+|---|---|
+| jobs, scores, decisions, boards, constraints | SQLite in OPFS (`/config/jobs.db`) |
+| profile, market, run plan | YAML and JSON files in a virtual filesystem mirrored to IndexedDB |
+| settings and API keys | `/config/settings.json`, IndexedDB |
+| runs, digests, reports | virtual files; visible only through export |
+| backups | not files: **Settings → Export data** produces a zip |
+
+`navigator.storage.persist()` is requested at boot, but browsers may still
+evict. **Export before clearing site data.** The export contains the database
+and the YAML config; it deliberately excludes API keys.
+
+## Starting over
+
+**Settings → Your data → Clear data** deletes everything this browser holds — the CV, job history, scores, decisions, notes, keys and settings — after its own confirmation dialog. It removes the OPFS database and config, the IndexedDB mirror, stored settings and cached responses, strips the address filters (`min`, `q`, `remote`) and performs a fresh navigation rather than a reload, so no Matches value survives; the first-visit guide flag is cleared too. It cannot be undone; export first. Disabled while a run is in progress.
+
+## Privacy notice
+
+The page says where the data goes rather than asking for consent to a document
+nobody reads. Two places carry it:
+
+- a line under the CV drop zone: the CV stays in the browser, and reading it
+  sends the text to the model provider;
+- **Privacy** in the footer, which opens the same dialog as
+  **Settings → About**: the controller and contact, what is stored locally,
+  the model, search and public job-board/directory requests and when they
+  happen, that Cloudflare processes
+  request metadata and may set a security cookie during a bot challenge, that
+  there are no advertising or analytics cookies, provider
+  retention, the user rights, that clearing site data deletes
+  everything, and — in owner mode — that the site supplies the keys through a
+  proxy and pays for the requests.
+
+The dialog lives in `src/ui/components/Privacy.tsx`; the owner-mode sentence is
+rendered only when `settingsOn` is false.
+
+## Support
+
+**Support** in the footer and **Settings → About** open a voluntary dialog. The
+link goes to an external payment provider; the app sees no donor identity and
+stores no donation record. An after-value card appears once a month after an
+Applied or Interview decision, never after a skip, and only when the build sets
+`SUPPORT_URL`.
+
+Nothing is gated. The prompt is dismissible and rate-limited by
+`localStorage`. Cost protection for owner-funded runs is a separate Cloudflare
+rate limit, not a donation condition.
+
+## Terms of use
+
+**Terms** in the footer opens the binding terms: eligibility, acceptable use,
+no employment guarantee, AI output is advice rather than fact, third-party
+postings, the FSL license, disclaimers, liability and Israeli law. The same
+dialog is linked from **Settings → About**. It lives in
+`src/ui/components/Terms.tsx`; there is no account, so no acceptance flow —
+continued use is acceptance.
+
+This is product text, not legal review.
+
+## What runs where
+
+The React UI is unchanged. A worker hosts the engine and answers the same
+`/api/*` routes the old server did, so the page code did not need a second
+implementation. The browser's `fetch` and `EventSource` are bridged to that
+worker in `src/web/bridge.ts`.
+
+## Languages
+
+The header language picker shows flags and native names for English (default),
+Hebrew and Russian (`jobjade.locale.v1` in `localStorage`). Hebrew switches
+`<html>` to `dir="rtl" lang="he"`; Russian uses `lang="ru"`. Translations live
+in `src/ui/i18n/` with placeholders preserved; raw postings, company names and
+model reasons stay in their source language.
+
+## Appearance
+
+**Settings → Appearance** offers **System**, **Light** and **Dark**. The choice
+is stored in `localStorage` (`jobjade.theme.v1`), applied before the first
+render, and **System** follows the OS preference while the page is open. The
+light palette is a set of CSS variables; no rule is duplicated.
+
+## Settings
+
+One panel, opened from the header, with four sections:
+
+- Fixed title and footer around a scrolling body; Close and the save status are always visible. Escape closes Settings; from Clear data it closes only the reset dialog; focus returns to the opener.
+- **Model and search** — visible labels, Saved badges and Show/Hide toggles for keys; text fields save on blur, selects on change; the footer says **Saving…** then **Saved**. Owner mode has no fields.
+- **Companies** — directory size, platforms checked, sweep note and **Refresh company list**.
+- **Appearance** — System, Light or Dark.
+- **Your data** — export, import (with its own confirmation and clean navigation), red-tinted clear.
+- **About** — **How it works**, privacy notice, terms, support.
+
+## Providers
+
+In per-user mode the page calls providers directly, with the user's own keys.
+In owner mode (`IS_SETTINGS_ON=false`) model and search calls go to `/api/llm`
+and `/api/search` on the Cloudflare Worker, which adds the owner key; see
+[`PROXY.md`](./PROXY.md). The provider list is the same:
+
+- Greenhouse, Lever, Ashby, Comeet, SmartRecruiters, RemoteOK, the company
+  directory and its Supabase endpoint: CORS allowed
+- Workable's country feed, HiBob, Workday, and the SmartRecruiters, Workable and
+  HiBob slug probes: forwarded by the Worker's `/api/ats`, which is allowlisted,
+  adds HiBob's tenant header and forwards Workday's POST body
+- Serper, Google CSE: CORS allowed
+- OpenAI, Anthropic, DeepSeek: CORS allowed; Anthropic needs its
+  direct-browser header, which the client sends
+
+Adzuna and Jooble need keys that Settings does not collect, so they are
+CLI/self-hosted sources; Adzuna also has no Israeli coverage. There is no
+JobJade application server; the Worker relays model, search and the allowlisted
+ATS hosts, and stores nothing.
+
+## Importing a `.env`
+
+Settings → **Import .env** reads the file in the page; nothing is uploaded.
+The picker accepts any file, because `.env` has no registered extension and an
+extension filter can hide it. If your file manager hides dotfiles, show hidden
+files first (Cmd+Shift+. on macOS).
+It imports:
+
+- one model key, with the same precedence as the local server: Anthropic,
+  OpenCode Go, DeepSeek, OpenAI
+- `LLM_MODEL`
+- search: Serper, or Google with both `GOOGLE_API_KEY` and `GOOGLE_CSE_ID`
+
+Other names are reported and ignored. `BRAVE_API_KEY` and the Adzuna keys are
+among them: those providers are not available from a browser origin. If several
+model keys are present, the highest-precedence one is used and the others are
+named in the note.
+
+The values are stored in this browser, like keys typed by hand.
+
+## Moving an existing installation
+
+Zip the contents of `config/` — `jobs.db`, `profile.yaml`, `market.yaml`,
+`run-plan.json` — and use **Import data** in Settings. The import replaces the
+browser database and config; API keys are not included and must be entered
+again.
+
+## What is gone, on purpose
+
+- the daily scheduler and the agent: a closed tab runs nothing
+- the CLI: the page is the interface
+- server-side backups: export is the backup
+
+## Limits
+
+- clearing site data deletes everything
+- browser quota and eviction vary; keep an export
+- API keys are readable by any script on the origin; the site loads no
+  third-party scripts, but an XSS would expose them
+- no cross-device sync

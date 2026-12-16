@@ -1,0 +1,194 @@
+# Israel market configuration.
+# Selected at setup with: npm run init -- --market il
+#
+# Every run also reads the public Israeli company directory and probes names
+# against the ATS platforms; see docs/DECISIONS.md, decision 49.
+#
+# Everything country-specific lives in a market file. A second country is
+# another file like this one, not a code change.
+
+country: IL
+currency: ILS
+comp_period: month          # Israeli salaries are quoted monthly gross
+country_names:
+  - "Israel"
+  - "ישראל"
+
+# Every string that represents a currency in a posting. Salary parsing is
+# driven entirely by this table, so a second country adds markers, not code.
+currency_markers:
+  ILS: ["₪", 'ש"ח', "ש״ח", "ils", "nis", "שקל", "שקלים"]
+  USD: ["$", "usd"]
+  EUR: ["€", "eur"]
+
+sources:
+  # Only platforms with a public API. The Israeli boards have none and are not
+  # scraped — see docs/DECISIONS.md, decision 6.
+  comeet:
+    enabled: true
+    note: "Official Careers API. Dominant ATS for Israeli tech."
+  greenhouse:
+    enabled: true
+  lever:
+    enabled: true
+  ashby:
+    enabled: true
+  remoteok:
+    enabled: true
+    note: "Global remote feed. Noisy; the model sorts it out."
+  workable:
+    enabled: true
+    note: "Global feed, filtered by the market country."
+  hibob:
+    enabled: true
+    note: "Per-tenant JSON through the Worker route; header required."
+  smartrecruiters:
+    enabled: true
+    note: "Per-tenant public API. Browser-readable, no header."
+  workday:
+    enabled: true
+    note: "Per-tenant POST through the Worker route; discovery reads *.myworkdayjobs.com."
+  jooble:
+    enabled: false
+    note: "Aggregated keyword feed. Set JOOBLE_KEY, then enable it here."
+  adzuna:
+    enabled: false
+    note: "No Israeli coverage; the API covers 16 other markets."
+
+# Postings matching these are dropped outright when
+# profile.authorization_must_pass is true.
+clearance_patterns:
+  - "סיווג ביטחוני"
+  - "אזרחות ישראלית"
+  - "אזרח/ית ישראל"
+  - "security clearance"
+  - "israeli citizenship"
+  - "citizenship required"
+
+# Seniority traps common in the Israeli market.
+exclude_title_patterns:
+  - "\\bintern\\b"
+  - "\\bjunior\\b"
+  - "\\bstudent\\b"
+  # Hebrew letters are not word characters in a JS regex, so \b never matches
+  # them; a plain phrase is the honest pattern.
+  - "מתמחה"
+  - "ג'וניור"
+
+# Used only for the Hebrew/no-latin fallback during location matching.
+city_aliases:
+  "Bnei Brak": "Bnei Brak"
+  "Givatayim": "Givatayim"
+  "Haifa": "Haifa"
+  "Herzliya": "Herzliya"
+  "Holon": "Holon"
+  "Jerusalem": "Jerusalem"
+  "Netanya": "Netanya"
+  "Petah Tikva": "Petah Tikva"
+  "Ra'anana": "Ra'anana"
+  "Ramat Gan": "Ramat Gan"
+  "Rehovot": "Rehovot"
+  "Tel Aviv": "Tel Aviv"
+  "Acre": "Acre"
+  "Afula": "Afula"
+  "Arad": "Arad"
+  "Arraba": "Arraba"
+  "Ashdod": "Ashdod"
+  "Ashkelon": "Ashkelon"
+  "Baqa al-Gharbiyye": "Baqa al-Gharbiyye"
+  "Bat Yam": "Bat Yam"
+  "Be'er Ya'akov": "Be'er Ya'akov"
+  "Beersheba": "Beersheba"
+  "Beit She'an": "Beit She'an"
+  "Beit Shemesh": "Beit Shemesh"
+  "Dimona": "Dimona"
+  "Eilat": "Eilat"
+  "El'ad": "El'ad"
+  "Ganei Tikva": "Ganei Tikva"
+  "Giv'at Shmuel": "Giv'at Shmuel"
+  "Hadera": "Hadera"
+  "Harish": "Harish"
+  "Hod HaSharon": "Hod HaSharon"
+  "Kafr Qara": "Kafr Qara"
+  "Kafr Qasim": "Kafr Qasim"
+  "Karmiel": "Karmiel"
+  "Kfar Saba": "Kfar Saba"
+  "Kfar Yona": "Kfar Yona"
+  "Kiryat Ata": "Kiryat Ata"
+  "Kiryat Bialik": "Kiryat Bialik"
+  "Kiryat Gat": "Kiryat Gat"
+  "Kiryat Malakhi": "Kiryat Malakhi"
+  "Kiryat Motzkin": "Kiryat Motzkin"
+  "Kiryat Ono": "Kiryat Ono"
+  "Kiryat Shmona": "Kiryat Shmona"
+  "Kiryat Yam": "Kiryat Yam"
+  "Lod": "Lod"
+  "Ma'alot-Tarshiha": "Ma'alot-Tarshiha"
+  "Maghar": "Maghar"
+  "Migdal HaEmek": "Migdal HaEmek"
+  "Modi'in-Maccabim-Re'ut": "Modi'in-Maccabim-Re'ut"
+  "Nahariya": "Nahariya"
+  "Nazareth": "Nazareth"
+  "Nesher": "Nesher"
+  "Ness Ziona": "Ness Ziona"
+  "Netivot": "Netivot"
+  "Nof HaGalil": "Nof HaGalil"
+  "Ofakim": "Ofakim"
+  "Or Akiva": "Or Akiva"
+  "Or Yehuda": "Or Yehuda"
+  "Qalansawe": "Qalansawe"
+  "Rahat": "Rahat"
+  "Ramat HaSharon": "Ramat HaSharon"
+  "Ramla": "Ramla"
+  "Rishon LeZion": "Rishon LeZion"
+  "Rosh HaAyin": "Rosh HaAyin"
+  "Safed": "Safed"
+  "Sakhnin": "Sakhnin"
+  "Sderot": "Sderot"
+  "Shefa-Amr": "Shefa-Amr"
+  "Tamra": "Tamra"
+  "Tayibe": "Tayibe"
+  "Tiberias": "Tiberias"
+  "Tira": "Tira"
+  "Tirat Carmel": "Tirat Carmel"
+  "Umm al-Fahm": "Umm al-Fahm"
+  "Yavne": "Yavne"
+  "Yehud-Monosson": "Yehud-Monosson"
+  "Yokneam Illit": "Yokneam Illit"
+
+# A remote posting restricted to one of these regions is not remote for a
+# candidate in this market. "Worldwide" / "anywhere" overrides the list.
+remote_deny_regions:
+  - "united states"
+  - "usa"
+  - "u.s."
+  - "us only"
+  - "us-based"
+  - "canada"
+  - "emea"
+  - "apac"
+  - "latam"
+  - "europe"
+  - "united kingdom"
+  - "india"
+  - "germany"
+  - "poland"
+  - "brazil"
+  - "singapore"
+  - "australia"
+  - "japan"
+  - "portugal"
+  - "spain"
+  - "ireland"
+  - "netherlands"
+  - "france"
+  - "sweden"
+  - "denmark"
+  - "norway"
+  - "finland"
+  - "switzerland"
+  - "italy"
+  - "cyprus"
+  - "greece"
+  - "uae"
+  - "turkey"

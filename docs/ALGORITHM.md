@@ -1,0 +1,167 @@
+# The run, in pseudocode
+
+`Find jobs` on the site and `npm run run` in the CLI execute the same function.
+This is the whole algorithm, in order, with no framework detail. The code is the
+authority; this page is for reading.
+
+On the site, step 3 runs as a separate **SCAN** action; `FIND JOBS` sets
+`SKIP_COMPANY_LIST=1` and `SKIP_DISCOVERY=1`, so a search never scans.
+
+```text
+RUN(db):
+
+  runId = startRun()
+
+  ── 1. PLAN ──────────────────────────────────────────────
+  profile = loadProfile()
+  market  = loadMarket()
+  key     = hash(profile, market, cities, enabledAdapters)
+
+  if storedPlan exists AND meta.plan.key == key AND REPLAN != 1:
+      plan = storedPlan                      # same inputs, same prompt: reuse it
+  else:
+      plan = MODEL.plan(profile, market, capabilities = all adapters)
+      savePlan(plan); meta.plan.key = key
+
+  require plan exists, else abort          # no target, no run
+
+  ── 2. BACKUP ────────────────────────────────────────────
+  if decisions or learning_constraints changed since the last backup
+     OR last backup older than 7 days
+     OR no snapshot exists:
+       VACUUM INTO one snapshot; keep only the newest
+
+  ── 3. GROW THE DIRECTORY (scan action, or a full run) ───
+  if DISCOVER_ON_RUN:
+      names = Wikipedia categories
+      probe unseen names; add verified boards; remember attempts
+
+  if COMPANY_LIST and market.country == "IL":
+      companies = GET israelhightech.com/directory   # anon key read from its bundle
+      for each name not already in boards and not probed in the last 7 days:
+          probe Greenhouse, Ashby, Lever, SmartRecruiters, Workable, HiBob
+          store each board as it is found (batches of 10), so a sweep stopped
+          early still leaves a usable directory
+          using slug candidates from the name and its domain
+          add boards that report at least one open role
+          remember the attempt
+
+  ── 4. COLLECT ───────────────────────────────────────────
+  COLLECT():
+
+      # 4a. search-driven discovery (skipped after an explicit scan)
+      if a search provider is configured and SKIP_DISCOVERY != 1:
+          queries = every city × ATS domain      # the full sweep, every run
+                    + plan.discovery.queries     # the model's extra targets
+          urls = SCHEDULED(queries, key = "search")  # starts at 4, adapts to 429s
+          candidates = unique(parseAtsUrl(urls))
+          for each candidate in SCHEDULED(key = "ats:<host>"):
+              probe the board; keep it if it has open roles in the chosen bands
+          store new boards
+
+      revive boards that were disabled but still hold postings
+      companies = every enabled board
+      adapters  = every enabled source, plus keyless defaults
+      keywords  = plan.field.label + plan.track labels
+
+      for each adapter in PARALLEL:
+          companies for that adapter are fetched in parallel under the
+          `company` key, capped per ATS host
+          jobs += adapter.fetch(companies of that source, market, keywords)
+          if the adapter is company-scoped:
+              mark its postings not seen this run as inactive
+
+      upsert jobs:
+          same id  → update
+          new id   → insert
+      return counts and source errors
+
+  ── 5. SCORE EVERY POSTING ───────────────────────────────
+  SCORE():
+
+      DELETE scores, rejects                 # no reuse: this run's judgement only
+      jobs = every active posting
+
+      for batches of 20 jobs, 4 batches in flight:
+          prompt = rubric + contract + profile + tracks + learning + jobs
+          reply  = MODEL(prompt)
+          for each job × track:
+              store score 0..100 + reasons + flags
+
+      # A deterministic prefilter drops wrong-country postings, plan-excluded
+      # titles, duplicates and below-floor pay before the model, recording each
+      # reason in `rejects`. Survivors are ordered best-signal first.
+      # 0 = "not for this candidate": stored, never listed
+
+  ── 6. DIGEST (optional output) ──────────────────────────
+  matches = active, undecided jobs with score ≥ MIN_SCORE (default 65)
+  write a markdown digest from the best 15
+  push to Telegram if configured
+
+  ── 7. LEDGER ────────────────────────────────────────────
+  record board yield
+  retire a board only when its feed returned nothing for 14 runs
+  finishRun(summary)
+
+  return summary
+```
+
+## What a run costs
+
+- **Discovery:** about 632 search calls (every city × eight ATS domains) plus the
+  plan's extra queries, four in flight.
+- **Company directory:** one request for the public list, then a probe per unseen
+  name against every platform the market enables (the page names them); roughly
+  six minutes.
+- **Collection:** one request per board, plus description requests for Workday
+  and SmartRecruiters.
+- **Scoring:** one model call per 40 active postings, four starting calls in flight. Every
+  survivor of the deterministic prefilter is scored, every run.
+
+Knobs: `SEARCH_CONCURRENCY` (1–8), `ATS_CONCURRENCY` (per host, 1–6),
+`WORKDAY_CONCURRENCY` (per tenant, 1–3), `COMPANY_CONCURRENCY`, `LLM_CONCURRENCY`
+(start only; there is no key ceiling), `GLOBAL_CONCURRENCY` (0 or unset = no fuse), `COMPANY_LIST`,
+`COMPANY_LIST_TTL_DAYS`, `SKIP_COMPANY_LIST`, `SKIP_DISCOVERY`, `DISCOVER_ON_RUN`, `BATCH_SIZE`,
+`SCORE_SAMPLES`, `MIN_SCORE`, `REPLAN`. The early search runs `follow`:
+collect existing boards while the plan is prepared, then sweep + collector +
+scorer concurrently; only new postings are scored.
+
+Every outbound call goes through one keyed scheduler. A 429 halves that key's
+limit and pauses only that key; successes raise it again. The scheduler never
+drops or reorders tasks on a healthy provider.
+
+The list is a separate query, not part of the run:
+
+```text
+LIST(min = 1, q = "", remote = false):
+
+  jobs = active postings
+         where best track score ≥ min
+         and no Applied/Skip decision
+         and title or company matches q
+         and (not remote OR the posting is remote)
+  order by score descending
+```
+
+Two invariants:
+
+1. The plan comes from the model, never from a field or keyword catalog.
+2. Every fetched posting reaches the model; only a score of 0 hides it.
+
+### Before the model
+
+A deterministic prefilter runs before any token is spent: an on-site posting in
+another country, a title the plan or the market excludes, a duplicate of an
+opening already queued, and a known pay floor below the candidate's are dropped
+and recorded in `rejects` with their reason. Everything else still gets a model
+verdict. The survivors are ordered best-signal-first (track title, market city,
+remote, freshness) so the first scoring batch is the best one.
+
+### Location
+
+Location is filtered by market and country during collection: the plan's
+`locationPolicy` and `market.yaml` decide which country's boards are read. There
+is no commute-radius filter, and the profile's `locations.allowed`/`regions`
+only feed the scoring prompt (when a CLI install fills them); they never remove a
+posting. The engine no longer warns about a missing radius.
+

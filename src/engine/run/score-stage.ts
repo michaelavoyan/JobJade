@@ -1,0 +1,332 @@
+import type { Db } from "../../storage/db.ts";
+import {
+  listBoards,
+  finishRun,
+  markEvaluated,
+  recordLearningRun,
+  recordRejects,
+  attemptedNames,
+  recordAttempts,
+  recordBoardYield,
+  reviveProductiveBoards,
+  saveScores,
+  getMeta,
+  setMeta,
+  saveShadowScores,
+  shadowedJobIds,
+  startRun,
+  stats,
+  topScored,
+  unscoredJobs,
+  upsertBoards,
+  upsertJobs,
+} from "../../storage/db.ts";
+import {
+  enabledTracksForFields,
+  fieldsForProfile,
+  loadMarket,
+  loadProfile,
+  loadTracks,
+  profileHash,
+} from "../config.ts";
+import { collect, enabledSourceNames, SOURCES } from "../ingest/index.ts";
+import { loadPlan, planInputKey, planRun, savePlan } from "../plan.ts";
+import { prefilterJobs } from "../filter/prefilter.ts";
+import { discoverBeforeRun } from "../auto-discover.ts";
+import { boardToCompany } from "../discovery.ts";
+import { combineScoreOutcomes } from "../score/merge.ts";
+import { scoreJobs } from "../score/rerank.ts";
+import type { ScoreRequest } from "../score/rerank.ts";
+import { provider } from "../score/llm.ts";
+import { discoverFromList } from "../discover-list.ts";
+import { BoundedQueue, withRetry } from "../run/queue.ts";
+import {
+  defaultOptions,
+  type RunEvents,
+  type RunMode,
+  type RunOptions,
+} from "../run/types.ts";
+import { israelHighTechCompanies, ISRAEL_HIGH_TECH_DIRECTORY } from "../company-list.ts";
+import { configureScheduler, scheduler } from "../concurrency.ts";
+import { buildLearning, hasLearning, LEARNING_VERSION, renderLearning } from "../learn.ts";
+import { renderDigest, writeDigest } from "../deliver/digest.ts";
+import { pushTelegram } from "../deliver/telegram.ts";
+import { configDir, log, nowIso, setRunSignal, warn } from "../util.ts";
+import { backupIfNeeded } from "../../storage/backup.ts";
+import { join } from "node:path";
+import type { Score, SourceError } from "../types.ts";
+
+/**
+ * The seams the run path is built from. Production passes nothing and gets the
+ * real implementations; tests pass stubs, which is why this file can now be
+ * exercised without a network, a model key or a real market.
+ */
+/** Thrown when the caller aborts a run; not a failure of the engine. */
+import { optionsOf, withDeps, type PipelineDeps } from "./deps.ts";
+
+export interface ScoreSummary {
+  evaluated: number;
+  eligible: number;
+  scored: number;
+  failed: number;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number;
+  rejectReasons: Record<string, number>;
+}
+
+/**
+ * Build or refresh the company directory only: no collection, no scoring.
+ * The page's first step uses this so the expensive scan is not part of every
+ * search.
+ */
+export async function runScore(
+  db: Db,
+  deps: Partial<PipelineDeps> = {},
+  call: { newOnly?: boolean } = {},
+): Promise<ScoreSummary> {
+  const d = withDeps(deps);
+  const options = optionsOf(d, "search");
+  d.events?.stage?.("score");
+  const profile = d.loadProfile();
+  const plan = loadPlan();
+  const tracks = plan
+    ? plan.tracks.filter((track) => track.enabled)
+    : enabledTracksForFields(d.loadTracks(), fieldsForProfile(profile));
+  const scheduled = plan ? { ...profile, field: plan.field.id } : profile;
+  const field = plan?.field;
+  const pHash = profileHash(scheduled, tracks);
+
+  // No score reuse. Every run re-filters and re-scores the whole directory, so
+  // a profile, track or prompt change is reflected in the same run. The stored
+  // rows are this run's result, not a cache of an earlier one.
+  //
+  // The exception is the second pass of an early search: the profile, tracks and
+  // prompt are the same, only new postings arrived. Wiping there would pay for
+  // every posting twice and churn the list the visitor is already reading.
+  if (!(call.newOnly ?? options.scoreNew)) {
+    db.prepare("DELETE FROM scores").run();
+    db.prepare("DELETE FROM rejects").run();
+    db.exec("UPDATE jobs SET evaluated = 0");
+  }
+
+  const jobs = unscoredJobs(db, 1_000_000);
+
+  // Deterministic gates before any token is spent: impossible locations,
+  // titles the plan excludes, duplicates and known pay floors. Everything that
+  // survives is still judged by the model.
+  const { keep, rejected } = prefilterJobs(jobs, {
+    plan,
+    profile,
+    market: d.loadMarket(),
+    tracks,
+  });
+  if (rejected.length) {
+    const track = tracks[0]?.key ?? "field";
+    recordRejects(
+      db,
+      rejected.map((entry) => ({
+        jobId: entry.job.id,
+        track,
+        reason: entry.reason,
+      })),
+    );
+    markEvaluated(
+      db,
+      rejected.map((entry) => entry.job.id),
+    );
+    log(`prefilter: ${rejected.length} posting(s) dropped without the model`);
+  }
+
+  const summary: ScoreSummary = {
+    evaluated: jobs.length,
+    eligible: keep.length,
+    scored: 0,
+    failed: 0,
+    tokensIn: 0,
+    tokensOut: 0,
+    costUsd: 0,
+    rejectReasons: rejected.reduce<Record<string, number>>((counts, entry) => {
+      counts[entry.reason] = (counts[entry.reason] ?? 0) + 1;
+      return counts;
+    }, {}),
+  };
+
+  if (!jobs.length) {
+    log("nothing new to score");
+    return summary;
+  }
+
+  // Every posting is judged by the model. A score of 0 means "not for this
+  // candidate" and is dropped; anything above it is shown, best first.
+  const requests: ScoreRequest[] = keep.map((job) => ({
+    job,
+    tracks: tracks.map((track) => track.key),
+  }));
+
+  markEvaluated(
+    db,
+    jobs.map((j) => j.id),
+  );
+
+  log(`evaluated ${summary.evaluated} posting(s) · every one is scored`);
+
+  if (!requests.length) return summary;
+
+  if (!d.provider()) {
+    warn("no LLM key configured — filtering only, nothing scored.");
+    warn("set ANTHROPIC_API_KEY or OPENAI_API_KEY in .env");
+    return summary;
+  }
+
+  const learning = buildLearning(db, scheduled, tracks);
+  // Constraints or preferences alone are learning too: a confirmed note must
+  // reach the scorer even before there are enough labels for examples.
+  const usingLearning = hasLearning(learning, tracks.map((t) => t.key));
+  if (usingLearning) {
+    const parts: string[] = [];
+    if (learning.applied || learning.skipped) {
+      parts.push(`${learning.applied} applied and ${learning.skipped} skipped postings`);
+    }
+    if (learning.constraints.length) {
+      parts.push(`${learning.constraints.length} confirmed constraint(s)`);
+    }
+    log(`learning from ${parts.join(" and ")}`);
+  }
+
+  // One sample is the default. Two halves the model's run-to-run noise at
+  // twice the cost, which is the user's trade to make, not a silent default.
+  const samples = Math.min(3, Math.max(1, options.samples));
+  const scoreOptions = {
+    // Every posting is scored, so the batching is what keeps a run finite.
+    batchSize: options.batchSize,
+    concurrency: options.concurrency,
+    learning: usingLearning ? learning : undefined,
+    field,
+    signal: options.signal,
+    onProgress: (done: number, total: number) => {
+      d.events?.progress?.({ stage: "score", done, total });
+      if (done === total || done % 500 === 0) log(`scoring: ${done}/${total}`);
+    },
+    // Partial results only make sense for a single sample: with more, the saved
+    // batch is one sample rather than the combined score, so the page would show
+    // a value the run then replaces.
+    onBatch: samples === 1 ? (scores: Score[], model: string, learned: boolean) => {
+      // Save each batch so the page can list matches while the run continues.
+      if (learned) {
+        saveScores(db, scores, model, pHash, {
+          variant: "learned",
+          learningAt: nowIso(),
+          version: LEARNING_VERSION,
+        });
+      } else {
+        saveScores(db, scores, model, pHash);
+      }
+    } : undefined,
+  };
+
+  const scoreWithSamples = async (
+    reqs: typeof requests,
+    opts: Parameters<typeof scoreJobs>[3],
+  ) => {
+    if (samples === 1) return d.scoreJobs(reqs, tracks, scheduled, opts);
+    const runs = [];
+    for (let i = 0; i < samples; i++) {
+      runs.push(await d.scoreJobs(reqs, tracks, scheduled, opts));
+    }
+    return combineScoreOutcomes(runs);
+  };
+
+  const outcome = await scoreWithSamples(requests, scoreOptions);
+
+  // A bounded shadow pass: the same postings scored without learning, so the
+  // comparison in `eval` has something to compare against. Off unless enabled,
+  // because it doubles the cost of the postings it touches. Only postings that
+  // really were scored with learning are worth a baseline twin.
+  const shadowCount = outcome.learnedJobIds.size ? options.learningShadow : 0;
+  if (shadowCount > 0 && outcome.scores.length) {
+    // Prefer postings that have no baseline twin yet. Taking the first N every
+    // run would shadow the same ten forever, and the comparison needs twenty
+    // pairs before it may report an interval.
+    const alreadyShadowed = new Set(shadowedJobIds(db, LEARNING_VERSION));
+    const learnedRequests = requests.filter((r) => outcome.learnedJobIds.has(r.job.id));
+    const shadowRequests = [
+      ...learnedRequests.filter((r) => !alreadyShadowed.has(r.job.id)),
+      ...learnedRequests.filter((r) => alreadyShadowed.has(r.job.id)),
+    ].slice(0, shadowCount);
+    if (shadowRequests.length) {
+      const shadowOptions = {
+        // A shadow twin is a comparison sample, not a full pass.
+        batchSize: 6,
+        concurrency: 1,
+      };
+      const baseline = await scoreWithSamples(shadowRequests, shadowOptions);
+
+      if (baseline.scores.length) {
+        saveShadowScores(db, baseline.scores, baseline.model, LEARNING_VERSION);
+        log(`shadow-scored ${baseline.scores.length} posting(s) without learning`);
+      }
+    }
+  }
+
+  if (usingLearning && outcome.scores.length && !outcome.learnedJobIds.size) {
+    warn(
+      "nothing learned applies to the tracks in this batch; every score was written as baseline",
+    );
+  }
+
+  if (outcome.scores.length) {
+    // Split the run: a batch whose prompt carried no learned evidence is a
+    // baseline score and must not be counted in the comparison.
+    const learnedScores = outcome.scores.filter((s) => outcome.learnedJobIds.has(s.jobId));
+    const baselineScores = outcome.scores.filter((s) => !outcome.learnedJobIds.has(s.jobId));
+    if (baselineScores.length) {
+      saveScores(db, baselineScores, outcome.model, pHash);
+    }
+    if (learnedScores.length) {
+      saveScores(db, learnedScores, outcome.model, pHash, {
+        variant: "learned",
+        learningAt: nowIso(),
+        version: LEARNING_VERSION,
+      });
+    }
+
+    if (learnedScores.length) {
+      // The exact block that reached the model, so a past score can be
+      // explained rather than guessed at.
+      recordLearningRun(db, {
+        labels: learning.applied + learning.skipped,
+        version: LEARNING_VERSION,
+        payload: renderLearning(
+          learning,
+          tracks.map((t) => t.key),
+        ),
+      });
+    }
+  }
+  if (samples > 1 && "spread" in outcome) {
+    log(
+      `averaged ${samples} samples · mean distance from the reported score ` +
+        `${(outcome as { spread: number }).spread} points`,
+    );
+  }
+  summary.scored = new Set(outcome.scores.map((s) => s.jobId)).size;
+  summary.failed = outcome.failed.length;
+  summary.tokensIn = outcome.tokensIn;
+  summary.tokensOut = outcome.tokensOut;
+  summary.costUsd = outcome.costUsd;
+
+  const costNote =
+    outcome.allowanceUsd > 0
+      ? `$${outcome.allowanceUsd.toFixed(4)} of plan allowance`
+      : `~$${outcome.costUsd.toFixed(3)}`;
+
+  log(
+    `scored ${summary.scored} posting(s)${summary.failed ? `, ${summary.failed} failed` : ""} ` +
+      `· ${outcome.tokensIn + outcome.tokensOut} tokens · ${costNote}`,
+  );
+  for (const f of outcome.failed.slice(0, 5)) warn(`  ${f.job.company} — ${f.job.title}: ${f.reason}`);
+
+  return summary;
+}
+

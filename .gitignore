@@ -1,0 +1,15 @@
+node_modules/
+.env
+.DS_Store
+config/
+out/
+*.log
+
+runs/
+graphify-out/
+
+dist/
+
+# wrangler dev: local Worker state and local secrets
+.wrangler/
+.dev.vars

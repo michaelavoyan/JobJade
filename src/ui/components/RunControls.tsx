@@ -1,0 +1,311 @@
+import { useEffect, useRef, useState } from "react";
+import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { RunDone } from "../../shared/api.ts";
+import { api } from "../api/client.ts";
+import { useRunStream } from "../hooks/useRunStream.ts";
+import { keys } from "../state/queries.ts";
+import { useDebugStore } from "../state/debug.ts";
+import { setCancelHook } from "../run/session.ts";
+import { useRunStore } from "../state/run.ts";
+import { progressLine, stageLine } from "./progressText.ts";
+import { tGlobal } from "../i18n/index.ts";
+import { useI18n } from "../i18n/index.ts";
+
+/** The funnel, in one line: what was fetched, filtered, scored, skipped. */
+/** A discovery sweep reports companies, not postings. */
+export function describeDiscovery(done: RunDone): string {
+  if (done.error === "cancelled") return tGlobal("Stopped.");
+  if (done.code !== 0) return tGlobal("Discovery failed — see the log.");
+  const summary = done.summary;
+  const added = summary?.added ?? 0;
+  const roles = summary?.matchedRoles ?? 0;
+  const companies = tGlobal("{count} new companies", { count: added.toLocaleString() });
+  return roles ? `${companies} · ${tGlobal("{count} roles in your field", { count: roles.toLocaleString() })}` : companies;
+}
+
+/** Runs are minutes long; say how many. */
+function took(seconds?: number | null): string {
+  if (!seconds || seconds < 1) return "";
+  const total = Math.round(seconds);
+  return total >= 60 ? `${Math.floor(total / 60)}m ${total % 60}s` : `${total}s`;
+}
+
+export function describeRun(done: RunDone, debug: boolean): string {
+  if (done.error === "cancelled") return tGlobal("Stopped — results may be partial.");
+  if (done.code !== 0) {
+    // The reason, not a pointer to a log a visitor cannot open.
+    const reason = (done.error ?? "").trim().replace(/^run failed:\s*/i, "");
+    return reason ? `The run failed: ${reason.slice(0, 160)}` : tGlobal("The run failed — try again.");
+  }
+  const summary = done.summary;
+  if (!debug) {
+    const seconds = took(summary?.seconds);
+    // A follow run found companies and then searched them: say both, including
+    // "no more", so twelve minutes of sweeping does not read as nothing.
+    if (summary?.added != null) {
+      const added = summary.added;
+      const collected = summary.collected ?? 0;
+      const scored = summary.scored ?? 0;
+      return (
+        tGlobal("Found {added} more companies · {collected} postings · {scored} scored.", { added: added.toLocaleString(), collected: collected.toLocaleString(), scored: scored.toLocaleString() }) +
+        (seconds ? ` ${tGlobal("Took {seconds}.", { seconds })}` : "")
+      );
+    }
+    const read =
+      summary?.collected != null
+        ? ` ${summary.sources
+            ? tGlobal("{count} postings read from {sources} sources.", { count: summary.collected.toLocaleString(), sources: summary.sources })
+            : tGlobal("{count} postings read.", { count: summary.collected.toLocaleString() })}`
+        : "";
+    return `${tGlobal("Done.")}${read || ` ${tGlobal("Your matches are on the right.")}`}${seconds ? ` ${tGlobal("Took {seconds}.", { seconds })}` : ""}`;
+  }
+  if (!summary) return tGlobal("Done. Your matches are on the right.");
+  const parts: string[] = [];
+  if (summary.collected) parts.push(`${summary.collected} collected`);
+  if (summary.evaluated) parts.push(`${summary.evaluated} checked`);
+  if (summary.scored != null) parts.push(`${summary.scored} scored`);
+  const seconds = took(summary.seconds);
+  const sources = summary.sources ? ` · ${summary.sources} source${summary.sources === 1 ? "" : "s"}` : "";
+  if (!parts.length) return tGlobal("Done. Your matches are on the right.");
+  return parts.join(" · ") + sources + (seconds ? ` · took ${seconds}` : "");
+}
+
+export function describeScan(done: RunDone): string {
+  if (done.error === "cancelled") return tGlobal("Stopped.");
+  if (done.code !== 0) {
+    const reason = (done.error ?? "").trim();
+    return reason ? `The scan failed: ${reason.slice(0, 160)}` : tGlobal("The scan failed — try again.");
+  }
+  const added = done.summary?.added ?? 0;
+  const roles = done.summary?.matchedRoles ?? 0;
+  return tGlobal("{count} new companies", { count: added.toLocaleString() }) +
+    (roles ? ` · ${tGlobal("{count} roles in your field", { count: roles.toLocaleString() })}` : "");
+}
+
+export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
+  const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
+  const queryClient = useQueryClient();
+  const { run, status, cancel } = useRunStream();
+  const { t } = useI18n();
+  const label = useRunStore((store) => store.label);
+  const progress = useRunStore((store) => store.progress);
+  const stage = useRunStore((store) => store.stage);
+  const kind = useRunStore((store) => store.kind);
+  const running = status === "running";
+  // A profile file can exist before a CV is uploaded; the CV is what the run needs.
+  const hasProfile = Boolean(state.data?.profile?.cvFile);
+  const llmReady = Boolean(state.data?.llm.configured);
+  const debug = useDebugStore((store) => store.debug);
+  // A CV upload rewrites the profile and the plan; a run started mid-way would
+  // score against the half-written one.
+  const uploading = useIsMutating({ mutationKey: ["profile"] }) > 0;
+  // The company list can take minutes; show the last progress line, not a
+  // generic "Working…" that looks stuck.
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    if (!running) {
+      setHidden(false);
+      return;
+    }
+    const onVisibility = () => setHidden(document.visibilityState === "hidden");
+    onVisibility();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [running]);
+
+  const [scanning, setScanning] = useState(false);
+  // Between the scan's result and the chained search the page is idle but must
+  // not accept a second start.
+  const [chaining, setChaining] = useState(false);
+  const chainTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The scan was stopped on purpose so the search can start on what it found.
+  const stopForSearch = useRef(false);
+
+  useEffect(
+    () => () => {
+      if (chainTimer.current) clearTimeout(chainTimer.current);
+    },
+    [],
+  );
+  const boards = state.data?.boards ?? 0;
+  const hasBoards = boards > 0;
+  const postings = state.data?.stats.jobs ?? 0;
+  const lastScan = state.data?.lastScan ?? null;
+  // A search has already run if postings exist, even when the directory was
+  // lost: that is not a first run and must not be explained as one.
+  const showSetup = hasProfile && !hasBoards && postings === 0;
+  const sourceCount = state.data?.sources.length ?? 0;
+
+  function startSearch() {
+    setScanning(false);
+    setChaining(false);
+    run("/api/run?action=run", t("Collecting postings…"), (done) =>
+      describeRun(done, debug),
+    );
+  }
+
+  // The early search: the companies already found are searched at once, and
+  // the sweep continues inside the same run, adding each new batch as it lands.
+  function startFollow() {
+    setScanning(false);
+    setChaining(false);
+    run("/api/run?action=follow", t("Searching the companies found so far…"), (done) =>
+      describeRun(done, debug),
+    );
+  }
+
+  // Stopping during the handover cancels the pending start.
+  const clearChain = () => {
+    if (chainTimer.current) clearTimeout(chainTimer.current);
+  };
+  useEffect(() => {
+    setCancelHook(clearChain);
+    return () => setCancelHook(null);
+  }, []);
+
+  const start = async () => {
+    if (hasBoards) {
+      startSearch();
+      return;
+    }
+    try {
+      // The signed index is verified before anything from it is imported.
+      const synced = await api.syncCompanies();
+      if (synced.boards > 0) {
+        await queryClient.invalidateQueries({ queryKey: keys.state });
+        startSearch();
+        return;
+      }
+    } catch {
+      /* no verified index: scan as before */
+    }
+    setScanning(true);
+    run("/api/run?action=scan", t("Finding companies for your CV…"), (done) => {
+      setScanning(false);
+      if (stopForSearch.current) {
+        stopForSearch.current = false;
+        setChaining(true);
+        void queryClient.invalidateQueries({ queryKey: keys.state }).then(() => {
+          chainTimer.current = setTimeout(startFollow, 300);
+        });
+        return t("Stopping the sweep to search the companies found so far…");
+      }
+      if (done.code === 0) {
+        // Let the user see what the scan bought before the search starts.
+        const added = done.summary?.added ?? 0;
+        setChaining(true);
+        chainTimer.current = setTimeout(startSearch, 2_000);
+        return added
+          ? t("{count} companies found. Starting the job search…", { count: added })
+          : t("Companies found. Starting the job search…");
+      }
+      return describeScan(done);
+    });
+  };
+
+  return (
+    <>
+      {showSetup ? (
+        <section className="first-run-screen" aria-labelledby="setup-title">
+          <p className="kicker">{t("Before the first search")}</p>
+          <h2 id="setup-title">{t("Find companies, then jobs")}</h2>
+          <p>
+            {t("Companies come first: the public directory{platforms} — 15–20 minutes, no postings. Then their open positions are searched and scored against your CV.", { platforms: sourceCount ? t(" across {count} platforms", { count: sourceCount }) : "" })}
+          </p>
+
+          <button
+            id="search"
+            type="button"
+            className={"primary big" + (running ? " busy" : "")}
+            disabled={!llmReady || running || chaining || uploading}
+            onClick={start}
+          >
+            {running && scanning ? (
+              <>
+                <span className="spinner" /> {t("Building…")}
+              </>
+            ) : chaining ? (
+              t("Starting the search…")
+            ) : (
+              t("Start setup and search")
+            )}
+          </button>
+          <p className="note">
+            {t("Keep this tab open; the run stops when it closes.")}
+            {ownerMode
+              ? ` ${t("The owner pays for these calls, so the first run uses a large share of the daily limit.")}`
+              : ""}
+          </p>
+        </section>
+      ) : (
+        <>
+          <button
+            id="search"
+            type="button"
+            className={"primary big" + (running ? " busy" : "")}
+            disabled={!hasProfile || !llmReady || running || chaining || uploading}
+            onClick={start}
+          >
+            {running && !scanning ? (
+              <>
+                <span className="spinner" /> {t("Searching…")}
+              </>
+            ) : chaining ? (
+              t("Starting the search…")
+            ) : (
+              t("Find jobs")
+            )}
+          </button>
+          {hasBoards && !running && !chaining ? (
+            <p className="note">
+              {t(boards === 1 ? "{count} company in the directory" : "{count} companies in the directory", { count: boards.toLocaleString() })}
+              {lastScan ? ` · ${t("last checked {date}", { date: new Date(lastScan).toLocaleDateString() })}` : ""}
+            </p>
+          ) : postings > 0 && !running && !chaining ? (
+            <p className="note">
+              {t("No company list stored. The next search rebuilds it first, then re-scores the {count} postings already in this browser.", { count: postings.toLocaleString() })}
+            </p>
+          ) : null}
+        </>
+      )}
+
+      <p
+        id="searchStatus"
+        className={"note" + (kind || (hasProfile && !llmReady) ? " bad" : "")}
+      >
+        {running
+          ? label === t("Stopping…")
+            ? label
+            : debug
+              ? label || stageLine(stage) || t("Working…")
+              : progressLine(progress) ?? stageLine(stage) ?? t("Working…")
+          : label
+            ? label
+            : !hasProfile
+              ? t("Add your CV first.")
+              : !llmReady
+                ? t("Add a model key in Settings before searching.")
+                : hasBoards || postings > 0
+                  ? ""
+                  : t("JobJade will find companies first.")}
+      </p>
+      {running && scanning && progress?.stage === "directory" && (progress.found ?? 0) >= 10 ? (
+        <button
+          type="button"
+          className="ghost"
+          onClick={() => {
+            stopForSearch.current = true;
+            cancel();
+          }}
+        >
+          {t("Search the {count} companies found so far", { count: progress.found ?? 0 })}
+        </button>
+      ) : null}
+      {running && hidden ? (
+        <p className="note bad">
+          {t("This tab is in the background. Keep it visible: a suspended tab can pause the run.")}
+        </p>
+      ) : null}
+    </>
+  );
+}
