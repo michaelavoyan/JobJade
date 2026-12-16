@@ -6,6 +6,7 @@ import { SettingsDialog } from "./SettingsDialog.tsx";
 import { useSupportStore } from "../state/support.ts";
 import { useI18n } from "../i18n/index.ts";
 import { LanguageMenu } from "./LanguageMenu.tsx";
+import { BrandMark } from "./BrandMark.tsx";
 
 export function Header({
   settingsOn = true,
@@ -36,7 +37,7 @@ export function Header({
   return (
     <header>
       <div className="brand">
-        <span className="mark">JJ</span>
+        <span className="mark"><BrandMark /></span>
         <div>
           <h1>JobJade</h1>
           <p id="subtitle">{subtitle}</p>
