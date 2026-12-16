@@ -18,7 +18,9 @@ version PR merged → tag vX.Y.Z on main → deploy workflow
 ```
 
 The tag must be on `main`, and the release workflow must accept it; the deploy
-workflow checks ancestry again rather than trusting the tag.
+workflow checks ancestry again rather than trusting the tag. `npm run build:web`
+emits the app to `dist/web/app` and the static public pages, sitemap, robots,
+manifest and 404 page to `dist/web`; see [`SEO.md`](./SEO.md).
 
 ## One-time setup
 
@@ -111,7 +113,10 @@ npx wrangler@4.170.0 deploy
 ```
 
 The deploy is serialized (`deploy-production`); a second push waits rather than
-overlapping.
+overlapping. `wrangler.jsonc` uses `not_found_handling: "none"` because the
+Worker returns the real 404 page and `/app/*` fallback itself; `run_worker_first`
+keeps canonical redirects and headers on every request. `dist/web/_headers`
+mirrors the same rules for hosts that read it.
 
 ## Manual deploy
 
@@ -139,7 +144,18 @@ The database is in each visitor’s browser, so a rollback changes only the code
 ## Verify
 
 ```bash
-curl -sI https://jobjade.com/ | grep -i cross-origin
+curl -sI https://jobjade.com/ | grep -i cache-control
+curl -sI https://jobjade.com/app/ | grep -iE 'x-robots-tag|cross-origin'
+curl -sI https://jobjade.com/how-it-works | grep -iE 'HTTP/|location'
+curl -sI https://jobjade.com/not-a-real-page | grep -i 'HTTP/'
+curl -s https://jobjade.com/robots.txt
+curl -s https://jobjade.com/sitemap.xml
 ```
 
-The two COOP/COEP headers must be present, or SQLite in OPFS will not start.
+Expected: `/` is static HTML with no executable script; `/app/` carries
+`X-Robots-Tag: noindex, nofollow`, `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp` (SQLite in OPFS needs that
+isolation, or it will not start); missing trailing slashes redirect 301 to the
+slash form; unknown URLs return HTTP 404; `/he/` and `/ru/` are `noindex` until
+native review; the sitemap lists only indexable canonical pages and excludes
+`/app/`.

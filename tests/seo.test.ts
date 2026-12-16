@@ -1,0 +1,209 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import {
+  SEO_PAGES,
+  outputPathForPage,
+  renderNotFoundPage,
+  renderSeoPage,
+  renderSitemap,
+  seoPages,
+} from "../src/shared/seo-pages.ts";
+import {
+  DRAFT_PATHS,
+  INDEXABLE_PATHS,
+  staticPathRedirect,
+} from "../src/shared/seo-routes.ts";
+import {
+  PRIVACY_OWNER_PARAGRAPH,
+  PRIVACY_PARAGRAPHS,
+  TERMS_PARAGRAPHS,
+} from "../src/shared/legal.ts";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const PUBLIC = join(ROOT, "src", "web", "public");
+
+test("every declared static route has a rendered page", () => {
+  const paths = new Set(SEO_PAGES.map((page) => page.path));
+  for (const path of [...INDEXABLE_PATHS, ...DRAFT_PATHS]) {
+    assert.ok(paths.has(path), `missing SEO page for ${path}`);
+  }
+  assert.equal(paths.size, SEO_PAGES.length, "one page per path");
+});
+
+test("indexable pages have unique titles and useful descriptions", () => {
+  const indexable = SEO_PAGES.filter((page) => page.indexable);
+  assert.equal(new Set(indexable.map((page) => page.title)).size, indexable.length);
+  assert.equal(new Set(indexable.map((page) => page.description)).size, indexable.length);
+  for (const page of SEO_PAGES) {
+    assert.ok(page.title.length >= 10 && page.title.length <= 60, `${page.path}: title ${page.title.length}`);
+    assert.ok(
+      page.description.length >= 70 && page.description.length <= 160,
+      `${page.path}: description ${page.description.length}`,
+    );
+    assert.ok(page.heading.length > 0, `${page.path}: heading`);
+  }
+});
+
+test("indexable English pages carry canonical, social, hreflang and JSON-LD", () => {
+  for (const page of SEO_PAGES.filter((entry) => entry.locale === "en" && entry.indexable)) {
+    const html = renderSeoPage(page);
+    const url = `https://jobjade.com${page.path}`;
+    assert.match(html, /<html lang="en" dir="ltr">/);
+    assert.match(html, new RegExp(`<title>${page.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</title>`));
+    assert.match(html, new RegExp(`<meta name="description" content="[^"]+">`));
+    assert.ok(html.includes(`<link rel="canonical" href="${url}">`), `${page.path}: canonical`);
+    assert.ok(html.includes(`<meta name="robots" content="index,follow,max-image-preview:large">`));
+    assert.ok(html.includes(`<link rel="alternate" hreflang="en" href="${url}">`));
+    assert.ok(html.includes(`<link rel="alternate" hreflang="x-default" href="${url}">`));
+    assert.ok(html.includes(`<meta property="og:url" content="${url}">`));
+    assert.ok(html.includes(`<meta property="og:image" content="https://jobjade.com/og/jobjade-1200x630.png">`));
+    assert.ok(html.includes(`<meta property="og:image:width" content="1200">`));
+    assert.ok(html.includes(`<meta property="og:image:height" content="630">`));
+    assert.ok(html.includes(`<meta name="twitter:card" content="summary_large_image">`));
+    assert.ok(html.includes(`<link rel="manifest" href="/manifest.webmanifest">`));
+    assert.ok(!/<script\s+src=/.test(html), `${page.path}: landing pages need no executable JS`);
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+    assert.equal(blocks.length, 1, `${page.path}: one JSON-LD block`);
+    const parsed = JSON.parse(blocks[0][1]) as { "@context": string };
+    assert.equal(parsed["@context"], "https://schema.org");
+  }
+});
+
+test("home FAQ structured data matches the visible questions and answers", () => {
+  const home = SEO_PAGES.find((page) => page.path === "/")!;
+  const html = renderSeoPage(home);
+  const parsed = JSON.parse(
+    /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1],
+  ) as { "@graph": { "@type": string; mainEntity?: { name: string; acceptedAnswer: { text: string } }[] }[] };
+  const faq = parsed["@graph"].find((entry) => entry["@type"] === "FAQPage");
+  assert.ok(faq?.mainEntity && faq.mainEntity.length >= 4);
+  for (const item of faq.mainEntity) {
+    assert.ok(home.body.includes(item.name), `visible question: ${item.name}`);
+    assert.ok(home.body.includes(item.acceptedAnswer.text), `visible answer: ${item.name}`);
+  }
+  assert.ok(!html.includes("aggregateRating"), "no fabricated ratings");
+});
+
+test("guides carry Article and BreadcrumbList structured data", () => {
+  for (const page of SEO_PAGES.filter((entry) => entry.path.startsWith("/guides/") && entry.path !== "/guides/")) {
+    const html = renderSeoPage(page);
+    const parsed = JSON.parse(
+      /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1],
+    ) as { "@graph": { "@type": string }[] };
+    const types = parsed["@graph"].map((entry) => entry["@type"]);
+    assert.ok(types.includes("Article"), `${page.path}: Article`);
+    assert.ok(types.includes("BreadcrumbList"), `${page.path}: BreadcrumbList`);
+    assert.ok(html.includes(`<meta property="og:type" content="article">`));
+  }
+});
+
+test("privacy and terms static pages use the shared legal copy", () => {
+  const privacy = SEO_PAGES.find((page) => page.path === "/privacy/")!;
+  const terms = SEO_PAGES.find((page) => page.path === "/terms/")!;
+  for (const paragraph of PRIVACY_PARAGRAPHS) {
+    assert.ok(privacy.body.includes(paragraph), "privacy paragraph present");
+  }
+  for (const paragraph of TERMS_PARAGRAPHS) {
+    assert.ok(terms.body.includes(paragraph), "terms paragraph present");
+  }
+  assert.ok(!privacy.body.includes(PRIVACY_OWNER_PARAGRAPH), "per-user deployment hides owner mode copy");
+  const owner = seoPages({ ownerMode: true }).find((page) => page.path === "/privacy/")!;
+  assert.ok(owner.body.includes(PRIVACY_OWNER_PARAGRAPH), "owner mode adds its disclosure");
+  assert.ok(renderSeoPage(owner).includes("owner-funded"));
+});
+
+test("unreviewed translated drafts are noindex and excluded from the sitemap", () => {
+  const drafts = SEO_PAGES.filter((page) => !page.reviewed);
+  assert.deepEqual(
+    drafts.map((page) => page.path).sort(),
+    [...DRAFT_PATHS].sort(),
+  );
+  for (const page of drafts) {
+    assert.equal(page.indexable, false);
+    const html = renderSeoPage(page);
+    assert.ok(html.includes(`<meta name="robots" content="noindex,nofollow">`));
+    assert.ok(!html.includes(`<link rel="alternate" hreflang=`), "no hreflang for an unreviewed draft");
+    assert.ok(html.includes(`<link rel="canonical" href="https://jobjade.com${page.path}">`));
+  }
+  const he = renderSeoPage(drafts.find((page) => page.locale === "he")!);
+  assert.match(he, /<html lang="he" dir="rtl">/);
+  const ru = renderSeoPage(drafts.find((page) => page.locale === "ru")!);
+  assert.match(ru, /<html lang="ru" dir="ltr">/);
+
+  const sitemap = renderSitemap();
+  for (const page of drafts) assert.ok(!sitemap.includes(page.path), `${page.path} not in sitemap`);
+  for (const path of INDEXABLE_PATHS) {
+    assert.ok(sitemap.includes(`<loc>https://jobjade.com${path}</loc>`), `${path} in sitemap`);
+  }
+  assert.ok(!sitemap.includes("/app/"));
+  assert.ok(!sitemap.includes("/api/"));
+});
+
+test("the 404 page and all output carry no old brand names", () => {
+  const everything = [
+    ...SEO_PAGES.map((page) => renderSeoPage(page)),
+    renderNotFoundPage(),
+    renderSitemap(),
+  ].join("\n");
+  const oldNames = [["Job", "Pilot"].join(""), ["Job", "Deneb"].join("")];
+  assert.ok(
+    !new RegExp(oldNames.join("|"), "i").test(everything),
+    "old brand names must not appear",
+  );
+  const notFound = renderNotFoundPage();
+  assert.match(notFound, /<meta name="robots" content="noindex">/);
+  assert.match(notFound, /That page is not here/);
+  assert.ok(notFound.includes('href="/app/"'));
+});
+
+test("output paths map directories to index.html", () => {
+  assert.equal(outputPathForPage("/"), "index.html");
+  assert.equal(outputPathForPage("/guides/ai-job-search/"), "guides/ai-job-search/index.html");
+  assert.equal(outputPathForPage("/he/"), "he/index.html");
+});
+
+test("canonical redirects cover trailing slashes, index files and the app", () => {
+  assert.equal(staticPathRedirect("/index.html"), "/");
+  assert.equal(staticPathRedirect("/app"), "/app/");
+  assert.equal(staticPathRedirect("/app/index.html"), "/app/");
+  assert.equal(staticPathRedirect("/how-it-works"), "/how-it-works/");
+  assert.equal(staticPathRedirect("/guides"), "/guides/");
+  assert.equal(staticPathRedirect("/he"), "/he/");
+  assert.equal(staticPathRedirect("/how-it-works/"), null);
+  assert.equal(staticPathRedirect("/unknown"), null);
+  assert.equal(staticPathRedirect("/guides/ai-job-search/extra"), null);
+});
+
+test("required public assets are present", () => {
+  for (const file of [
+    "favicon-mirror.svg",
+    "robots.txt",
+    "manifest.webmanifest",
+    "site.css",
+    "_headers",
+    "icons/icon-32.png",
+    "icons/apple-touch-icon.png",
+    "icons/icon-192.png",
+    "icons/icon-512.png",
+    "og/jobjade-1200x630.png",
+  ]) {
+    assert.ok(existsSync(join(PUBLIC, file)), `missing public asset: ${file}`);
+  }
+  const robots = readFileSync(join(PUBLIC, "robots.txt"), "utf8");
+  assert.match(robots, /Disallow: \/api\//);
+  assert.match(robots, /Disallow: \/debug/);
+  assert.match(robots, /Sitemap: https:\/\/jobjade\.com\/sitemap\.xml/);
+  assert.ok(!/Disallow: \/app\//.test(robots), "the app is crawlable so its noindex header is seen");
+  const manifest = JSON.parse(readFileSync(join(PUBLIC, "manifest.webmanifest"), "utf8")) as {
+    start_url: string;
+    icons: { src: string; sizes: string }[];
+  };
+  assert.equal(manifest.start_url, "/app/");
+  for (const icon of manifest.icons) {
+    assert.ok(existsSync(join(PUBLIC, icon.src.replace(/^\//, ""))), `manifest icon: ${icon.src}`);
+  }
+  const appHtml = readFileSync(join(ROOT, "src", "web", "index.html"), "utf8");
+  assert.match(appHtml, /<meta name="robots" content="noindex, nofollow" \/>/);
+});

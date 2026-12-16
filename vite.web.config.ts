@@ -45,6 +45,10 @@ export default defineConfig(({ mode }) => {
 
   return {
   root: "src/web",
+  // The app lives at /app/; the static landing pages, robots, manifest and
+  // social images are written to dist/web by scripts/build-seo.ts.
+  base: "/app/",
+  publicDir: false,
   plugins: [react(), debugRoute()],
   define: {
     __SETTINGS_ON__: JSON.stringify(value === "true"),
@@ -65,7 +69,7 @@ export default defineConfig(({ mode }) => {
     },
   },
   build: {
-    outDir: "../../dist/web",
+    outDir: "../../dist/web/app",
     emptyOutDir: true,
     sourcemap: true,
     target: "es2022",
@@ -73,13 +77,6 @@ export default defineConfig(({ mode }) => {
   worker: { format: "es" },
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
   server: {
-    port: 5174,
-    headers: {
-      "Cross-Origin-Opener-Policy": "same-origin",
-      "Cross-Origin-Embedder-Policy": "require-corp",
-    },
-  },
-  preview: {
     port: 5174,
     headers: {
       "Cross-Origin-Opener-Policy": "same-origin",

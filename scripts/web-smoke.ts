@@ -6,29 +6,20 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const PORT = 5180;
 const BASE = `http://127.0.0.1:${PORT}`;
 
-if (!existsSync("dist/web/index.html")) {
+if (!existsSync("dist/web/index.html") || !existsSync("dist/web/app/index.html")) {
   throw new Error("dist/web is missing. Run: npm run build:web");
 }
 
 let serverOutput = "";
 const server = spawn(
   process.execPath,
-  [
-    "node_modules/vite/bin/vite.js",
-    "preview",
-    "--config",
-    "vite.web.config.ts",
-    "--host",
-    "127.0.0.1",
-    "--port",
-    String(PORT),
-    "--strictPort",
-  ],
+  ["scripts/serve-web.ts", "--port", String(PORT)],
   { stdio: ["ignore", "pipe", "pipe"] },
 );
 server.stdout?.on("data", (chunk: Buffer) => (serverOutput += chunk.toString()));
@@ -71,6 +62,58 @@ page.on("pageerror", (error) => pageErrors.push(String(error)));
 
 try {
   await waitForServer();
+
+  // The crawlable site: static HTML without JavaScript, real 404, redirects,
+  // robots/sitemap and noindex on the app shell.
+  const noJs = await browser.newContext({ javaScriptEnabled: false });
+  const landing = await noJs.newPage();
+  await landing.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+  assert.equal(await landing.title(), "JobJade — AI job search that learns you");
+  assert.equal(await landing.locator("h1").innerText(), "AI job search that learns you");
+  assert.equal(await landing.locator('a[href="/app/"]').count() > 0, true);
+  assert.equal(
+    await landing.locator('script[src], script:not([type="application/ld+json"])').count(),
+    0,
+    "landing pages need no executable JavaScript",
+  );
+  await noJs.close();
+
+  const robots = await fetch(`${BASE}/robots.txt`);
+  assert.equal(robots.status, 200);
+  const robotsText = await robots.text();
+  assert.match(robotsText, /Disallow: \/api\//);
+  assert.match(robotsText, /Sitemap: https:\/\/jobjade\.com\/sitemap\.xml/);
+
+  const sitemap = await fetch(`${BASE}/sitemap.xml`);
+  assert.equal(sitemap.status, 200);
+  const sitemapText = await sitemap.text();
+  assert.match(sitemapText, /<loc>https:\/\/jobjade\.com\/<\/loc>/);
+  assert.ok(!sitemapText.includes("/app/"), "the app must not be in the sitemap");
+  assert.ok(!sitemapText.includes("/he/"), "unreviewed drafts are not in the sitemap");
+
+  const slash = await fetch(`${BASE}/how-it-works`, { redirect: "manual" });
+  assert.equal(slash.status, 301);
+  assert.equal(slash.headers.get("location"), "/how-it-works/");
+  const appBare = await fetch(`${BASE}/app`, { redirect: "manual" });
+  assert.equal(appBare.status, 301);
+  assert.equal(appBare.headers.get("location"), "/app/");
+
+  const missing = await fetch(`${BASE}/not-a-real-page`);
+  assert.equal(missing.status, 404);
+  assert.match(await missing.text(), /That page is not here/);
+
+  const appShell = await fetch(`${BASE}/app/`);
+  assert.equal(appShell.status, 200);
+  assert.equal(appShell.headers.get("x-robots-tag"), "noindex, nofollow");
+  assert.equal(appShell.headers.get("cross-origin-opener-policy"), "same-origin");
+  assert.equal(appShell.headers.get("cross-origin-embedder-policy"), "require-corp");
+  const appRoute = await fetch(`${BASE}/app/some/client/route`);
+  assert.equal(appRoute.status, 200);
+  const he = await fetch(`${BASE}/he/`);
+  assert.equal(he.status, 200);
+  const heHtml = await he.text();
+  assert.match(heHtml, /<html lang="he" dir="rtl">/);
+  assert.match(heHtml, /<meta name="robots" content="noindex,nofollow">/);
 
   const PLAN = {
     field: {
@@ -170,7 +213,7 @@ try {
     });
   });
 
-  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await page.goto(`${BASE}/app/`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#search, #drop", { state: "attached" });
   // First visit: the guide opens once; dismiss it before using the page.
   const guide = page.getByRole("button", { name: "Get started" });

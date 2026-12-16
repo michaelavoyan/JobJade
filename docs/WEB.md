@@ -1,26 +1,40 @@
 # The local-first site
 
-The page is a static site. There is no server, no account and no database
-outside the browser. Everything the product knows lives in the browser profile
-that opened it.
+The app is a static site at `/app/`. There is no server, no account and no
+database outside the browser. Everything the product knows lives in the
+browser profile that opened it. `https://jobjade.com/` is a separate static,
+zero-JavaScript public site (home, how it works, guides, about, legal pages);
+see [`SEO.md`](./SEO.md).
 
 ## Run it
 
 ```bash
 npm install
-npm run dev:web      # http://127.0.0.1:5174
-npm run build:web    # dist/web
-npm run preview:web  # serve the build with the required headers
+npm run dev:web      # app only, http://127.0.0.1:5174/app/
+npm run build:web    # dist/web: static pages at /, app at /app/
+npm run preview:web  # serve dist/web on http://127.0.0.1:5174
 ```
 
 The deployed site is <https://jobjade.com>. Deployment
 is a `v*` tag; see [`DEPLOY.md`](./DEPLOY.md).
 
-The dev and preview servers set `Cross-Origin-Opener-Policy: same-origin` and
-`Cross-Origin-Embedder-Policy: require-corp`. SQLite's OPFS filesystem needs
-that isolation. On a static host, copy `src/web/public/_headers` (Netlify,
-Cloudflare Pages) or set the same two headers; a host that cannot set them
-cannot run this build.
+The `/app/` routes need `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp` because SQLite's OPFS filesystem
+needs that isolation. The Vite dev server and `scripts/serve-web.ts` set them
+for the app; the Worker sets them only under `/app/*`. Landing pages at `/` do
+not request isolation or executable JavaScript. On another static host, copy
+`src/web/public/_headers` (Netlify, Cloudflare Pages) or set the matching
+headers there.
+
+## Public site and app
+
+`npm run build:web` removes `dist/web`, lets Vite emit the app into
+`dist/web/app` with `base: "/app/"`, then `scripts/build-seo.ts` copies
+`src/web/public` and writes the static pages, `sitemap.xml` and `404.html` into
+`dist/web`. The Worker serves canonical `/app/` shell fallback, `/how-it-works/`
+trailing-slash redirects, real 404 statuses and `X-Robots-Tag: noindex` for the
+app and API. See [`SEO.md`](./SEO.md) for the URL map, metadata, drafts and
+launch checklist.
 
 ## Themes
 
@@ -183,7 +197,9 @@ nobody reads. Two places carry it:
   proxy and pays for the requests.
 
 The dialog lives in `src/ui/components/Privacy.tsx`; the owner-mode sentence is
-rendered only when `settingsOn` is false.
+rendered only when `settingsOn` is false. The static `/privacy/` and `/terms/`
+pages render the same paragraphs from `src/shared/legal.ts`, so the dialog and
+the crawlable page cannot drift.
 
 ## Support
 
@@ -210,10 +226,11 @@ This is product text, not legal review.
 
 ## What runs where
 
-The React UI is unchanged. A worker hosts the engine and answers the same
-`/api/*` routes the old server did, so the page code did not need a second
-implementation. The browser's `fetch` and `EventSource` are bridged to that
-worker in `src/web/bridge.ts`.
+The React UI is served at `/app/`, with `noindex` headers. A worker hosts the
+engine and answers `/api/*`, so the app code has no second server. The
+browser's `fetch` and `EventSource` are bridged to that worker in
+`src/web/bridge.ts`. The public pages at `/` are plain generated HTML under
+`src/shared/seo-pages.ts` and share no runtime with the app bundle.
 
 ## Languages
 
@@ -221,7 +238,9 @@ The header language picker shows flags and native names for English (default),
 Hebrew and Russian (`jobjade.locale.v1` in `localStorage`). Hebrew switches
 `<html>` to `dir="rtl" lang="he"`; Russian uses `lang="ru"`. Translations live
 in `src/ui/i18n/` with placeholders preserved; raw postings, company names and
-model reasons stay in their source language.
+model reasons stay in their source language. The public site's `/he/` and
+`/ru/` landing drafts are `noindex` until a native speaker reviews them; the
+site switches language with plain links, not an automatic redirect.
 
 ## Appearance
 

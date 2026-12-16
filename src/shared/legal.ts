@@ -1,0 +1,35 @@
+/**
+ * Product legal copy. The page dialogs translate these strings; the static
+ * privacy and terms pages render the same paragraphs so the two never drift.
+ */
+export const PRIVACY_PARAGRAPHS = [
+  "Effective 16 December 2026. By using JobJade you acknowledge this privacy notice. If you do not accept it, do not use the site.",
+  "Who is responsible. Michael Avoyan, contactable through github.com/michaelavoyan/JobJade. This site has no account and no server-side JobJade database.",
+  "Your CV, jobs, decisions and any key you enter stay in this browser. They are kept until you clear site data or use Clear data in Settings.",
+  "What leaves the browser. Three kinds of request, and only when the feature needs them: when you add a CV or score postings, the CV text, your profile and posting text go to the model provider; when you search for companies with a search key, the query goes to the search provider; when you search for jobs or refresh companies, JobJade requests public job boards and company directories. The model and search providers are the ones you configure in Settings, or the ones this deployment supplies in owner mode. Their own privacy terms and retention policies apply, and processing may happen outside your country. Job-board and directory sites, or the Cloudflare relay for boards that block browser requests, receive the request and your IP address, but not your CV, profile or keys.",
+  "Hosting. Cloudflare delivers the site and the proxy. It processes request metadata such as your IP address for delivery, security and abuse prevention, and may set a security cookie during a bot challenge, under Cloudflare’s terms.",
+  "No tracking. There are no advertising cookies, no analytics and no sale of personal data. Local storage keeps the theme, guide and support-prompt flags in your browser; they are never sent to us.",
+  "Support. A support link opens a payment provider in a new tab. That provider processes the payment and any donor details under its own policy; JobJade receives no donor identity.",
+  "Your rights. Depending on where you live, you may have rights to access, correct, delete or object to processing. Most data never reaches us; clear it in the browser. For the proxy logs or provider requests, contact us through the repository. You may also complain to your local data-protection authority.",
+  "Clearing site data deletes everything here. Export your data first if you want a backup.",
+];
+
+export const PRIVACY_OWNER_PARAGRAPH =
+  "This site supplies the keys through a proxy, so requests are billed to its owner. The proxy forwards model and search requests and stores neither your CV nor your results; a per-address daily counter enforces the owner-funded usage limit.";
+
+/** The owner-mode paragraph sits after the "what leaves" paragraph. */
+export const PRIVACY_OWNER_INDEX = 3;
+
+export const TERMS_PARAGRAPHS = [
+  "Effective 16 December 2026. By using JobJade you accept these terms. If you do not accept them, do not use the site.",
+  "What this is. JobJade reads your CV, searches public job sources and scores postings with an AI model. A deterministic filter drops some postings before scoring — wrong location, plan exclusions, duplicates and below-floor pay — and records the reason. Scores and reasons are suggestions, not facts. The model can be wrong, incomplete or biased, and a filtered posting is not judged at all. You decide what to apply to; verify every posting and its requirements yourself.",
+  "No employment guarantee. The site does not promise interviews, offers or employment, and is not a recruiter, employment agency or legal adviser.",
+  "Eligibility. You must be at least 18 and able to enter a binding agreement.",
+  "Acceptable use. Do not use the site unlawfully, to scrape or overload third-party services, to bypass rate limits, or to offer it — or a modified version — as a competing hosted or managed service. In owner mode the site pays for model and search calls: fair use applies, and access may be rate-limited or blocked to prevent abuse.",
+  "Your data. Your CV, jobs and decisions stay in your browser; Clear data removes them and resets the view. You are responsible for exporting anything you want to keep. Text you choose to process is sent to the model and search providers, and public job boards and company directories are requested, as described in the privacy notice.",
+  "Support. The site may offer a voluntary support link. It is not a purchase, gives no credits, priority, extra feature or tax receipt, and does not affect access. The payment provider handles the payment under its own terms.",
+  "Third-party material. Job postings, career pages, models and search results belong to their owners and are governed by their terms. Links are provided as-is; JobJade does not control and is not responsible for them.",
+  "Intellectual property. The JobJade source is licensed under FSL-1.1-MIT; see the LICENSE file. Your CV and notes remain yours. Job postings remain their owners'.",
+  "Disclaimer and liability. The site is provided “as is”, without warranties to the extent permitted by law. To the extent permitted by law, Michael Avoyan is not liable for indirect, incidental or consequential loss, or for decisions you make from a score, a posting or a missing posting. Nothing here limits rights that consumer law does not allow to be limited.",
+  "Changes and law. These terms may change; the effective date above changes with them. They are governed by the laws of Israel, and the courts of Israel have jurisdiction, without affecting mandatory consumer protections. Questions: open an issue at github.com/michaelavoyan/JobJade.",
+];

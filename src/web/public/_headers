@@ -1,5 +1,19 @@
-# SQLite in OPFS needs cross-origin isolation. Static hosts that read _headers
-# (Netlify, Cloudflare Pages) apply this; others must set the same headers.
+# Headers mirrored by the Worker and the local preview server.
+# Cloudflare Workers static assets applies this file to matching asset paths.
 /*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/app/*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
+  X-Robots-Tag: noindex, nofollow
+
+/app/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/api/*
+  X-Robots-Tag: noindex
+
+/debug
+  X-Robots-Tag: noindex

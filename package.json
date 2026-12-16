@@ -1,6 +1,6 @@
 {
   "name": "jobjade",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "JobJade \u2014 personal job-search agent: ingest postings, filter, score against a profile, emit a digest.",
@@ -39,8 +39,8 @@
     "dev": "npm run build:ui && node src/server/server.ts --port 7788",
     "pretest": "npm run build:ui",
     "dev:web": "vite --config vite.web.config.ts",
-    "build:web": "vite build --config vite.web.config.ts",
-    "preview:web": "vite preview --config vite.web.config.ts",
+    "build:web": "node scripts/build-seo.ts --clean && vite build --config vite.web.config.ts && node scripts/build-seo.ts",
+    "preview:web": "node scripts/serve-web.ts --port 5174",
     "test:web": "node scripts/web-smoke.ts",
     "build": "npm run build:web",
     "scan": "node src/cli.ts scan",
