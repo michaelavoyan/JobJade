@@ -45,7 +45,7 @@ fade on white read as a broken page rather than as stale results. The light
 surfaces follow the jade palette: body `#edf5f1`, header, footer and panels
 `#ffffff`, border `#ccd8e4`.
 
-The icon (`favicon.svg`, `docs/icon.svg`) and the mobile browser chrome (`theme-color`) use the same jade-to-mint brand gradient. The script size job still enforces the 300 KB uncompressed budget.
+The icon (`favicon-jade.svg`, `docs/icon.svg`) and the mobile browser chrome (`theme-color`) use the same jade-to-mint brand gradient. The script size job still enforces the 300 KB uncompressed budget.
 
 ## First open
 
