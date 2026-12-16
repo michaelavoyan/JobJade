@@ -9,6 +9,7 @@ import { LearningPanel } from "../learning/LearningPanel.tsx";
 import { JobCard } from "./JobCard.tsx";
 import { Preview } from "./Preview.tsx";
 import { useI18n } from "../../i18n/index.ts";
+import { JobSkeletonCards, LoadingBar, ResultsLoading } from "../Loading.tsx";
 
 /**
  * Every posting the model judged above zero, best fit first. There is no
@@ -64,13 +65,17 @@ export function Matches() {
     queryKey: keys.jobs(band, query, remote),
     queryFn: () => api.getJobs({ min: band, q: query, remote }),
     placeholderData: (previous) => previous,
+    enabled: !state.isPending,
   });
+
+  if (state.isPending) return <ResultsLoading />;
 
   // The directory is not what the reader sees: a board may be retired while its
   // postings remain. Count what was collected, not how many feeds are enabled.
   const collected = state.data?.stats.jobs ?? 0;
   // Before a CV there is nothing to filter, and every posting is unscored.
   const noCv = !state.data?.profile?.cvFile;
+  const loadingJobs = !noCv && jobs.isPending;
   let hint = "";
   if (jobs.isError) {
     // A dead server must not look like "no matches": say what happened.
@@ -158,13 +163,17 @@ export function Matches() {
           </button>
       </div>
 
-      <p className="note" id="resultsHint">
-        {hint}
+      <p className="note" id="resultsHint" aria-busy={loadingJobs}>
+        {loadingJobs ? <LoadingBar width={220} height={9} /> : hint}
       </p>
       </div>
 
       {noCv ? (
         <Preview />
+      ) : jobs.isPending ? (
+        <div id="jobs" aria-hidden="true">
+          <JobSkeletonCards />
+        </div>
       ) : (
         <div id="jobs">
           {jobs.data?.jobs.map((job) => (

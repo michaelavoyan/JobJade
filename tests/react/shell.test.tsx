@@ -139,11 +139,13 @@ test("the support prompt appears after Applied, not after Skip", async () => {
 
   fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
   expect(screen.queryByText(/Glad it helped/)).toBeNull();
+  expect(await screen.findByText("1 hidden")).toBeTruthy();
   unmount();
 
   fakeServer();
   renderWithClient(<App supportUrl={support} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Applied/ }));
+  await screen.findByText("Mobile Team Lead");
+  fireEvent.click(screen.getByRole("button", { name: /Applied/ }));
   expect(await screen.findByText(/Glad it helped/)).toBeTruthy();
   expect(screen.getByText(/model tokens/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Sponsor" }));
