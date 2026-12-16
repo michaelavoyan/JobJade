@@ -37,6 +37,6 @@
     // redirects cover the HTML and SPA routes too; asset responses still come
     // from env.ASSETS.
     "run_worker_first": true,
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "none"
   }
 }

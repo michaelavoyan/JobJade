@@ -1,0 +1,157 @@
+# SEO and the public site
+
+`https://jobjade.com/` is a static, zero-JavaScript landing site. The app lives
+at `/app/` and is `noindex`. Search engines get immediate HTML for the home,
+how-it-works, about, guides, privacy and terms pages; they never need to load
+React, SQLite or PDF.js to read about the product.
+
+## URL map
+
+| URL | Purpose | Index |
+|---|---|---|
+| `/` | English landing page | Yes |
+| `/how-it-works/` | Pipeline, scoring and privacy workflow | Yes |
+| `/about/` | Who builds it, transparency, contact | Yes |
+| `/guides/` | Guide hub | Yes |
+| `/guides/ai-job-search/` | Using AI without losing judgement | Yes |
+| `/guides/private-job-search/` | Local-first privacy and verification checklist | Yes |
+| `/guides/cv-job-matching/` | CV → plan → prefilter → score → calibration | Yes |
+| `/privacy/` | Privacy notice, same copy as the dialog | Yes |
+| `/terms/` | Terms of use, same copy as the dialog | Yes |
+| `/he/`, `/ru/` | Translated landing drafts | No (`noindex` until native review) |
+| `/app/` and `/app/*` | The local-first application | No (`X-Robots-Tag: noindex, nofollow`) |
+| `/api/*`, `/debug` | Worker/API endpoints | No (`X-Robots-Tag: noindex`) |
+| `/404.html` | Static not-found page | No |
+| `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest` | Crawler and install metadata | — |
+
+Trailing-slash paths are canonical. `/how-it-works`, `/guides`, `/he`, `/app`
+and `/index.html` redirect permanently to their canonical form. Unknown paths
+return the 404 page with HTTP 404 instead of the app shell (`wrangler.jsonc`
+uses `not_found_handling: "none"`; the Worker handles `/app/*` SPA fallback).
+Legacy-domain redirects are handled outside this repository by the redirect
+Worker.
+
+## Source and build
+
+| File | Role |
+|---|---|
+| `src/shared/seo-routes.ts` | Pure route lists and redirect helper shared by Worker, build and preview server |
+| `src/shared/seo-pages.ts` | Page content, metadata, JSON-LD and HTML rendering |
+| `src/shared/legal.ts` | Privacy and terms paragraphs shared by the dialogs and static legal pages |
+| `scripts/build-seo.ts` | Cleans `dist/web`, writes every page to `dist/web/<route>/index.html`, `sitemap.xml`, `404.html`, and copies `src/web/public` |
+| `scripts/serve-web.ts` | Local production-like server over `dist/web` used by `preview:web` and the browser smoke test |
+| `src/web/public/` | `robots.txt`, `manifest.webmanifest`, `site.css`, icons, Open Graph image and `_headers` |
+| `src/worker/index.ts` | Canonical redirects, `/app/` noindex and isolation headers, API noindex, 404 handling |
+
+`npm run build:web` runs in this order:
+
+1. remove `dist/web`;
+2. Vite builds the app with `base: "/app/"` into `dist/web/app`;
+3. `scripts/build-seo.ts` copies public assets and writes the static pages,
+   sitemap and 404 page into `dist/web`.
+
+`npm run dev:web` serves only the app at
+`http://127.0.0.1:5174/app/`. To inspect the full public site and its headers
+locally, run `npm run build:web` then `npm run preview:web` and open
+`http://127.0.0.1:5174/`.
+
+## Metadata and structured data
+
+Every indexable page includes:
+
+- unique `<title>` (≤ 60 characters) and meta description (70–160 characters);
+- a self-referencing canonical URL on `https://jobjade.com`;
+- `hreflang="en"` and `hreflang="x-default"` alternates (localized alternates
+  are added only after translation review);
+- Open Graph (`og:*`) and Twitter `summary_large_image` tags pointing at
+  `/og/jobjade-1200x630.png` (1200×630);
+- theme color `#0b0d0e`, SVG favicon, 32px PNG icon, 180px Apple touch icon
+  and web manifest;
+- JSON-LD: `WebSite`, `SoftwareApplication` and `FAQPage` on the home page;
+  `Article` + `BreadcrumbList` on guides; `Person` + breadcrumb on About;
+  `WebPage` + breadcrumb elsewhere.
+
+No aggregate ratings, review counts, invented job counts, fake employers or
+salary data are emitted. The home FAQ JSON-LD is generated from the same array
+as the visible FAQ.
+
+## Internationalization
+
+Hebrew and Russian landing pages ship as drafts with
+`<meta name="robots" content="noindex,nofollow">`, an `X-Robots-Tag: noindex`
+header and no sitemap entry. Hebrew sets `lang="he" dir="rtl"`; Russian sets
+`lang="ru"`.
+
+Before indexing a translated page:
+
+1. Have a native speaker review and correct the copy in
+   `src/shared/seo-pages.ts`.
+2. Set `indexable: true` and `reviewed: true` on that page.
+3. Move its path from `DRAFT_PATHS` to `INDEXABLE_PATHS` in
+   `src/shared/seo-routes.ts`.
+4. Add any localized guide pages with the same `id` as their English
+   counterpart so reciprocal hreflang links are generated automatically.
+5. Run `npm test`, `npm run test:ui`, `IS_SETTINGS_ON=true npm run build:web`
+   and `IS_SETTINGS_ON=true npm run test:web`.
+
+`x-default` always points at the English page. There is no IP or browser-language
+redirect; visitors switch language with plain links.
+
+## Headers, caching and privacy
+
+The Worker mirrors the important rules from `src/web/public/_headers`:
+
+- `/app/*`: `X-Robots-Tag: noindex, nofollow`,
+  `Cross-Origin-Opener-Policy: same-origin`,
+  `Cross-Origin-Embedder-Policy: require-corp` (SQLite OPFS needs isolation);
+- `/app/assets/*`: `Cache-Control: public, max-age=31536000, immutable`;
+- landing HTML: `Cache-Control: public, max-age=0, must-revalidate`;
+- `/api/*` and `/debug`: `X-Robots-Tag: noindex`; `/debug` is `no-store`;
+- all HTML: `X-Content-Type-Options: nosniff` and
+  `Referrer-Policy: strict-origin-when-cross-origin`.
+
+No analytics, advertising pixels or new cookies were added. The privacy notice
+still says there are no analytics and no tracking cookies. Any future analytics
+choice must update the dialogs/static legal copy in the same change.
+
+## Manual launch checklist
+
+These items are outside the repository and were not performed by the code
+change:
+
+- Verify `jobjade.com` in Google Search Console (Domain property via DNS TXT),
+  submit `https://jobjade.com/sitemap.xml` and request indexing for `/`,
+  `/how-it-works/`, `/about/` and the guide pages.
+- Verify the domain in Bing Webmaster Tools and Yandex Webmaster (for Russian)
+  and submit the same sitemap.
+- Run Lighthouse mobile on `/`, `/how-it-works/`, `/about/` and `/guides/`;
+  target Performance ≥ 90, SEO 100, Accessibility ≥ 95, LCP ≤ 2.0 s and
+  CLS ≤ 0.05.
+- Test the home page and a guide in Google's Rich Results Test and a social
+  Open Graph debugger; the landing pages have no executable JS and no web
+  fonts.
+- Have native Hebrew and Russian speakers review the draft landing pages
+  before changing their indexability.
+- After launch, monitor 404s, indexed pages and non-branded queries in Search
+  Console, and improve titles/snippets from real queries instead of generating
+  thin city or job-title pages.
+- Use genuine launch communities and backlinks (repository homepage, release
+  notes, product communities); no spam directories or fake reviews.
+
+## Verified and not verified
+
+Automated checks cover:
+
+- every static route has a page, unique title/description, canonical,
+  Open Graph/Twitter, hreflang, JSON-LD and zero old brand names;
+- FAQ structured data matches the visible FAQ;
+- legal pages use the shared dialog copy and owner-mode paragraph;
+- drafts are `noindex`, `noindex` header and excluded from the sitemap;
+- Worker redirects, 404 status, `/app/` fallback, headers and API noindex;
+- static home works in a browser with JavaScript disabled;
+- robots, sitemap, redirects and headers through the local preview server,
+  then the full app smoke flow at `/app/`.
+
+Not verified here: live Search Console/Bing/Yandex indexing, Lighthouse scores,
+social-debugger previews, and native Hebrew/Russian review. Localized guides
+beyond the `/he/` and `/ru/` home drafts are not written yet.

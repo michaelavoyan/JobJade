@@ -1,3 +1,12 @@
+import {
+  isApiPath,
+  isAppPath,
+  isDraftRoute,
+  isStaticRoute,
+  looksLikeAsset,
+  staticPathRedirect,
+} from "../shared/seo-routes.ts";
+
 /**
  * The only server in the local-first design: a key proxy for owner mode.
  *
@@ -401,6 +410,93 @@ async function ats(request: Request): Promise<Response> {
 
 const CANONICAL_HOST = "jobjade.com";
 
+const SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+};
+
+const APP_ISOLATION_HEADERS: Record<string, string> = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+};
+
+const NOINDEX_HEADERS: Record<string, string> = {
+  "X-Robots-Tag": "noindex, nofollow",
+};
+
+const API_HEADERS: Record<string, string> = {
+  "X-Robots-Tag": "noindex",
+};
+
+/** Copy a response with extra headers; the body stream is passed through. */
+function withHeaders(response: Response, extra: Record<string, string>): Response {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(extra)) headers.set(name, value);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function apiResponse(response: Response): Response {
+  return withHeaders(response, API_HEADERS);
+}
+
+function htmlHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return { ...SECURITY_HEADERS, "Cache-Control": "public, max-age=0, must-revalidate", ...extra };
+}
+
+function assetRequest(url: URL, pathname: string, request: Request): Request {
+  const target = new URL(url.toString());
+  target.pathname = pathname;
+  const init: RequestInit = {
+    method: "GET",
+    headers: request.headers,
+  };
+  return new Request(target.toString(), init);
+}
+
+async function notFound(url: URL, env: Env, request: Request): Promise<Response> {
+  const page = await env.ASSETS.fetch(assetRequest(url, "/404.html", request));
+  const response = new Response(page.body, {
+    status: 404,
+    statusText: "Not Found",
+    headers: new Headers({
+      "content-type": "text/html; charset=utf-8",
+      ...SECURITY_HEADERS,
+      ...NOINDEX_HEADERS,
+      "Cache-Control": "public, max-age=0, must-revalidate",
+    }),
+  });
+  return response;
+}
+
+async function serveApp(url: URL, env: Env, request: Request): Promise<Response> {
+  let response = await env.ASSETS.fetch(request);
+  // A client-side route under /app/ falls back to the app shell; a missing
+  // file with an extension is a real 404 and never gets HTML.
+  if (response.status === 404 && !looksLikeAsset(url.pathname)) {
+    response = await env.ASSETS.fetch(assetRequest(url, "/app/index.html", request));
+  }
+  if (response.status === 404) {
+    return withHeaders(response, {
+      ...SECURITY_HEADERS,
+      ...APP_ISOLATION_HEADERS,
+      ...NOINDEX_HEADERS,
+    });
+  }
+  const cache = url.pathname.startsWith("/app/assets/")
+    ? "public, max-age=31536000, immutable"
+    : "public, max-age=0, must-revalidate";
+  return withHeaders(response, {
+    ...SECURITY_HEADERS,
+    ...APP_ISOLATION_HEADERS,
+    ...NOINDEX_HEADERS,
+    "Cache-Control": cache,
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -412,24 +508,68 @@ export default {
     ) {
       return Response.redirect(`https://${CANONICAL_HOST}${url.pathname}${url.search}`, 301);
     }
+    if (!local && url.protocol !== "https:") {
+      return Response.redirect(`https://${CANONICAL_HOST}${url.pathname}${url.search}`, 301);
+    }
+
+    const redirectPath = staticPathRedirect(url.pathname);
+    if (redirectPath) {
+      return Response.redirect(`${url.origin}${redirectPath}${url.search}`, 301);
+    }
+
     if (url.pathname === "/api/llm" || url.pathname === "/api/search") {
-      if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
+      if (request.method !== "POST") return apiResponse(json({ error: "method not allowed" }, 405));
       const kind = url.pathname === "/api/llm" ? "llm" : "search";
       const limited = await dailyLimit(request, env, kind);
-      if (limited) return limited;
-      return kind === "llm" ? llm(request, env) : search(request, env);
+      if (limited) {
+        return apiResponse(limited);
+      }
+      return apiResponse(await (kind === "llm" ? llm(request, env) : search(request, env)));
     }
     if (url.pathname === "/debug") {
-      return json({ debug: isDebugClient(request, env) });
+      return withHeaders(json({ debug: isDebugClient(request, env) }), {
+        ...SECURITY_HEADERS,
+        ...API_HEADERS,
+        "Cache-Control": "no-store",
+      });
     }
-    if (url.pathname === "/api/companies") return companies(request, env);
+    if (url.pathname === "/api/companies") return apiResponse(await companies(request, env));
     if (url.pathname === "/api/ats") {
       if (request.method !== "GET" && request.method !== "POST") {
-        return json({ error: "method not allowed" }, 405);
+        return apiResponse(json({ error: "method not allowed" }, 405));
       }
-      return ats(request);
+      return apiResponse(await ats(request));
     }
-    return env.ASSETS.fetch(request);
+    if (isApiPath(url.pathname)) {
+      return apiResponse(json({ error: "not found" }, 404));
+    }
+
+    if (isAppPath(url.pathname)) {
+      return serveApp(url, env, request);
+    }
+
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return withHeaders(json({ error: "method not allowed" }, 405), {
+        ...SECURITY_HEADERS,
+        "Allow": "GET, HEAD",
+      });
+    }
+
+    if (isStaticRoute(url.pathname)) {
+      const response = await env.ASSETS.fetch(request);
+      if (response.status === 404) return notFound(url, env, request);
+      return withHeaders(
+        response,
+        htmlHeaders(isDraftRoute(url.pathname) ? NOINDEX_HEADERS : {}),
+      );
+    }
+
+    const response = await env.ASSETS.fetch(request);
+    if (response.status === 404) return notFound(url, env, request);
+    const cache = url.pathname.startsWith("/assets/") || url.pathname.startsWith("/app/assets/")
+      ? "public, max-age=31536000, immutable"
+      : "public, max-age=3600";
+    return withHeaders(response, { ...SECURITY_HEADERS, "Cache-Control": cache });
   },
 };
 

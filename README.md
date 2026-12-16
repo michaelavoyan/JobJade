@@ -84,16 +84,17 @@ page proposes a rule. Nothing changes until you confirm it.
 
 ## 🚀 Run it
 
-The product is a static site that keeps everything in your browser: SQLite in
-OPFS, settings in IndexedDB. No account, no JobJade server. The interface is
-available in English, Hebrew (RTL) and Russian from the language picker in the
-header.
+The product's app is a static site at `https://jobjade.com/app/` that keeps
+everything in your browser: SQLite in OPFS, settings in IndexedDB. No account,
+no JobJade server. The public landing page, how-it-works, guides and legal
+pages at `/` are generated static HTML. The interface is available in English,
+Hebrew (RTL) and Russian from the language picker in the header.
 
 ```bash
 git clone https://github.com/michaelavoyan/JobJade.git
 cd JobJade
 npm install
-npm run dev:web      # http://127.0.0.1:5174
+npm run dev:web      # app only, http://127.0.0.1:5174/app/
 ```
 
 Then, on the page:
@@ -112,10 +113,11 @@ A search key is optional: with one, the company-list scan searches every city
 against the eight ATS platforms; without one, the global RemoteOK feed and, for
 Israel, the public company directory supply the names.
 
-To build: `npm run build:web`, then serve `dist/web` from a host that sets
+To build the public pages and the app: `npm run build:web`, then run
+`npm run preview:web` locally or serve `dist/web` from a host that sets
 `Cross-Origin-Opener-Policy: same-origin` and
-`Cross-Origin-Embedder-Policy: require-corp`. Details in
-[`docs/WEB.md`](docs/WEB.md).
+`Cross-Origin-Embedder-Policy: require-corp` on `/app/*`. Details in
+[`docs/WEB.md`](docs/WEB.md) and [`docs/SEO.md`](docs/SEO.md).
 
 The Node CLI, scheduler and local server are optional, for power users and the
 engine's tests: [`docs/SERVER.md`](docs/SERVER.md).
@@ -152,6 +154,7 @@ with the rules in [`AGENTS.md`](AGENTS.md), enforced by `npm test`.
 | [`docs/FIELDS.md`](docs/FIELDS.md) | the run plan: target, tracks, limits |
 | [`docs/LEARNING.md`](docs/LEARNING.md) | decisions → calibration → measurement |
 | [`docs/WEB.md`](docs/WEB.md) | the local-first site |
+| [`docs/SEO.md`](docs/SEO.md) | static public pages, metadata, drafts and launch checks |
 | [`docs/PROXY.md`](docs/PROXY.md) | owner mode and the diagnostics flag |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | why it is built this way |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | the plan for the run architecture, scoring, UI events and the company index |
