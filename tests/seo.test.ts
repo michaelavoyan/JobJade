@@ -63,7 +63,11 @@ test("indexable English pages carry canonical, social, hreflang and JSON-LD", ()
     assert.ok(html.includes(`<meta property="og:image:height" content="630">`));
     assert.ok(html.includes(`<meta name="twitter:card" content="summary_large_image">`));
     assert.ok(html.includes(`<link rel="manifest" href="/manifest.webmanifest">`));
-    assert.ok(!/<script\s+src=/.test(html), `${page.path}: landing pages need no executable JS`);
+    assert.deepEqual(
+      [...html.matchAll(/<script\s+src="([^"]+)"/g)].map((match) => match[1]),
+      ["/theme.js"],
+      `${page.path}: only the tiny shared theme script runs on static pages`,
+    );
     const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
     assert.equal(blocks.length, 1, `${page.path}: one JSON-LD block`);
     const parsed = JSON.parse(blocks[0][1]) as { "@context": string };
@@ -93,6 +97,32 @@ test("the static language menu matches the app picker: flag, code, caret and nat
   const ru = renderSeoPage(SEO_PAGES.find((page) => page.path === "/ru/")!);
   assert.ok(ru.includes('class="lang-button" aria-label="Язык: Русский"'));
   assert.ok(ru.includes('<span class="lang-code" aria-hidden="true">RU</span>'));
+});
+
+test("every static page offers the same System, Light and Dark theme picker as the app", () => {
+  for (const page of SEO_PAGES) {
+    const html = renderSeoPage(page);
+    assert.ok(html.includes('<details class="theme-menu">'), `${page.path}: theme menu`);
+    assert.ok(html.includes('data-theme-choice="system"'), `${page.path}: system option`);
+    assert.ok(html.includes('data-theme-choice="light"'), `${page.path}: light option`);
+    assert.ok(html.includes('data-theme-choice="dark"'), `${page.path}: dark option`);
+    assert.ok(html.includes('<script src="/theme.js"></script>'), `${page.path}: shared theme script`);
+  }
+  const home = renderSeoPage(SEO_PAGES.find((page) => page.path === "/")!);
+  assert.ok(home.includes('class="theme-button" aria-label="Appearance: System"'));
+  assert.ok(home.includes('<span class="theme-option-label">System</span>'));
+  assert.ok(home.includes('<span class="theme-option-label">Light</span>'));
+  assert.ok(home.includes('<span class="theme-option-label">Dark</span>'));
+  const he = renderSeoPage(SEO_PAGES.find((page) => page.path === "/he/")!);
+  assert.ok(he.includes('aria-label="מראה: מערכת"'));
+  assert.ok(he.includes('<span class="theme-option-label">אור</span>'));
+  const ru = renderSeoPage(SEO_PAGES.find((page) => page.path === "/ru/")!);
+  assert.ok(ru.includes('aria-label="Внешний вид: Система"'));
+  assert.ok(ru.includes('<span class="theme-option-label">Темный</span>'));
+  const notFound = renderNotFoundPage();
+  assert.ok(notFound.includes('<details class="theme-menu">'));
+  assert.ok(notFound.includes('data-theme-choice="dark"'));
+  assert.ok(notFound.includes('<script src="/theme.js"></script>'));
 });
 
 test("home FAQ structured data matches the visible questions and answers", () => {
@@ -206,6 +236,7 @@ test("required public assets are present", () => {
     "robots.txt",
     "manifest.webmanifest",
     "site.css",
+    "theme.js",
     "_headers",
     "icons/icon-32.png",
     "icons/apple-touch-icon.png",
@@ -230,4 +261,5 @@ test("required public assets are present", () => {
   }
   const appHtml = readFileSync(join(ROOT, "src", "web", "index.html"), "utf8");
   assert.match(appHtml, /<meta name="robots" content="noindex, nofollow" \/>/);
+  assert.match(appHtml, /<script src="\/theme.js"><\/script>/);
 });

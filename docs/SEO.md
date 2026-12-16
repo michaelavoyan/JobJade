@@ -1,9 +1,11 @@
 # SEO and the public site
 
-`https://jobjade.com/` is a static, zero-JavaScript landing site. The app lives
-at `/app/` and is `noindex`. Search engines get immediate HTML for the home,
-how-it-works, about, guides, privacy and terms pages; they never need to load
-React, SQLite or PDF.js to read about the product.
+`https://jobjade.com/` is a static landing site with no application bundle. The
+only script on public pages is the tiny `/theme.js` bootstrap that applies the
+shared System/Light/Dark choice before paint. The app lives at `/app/` and is
+`noindex`. Search engines get immediate HTML for the home, how-it-works, about,
+guides, privacy and terms pages; they never need to load React, SQLite or
+PDF.js to read about the product.
 
 ## URL map
 
@@ -99,6 +101,15 @@ redirect; visitors switch language with a no-JavaScript `<details>` picker style
 like the app's language menu (current flag, `EN`/`HE`/`RU` code and caret,
 opening flags plus native names).
 
+Every static page also carries the app's System/Light/Dark appearance picker in
+the header (and the 404 page has it too). Both sites share the
+`jobjade.theme.v1` localStorage key: choosing a theme on a static page applies in
+the app and vice versa, "System" follows `prefers-color-scheme` while the page
+is open, and the inline-critical `/theme.js` sets `data-theme` before styles
+paint so there is no flash. The language picker still opens with JavaScript
+disabled; the theme chooser needs the tiny script to change and persist the
+choice.
+
 ## Headers, caching and privacy
 
 The Worker mirrors the important rules from `src/web/public/_headers`:
@@ -130,8 +141,8 @@ change:
   target Performance ≥ 90, SEO 100, Accessibility ≥ 95, LCP ≤ 2.0 s and
   CLS ≤ 0.05.
 - Test the home page and a guide in Google's Rich Results Test and a social
-  Open Graph debugger; the landing pages have no executable JS and no web
-  fonts.
+  Open Graph debugger; the landing pages have no app JS (only `/theme.js`) and
+  no web fonts.
 - Have native Hebrew and Russian speakers review the draft landing pages
   before changing their indexability.
 - After launch, monitor 404s, indexed pages and non-branded queries in Search
@@ -151,6 +162,9 @@ Automated checks cover:
 - drafts are `noindex`, `noindex` header and excluded from the sitemap;
 - Worker redirects, 404 status, `/app/` fallback, headers and API noindex;
 - static home works in a browser with JavaScript disabled;
+- every static page and the 404 page offer System/Light/Dark via the shared
+  `/theme.js` key, and the choice persists across reload and matches the app;
+- the app header offers the same System/Light/Dark picker on every app page;
 - robots, sitemap, redirects and headers through the local preview server,
   then the full app smoke flow at `/app/`.
 

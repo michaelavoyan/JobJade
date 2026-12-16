@@ -852,6 +852,10 @@ interface Chrome {
   navLabel: string;
   footerNote: string;
   languagesLabel: string;
+  appearance: string;
+  themeSystem: string;
+  themeLight: string;
+  themeDark: string;
 }
 
 const CHROME: Record<SeoLocale, Chrome> = {
@@ -869,6 +873,10 @@ const CHROME: Record<SeoLocale, Chrome> = {
     navLabel: "Primary",
     footerNote: "Local-first AI job search. Your CV and decisions stay in your browser.",
     languagesLabel: "Language",
+    appearance: "Appearance",
+    themeSystem: "System",
+    themeLight: "Light",
+    themeDark: "Dark",
   },
   he: {
     lang: "he",
@@ -884,6 +892,10 @@ const CHROME: Record<SeoLocale, Chrome> = {
     navLabel: "ניווט ראשי",
     footerNote: "חיפוש עבודה מקומי. קורות החיים וההחלטות שלך נשארים בדפדפן.",
     languagesLabel: "שפה",
+    appearance: "מראה",
+    themeSystem: "מערכת",
+    themeLight: "אור",
+    themeDark: "כהה",
   },
   ru: {
     lang: "ru",
@@ -899,8 +911,40 @@ const CHROME: Record<SeoLocale, Chrome> = {
     navLabel: "Основная навигация",
     footerNote: "Локальный поиск работы. Ваше резюме и решения остаются в браузере.",
     languagesLabel: "Язык",
+    appearance: "Внешний вид",
+    themeSystem: "Система",
+    themeLight: "Свет",
+    themeDark: "Темный",
   },
 };
+
+const THEME_OPTIONS = [
+  { value: "system", icon: "◐" },
+  { value: "light", icon: "☀" },
+  { value: "dark", icon: "☾" },
+] as const;
+
+/** The same System/Light/Dark picker as the app, driven by /theme.js. */
+function themeMenuHtml(chrome: Pick<Chrome, "appearance" | "themeSystem" | "themeLight" | "themeDark">): string {
+  const labels = {
+    system: chrome.themeSystem,
+    light: chrome.themeLight,
+    dark: chrome.themeDark,
+  };
+  return `<details class="theme-menu">
+        <summary class="theme-button" aria-label="${escapeHtml(chrome.appearance)}: ${escapeHtml(chrome.themeSystem)}" data-label-prefix="${escapeHtml(chrome.appearance)}">
+          <span class="theme-icon" aria-hidden="true">◐</span>
+          <span class="theme-label" aria-hidden="true">${escapeHtml(chrome.themeSystem)}</span>
+          <span class="lang-caret" aria-hidden="true">▾</span>
+        </summary>
+        <div class="theme-list" role="group" aria-label="${escapeHtml(chrome.appearance)}">
+          ${THEME_OPTIONS.map(
+            (option) =>
+              `<button type="button" class="theme-option${option.value === "system" ? " active" : ""}" data-theme-choice="${option.value}" aria-pressed="${option.value === "system" ? "true" : "false"}"><span class="theme-icon" aria-hidden="true">${option.icon}</span><span class="theme-option-label">${escapeHtml(labels[option.value])}</span></button>`,
+          ).join("\n          ")}
+        </div>
+      </details>`;
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -996,6 +1040,7 @@ export function renderSeoPage(page: SeoPage): string {
 <link rel="canonical" href="${canonical}">
 ${alternateLinks}
 <meta name="theme-color" content="#0b0d0e">
+<script src="/theme.js"></script>
 <link rel="icon" href="/favicon-mirror.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/icon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -1044,6 +1089,7 @@ ${jsonLd}
             .join("\n          ")}
         </ul>
       </details>
+      ${themeMenuHtml(chrome)}
       <a class="button button-primary button-small" href="/app/">${escapeHtml(chrome.open)}</a>
     </nav>
   </div>
@@ -1078,6 +1124,7 @@ export function renderNotFoundPage(): string {
 <title>Page not found — JobJade</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b0d0e">
+<script src="/theme.js"></script>
 <link rel="icon" href="/favicon-mirror.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/site.css">
 </head>
@@ -1085,7 +1132,10 @@ export function renderNotFoundPage(): string {
 <header class="site-head">
   <div class="wrap head-row">
     <a class="brand" href="/"><img src="/favicon-mirror.svg" width="36" height="36" alt="" /><span>JobJade</span></a>
-    <a class="button button-primary button-small" href="/app/">Open JobJade</a>
+    <div class="head-actions">
+      ${themeMenuHtml(CHROME.en)}
+      <a class="button button-primary button-small" href="/app/">Open JobJade</a>
+    </div>
   </div>
 </header>
 <main id="main" class="wrap">

@@ -71,16 +71,48 @@ try {
   assert.equal(await landing.title(), "JobJade — AI job search that learns you");
   assert.equal(await landing.locator("h1").innerText(), "AI job search that learns you");
   assert.equal(await landing.locator('a[href="/app/"]').count() > 0, true);
+  const landingScripts = await landing
+    .locator("script[src]")
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("src")));
+  assert.deepEqual(landingScripts, ["/theme.js"], "only the tiny theme script runs on static pages");
   assert.equal(
-    await landing.locator('script[src], script:not([type="application/ld+json"])').count(),
+    await landing.locator('script:not([src]):not([type="application/ld+json"])').count(),
     0,
-    "landing pages need no executable JavaScript",
+    "no inline executable JavaScript on landing pages",
   );
   assert.equal(await landing.locator(".lang-button .lang-code").innerText(), "EN");
   await landing.locator(".lang-menu summary").click();
   assert.ok(await landing.locator(".lang-option").first().isVisible(), "language menu opens without JavaScript");
   assert.equal(await landing.locator(".lang-option").count(), 3);
   await noJs.close();
+
+  // The static pages share the app's theme preference key and offer System,
+  // Light and Dark in a no-JS-friendly menu with the tiny theme script.
+  const themeContext = await browser.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: "dark" });
+  const themePage = await themeContext.newPage();
+  await themePage.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+  assert.equal(await themePage.evaluate(() => document.documentElement.dataset.theme), "dark");
+  assert.equal(await themePage.locator(".theme-label").innerText(), "System");
+  await themePage.locator(".theme-menu summary").click();
+  assert.deepEqual(
+    await themePage
+      .locator(".theme-option")
+      .evaluateAll((nodes) => nodes.map((node) => (node.textContent ?? "").replace(/\s+/g, ""))),
+    ["◐System", "☀Light", "☾Dark"],
+  );
+  await themePage.locator('[data-theme-choice="light"]').click();
+  assert.equal(await themePage.evaluate(() => document.documentElement.dataset.theme), "light");
+  assert.equal(await themePage.evaluate(() => localStorage.getItem("jobjade.theme.v1")), "light");
+  assert.equal(await themePage.locator(".theme-label").innerText(), "Light");
+  assert.equal(await themePage.locator('meta[name="theme-color"]').getAttribute("content"), "#eff2f1");
+  await themePage.reload({ waitUntil: "domcontentloaded" });
+  assert.equal(await themePage.evaluate(() => document.documentElement.dataset.theme), "light");
+  assert.equal(await themePage.locator(".theme-label").innerText(), "Light");
+  await themePage.locator(".theme-menu summary").click();
+  await themePage.locator('[data-theme-choice="system"]').click();
+  assert.equal(await themePage.evaluate(() => document.documentElement.dataset.theme), "dark");
+  assert.equal(await themePage.evaluate(() => localStorage.getItem("jobjade.theme.v1")), "system");
+  await themeContext.close();
 
   const robots = await fetch(`${BASE}/robots.txt`);
   assert.equal(robots.status, 200);

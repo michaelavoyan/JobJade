@@ -6,6 +6,7 @@ import { SettingsDialog } from "./SettingsDialog.tsx";
 import { useSupportStore } from "../state/support.ts";
 import { useI18n } from "../i18n/index.ts";
 import { LanguageMenu } from "./LanguageMenu.tsx";
+import { ThemeMenu } from "./ThemeMenu.tsx";
 import { BrandMark } from "./BrandMark.tsx";
 import { LoadingBar } from "./Loading.tsx";
 
@@ -82,6 +83,7 @@ export function Header({
             <span>{t("Support")}</span>
           </button>
         ) : null}
+        <ThemeMenu />
         <LanguageMenu />
         <button type="button" className="ghost" onClick={() => setShowSettings(true)}>
           {t("Settings")}

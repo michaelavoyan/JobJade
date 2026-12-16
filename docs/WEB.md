@@ -2,9 +2,10 @@
 
 The app is a static site at `/app/`. There is no server, no account and no
 database outside the browser. Everything the product knows lives in the
-browser profile that opened it. `https://jobjade.com/` is a separate static,
-zero-JavaScript public site (home, how it works, guides, about, legal pages);
-see [`SEO.md`](./SEO.md).
+browser profile that opened it. `https://jobjade.com/` is a separate static
+public site (home, how it works, guides, about, legal pages) with no app bundle;
+only a tiny `/theme.js` applies the shared theme before paint. See
+[`SEO.md`](./SEO.md).
 
 ## Run it
 
@@ -241,14 +242,18 @@ in `src/ui/i18n/` with placeholders preserved; raw postings, company names and
 model reasons stay in their source language. The public site's `/he/` and
 `/ru/` landing drafts are `noindex` until a native speaker reviews them; the
 site switches language with a no-JavaScript `<details>` menu of links styled
-like the app picker, not an automatic redirect.
+like the app picker, not an automatic redirect. Its header also has the shared
+System/Light/Dark theme picker.
 
 ## Appearance
 
-**Settings → Appearance** offers **System**, **Light** and **Dark**. The choice
-is stored in `localStorage` (`jobjade.theme.v1`), applied before the first
-render, and **System** follows the OS preference while the page is open. The
-light palette is a set of CSS variables; no rule is duplicated.
+**Settings → Appearance** offers **System**, **Light** and **Dark**, and the
+same picker sits in the header on every app page next to the language menu. The
+static public pages and the 404 page have the same header picker; both sites
+share `localStorage` key `jobjade.theme.v1`. The choice is applied before the
+first render (`/theme.js` on static pages, `initTheme` in the app), and
+**System** follows the OS preference while the page is open. The light palette
+is a set of CSS variables; no rule is duplicated.
 
 ## Settings
 
