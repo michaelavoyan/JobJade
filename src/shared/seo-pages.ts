@@ -978,10 +978,11 @@ export function renderSeoPage(page: SeoPage): string {
         ).replaceAll("</", "<\\/")}</script>`
       : "";
   const langLinks = [
-    { code: "en", label: "English", path: "/" },
-    { code: "he", label: "עברית", path: "/he/" },
-    { code: "ru", label: "Русский", path: "/ru/" },
+    { code: "en", label: "English", short: "EN", flag: "🇺🇸", path: "/" },
+    { code: "he", label: "עברית", short: "HE", flag: "🇮🇱", path: "/he/" },
+    { code: "ru", label: "Русский", short: "RU", flag: "🇷🇺", path: "/ru/" },
   ];
+  const currentLang = langLinks.find((link) => link.code === page.locale) ?? langLinks[0];
   const brandHref = page.locale === "en" ? "/" : `/${page.locale}/`;
 
   return `<!doctype html>
@@ -1028,14 +1029,21 @@ ${jsonLd}
       <a href="/how-it-works/">${escapeHtml(chrome.howItWorks)}</a>
       <a href="/guides/">${escapeHtml(chrome.guides)}</a>
       <a href="/about/">${escapeHtml(chrome.about)}</a>
-      <span class="lang-links" aria-label="${escapeHtml(chrome.languagesLabel)}">
-        ${langLinks
-          .map(
-            (link) =>
-              `<a href="${link.path}" hreflang="${link.code}"${link.code === page.locale ? ' aria-current="page"' : ""}>${escapeHtml(link.label)}</a>`,
-          )
-          .join(" ")}
-      </span>
+      <details class="lang-menu">
+        <summary class="lang-button" aria-label="${escapeHtml(chrome.languagesLabel)}: ${escapeHtml(currentLang.label)}">
+          <span class="lang-flag" aria-hidden="true">${currentLang.flag}</span>
+          <span class="lang-code" aria-hidden="true">${currentLang.short}</span>
+          <span class="lang-caret" aria-hidden="true">▾</span>
+        </summary>
+        <ul class="lang-list">
+          ${langLinks
+            .map(
+              (link) =>
+                `<li><a class="lang-option${link.code === page.locale ? " active" : ""}" href="${link.path}" hreflang="${link.code}" lang="${link.code}"${link.code === page.locale ? ' aria-current="page"' : ""}><span class="lang-flag" aria-hidden="true">${link.flag}</span><span>${escapeHtml(link.label)}</span></a></li>`,
+            )
+            .join("\n          ")}
+        </ul>
+      </details>
       <a class="button button-primary button-small" href="/app/">${escapeHtml(chrome.open)}</a>
     </nav>
   </div>

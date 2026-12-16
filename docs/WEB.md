@@ -240,7 +240,8 @@ Hebrew and Russian (`jobjade.locale.v1` in `localStorage`). Hebrew switches
 in `src/ui/i18n/` with placeholders preserved; raw postings, company names and
 model reasons stay in their source language. The public site's `/he/` and
 `/ru/` landing drafts are `noindex` until a native speaker reviews them; the
-site switches language with plain links, not an automatic redirect.
+site switches language with a no-JavaScript `<details>` menu of links styled
+like the app picker, not an automatic redirect.
 
 ## Appearance
 

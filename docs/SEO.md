@@ -95,7 +95,9 @@ Before indexing a translated page:
    and `IS_SETTINGS_ON=true npm run test:web`.
 
 `x-default` always points at the English page. There is no IP or browser-language
-redirect; visitors switch language with plain links.
+redirect; visitors switch language with a no-JavaScript `<details>` picker styled
+like the app's language menu (current flag, `EN`/`HE`/`RU` code and caret,
+opening flags plus native names).
 
 ## Headers, caching and privacy
 

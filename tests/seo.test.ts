@@ -71,6 +71,30 @@ test("indexable English pages carry canonical, social, hreflang and JSON-LD", ()
   }
 });
 
+test("the static language menu matches the app picker: flag, code, caret and native names", () => {
+  const home = renderSeoPage(SEO_PAGES.find((page) => page.path === "/")!);
+  assert.ok(home.includes('<details class="lang-menu">'));
+  assert.ok(home.includes('class="lang-button" aria-label="Language: English"'));
+  assert.ok(home.includes('<span class="lang-flag" aria-hidden="true">🇺🇸</span>'));
+  assert.ok(home.includes('<span class="lang-code" aria-hidden="true">EN</span>'));
+  assert.ok(home.includes('<span class="lang-caret" aria-hidden="true">▾</span>'));
+  for (const name of ["English", "עברית", "Русский"]) {
+    assert.ok(home.includes(`<span>${name}</span>`), `language option: ${name}`);
+  }
+  assert.ok(home.includes('href="/" hreflang="en" lang="en" aria-current="page"'));
+  assert.ok(home.includes('href="/he/" hreflang="he" lang="he"'));
+  assert.ok(home.includes('href="/ru/" hreflang="ru" lang="ru"'));
+
+  const he = renderSeoPage(SEO_PAGES.find((page) => page.path === "/he/")!);
+  assert.ok(he.includes('class="lang-button" aria-label="שפה: עברית"'));
+  assert.ok(he.includes('<span class="lang-code" aria-hidden="true">HE</span>'));
+  assert.ok(he.includes('href="/he/" hreflang="he" lang="he" aria-current="page"'));
+
+  const ru = renderSeoPage(SEO_PAGES.find((page) => page.path === "/ru/")!);
+  assert.ok(ru.includes('class="lang-button" aria-label="Язык: Русский"'));
+  assert.ok(ru.includes('<span class="lang-code" aria-hidden="true">RU</span>'));
+});
+
 test("home FAQ structured data matches the visible questions and answers", () => {
   const home = SEO_PAGES.find((page) => page.path === "/")!;
   const html = renderSeoPage(home);

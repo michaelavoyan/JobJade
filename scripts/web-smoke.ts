@@ -76,6 +76,10 @@ try {
     0,
     "landing pages need no executable JavaScript",
   );
+  assert.equal(await landing.locator(".lang-button .lang-code").innerText(), "EN");
+  await landing.locator(".lang-menu summary").click();
+  assert.ok(await landing.locator(".lang-option").first().isVisible(), "language menu opens without JavaScript");
+  assert.equal(await landing.locator(".lang-option").count(), 3);
   await noJs.close();
 
   const robots = await fetch(`${BASE}/robots.txt`);
