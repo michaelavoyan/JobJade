@@ -3,6 +3,7 @@
  * dist/web/app. Run through `npm run build:web`; `--clean` removes the old
  * dist/web before Vite builds.
  */
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -48,12 +49,30 @@ mkdirSync(OUT, { recursive: true });
 if (existsSync(PUBLIC)) cpSync(PUBLIC, OUT, { recursive: true });
 
 const lastModified = new Date().toISOString().slice(0, 10);
+const assetVersion = (file: string): string =>
+  createHash("sha256").update(readFileSync(join(PUBLIC, file))).digest("hex").slice(0, 10);
+const assets = {
+  css: `/site.css?v=${assetVersion("site.css")}`,
+  theme: `/theme.js?v=${assetVersion("theme.js")}`,
+};
 const pages = seoPages({ ownerMode: ownerModeFromEnv(), lastModified });
 for (const page of pages) {
-  write(outputPathForPage(page.path), renderSeoPage({ ...page, indexable: page.indexable && page.reviewed }));
+  write(
+    outputPathForPage(page.path),
+    renderSeoPage({ ...page, indexable: page.indexable && page.reviewed }, assets),
+  );
 }
-write("404.html", renderNotFoundPage());
+write("404.html", renderNotFoundPage(assets));
 write("sitemap.xml", renderSitemap(pages, lastModified));
+
+// Vite emits the app shell with the public /theme.js reference; version it
+// with the same content hash so browsers do not keep an old theme script.
+const appIndex = join(OUT, "app", "index.html");
+if (existsSync(appIndex)) {
+  const html = readFileSync(appIndex, "utf8");
+  const versioned = html.replace(/src="\/theme\.js(?:\?[^"]*)?"/g, `src="${assets.theme}"`);
+  if (versioned !== html) writeFileSync(appIndex, versioned, "utf8");
+}
 
 const indexable = pages.filter((page) => page.indexable && page.reviewed);
 const drafts = pages.filter((page) => !(page.indexable && page.reviewed));

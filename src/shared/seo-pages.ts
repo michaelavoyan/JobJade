@@ -35,6 +35,14 @@ export interface SeoOptions {
   lastModified?: string;
 }
 
+/** Versioned public asset URLs; build-seo passes content hashes. */
+export interface SeoAssets {
+  css: string;
+  theme: string;
+}
+
+const DEFAULT_ASSETS: SeoAssets = { css: "/site.css", theme: "/theme.js" };
+
 const UPDATED = "2026-12-17";
 const REPO = "https://github.com/michaelavoyan/JobJade";
 const GITHUB = "https://github.com/michaelavoyan";
@@ -992,7 +1000,7 @@ export function seoPages(options: SeoOptions = {}): SeoPage[] {
   );
 }
 
-export function renderSeoPage(page: SeoPage): string {
+export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS): string {
   const chrome = CHROME[page.locale];
   const canonical = absolute(page.path);
   const alternates = alternatesFor(page);
@@ -1040,12 +1048,12 @@ export function renderSeoPage(page: SeoPage): string {
 <link rel="canonical" href="${canonical}">
 ${alternateLinks}
 <meta name="theme-color" content="#0b0d0e">
-<script src="/theme.js"></script>
+<script src="${escapeHtml(assets.theme)}"></script>
 <link rel="icon" href="/favicon-mirror.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/icon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="${escapeHtml(assets.css)}">
 <meta property="og:type" content="${page.id.startsWith("guide-") ? "article" : "website"}">
 <meta property="og:site_name" content="JobJade">
 <meta property="og:title" content="${escapeHtml(page.title)}">
@@ -1115,7 +1123,7 @@ ${page.body}
 `;
 }
 
-export function renderNotFoundPage(): string {
+export function renderNotFoundPage(assets: SeoAssets = DEFAULT_ASSETS): string {
   return `<!doctype html>
 <html lang="en" dir="ltr">
 <head>
@@ -1124,9 +1132,9 @@ export function renderNotFoundPage(): string {
 <title>Page not found — JobJade</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b0d0e">
-<script src="/theme.js"></script>
+<script src="${escapeHtml(assets.theme)}"></script>
 <link rel="icon" href="/favicon-mirror.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="${escapeHtml(assets.css)}">
 </head>
 <body>
 <header class="site-head">

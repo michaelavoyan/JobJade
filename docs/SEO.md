@@ -119,6 +119,10 @@ The Worker mirrors the important rules from `src/web/public/_headers`:
   `Cross-Origin-Embedder-Policy: require-corp` (SQLite OPFS needs isolation);
 - `/app/assets/*`: `Cache-Control: public, max-age=31536000, immutable`;
 - landing HTML: `Cache-Control: public, max-age=0, must-revalidate`;
+- `/site.css` and `/theme.js` are referenced with a content-hash query
+  (`?v=<hash>`) and cached `immutable` at that URL; unversioned requests
+  revalidate (`max-age=0`), so a deploy cannot leave a stale picker stylesheet
+  or theme script in a browser;
 - `/api/*` and `/debug`: `X-Robots-Tag: noindex`; `/debug` is `no-store`;
 - all HTML: `X-Content-Type-Options: nosniff` and
   `Referrer-Policy: strict-origin-when-cross-origin`.
