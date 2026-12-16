@@ -566,9 +566,16 @@ export default {
 
     const response = await env.ASSETS.fetch(request);
     if (response.status === 404) return notFound(url, env, request);
-    const cache = url.pathname.startsWith("/assets/") || url.pathname.startsWith("/app/assets/")
+    const versioned = url.searchParams.has("v");
+    const immutable =
+      url.pathname.startsWith("/assets/") ||
+      url.pathname.startsWith("/app/assets/") ||
+      versioned;
+    const cache = immutable
       ? "public, max-age=31536000, immutable"
-      : "public, max-age=3600";
+      : url.pathname === "/site.css" || url.pathname === "/theme.js"
+        ? "public, max-age=0, must-revalidate"
+        : "public, max-age=3600";
     return withHeaders(response, { ...SECURITY_HEADERS, "Cache-Control": cache });
   },
 };

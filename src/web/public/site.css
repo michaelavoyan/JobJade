@@ -133,6 +133,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 }
 .lang-option:hover, .theme-option:hover { background: var(--tint); }
 .lang-option.active, .theme-option.active { background: var(--tint); color: var(--link); font-weight: 600; }
+.theme-menu > .theme-list { inset-inline-start: 0; inset-inline-end: auto; }
 
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: .4rem;

@@ -220,6 +220,8 @@ button.ghost.lang-button, button.ghost.theme-button {
 .lang-option:hover, .theme-option:hover { background: var(--ghost-hover); }
 .lang-option.active, .theme-option.active { background: var(--tag-bg); color: var(--link); font-weight: 600; }
 [dir="rtl"] .lang-list, [dir="rtl"] .theme-list { right: auto; left: 0; }
+.theme-menu .theme-list { right: auto; left: 0; }
+[dir="rtl"] .theme-menu .theme-list { right: 0; left: auto; }
 [dir="rtl"] .best-tag { margin-left: 0; margin-right: 8px; }
 @media (min-width: 641px) {
   [dir="rtl"] .support-card, [dir="rtl"] .run-progress { right: auto; left: 20px; }

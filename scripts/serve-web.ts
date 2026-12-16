@@ -182,7 +182,17 @@ const server = createServer((req, res) => {
     notFound(req, res);
     return;
   }
-  serveFile(req, res, file, 200, isDraftRoute(pathname) ? { "X-Robots-Tag": "noindex, nofollow" } : {});
+  const versioned = url.searchParams.has("v");
+  const immutable = versioned || pathname.startsWith("/app/assets/");
+  const cache = immutable
+    ? "public, max-age=31536000, immutable"
+    : pathname === "/site.css" || pathname === "/theme.js"
+      ? "public, max-age=0, must-revalidate"
+      : "public, max-age=3600";
+  serveFile(req, res, file, 200, {
+    "Cache-Control": cache,
+    ...(isDraftRoute(pathname) ? { "X-Robots-Tag": "noindex, nofollow" } : {}),
+  });
 });
 
 server.listen(PORT, HOST, () => {

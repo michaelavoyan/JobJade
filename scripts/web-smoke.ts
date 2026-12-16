@@ -74,7 +74,10 @@ try {
   const landingScripts = await landing
     .locator("script[src]")
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("src")));
-  assert.deepEqual(landingScripts, ["/theme.js"], "only the tiny theme script runs on static pages");
+  assert.equal(landingScripts.length, 1, "only the tiny theme script runs on static pages");
+  assert.match(landingScripts[0] ?? "", /^\/theme\.js\?v=[a-f0-9]{10}$/);
+  const stylesheetHref = await landing.locator('link[rel="stylesheet"]').getAttribute("href");
+  assert.match(stylesheetHref ?? "", /^\/site\.css\?v=[a-f0-9]{10}$/);
   assert.equal(
     await landing.locator('script:not([src]):not([type="application/ld+json"])').count(),
     0,
@@ -143,6 +146,8 @@ try {
   assert.equal(appShell.headers.get("x-robots-tag"), "noindex, nofollow");
   assert.equal(appShell.headers.get("cross-origin-opener-policy"), "same-origin");
   assert.equal(appShell.headers.get("cross-origin-embedder-policy"), "require-corp");
+  const appShellHtml = await appShell.text();
+  assert.match(appShellHtml, /<script src="\/theme\.js\?v=[a-f0-9]{10}"><\/script>/);
   const appRoute = await fetch(`${BASE}/app/some/client/route`);
   assert.equal(appRoute.status, 200);
   const he = await fetch(`${BASE}/he/`);

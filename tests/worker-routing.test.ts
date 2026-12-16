@@ -37,6 +37,7 @@ const PAGE_ROUTES: Record<string, AssetHandler> = {
   "/app/assets/index-abc.js": "console.log('app')",
   "/404.html": "<h1>That page is not here</h1>",
   "/site.css": "body{}",
+  "/theme.js": "/* theme */",
   "/favicon-mirror.svg": "<svg/>",
   "/robots.txt": "User-agent: *\nAllow: /",
   "/sitemap.xml": "<urlset/>",
@@ -144,6 +145,17 @@ test("draft landing pages carry a noindex header; static assets are served norma
   const missingAsset = await worker.fetch(new Request("https://jobjade.com/missing.css"), env);
   assert.equal(missingAsset.status, 404);
   assert.match(await missingAsset.text(), /That page is not here/);
+});
+
+test("unversioned static CSS and theme.js revalidate; versioned URLs are immutable", async () => {
+  const { env } = assetEnv(PAGE_ROUTES);
+  const plain = await worker.fetch(new Request("https://jobjade.com/site.css"), env);
+  assert.equal(plain.headers.get("cache-control"), "public, max-age=0, must-revalidate");
+  const versioned = await worker.fetch(new Request("https://jobjade.com/site.css?v=abc123"), env);
+  assert.equal(versioned.headers.get("cache-control"), "public, max-age=31536000, immutable");
+  const theme = await worker.fetch(new Request("https://jobjade.com/theme.js?v=abc123"), env);
+  assert.equal(theme.headers.get("cache-control"), "public, max-age=31536000, immutable");
+  assert.equal(theme.headers.get("x-robots-tag"), null);
 });
 
 test("plain HTTP on a production host redirects to HTTPS", async () => {
