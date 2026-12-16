@@ -152,7 +152,8 @@ curl -s https://jobjade.com/robots.txt
 curl -s https://jobjade.com/sitemap.xml
 ```
 
-Expected: `/` is static HTML with no executable script; `/app/` carries
+Expected: `/` is static HTML with no app bundle (only `/theme.js`, the shared
+theme bootstrap); `/app/` carries
 `X-Robots-Tag: noindex, nofollow`, `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp` (SQLite in OPFS needs that
 isolation, or it will not start); missing trailing slashes redirect 301 to the
