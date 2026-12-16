@@ -19,6 +19,7 @@ export const stateFixture: StateResponse = {
   configDir: "/repo/config",
   llm: { configured: true, model: "deepseek-v4.1-flash" },
   profile: {
+    name: "Jane Doe",
     cvFile: "jane-doe.pdf",
     field: "it",
     alsoFields: [],

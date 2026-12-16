@@ -78,7 +78,7 @@ test("the form has no step numbers and separates what from where", async () => {
 
   expect(container.querySelectorAll(".step .n").length).toBe(0);
   const headings = [...container.querySelectorAll(".wizard h2")].map((h) => h.textContent?.trim());
-  expect(headings.slice(0, 3)).toEqual(["Your CV", "What", "Where"]);
+  expect(headings.slice(0, 3)).toEqual(["Welcome Jane Doe", "What", "Where"]);
 
   expect(container.querySelector("#market")).toBeTruthy();
 });

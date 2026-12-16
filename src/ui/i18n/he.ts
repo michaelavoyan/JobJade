@@ -250,6 +250,7 @@ export const he: Record<string, string> = {
   "Write the digest": "כתוב את התקציר",
   "Writing your digest…": "כותב את התמצית שלך...",
   "Your CV": "קורות החיים שלך",
+  "Welcome {name}": "ברוכים הבאים, {name}",
   "Your CV stays in this browser. Reading it sends the text to the model provider.": "קורות החיים שלך נשארים בדפדפן הזה. קריאתו שולחת את הטקסט לספק הדגם.",
   "Your CV, jobs and decisions stay in this browser. Only the text the model reads and your search queries go to the provider you configure.": "קורות החיים, המשרות וההחלטות שלך נשארים בדפדפן הזה. רק הטקסט שהמודל קורא ושאילתות החיפוש שלך עוברים לספק שאתה מגדיר.",
   "Your CV, jobs, decisions and any key you enter stay in this browser. They are kept until you clear site data or use Clear data in Settings.": "קורות החיים שלך, המשרות, ההחלטות וכל מפתח שתזין נשארים בדפדפן הזה. הם נשמרים עד שתנקה את נתוני האתר או תשתמש ב'נקה נתונים' בהגדרות.",
