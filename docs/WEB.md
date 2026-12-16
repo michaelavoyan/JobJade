@@ -29,8 +29,8 @@ colour: surfaces (`--bg`, `--panel`, `--panel-2`, `--border`, `--hover`), text
 (`--text`, `--muted`, `--reason`, `--link`), brand (`--accent`, `--on-accent`,
 `--mark-bg`, `--on-brand`) and status (`--good`, `--bad`, `--warn`, `--danger`).
 
-- **Dark — Indigo ink.** A deep indigo-black page (`#0b0d17`) with navy panels (`#141829`, `#1c2238`), hairline borders (`#2a3252`) and periwinkle controls (`#8e9bff`) carrying near-black text. Status colours are mint (`#58d6a5`), amber (`#f0c266`) and coral (`#c97a8a`).
-- **Light — Reference blue-gray.** A light blue-gray page (`#ebf2f8`) with white cards (`#ffffff`), hairline borders (`#c5d2e0`) and indigo (`#4453c8`) carrying white text. Status colours are `#0b7a4b`, `#8a5b00` and `#b24a5c`.
+- **Dark — Jade ink.** A deep jade-black page (`#07120f`) with jade panels (`#0f1d19`, `#162923`), hairline borders (`#264339`) and mint-jade controls (`#5ee0c0`) carrying near-black text. Status colours are mint (`#58d6a5`), amber (`#f0c266`) and coral (`#c97a8a`).
+- **Light — Jade paper.** A light jade-tinted page (`#edf5f1`) with white cards (`#ffffff`), hairline borders (`#bfd5ca`) and jade (`#0b7560`) carrying white text. Status colours are `#0b7a4b`, `#8a5b00` and `#b24a5c`.
 - Cards use the band as a 4px left rule and keep the score in ink; 80+ earns **Best fit**. **Applied** carries a quiet green tint and **Skip** a quiet red one; both pass AA in both themes.
 
 Every button, input and card reads from those tokens. Buttons have four
@@ -42,10 +42,10 @@ AA for the text and status pairs; disabled text is deliberately quieter.
 While a run replaces the list, the previous cards fade but stay readable:
 `--stale-opacity` is `.55` in dark and `.72` in light, because a uniform 35%
 fade on white read as a broken page rather than as stale results. The light
-surfaces follow the reference: body `#ebf2f8`, header, footer and panels
+surfaces follow the jade palette: body `#edf5f1`, header, footer and panels
 `#ffffff`, border `#ccd8e4`.
 
-The icon (`favicon.svg`, `docs/icon.svg`) and the mobile browser chrome (`theme-color`) use the same indigo-to-violet brand gradient. The script size job still enforces the 300 KB uncompressed budget.
+The icon (`favicon.svg`, `docs/icon.svg`) and the mobile browser chrome (`theme-color`) use the same jade-to-mint brand gradient. The script size job still enforces the 300 KB uncompressed budget.
 
 ## First open
 

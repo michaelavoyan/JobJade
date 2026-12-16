@@ -98,6 +98,7 @@ secrets** and it must run on `workflow_dispatch` or `main` only — never on
 | Tag | Date | What it was |
 |---|---|---|
 | `v0.1.0` | 2026-12-16 | First JobJade release and clean repository baseline; Terms and Privacy effective 16 December 2026 with Privacy notice effective-date sentence. |
+| `v0.2.0` | 2026-12-16 | Jade palette across the icon, header mark, support heart and dark/light themes; new jade-to-mint brand gradient. |
 
 Each release page carries the full notes:
 <https://github.com/michaelavoyan/JobJade/releases>

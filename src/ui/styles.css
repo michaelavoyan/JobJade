@@ -1,8 +1,8 @@
 /*
- * Two palettes, one identity: indigo ink on paper.
+ * Two palettes, one identity: jade on paper.
  *
- * Dark is a deep indigo-black with periwinkle controls and near-black text on
- * them; light is cool paper with the same indigo at full strength and white
+ * Dark is a deep jade-black with mint-jade controls and near-black text on
+ * them; light is cool jade paper with the same jade at full strength and white
  * text. Every surface, text tone and state is a token here, so a component only
  * names an intent.
  */
@@ -10,26 +10,26 @@
   color-scheme: dark;
 
   /* Surfaces: three steps with real distance between them. */
-  --bg: #0b0d17;
-  --panel: #141829;
-  --panel-2: #1c2238;
-  --border: #2a3252;
-  --hover: #202743;
+  --bg: #07120f;
+  --panel: #0f1d19;
+  --panel-2: #162923;
+  --border: #264339;
+  --hover: #1c342c;
 
   /* Text */
-  --text: #e9ecf8;
-  --muted: #9aa3c0;
-  --reason: #c8cfe4;
-  --link: #c3caff;
+  --text: #e8f4ee;
+  --muted: #95ada3;
+  --reason: #c6dad1;
+  --link: #97edd0;
 
   /* Brand and calls to action */
-  --accent: #8e9bff;
-  --accent-hover: #a5b0ff;
-  --accent-active: #7383f0;
-  --accent-disabled: #1e2540;
-  --on-accent: #0b0c14;
+  --accent: #5ee0c0;
+  --accent-hover: #7febd4;
+  --accent-active: #49c9aa;
+  --accent-disabled: #17352c;
+  --on-accent: #031712;
   --on-danger: #ffffff;
-  --focus-ring: rgba(142, 155, 255, .32);
+  --focus-ring: rgba(94, 224, 192, .32);
 
   /* Status */
   --good: #58d6a5;
@@ -49,25 +49,25 @@
   --bad-border: rgba(224, 139, 156, .38);
 
   /* Buttons */
-  --btn-bg: #1e2540;
-  --btn-bg-hover: #262f4f;
-  --btn-bg-active: #131829;
-  --btn-border-hover: #3d4770;
-  --ghost-hover: #1b2338;
-  --ghost-active: #10141f;
-  --disabled-bg: #161a2d;
-  --disabled-text: #7c85a2;
+  --btn-bg: #163029;
+  --btn-bg-hover: #1d3c33;
+  --btn-bg-active: #0f231d;
+  --btn-border-hover: #2f5a4c;
+  --ghost-hover: #12261f;
+  --ghost-active: #0b1a15;
+  --disabled-bg: #0d1d18;
+  --disabled-text: #6f847b;
   --pressed-shadow: inset 0 2px 5px rgba(0, 0, 0, .5);
 
   /* Chips, highlights, depth */
-  --tag-bg: #1f2750;
-  --apply-border: #5966b5;
-  --on-brand: #0b0c14;
-  --mark-bg: #8e9bff;
-  --mark-text: #0b0c14;
-  --shadow: 0 20px 50px rgba(4, 6, 16, .55);
+  --tag-bg: #123a2e;
+  --apply-border: #2f7a63;
+  --on-brand: #031712;
+  --mark-bg: #5ee0c0;
+  --mark-text: #031712;
+  --shadow: 0 20px 50px rgba(2, 10, 7, .6);
   --card-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset;
-  --scrim: rgba(4, 6, 14, .8);
+  --scrim: rgba(2, 10, 7, .82);
 
   --radius: 12px;
   --stale-opacity: .55;
@@ -77,25 +77,25 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  /* Taken from the reference: body #ebf2f8, header and footer #ffffff. */
-  --bg: #ebf2f8;
+  /* Soft jade paper: body #edf5f1, header and footer #ffffff. */
+  --bg: #edf5f1;
   --panel: #ffffff;
-  --panel-2: #eef4fa;
-  --border: #c5d2e0;
-  --hover: #e2ebf3;
+  --panel-2: #e9f4ef;
+  --border: #bfd5ca;
+  --hover: #ddeee7;
 
-  --text: #17202d;
-  --muted: #566275;
-  --reason: #3a4657;
-  --link: #2f47b5;
+  --text: #12231d;
+  --muted: #526a60;
+  --reason: #344a41;
+  --link: #0b6b52;
 
-  --accent: #4453c8;
-  --accent-hover: #3947ad;
-  --accent-active: #2e3a93;
-  --accent-disabled: #cfd6ee;
+  --accent: #0b7560;
+  --accent-hover: #096350;
+  --accent-active: #07513f;
+  --accent-disabled: #cfe5dc;
   --on-accent: #ffffff;
   --on-danger: #ffffff;
-  --focus-ring: rgba(68, 83, 200, .24);
+  --focus-ring: rgba(11, 117, 96, .24);
 
   --good: #0b7a4b;
   --done: #12704a;
@@ -113,24 +113,24 @@
   --bad-bg-hover: #f7e0e5;
   --bad-border: #e6b5bf;
 
-  --btn-bg: #f4f7fb;
-  --btn-bg-hover: #e8eef6;
-  --btn-bg-active: #dde6f1;
-  --btn-border-hover: #b3c1d2;
-  --ghost-hover: #eef3f9;
-  --ghost-active: #e2e9f2;
-  --disabled-bg: #eef2f7;
-  --disabled-text: #7c8798;
-  --pressed-shadow: inset 0 2px 5px rgba(20, 23, 42, .2);
+  --btn-bg: #f2f8f5;
+  --btn-bg-hover: #e6f1ec;
+  --btn-bg-active: #d9e9e2;
+  --btn-border-hover: #abc8bb;
+  --ghost-hover: #eaf4ef;
+  --ghost-active: #dcece5;
+  --disabled-bg: #edf4f1;
+  --disabled-text: #71867d;
+  --pressed-shadow: inset 0 2px 5px rgba(10, 35, 27, .2);
 
-  --tag-bg: #e3e8fa;
-  --apply-border: #b3bbe8;
-  --on-brand: #0b0c14;
-  --mark-bg: #dfe4fb;
-  --mark-text: #232a80;
-  --shadow: 0 20px 45px rgba(23, 32, 48, .14);
-  --card-shadow: 0 1px 2px rgba(23, 32, 48, .06), 0 1px 3px rgba(23, 32, 48, .04);
-  --scrim: rgba(23, 32, 48, .4);
+  --tag-bg: #dcefe7;
+  --apply-border: #a9d3c2;
+  --on-brand: #031712;
+  --mark-bg: #d8f0e6;
+  --mark-text: #0a5c45;
+  --shadow: 0 20px 45px rgba(14, 40, 30, .14);
+  --card-shadow: 0 1px 2px rgba(14, 40, 30, .06), 0 1px 3px rgba(14, 40, 30, .04);
+  --scrim: rgba(14, 40, 30, .4);
   --stale-opacity: .72;
 }
 
@@ -169,7 +169,7 @@ header {
 .mark {
   width: 38px; height: 38px; display: grid; place-items: center;
   border-radius: var(--radius);
-  background: linear-gradient(135deg, #7d8cff, #b06bff);
+  background: linear-gradient(135deg, #8ff2d2, #1fb58c);
   color: var(--on-brand); font-weight: 700;
 }
 h1 { font-size: 17px; margin: 0; }
