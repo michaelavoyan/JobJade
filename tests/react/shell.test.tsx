@@ -190,7 +190,7 @@ test("the React shell renders", async () => {
   fakeServer();
   renderWithClient(<App />);
   expect(screen.getByRole("heading", { name: "JobJade" })).toBeTruthy();
-  expect(screen.getByText("JJ")).toBeTruthy();
+  expect(document.querySelector(".mark svg")).toBeTruthy();
   expect(await screen.findByText("CV: jane-doe.pdf")).toBeTruthy();
   expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
 });

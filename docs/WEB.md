@@ -45,7 +45,7 @@ fade on white read as a broken page rather than as stale results. The light
 surfaces follow the graphite palette: body `#eff2f1`, header, footer and panels
 `#ffffff`, border `#ccd8e4`.
 
-The icon (`favicon-jade.svg`, `docs/icon.svg`) and the mobile browser chrome (`theme-color`) use the same jade-to-mint brand gradient. The script size job still enforces the 300 KB uncompressed budget.
+The icon (`favicon-mirror.svg`, `docs/icon.svg`) is the chosen graphite tile with the mirrored jade J pair; the header mark uses the same vector mark. The mobile browser chrome (`theme-color`) follows the page surface. The script size job still enforces the 300 KB uncompressed budget.
 
 ## First open
 
