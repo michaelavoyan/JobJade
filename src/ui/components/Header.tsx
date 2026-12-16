@@ -62,8 +62,8 @@ export function Header({
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <defs>
                 <linearGradient id="support-heart-gradient" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stopColor="#7d8cff" />
-                  <stop offset="1" stopColor="#b06bff" />
+                  <stop offset="0" stopColor="#8ff2d2" />
+                  <stop offset="1" stopColor="#1fb58c" />
                 </linearGradient>
               </defs>
               <path

@@ -33,7 +33,7 @@ function applyTheme(theme: Theme): void {
   // The browser chrome on a phone follows the surface, not the old default.
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", resolved === "dark" ? "#0a0c15" : "#ebf2f8");
+    ?.setAttribute("content", resolved === "dark" ? "#07120f" : "#edf5f1");
 }
 
 interface ThemeStore {
