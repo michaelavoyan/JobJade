@@ -250,7 +250,7 @@ export const ru: Record<string, string> = {
   "Write the digest": "Написать дайджест",
   "Writing your digest…": "Пишу дайджест…",
   "Your CV": "Ваше резюме",
-  "Welcome {name}": "Добро пожаловать, {name}",
+  "Welcome, {name}!": "Добро пожаловать, {name}!",
   "Your CV stays in this browser. Reading it sends the text to the model provider.": "Ваше резюме останется в этом браузере. При чтении текст отправляется поставщику модели.",
   "Your CV, jobs and decisions stay in this browser. Only the text the model reads and your search queries go to the provider you configure.": "Ваше резюме, вакансии и решения останутся в этом браузере. Только текст, который читает модель, и ваши поисковые запросы передаются поставщику, которого вы настроили.",
   "Your CV, jobs, decisions and any key you enter stay in this browser. They are kept until you clear site data or use Clear data in Settings.": "Ваше резюме, вакансии, решения и все введенные вами ключи остаются в этом браузере. Они сохраняются до тех пор, пока вы не очистите данные сайта или не воспользуетесь функцией «Очистить данные» в настройках.",
