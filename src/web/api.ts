@@ -584,6 +584,7 @@ export class Backend {
       const planned = plannedProfile(p);
       const tracks = planned.tracks.filter((track) => track.enabled);
       profile = {
+        name: p.name ?? "",
         cvFile: p.cv_file ?? null,
         field: p.field ?? "it",
         alsoFields: p.also_fields ?? [],

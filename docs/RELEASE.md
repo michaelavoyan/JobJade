@@ -101,6 +101,7 @@ secrets** and it must run on `workflow_dispatch` or `main` only — never on
 | `v0.2.0` | 2026-12-16 | Jade palette across the icon, header mark, support heart and dark/light themes; new jade-to-mint brand gradient. |
 | `v0.2.1` | 2026-12-16 | Renamed the tab icon URL to `favicon-jade.svg` so browsers drop cached earlier icons. |
 | `v0.3.0` | 2026-12-16 | Graphite surfaces with jade reserved for controls in both themes; dark is charcoal graphite, light is porcelain graphite. |
+| `v0.3.1` | 2026-12-16 | CV step greets the loaded candidate by name instead of showing the generic “Your CV” heading. |
 
 Each release page carries the full notes:
 <https://github.com/michaelavoyan/JobJade/releases>

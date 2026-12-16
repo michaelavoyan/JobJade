@@ -24,6 +24,7 @@ export function CvStep() {
   const { t } = useI18n();
 
   const profile = state.data?.profile;
+  const name = profile?.name?.trim();
   const dropTitle = upload.isPending
     ? t("Analyzing your CV…")
     : profile
@@ -73,7 +74,7 @@ export function CvStep() {
 
   return (
     <div className="step">
-      <h2>{t("Your CV")}</h2>
+      <h2>{name ? t("Welcome {name}", { name }) : t("Your CV")}</h2>
       <label
         id="drop"
         className={`drop${profile ? " done" : ""}${over ? " over" : ""}${

@@ -270,6 +270,7 @@ export function startServer(options: ServerOptions = {}) {
           const p = loadProfile();
           const tracks = enabledTracksForFields(loadTracks(), fieldsForProfile(p));
           profile = {
+            name: p.name ?? "",
             cvFile: p.cv_file ?? null,
             field: p.field ?? "it",
             alsoFields: p.also_fields ?? [],

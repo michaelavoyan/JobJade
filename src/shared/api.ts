@@ -23,6 +23,7 @@ export interface CompFloor {
 }
 
 export interface ProfileSummary {
+  name: string;
   cvFile: string | null;
   field: string;
   /** Adjacent fields searched with the primary one. */

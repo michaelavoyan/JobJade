@@ -5,13 +5,13 @@ import { renderWithClient } from "./helpers.tsx";
 import { fakeServer } from "./server.ts";
 import { useRunStore } from "../../src/ui/state/run.ts";
 
-test("the CV panel shows the file name, not the person's name", async () => {
+test("the CV panel greets the person by name and shows the CV file name", async () => {
   fakeServer();
   const { container } = renderWithClient(<App />);
 
   expect(await screen.findByText("CV: jane-doe.pdf")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Welcome Jane Doe" })).toBeTruthy();
   expect(container.querySelector("#dropTitle")?.textContent).toBe("jane-doe.pdf");
-  expect(container.textContent).not.toMatch(/Jane Doe/);
   expect(container.querySelector("#cvStatus")?.textContent).toMatch(/19 years experience/);
 });
 
@@ -78,7 +78,7 @@ test("the form has no step numbers and separates what from where", async () => {
 
   expect(container.querySelectorAll(".step .n").length).toBe(0);
   const headings = [...container.querySelectorAll(".wizard h2")].map((h) => h.textContent?.trim());
-  expect(headings.slice(0, 3)).toEqual(["Your CV", "What", "Where"]);
+  expect(headings.slice(0, 3)).toEqual(["Welcome Jane Doe", "What", "Where"]);
 
   expect(container.querySelector("#market")).toBeTruthy();
 });
