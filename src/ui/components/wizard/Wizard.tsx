@@ -7,6 +7,7 @@ import { FieldStep } from "./FieldStep.tsx";
 import { HowItWorks } from "./HowItWorks.tsx";
 import { InterestsStep } from "./InterestsStep.tsx";
 import { MarketStep } from "./MarketStep.tsx";
+import { WizardLoading } from "../Loading.tsx";
 
 /**
  * The things a search needs, in the order a person decides them. Settings live
@@ -18,6 +19,8 @@ import { MarketStep } from "./MarketStep.tsx";
 export function Wizard({ ownerMode = false }: { ownerMode?: boolean }) {
   const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
   const hasCv = Boolean(state.data?.profile?.cvFile);
+
+  if (state.isPending) return <WizardLoading />;
 
   return (
     <section className="wizard">

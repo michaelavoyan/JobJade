@@ -7,6 +7,7 @@ import { useSupportStore } from "../state/support.ts";
 import { useI18n } from "../i18n/index.ts";
 import { LanguageMenu } from "./LanguageMenu.tsx";
 import { BrandMark } from "./BrandMark.tsx";
+import { LoadingBar } from "./Loading.tsx";
 
 export function Header({
   settingsOn = true,
@@ -40,7 +41,13 @@ export function Header({
         <span className="mark"><BrandMark /></span>
         <div>
           <h1>JobJade</h1>
-          <p id="subtitle">{subtitle}</p>
+          <p id="subtitle" aria-busy={state.isPending}>
+            {state.isPending ? (
+              <LoadingBar width={150} height={10} />
+            ) : (
+              subtitle
+            )}
+          </p>
         </div>
       </div>
       <div className="header-actions">

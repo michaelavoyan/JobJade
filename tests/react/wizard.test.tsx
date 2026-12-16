@@ -18,6 +18,7 @@ test("the CV panel greets the person by name and shows the CV file name", async 
 test("the CV input accepts PDF, DOCX and Markdown, but not plain text", async () => {
   fakeServer();
   const { container } = renderWithClient(<App />);
+  await screen.findByText("CV: jane-doe.pdf");
 
   const input = container.querySelector('input[type="file"]') as HTMLInputElement;
   expect(input.accept).toMatch(/\.pdf/);

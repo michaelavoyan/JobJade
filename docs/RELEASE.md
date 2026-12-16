@@ -106,6 +106,7 @@ secrets** and it must run on `workflow_dispatch` or `main` only — never on
 | `v0.4.1` | 2026-12-17 | Lightened the graphite logo tile background and rim by 20% while keeping the jade Js unchanged. |
 | `v0.4.2` | 2026-12-17 | Restored the original `1-mirror-pair-base` logo tile and rim everywhere. |
 | `v0.4.3` | 2026-12-17 | CV greeting uses punctuation: “Welcome, {name}!”. |
+| `v0.5.0` | 2026-12-17 | Skeleton loading bars for the header subtitle, wizard widgets and match results on reload; no empty-template flash. |
 
 Each release page carries the full notes:
 <https://github.com/michaelavoyan/JobJade/releases>
