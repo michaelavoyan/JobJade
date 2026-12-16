@@ -74,7 +74,7 @@ export function CvStep() {
 
   return (
     <div className="step">
-      <h2>{name ? t("Welcome {name}", { name }) : t("Your CV")}</h2>
+      <h2>{name ? t("Welcome, {name}!", { name }) : t("Your CV")}</h2>
       <label
         id="drop"
         className={`drop${profile ? " done" : ""}${over ? " over" : ""}${
