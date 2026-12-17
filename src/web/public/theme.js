@@ -83,12 +83,37 @@
     apply(theme);
   }
 
+
+  function privacyOptOut() {
+    var nav = navigator || {};
+    return (
+      nav.doNotTrack === "1" ||
+      window.doNotTrack === "1" ||
+      nav.msDoNotTrack === "1" ||
+      nav.globalPrivacyControl === true
+    );
+  }
+
+  function loadAnalyticsBeacon() {
+    var meta = document.querySelector('meta[name="jobjade-analytics-token"]');
+    if (!meta || privacyOptOut()) return;
+    var token = (meta.getAttribute("content") || "").trim();
+    if (!token) return;
+    var src = "https://static.cloudflareinsights.com/beacon.min.js";
+    if (document.querySelector('script[src="' + src + '"]')) return;
+    var script = document.createElement("script");
+    script.defer = true;
+    script.src = src;
+    script.setAttribute("data-cf-beacon", JSON.stringify({ token: token }));
+    document.head.appendChild(script);
+  }
+
   apply(readStored());
 
   document.addEventListener("DOMContentLoaded", function () {
     syncMenus(readStored());
+    loadAnalyticsBeacon();
   });
-
   document.addEventListener("click", function (event) {
     var target = event.target;
     if (!(target instanceof Element)) return;

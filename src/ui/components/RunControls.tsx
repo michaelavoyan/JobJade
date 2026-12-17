@@ -10,6 +10,7 @@ import { useRunStore } from "../state/run.ts";
 import { progressLine, stageLine } from "./progressText.ts";
 import { tGlobal } from "../i18n/index.ts";
 import { useI18n } from "../i18n/index.ts";
+import { trackEvent } from "../analytics.ts";
 
 /** The funnel, in one line: what was fetched, filtered, scored, skipped. */
 /** A discovery sweep reports companies, not postings. */
@@ -136,12 +137,17 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
   const showSetup = hasProfile && !hasBoards && postings === 0;
   const sourceCount = state.data?.sources.length ?? 0;
 
+  const runResult = (done: RunDone): "ok" | "error" | "cancelled" =>
+    done.error === "cancelled" ? "cancelled" : done.code === 0 ? "ok" : "error";
+
   function startSearch() {
     setScanning(false);
     setChaining(false);
-    run("/api/run?action=run", t("Collecting postings…"), (done) =>
-      describeRun(done, debug),
-    );
+    trackEvent("search_started");
+    run("/api/run?action=run", t("Collecting postings…"), (done) => {
+      trackEvent("search_completed", { result: runResult(done) });
+      return describeRun(done, debug);
+    });
   }
 
   // The early search: the companies already found are searched at once, and
@@ -149,9 +155,11 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
   function startFollow() {
     setScanning(false);
     setChaining(false);
-    run("/api/run?action=follow", t("Searching the companies found so far…"), (done) =>
-      describeRun(done, debug),
-    );
+    trackEvent("search_started");
+    run("/api/run?action=follow", t("Searching the companies found so far…"), (done) => {
+      trackEvent("search_completed", { result: runResult(done) });
+      return describeRun(done, debug);
+    });
   }
 
   // Stopping during the handover cancels the pending start.
@@ -180,8 +188,13 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
       /* no verified index: scan as before */
     }
     setScanning(true);
+    trackEvent("first_scan_started");
     run("/api/run?action=scan", t("Finding companies for your CV…"), (done) => {
       setScanning(false);
+      const intentionalStop = stopForSearch.current;
+      trackEvent("first_scan_completed", {
+        result: runResult(done) === "cancelled" || intentionalStop ? "cancelled" : runResult(done),
+      });
       if (stopForSearch.current) {
         stopForSearch.current = false;
         setChaining(true);

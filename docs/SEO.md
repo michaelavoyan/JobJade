@@ -132,9 +132,11 @@ The Worker mirrors the important rules from `src/web/public/_headers`:
 - all HTML: `X-Content-Type-Options: nosniff` and
   `Referrer-Policy: strict-origin-when-cross-origin`.
 
-No analytics, advertising pixels or new cookies were added. The privacy notice
-still says there are no analytics and no tracking cookies. Any future analytics
-choice must update the dialogs/static legal copy in the same change.
+Analytics uses only free, cookieless Cloudflare Web Analytics and a first-party
+aggregate event endpoint; there are no advertising pixels and no tracking
+cookies. The shared privacy notice describes this behavior, and the build stays
+off unless the deploy workflow's `ANALYTICS_ON` variable is set. Details and
+privacy limits are in [`ANALYTICS.md`](./ANALYTICS.md).
 
 ## Manual launch checklist
 

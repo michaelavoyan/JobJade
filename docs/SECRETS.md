@@ -64,9 +64,10 @@ to read them.
 - Repository secrets: **`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
   `IS_SETTINGS_ON`, `OPENCODE_API_KEY`, `SERPER_API_KEY`**
 - Repository variables: **`LLM_MODEL`, `OWNER_LLM_PROVIDER`,
-  `OWNER_SEARCH_PROVIDER`, optional `SUPPORT_URL` and `TIP_URL`**
-  (configuration, readable; `SUPPORT_URL` is the GitHub Sponsors page and
-  `TIP_URL` the Ko-fi one-time tip page)
+  `OWNER_SEARCH_PROVIDER`, optional `SUPPORT_URL`, `TIP_URL`, `ANALYTICS_ON` and
+  `ANALYTICS_TOKEN`** (configuration, readable; `SUPPORT_URL` is the GitHub
+  Sponsors page, `TIP_URL` the Ko-fi one-time tip page, and the analytics flags
+  enable free cookieless Cloudflare analytics — see [`ANALYTICS.md`](./ANALYTICS.md))
 - Workflows reading them: **`integration`** (provider keys, manual) and
   **`deploy`** (Cloudflare token and the owner-key sync, tags/manual)
 - CI needs none: the suite is offline

@@ -76,6 +76,14 @@ The deploy also syncs the owner values from GitHub to the Worker:
 So rotating the GitHub secret is enough; the next deploy updates the Worker.
 The sync runs only when `IS_SETTINGS_ON=false`.
 
+`ANALYTICS_ON` (optional, default off) and `ANALYTICS_TOKEN` (optional public
+Cloudflare Web Analytics token) are repository **variables** read by the deploy
+build. Set `ANALYTICS_ON=true` to enable the free anonymous funnel events and
+the manual beacon loader; set `ANALYTICS_TOKEN` only if using the manual
+Cloudflare Web Analytics snippet (see [`ANALYTICS.md`](./ANALYTICS.md)). The
+Worker's `ANALYTICS` Analytics Engine binding is declared in `wrangler.jsonc`
+and its dataset is created on the first write.
+
 `SUPPORT_URL` and optional `TIP_URL` are repository **variables**, read by the
 deploy build. Set `SUPPORT_URL` to
 `https://github.com/sponsors/michaelavoyan` for the GitHub Sponsors page and

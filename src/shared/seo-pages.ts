@@ -39,6 +39,8 @@ export interface SeoOptions {
 export interface SeoAssets {
   css: string;
   theme: string;
+  /** Optional public Cloudflare Web Analytics token for static pages. */
+  analytics?: string;
 }
 
 const DEFAULT_ASSETS: SeoAssets = { css: "/site.css", theme: "/theme.js" };
@@ -826,6 +828,12 @@ export function seoPages(options: SeoOptions = {}): SeoPage[] {
   );
 }
 
+function analyticsMeta(assets: SeoAssets): string {
+  return assets.analytics
+    ? `\n<meta name="jobjade-analytics-token" content="${escapeHtml(assets.analytics)}">`
+    : "";
+}
+
 export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS): string {
   const chrome = CHROME[page.locale];
   const canonical = absolute(page.path);
@@ -874,7 +882,7 @@ export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS)
 <link rel="canonical" href="${canonical}">
 ${alternateLinks}
 <meta name="theme-color" content="#0b0d0e">
-<script src="${escapeHtml(assets.theme)}"></script>
+<script src="${escapeHtml(assets.theme)}"></script>${analyticsMeta(assets)}
 <link rel="icon" href="/favicon-mirror.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/icon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -958,7 +966,7 @@ export function renderNotFoundPage(assets: SeoAssets = DEFAULT_ASSETS): string {
 <title>Page not found — JobJade</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b0d0e">
-<script src="${escapeHtml(assets.theme)}"></script>
+<script src="${escapeHtml(assets.theme)}"></script>${analyticsMeta(assets)}
 <link rel="icon" href="/favicon-mirror.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${escapeHtml(assets.css)}">
 </head>
