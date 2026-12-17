@@ -340,13 +340,17 @@ async function search(request: Request, env: Env): Promise<Response> {
  * The Worker only serves it: no request from a browser can write it, and the
  * page verifies the signature before importing anything.
  */
-const INDEX_KEY = "companies/current.json";
+const INDEX_MARKETS = new Set(["IL", "US"]);
 
-async function companies(request: Request, env: Env): Promise<Response> {
+async function companies(request: Request, env: Env, url: URL): Promise<Response> {
   if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
   if (!env.COMPANIES) return json({ payload: null, signature: null });
+  const market = (url.searchParams.get("market") ?? "IL").trim().toUpperCase();
+  if (!INDEX_MARKETS.has(market)) return json({ payload: null, signature: null });
   try {
-    const object = await env.COMPANIES.get(INDEX_KEY);
+    let object = await env.COMPANIES.get(`companies/${market.toLowerCase()}/current.json`);
+    // Older deployments only have the Israel object at the root key.
+    if (!object && market === "IL") object = await env.COMPANIES.get("companies/current.json");
     if (!object) return json({ payload: null, signature: null });
     return new Response(await object.text(), {
       headers: {
@@ -598,7 +602,7 @@ export default {
         "Cache-Control": "no-store",
       });
     }
-    if (url.pathname === "/api/companies") return apiResponse(await companies(request, env));
+    if (url.pathname === "/api/companies") return apiResponse(await companies(request, env, url));
     if (url.pathname === "/api/ats") {
       if (request.method !== "GET" && request.method !== "POST") {
         return apiResponse(json({ error: "method not allowed" }, 405));

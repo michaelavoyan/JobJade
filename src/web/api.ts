@@ -206,13 +206,16 @@ export class Backend {
    */
   private async syncCompanies(): Promise<ApiResponse> {
     try {
-      const response = await fetch("/api/companies", { headers: { accept: "application/json" } });
+      const market = loadMarket().country;
+      const response = await fetch(
+        `/api/companies?market=${encodeURIComponent(market)}`,
+        { headers: { accept: "application/json" } },
+      );
       if (!response.ok) return { status: 200, body: { boards: 0, reason: "no index" } };
       const body = (await response.json()) as { payload?: unknown; signature?: unknown };
       if (typeof body.payload !== "string" || typeof body.signature !== "string") {
         return { status: 200, body: { boards: 0, reason: "no index" } };
       }
-      const market = loadMarket().country;
       const index = await verifyIndex(body.payload, body.signature, INDEX_PUBLIC_KEY, {
         market,
         maxAgeMs: MAX_INDEX_AGE_MS,

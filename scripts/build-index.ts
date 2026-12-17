@@ -9,7 +9,7 @@
  * Optional: SERPER_API_KEY for the market sweep; without it only the public
  * directory is probed.
  */
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { open, listBoards } from "../src/storage/db.ts";
@@ -23,46 +23,56 @@ import { verifyIndex } from "../src/index/verify.ts";
 const privateKey = process.env.INDEX_SIGNING_KEY ?? "";
 if (!privateKey) throw new Error("INDEX_SIGNING_KEY is required");
 
-const dir = mkdtempSync(join(tmpdir(), "jobjade-index-"));
-mkdirSync(join(dir, "out"), { recursive: true });
-cpSync("templates/profile.yaml", join(dir, "profile.yaml"));
-cpSync("templates/market.il.yaml", join(dir, "market.yaml"));
-setConfigDir(dir);
+const MARKETS = [
+  { code: "IL", file: "market.il.yaml" },
+  { code: "US", file: "market.us.yaml" },
+] as const;
 
-const db = open();
-try {
-  const result = await runScan(db, {
-    options: {
-      ...defaultOptions("scan"),
-      discover: Boolean(process.env.SERPER_API_KEY),
-    },
-  });
-  console.log(`scan: +${result.added} board(s) in ${result.seconds}s`);
+for (const market of MARKETS) {
+  const dir = mkdtempSync(join(tmpdir(), `jobjade-index-${market.code.toLowerCase()}-`));
+  mkdirSync(join(dir, "out"), { recursive: true });
+  cpSync("templates/profile.yaml", join(dir, "profile.yaml"));
+  cpSync(join("templates", market.file), join(dir, "market.yaml"));
+  setConfigDir(dir);
+  const db = open();
+  try {
+    const result = await runScan(db, {
+      options: {
+        ...defaultOptions("scan"),
+        discover: Boolean(process.env.SERPER_API_KEY),
+      },
+    });
+    console.log(`${market.code} scan: +${result.added} board(s) in ${result.seconds}s`);
 
-  const boards = listBoards(db, false).map((board) => ({
-    ats: board.ats,
-    ident: board.ident,
-    name: board.name,
-    ...(board.openRoles && board.openRoles > 0 ? { roles: board.openRoles } : {}),
-  }));
-  const index: CompanyIndex = {
-    version: INDEX_VERSION,
-    builtAt: new Date().toISOString(),
-    market: "IL",
-    boards,
-  };
-  if (!boards.length) throw new Error("the index has no boards; refusing to publish an empty index");
-  const payload = canonicalIndex(index);
-  const signature = signIndex(index, privateKey);
-  const publicKey = publicKeyFrom(privateKey);
-  if (process.env.INDEX_PUBLIC_KEY && process.env.INDEX_PUBLIC_KEY !== publicKey) {
-    throw new Error("INDEX_PUBLIC_KEY does not match INDEX_SIGNING_KEY");
+    const boards = listBoards(db, false).map((board) => ({
+      ats: board.ats,
+      ident: board.ident,
+      name: board.name,
+      ...(board.openRoles && board.openRoles > 0 ? { roles: board.openRoles } : {}),
+    }));
+    const index: CompanyIndex = {
+      version: INDEX_VERSION,
+      builtAt: new Date().toISOString(),
+      market: market.code,
+      boards,
+    };
+    if (!boards.length) {
+      throw new Error(`${market.code} index has no boards; refusing to publish an empty index`);
+    }
+    const payload = canonicalIndex(index);
+    const signature = signIndex(index, privateKey);
+    const publicKey = publicKeyFrom(privateKey);
+    if (process.env.INDEX_PUBLIC_KEY && process.env.INDEX_PUBLIC_KEY !== publicKey) {
+      throw new Error("INDEX_PUBLIC_KEY does not match INDEX_SIGNING_KEY");
+    }
+    // Self-verify with the same code the browser uses before publishing.
+    await verifyIndex(payload, signature, publicKey, { market: market.code });
+    const target = `dist/index-${market.code.toLowerCase()}.json`;
+    writeFileSync(target, `${JSON.stringify({ payload, signature })}\n`);
+    console.log(`index ${market.code}: ${boards.length} board(s), signed → ${target}`);
+    if (market.code === "IL") console.log(`public key: ${publicKey}`);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
   }
-  // Self-verify with the same code the browser uses before publishing.
-  await verifyIndex(payload, signature, publicKey);
-  writeFileSync("dist/index.json", `${JSON.stringify({ payload, signature })}\n`);
-  console.log(`index: ${boards.length} board(s), signed`);
-  console.log(`public key: ${publicKey}`);
-} finally {
-  db.close();
 }

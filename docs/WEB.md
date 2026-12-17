@@ -134,6 +134,18 @@ page. If a run's tab is hidden, the page says a suspended tab can pause it.
 
 **Partial results.** With one model sample (the default), each scoring batch is saved as it completes and its `batch` event invalidates the job query, so matches appear before the run ends without polling. With `SCORE_SAMPLES` above one, the saved batch is a single sample rather than the combined score, so nothing is saved per batch and the list appears at the end.
 
+## US market (debug-only rollout)
+
+`templates/market.us.yaml` defines the US market with USD/year salaries, US
+clearance filters and a bounded list of ~23 tech metro areas for discovery.
+It is disabled in the UI for normal visitors: `MarketStep` only offers
+**United States** when the owner diagnostics flag from `GET /debug` is active
+(i.e. `DEBUG_UI=true` and the caller is in `DEBUG_IPS`). Selecting it uses the
+same collector/scoring pipeline as Israel. The daily signed index now carries
+separate `companies/il/current.json` and `companies/us/current.json` objects.
+Adzuna and Comeet stay off by default for the US; USAJOBS/Adzuna/Jooble remain
+follow-up sources once key configuration exists.
+
 ## Companies
 
 The page has no company management, and it does not need one. **A scan, not a

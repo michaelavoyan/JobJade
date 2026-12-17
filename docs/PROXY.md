@@ -88,7 +88,7 @@ repository secret), `INDEX_PUBLIC_KEY` (the raw 32-byte public key, base64,
 repository variable; `npm run build:index` prints it), and
 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` with permission to upload to
 R2. Run the `company-index` workflow manually once, check
-`GET /api/companies` returns a payload and signature, and verify a fresh
+`GET /api/companies?market=IL|US` returns a payload and signature, and verify a fresh
 visitor imports the boards without scanning. Rotation: create a new Ed25519
 pair, update both secret and variable, redeploy the site (the public key is
 compiled in), then rebuild the index; rollback is removing the public key or

@@ -101,11 +101,29 @@ test("the country dropdown offers the configured markets and selects the active 
   expect([...select.options].map((option) => option.value)).toEqual(["il", "us"]);
   expect(select.value).toBe("il");
   expect(select.options[0].textContent).toBe("Israel");
-  expect(select.options[1].textContent).toBe("United States (in progress)");
-  expect(select.options[1].disabled).toBe(true);
+  expect(select.options[1].textContent).toBe("United States");
+  expect(select.options[1].disabled).toBe(false);
   expect(screen.getByText("ILS · salaries per month")).toBeTruthy();
+});
 
-  expect(select.options[1].disabled).toBe(true);
+test("the US market is hidden unless owner diagnostics are on", async () => {
+  fakeServer();
+  renderWithClient(<App />, { debug: false });
+  const select = (await screen.findByLabelText("Country")) as HTMLSelectElement;
+  await waitFor(() => expect(select.options.length).toBe(1));
+  expect([...select.options].map((option) => option.value)).toEqual(["il"]);
+  expect(screen.queryByText("United States")).toBeNull();
+});
+
+test("a debug user can switch to the US market", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  const select = (await screen.findByLabelText("Country")) as HTMLSelectElement;
+  await waitFor(() => expect(select.options.length).toBe(2));
+  fireEvent.change(select, { target: { value: "us" } });
+  await waitFor(() => expect(screen.getByText("USD · salaries per year")).toBeTruthy());
+  expect(select.value).toBe("us");
+  expect(server.calls.some((call) => call.url.includes("/api/market") && call.body?.includes('"us"'))).toBe(true);
 });
 
 test("interests render as chips inside the field", async () => {
