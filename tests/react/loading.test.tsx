@@ -30,6 +30,7 @@ test("reload shows widget skeletons instead of the empty template until state ar
   expect(container.querySelectorAll(".skeleton-job").length).toBeGreaterThan(0);
   expect(screen.queryByText("Drop your CV here, or click to choose")).toBeNull();
   expect(screen.queryByText("Your CV")).toBeNull();
+  expect(screen.queryByText("Add your CV to begin")).toBeNull();
   expect(
     screen.queryByText(/Your matches appear here after the first search/),
   ).toBeNull();

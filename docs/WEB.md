@@ -128,7 +128,7 @@ The page renders structured progress, not log lines: `Finding companies — 142 
 That action runs one interleaved search (`action=follow`): the companies already found are collected while the scoring plan is generated in parallel, then scored and shown while the directory sweep continues. If collection finishes first the status says `Preparing scoring for the companies found…`. Three workers then run at once — the sweep probes names, one collector fetches each batch of ten boards it finds, and one scoring worker consumes postings as they arrive. Only new postings are scored (`SCORE_NEW_ONLY`). The market sweep is left to **Refresh company list**. Stopping stops all workers.
 
 There is no separate step strip; the first-run screen and the live status carry the sequence. The directory line reads `221 companies in the directory · last checked 13 Dec` and is hidden while a run refreshes it. **Settings →
-Companies → Refresh company list** runs the same scan on demand. A non-empty directory from
+Your data → Refresh company list** runs the same scan on demand. A non-empty directory from
 an import also enables search; the list is not required to be built by this
 page. If a run's tab is hidden, the page says a suspended tab can pause it.
 
@@ -150,7 +150,7 @@ panel and **Stop** live above the wizard, so a scan started from Settings keeps
 running after that dialog closes, and a scan started before a CV still shows its
 progress. **Stop** aborts the request in flight, not only the next stage.
 
-**Settings → Companies** states the result — *"N companies in the directory. JobJade checks K platforms: …"* — and holds **Refresh company list**, which runs the same market sweep on demand. One note carries the cost: each city in the market on every platform with the search key, about 15 minutes, keeping companies with open roles in the field. It reports companies added and roles found, and the run panel shows progress.
+**Settings → Your data** holds **Refresh company list**, which runs the same market sweep on demand. The directory count and platform list are no longer shown in Settings; one plain note says "Look again for companies hiring in your field — about 15 minutes." It reports companies added and roles found, and the run panel shows progress.
 
 For Israel the run also reads a public company directory
 ([israelhightech.com/directory](https://www.israelhightech.com/directory/)),
@@ -253,23 +253,24 @@ System/Light/Dark theme picker.
 
 ## Appearance
 
-**Settings → Appearance** offers **System**, **Light** and **Dark**, and the
-same picker sits in the header on every app page next to the language menu. The
-static public pages and the 404 page have the same header picker; both sites
-share `localStorage` key `jobjade.theme.v1`. The choice is applied before the
+**Settings → Appearance** offers **System**, **Light** and **Dark**. The app
+header menu next to the language menu offers **Light** and **Dark** only and
+reflects the resolved theme, so System is not duplicated there; the static
+public pages and the 404 page keep the System/Light/Dark header picker because
+they have no Settings panel. Both sites share `localStorage` key
+`jobjade.theme.v1`. The choice is applied before the
 first render (`/theme.js` on static pages, `initTheme` in the app), and
 **System** follows the OS preference while the page is open. The light palette
 is a set of CSS variables; no rule is duplicated.
 
 ## Settings
 
-One panel, opened from the header, with four sections:
+One panel, opened from the header, with five sections:
 
 - Fixed title and footer around a scrolling body; Close and the save status are always visible. Escape closes Settings; from Clear data it closes only the reset dialog; focus returns to the opener.
 - **Model and search** — visible labels, Saved badges and Show/Hide toggles for keys; text fields save on blur, selects on change; the footer says **Saving…** then **Saved**. Owner mode has no fields.
-- **Companies** — directory size, platforms checked, sweep note and **Refresh company list**.
-- **Appearance** — System, Light or Dark.
-- **Your data** — export, import (with its own confirmation and clean navigation), red-tinted clear.
+- **Appearance** — System, Light or Dark (System stays here; the app header menu is Light/Dark only).
+- **Your data** — export, import (with its own confirmation and clean navigation), red-tinted clear, and **Refresh company list** for a later market sweep.
 - **About** — **How it works**, privacy notice, terms, support.
 
 ## Providers

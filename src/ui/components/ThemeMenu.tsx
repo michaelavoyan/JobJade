@@ -1,17 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n/index.ts";
-import { useThemeStore, type Theme } from "../theme.ts";
+import { resolvedTheme, useThemeStore, type Theme } from "../theme.ts";
 
-const THEMES: Theme[] = ["system", "light", "dark"];
+const THEMES: Theme[] = ["light", "dark"];
 const ICONS: Record<Theme, string> = { system: "◐", light: "☀", dark: "☾" };
 
-/** Header picker with the same System/Light/Dark choices as Settings. */
+/** Header quick picker: Light/Dark only; System stays in Settings → Appearance. */
 export function ThemeMenu() {
   const theme = useThemeStore((store) => store.theme);
   const setTheme = useThemeStore((store) => store.set);
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const [resolved, setResolved] = useState<"light" | "dark">(() => resolvedTheme(theme));
   const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const update = () => setResolved(resolvedTheme(theme));
+    update();
+    if (theme !== "system" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    media.addEventListener?.("change", update);
+    return () => media.removeEventListener?.("change", update);
+  }, [theme]);
 
   useEffect(() => {
     if (!open) return;
@@ -30,7 +40,7 @@ export function ThemeMenu() {
   }, [open]);
 
   const label = (value: Theme) =>
-    value === "system" ? t("System") : value === "light" ? t("Light") : t("Dark");
+    value === "light" ? t("Light") : value === "dark" ? t("Dark") : t("System");
 
   return (
     <div className="theme-menu" ref={root}>
@@ -39,14 +49,14 @@ export function ThemeMenu() {
         className="ghost theme-button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`${t("Appearance")}: ${label(theme)}`}
+        aria-label={`${t("Appearance")}: ${label(resolved)}`}
         onClick={() => setOpen((value) => !value)}
       >
         <span className="theme-icon" aria-hidden="true">
-          {ICONS[theme]}
+          {ICONS[resolved]}
         </span>
         <span className="theme-label" aria-hidden="true">
-          {label(theme)}
+          {label(resolved)}
         </span>
         <span className="lang-caret" aria-hidden="true">
           ▾
@@ -59,8 +69,8 @@ export function ThemeMenu() {
               <button
                 type="button"
                 role="option"
-                aria-selected={value === theme}
-                className={"theme-option" + (value === theme ? " active" : "")}
+                aria-selected={value === resolved}
+                className={"theme-option" + (value === resolved ? " active" : "")}
                 onClick={() => {
                   setTheme(value);
                   setOpen(false);

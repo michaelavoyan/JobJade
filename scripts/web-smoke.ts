@@ -404,9 +404,14 @@ try {
   await page.getByRole("button", { name: "Clear data" }).click();
   await page.getByRole("button", { name: "Clear everything" }).click();
   await page.waitForFunction(
-    () => /add your CV to begin/.test(document.querySelector("#subtitle")?.textContent ?? ""),
+    () => /find your next role/.test(document.querySelector("#subtitle")?.textContent ?? ""),
     null,
     { timeout: 60_000 },
+  );
+  await page.waitForFunction(
+    () => /Add your CV to begin/.test(document.querySelector(".wizard h2")?.textContent ?? ""),
+    null,
+    { timeout: 10_000 },
   );
 
   if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);

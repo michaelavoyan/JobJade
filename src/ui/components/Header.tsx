@@ -34,7 +34,7 @@ export function Header({
       ? file
         ? t("CV: {file}", { file })
         : t("CV loaded")
-      : t("add your CV to begin");
+      : t("find your next role");
 
   return (
     <header>

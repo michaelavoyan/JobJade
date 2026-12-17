@@ -332,4 +332,6 @@ export const ru: Record<string, string> = {
   "Open jobs get a fit score with reasons. Mark jobs Applied or Skipped and JobJade learns from your choices. You always decide what to apply to.": "Открытые вакансии получают оценку соответствия с пояснениями. Отмечайте вакансии как «Откликнулся» или «Пропустить», и JobJade учится на вашем выборе. Решение, куда откликаться, всегда за вами.",
   "Free, no account. Your CV, jobs and decisions stay in this browser. Only the text the model reads and your search queries go to the provider you choose.": "Бесплатно и без аккаунта. Резюме, вакансии и решения остаются в этом браузере. Провайдеру, которого вы выберете, отправляются только текст, который читает модель, и ваши поисковые запросы.",
   "If this site doesn't supply AI access, add your model key in Settings. Scores are suggestions, not guarantees — check every posting before applying.": "Если этот сайт не предоставляет доступ к ИИ, добавьте ключ модели в настройках. Оценки — это рекомендации, а не гарантия; проверяйте каждую вакансию перед откликом.",
+  "Add your CV to begin": "Добавьте свое резюме, чтобы начать",
+  "Look again for companies hiring in your field — about 15 minutes.": "Снова поискать компании, нанимающие в вашей сфере, — около 15 минут.",
 };

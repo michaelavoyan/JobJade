@@ -59,7 +59,7 @@ test("before a CV the drop zone is the only action", async () => {
   renderWithClient(<App />);
 
   expect(await screen.findByRole("heading", { name: "What happens next" })).toBeTruthy();
-  // The platform names live in Settings, not in the setup steps.
+  // The platform names and directory internals are not shown in the setup steps.
   expect(screen.queryByText(/Checked:/)).toBeNull();
   expect(screen.queryByText(/Ashby, Comeet, Greenhouse/)).toBeNull();
   expect(screen.getByText("Drop your CV here, or click to choose")).toBeTruthy();
@@ -358,7 +358,8 @@ test("a scan started from Settings survives the dialog closing", async () => {
   });
   installStreams();
   renderWithClient(<App />);
-  await screen.findByText(/add your CV to begin/);
+  expect(await screen.findByText("Add your CV to begin")).toBeTruthy();
+  expect(await screen.findByText("find your next role")).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
   fireEvent.click(screen.getByRole("button", { name: "Refresh company list" }));
