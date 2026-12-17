@@ -262,11 +262,13 @@ test("required public assets are present", () => {
     assert.ok(existsSync(join(PUBLIC, icon.src.replace(/^\//, ""))), `manifest icon: ${icon.src}`);
   }
   const appHtml = readFileSync(join(ROOT, "src", "web", "index.html"), "utf8");
-  assert.match(appHtml, /<meta name="robots" content="noindex, nofollow" \/>/);
+  assert.ok(!appHtml.includes('name="robots"'), "root noindex is an HTTP header, not a meta tag");
   assert.match(appHtml, /<script src="\/theme.js"><\/script>/);
   assert.match(appHtml, /<meta property="og:title" content="JobJade — AI job search that learns you" \/>/);
   assert.match(appHtml, /<meta property="og:url" content="https:\/\/jobjade\.com\/" \/>/);
   assert.match(appHtml, /<meta property="og:image" content="https:\/\/jobjade\.com\/og\/jobjade-1200x630\.png" \/>/);
+  assert.match(appHtml, /<meta property="og:image:secure_url" content="https:\/\/jobjade\.com\/og\/jobjade-1200x630\.png" \/>/);
+  assert.match(appHtml, /<meta property="og:locale" content="en_US" \/>/);
   assert.match(appHtml, /<meta property="og:image:width" content="1200" \/>/);
   assert.match(appHtml, /<meta property="og:image:height" content="630" \/>/);
   assert.match(appHtml, /<meta name="twitter:card" content="summary_large_image" \/>/);

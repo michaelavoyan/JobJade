@@ -530,6 +530,10 @@ async function notFound(url: URL, env: Env, request: Request): Promise<Response>
   return response;
 }
 
+/** Social preview crawlers need the root metadata without the search noindex header. */
+const PREVIEW_CRAWLER =
+  /LinkedInBot|Twitterbot|facebookexternalhit|Facebot|Slackbot|Discordbot|TelegramBot|WhatsApp|SkypeUriPreview|Pinterestbot|redditbot/i;
+
 async function serveApp(url: URL, env: Env, request: Request): Promise<Response> {
   let response = await env.ASSETS.fetch(request);
   if (response.status === 404) {
@@ -542,10 +546,11 @@ async function serveApp(url: URL, env: Env, request: Request): Promise<Response>
       ...NOINDEX_HEADERS,
     });
   }
+  const previewCrawler = PREVIEW_CRAWLER.test(request.headers.get("user-agent") ?? "");
   return withHeaders(response, {
     ...SECURITY_HEADERS,
     ...APP_ISOLATION_HEADERS,
-    ...NOINDEX_HEADERS,
+    ...(previewCrawler ? {} : NOINDEX_HEADERS),
     "Cache-Control": "public, max-age=0, must-revalidate",
   });
 }
