@@ -134,10 +134,7 @@ page. If a run's tab is hidden, the page says a suspended tab can pause it.
 ## US market
 
 `templates/market.us.yaml` defines the US market with USD/year salaries, US
-clearance/citizenship filters and a bounded list of ~23 tech metro areas for
-discovery; the prefilter enforces those patterns when the profile requires
-authorization, normalizes annual pay floors to monthly, and drops remote roles
-restricted to denied regions. **United States** is offered in the Country
+clearance/citizenship filters, full US state names, expanded major-city aliases and a bounded `discovery_cities` list of ~23 tech metros for search discovery; the prefilter enforces those patterns when the profile requires authorization, normalizes annual pay floors to monthly, and drops remote roles restricted to denied regions. **United States** is offered in the Country
 selector to every visitor alongside Israel and uses the same collector/scoring
 pipeline. The daily signed index carries separate
 `companies/il/current.json` and `companies/us/current.json` objects; for the US
