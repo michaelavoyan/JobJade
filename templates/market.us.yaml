@@ -45,8 +45,8 @@ sources:
     enabled: false
     note: "Aggregated keyword feed. Set JOOBLE_KEY, then enable it here."
   adzuna:
-    enabled: true
-    note: "Country-wide feed. Needs ADZUNA_APP_ID and ADZUNA_APP_KEY."
+    enabled: false
+    note: "Country-wide feed. Needs ADZUNA_APP_ID and ADZUNA_APP_KEY (not collected in Settings yet)."
   comeet:
     enabled: false
     note: "Israeli-centric; enable only if your US targets use it."
@@ -78,9 +78,41 @@ exclude_title_patterns:
 # "la" or "dc" would capture Atlanta and Washington County alike.
 city_aliases:
   "new york city": "New York"
+  "new york": "New York"
+  "nyc": "New York"
+  "brooklyn": "New York"
   "san francisco bay area": "San Francisco Bay Area"
+  "san francisco": "San Francisco Bay Area"
+  "sf bay area": "San Francisco Bay Area"
   "silicon valley": "San Francisco Bay Area"
+  "san jose": "San Francisco Bay Area"
+  "oakland": "San Francisco Bay Area"
+  "seattle": "Seattle"
+  "bellevue": "Seattle"
+  "boston": "Boston"
+  "cambridge, ma": "Boston"
+  "austin": "Austin"
+  "los angeles": "Los Angeles"
+  "san diego": "San Diego"
+  "chicago": "Chicago"
+  "denver": "Denver"
+  "boulder": "Denver"
+  "atlanta": "Atlanta"
+  "dallas": "Dallas"
   "washington dc": "Washington, DC"
+  "washington, dc": "Washington, DC"
+  "miami": "Miami"
+  "philadelphia": "Philadelphia"
+  "phoenix": "Phoenix"
+  "minneapolis": "Minneapolis"
+  "salt lake city": "Salt Lake City"
+  "pittsburgh": "Pittsburgh"
+  "raleigh": "Raleigh-Durham"
+  "durham": "Raleigh-Durham"
+  "portland": "Portland"
+  "detroit": "Detroit"
+  "nashville": "Nashville"
+  "baltimore": "Baltimore"
   "remote": "Remote"
   "work from home": "Remote"
   "hybrid": "Hybrid"

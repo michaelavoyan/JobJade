@@ -180,3 +180,27 @@ test("plain HTTP on a production host redirects to HTTPS", async () => {
   assert.equal(response.status, 301);
   assert.equal(response.headers.get("location"), "https://jobjade.com/how-it-works/");
 });
+
+test("the company index is served per market with a legacy IL fallback", async () => {
+  const objects: Record<string, string> = {
+    "companies/il/current.json": JSON.stringify({ payload: "IL", signature: "il" }),
+    "companies/us/current.json": JSON.stringify({ payload: "US", signature: "us" }),
+  };
+  const env: Env = {
+    ASSETS: { fetch: async () => new Response("asset") },
+    COMPANIES: { get: async (key: string) => (objects[key] ? { text: async () => objects[key] } : null) },
+  };
+  const il = await worker.fetch(new Request("https://jobjade.com/api/companies?market=IL"), env);
+  assert.deepEqual(await il.json(), { payload: "IL", signature: "il" });
+  const us = await worker.fetch(new Request("https://jobjade.com/api/companies?market=us"), env);
+  assert.deepEqual(await us.json(), { payload: "US", signature: "us" });
+  const unknown = await worker.fetch(new Request("https://jobjade.com/api/companies?market=FR"), env);
+  assert.deepEqual(await unknown.json(), { payload: null, signature: null });
+  // An older bucket with only the root key still serves Israel.
+  const legacy: Env = {
+    ...env,
+    COMPANIES: { get: async (key: string) => (key === "companies/current.json" ? { text: async () => '{"payload":"old","signature":"s"}' } : null) },
+  };
+  const old = await worker.fetch(new Request("https://jobjade.com/api/companies"), legacy);
+  assert.deepEqual(await old.json(), { payload: "old", signature: "s" });
+});

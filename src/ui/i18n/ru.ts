@@ -235,7 +235,7 @@ export const ru: Record<string, string> = {
   "Tracks: {tracks}": "Треки: {tracks}",
   "Understanding your experience": "Анализ вашего опыта",
   "Undo": "Отменить",
-  "United States (in progress)": "США (в разработке)",
+  "United States": "США",
   "Voluntary support": "Добровольная поддержка",
   "What": "Что",
   "What happens next": "Что будет дальше",

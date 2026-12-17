@@ -61,5 +61,12 @@ jobs:
             exit 0
           fi
           npx --yes wrangler@4.170.0 r2 object put \
+            jobjade-companies/companies/il/current.json \
+            --file dist/index-il.json --remote
+          npx --yes wrangler@4.170.0 r2 object put \
+            jobjade-companies/companies/us/current.json \
+            --file dist/index-us.json --remote
+          # Keep the root key for older Worker deployments during rollout.
+          npx --yes wrangler@4.170.0 r2 object put \
             jobjade-companies/companies/current.json \
-            --file dist/index.json --remote
+            --file dist/index-il.json --remote

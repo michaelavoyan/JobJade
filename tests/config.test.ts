@@ -280,3 +280,18 @@ test("the score hash changes when a track's title lists change", () => {
   ]);
   assert.notEqual(before, after, "a new keyword must invalidate stored rejections and scores");
 });
+
+test("the US market is bounded for discovery and starts without keyed feeds", () => {
+  const us = template("market.us.yaml") as {
+    sources: Record<string, { enabled: boolean }>;
+    city_aliases: Record<string, string>;
+  };
+  const cities = new Set(
+    Object.values(us.city_aliases).filter(
+      (value) => value !== "Remote" && value !== "Hybrid" && value.length > 2,
+    ),
+  );
+  assert.ok(cities.size >= 15 && cities.size <= 30, `US discovery cities: ${cities.size}`);
+  assert.equal(us.sources.adzuna.enabled, false);
+  assert.equal(us.sources.comeet.enabled, false);
+});

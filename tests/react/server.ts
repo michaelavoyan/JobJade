@@ -212,7 +212,11 @@ export function fakeServer(options: Options = {}) {
         const currency = market === "il" ? "ILS" : "USD";
         server.state = {
           ...server.state,
-          market: { country: market.toUpperCase(), currency, period: "month" },
+          market: {
+            country: market.toUpperCase(),
+            currency,
+            period: market === "us" ? "year" : "month",
+          },
         };
         return json({ market: server.state.market });
       }

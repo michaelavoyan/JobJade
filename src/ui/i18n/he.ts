@@ -235,7 +235,7 @@ export const he: Record<string, string> = {
   "Tracks: {tracks}": "מסלולים: {tracks}",
   "Understanding your experience": "הבנת הניסיון שלך",
   "Undo": "החזר",
-  "United States (in progress)": "ארצות הברית (בפיתוח)",
+  "United States": "ארצות הברית",
   "Voluntary support": "תמיכה מרצון",
   "What": "מה",
   "What happens next": "מה קורה אחר כך",

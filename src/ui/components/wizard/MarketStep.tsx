@@ -5,10 +5,11 @@ import { useBusy } from "../../hooks/useBusy.ts";
 import { useMarketChange } from "../../hooks/useProfileMutations.ts";
 import { keys } from "../../state/queries.ts";
 import { useI18n } from "../../i18n/index.ts";
+import { useDebugStore } from "../../state/debug.ts";
 
 function label(code: string): string {
   if (code === "il") return "Israel";
-  if (code === "us") return "United States (in progress)";
+  if (code === "us") return "United States";
   return code.toUpperCase();
 }
 
@@ -17,6 +18,7 @@ export function MarketStep() {
   const change = useMarketChange();
   const { t } = useI18n();
   const busy = useBusy();
+  const debug = useDebugStore((store) => store.debug);
 
   const market = state.data?.market;
   const current = (market?.country ?? "").toLowerCase();
@@ -31,7 +33,10 @@ export function MarketStep() {
         ? t("{currency} · salaries per {period}", { currency: market.currency, period: t(market.period) })
         : "";
   const marketLabel = (code: string) =>
-    code === "il" ? t("Israel") : code === "us" ? t("United States (in progress)") : label(code);
+    code === "il" ? t("Israel") : code === "us" ? t("United States") : label(code);
+  const markets = (state.data?.markets ?? []).filter(
+    (code) => code !== "us" || debug || code === current,
+  );
 
   return (
     <div className="step">
@@ -47,8 +52,8 @@ export function MarketStep() {
           change.mutate(next, { onError: () => setValue(current) });
         }}
       >
-        {(state.data?.markets ?? []).map((code) => (
-          <option key={code} value={code} disabled={code === "us"}>
+        {markets.map((code) => (
+          <option key={code} value={code} disabled={code === "us" && !debug}>
             {marketLabel(code)}
           </option>
         ))}
