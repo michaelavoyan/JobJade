@@ -293,3 +293,22 @@ test("topScored and countScored apply an eligibility predicate before the limit"
   );
   assert.equal(countScored(db, 1, "", false, eligible), 1);
 });
+
+test("recentJobs filters before applying the limit", () => {
+  const db = open(":memory:");
+  upsertJobs(db, [
+    makeJob({ id: "israeli", title: "Tel Aviv role", locations: ["Tel Aviv"] }),
+    makeJob({ id: "paris-1", title: "Paris role", locations: ["Paris"] }),
+    makeJob({ id: "paris-2", title: "Lyon role", locations: ["Lyon"] }),
+  ]);
+  db.prepare("UPDATE jobs SET first_seen = ? WHERE id = ?").run("2026-01-01T00:00:00.000Z", "israeli");
+  db.prepare("UPDATE jobs SET first_seen = ? WHERE id = ?").run("2026-02-01T00:00:00.000Z", "paris-1");
+  db.prepare("UPDATE jobs SET first_seen = ? WHERE id = ?").run("2026-03-01T00:00:00.000Z", "paris-2");
+
+  // The newest row and the second newest are outside the market; a limit of
+  // one must still find the older eligible row.
+  const eligible = (job: Job) => job.locations.includes("Tel Aviv");
+  const listed = recentJobs(db, 1, eligible);
+  assert.deepEqual(listed.map((job) => job.id), ["israeli"]);
+  assert.equal(recentJobs(db, 5, (job) => job.locations.includes("Atlantis")).length, 0);
+});

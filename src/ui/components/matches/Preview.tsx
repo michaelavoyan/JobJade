@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client.ts";
 import { useRunStream } from "../../hooks/useRunStream.ts";
@@ -16,18 +17,27 @@ export function Preview() {
   });
   const preview = useQuery({ queryKey: keys.preview, queryFn: api.getPreview });
   const { run, status } = useRunStream();
+  const [outcome, setOutcome] = useState<string | null>(null);
   const { t } = useI18n();
   const running = status === "running";
   const jobs = preview.data?.jobs ?? [];
   const postings = preview.data?.postings ?? 0;
   const available = (shared.data?.boards ?? 0) > 0;
 
-  const load = () =>
-    run("/api/run?action=preview", t("Reading the companies' open roles…"), (done) =>
-      done.code === 0
-        ? t("{count} open roles collected", { count: done.summary?.collected ?? 0 })
-        : (done.error ?? t("could not read the company list")),
-    );
+  const load = () => {
+    setOutcome(null);
+    run("/api/run?action=preview", t("Reading the companies' open roles…"), (done) => {
+      const collected = done.summary?.collected ?? 0;
+      const message =
+        done.code === 0
+          ? collected > 0
+            ? t("{count} open roles collected", { count: collected })
+            : t("No open roles were found in the shared company list. Add your CV so JobJade can build your own list.")
+          : (done.error ?? t("could not read the company list"));
+      setOutcome(message);
+      return message;
+    });
+  };
 
   if (jobs.length) {
     return (
@@ -60,11 +70,16 @@ export function Preview() {
   return (
     <div className="preview">
       <p className="note">
-        {t("The site already has a company list. Read their open roles before adding a CV — nothing is scored until you do.")}
+        {t("Want a look around first? See open roles from our shared company list — no CV needed. Scores and personal matches appear after you add your CV.")}
       </p>
       <button type="button" className="ghost" disabled={running} onClick={load}>
         {running ? t("Reading…") : t("Preview open roles")}
       </button>
+      {outcome && !running ? (
+        <p className="note" role="status">
+          {outcome}
+        </p>
+      ) : null}
     </div>
   );
 }

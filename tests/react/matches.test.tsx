@@ -100,7 +100,7 @@ test("before a CV the site's company list can be previewed", async () => {
   renderWithClient(<App />);
 
   expect(await screen.findByRole("button", { name: "Preview open roles" })).toBeTruthy();
-  expect(screen.getByText(/nothing is scored until you do/)).toBeTruthy();
+  expect(screen.getByText(/Want a look around first/)).toBeTruthy();
 });
 
 test("collected postings are listed before a CV, unscored", async () => {
