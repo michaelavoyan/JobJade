@@ -33,6 +33,7 @@ export const stateFixture: StateResponse = {
     tracks: [{ key: "b_senior_em", label: "Senior EM" }],
   },
   profileError: null,
+  configError: null,
   market: { country: "IL", currency: "ILS", period: "month" },
   interests: [],
   stats: { jobs: 1619, active: 1619, scored: 65, decisions: 2, rejects: 4810 },

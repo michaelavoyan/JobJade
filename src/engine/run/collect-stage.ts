@@ -177,14 +177,14 @@ export async function growCompanyDirectory(
   db: Db,
   d: PipelineDeps,
   options: RunOptions,
-): Promise<void> {
+): Promise<string[]> {
 // A public list of employers for the market (the Israeli directory or US
 // technology company categories), in addition to whatever discovery already
 // found. Names already in the directory or attempted within the TTL are
 // skipped; the rest are probed against every ATS addressable by a slug.
   const country = d.loadMarket().country;
   if (!options.companyList || (country !== "IL" && country !== "US")) {
-    return;
+    return [];
   }
   try {
     log("company list: reading the public directory…");
@@ -267,9 +267,12 @@ export async function growCompanyDirectory(
         warn(`company list: ${found.errors.length} name(s) failed to probe`);
       }
     }
+    return [];
   } catch (error) {
     if (isRunAbort(options.signal, error)) throw error;
-    warn(`company list skipped: ${(error as Error).message}`);
+    const message = (error as Error).message;
+    warn(`company list skipped: ${message}`);
+    return [message];
   }
 }
 

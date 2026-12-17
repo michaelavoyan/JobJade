@@ -358,6 +358,7 @@ test("a failed model call writes no score rather than a zero", async () => {
 
   assert.equal(summary.scored, 0);
   assert.equal(summary.failed, 1);
+  assert.equal(summary.failure, "stub failure");
   const scores = db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number };
   assert.equal(scores.n, 0, "a fake zero would poison ranking and the eval set");
 });
@@ -767,6 +768,47 @@ test("the US company list seeds the directory without a search key", async () =>
   assert.ok(listBoards(db).some((b) => b.ats === "greenhouse" && b.ident === "usstartup"));
 });
 
+test("a company-list scan failure is reported instead of looking empty", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+
+  await assert.rejects(
+    () =>
+      withConfig(dir, () =>
+        runScan(db, {
+          options: { ...defaultOptions("scan"), discover: false },
+          companyList: async () => {
+            throw new Error("directory down");
+          },
+        }),
+      ),
+    /Could not build the company list: directory down/,
+  );
+});
+
+test("a run summary carries collection errors and scoring failures", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+
+  const collected = await withConfig(dir, async () =>
+    runAll(db, {
+      plan: async () => samplePlan,
+      collect: async () => ({
+        jobs: [],
+        errors: [{ source: "greenhouse", message: "boom" }],
+        perSource: { greenhouse: 0 },
+      }),
+      provider: () => null,
+      writeDigest: () => "out/digest.md",
+      pushTelegram: async () => false,
+    }),
+  );
+  assert.equal(collected.collected, 0);
+  assert.equal(collected.errors.length, 1);
+  assert.equal(collected.errors[0].source, "greenhouse");
+  assert.equal(collected.failed, 0);
+});
+
 test("a run can skip the company list on request", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");
@@ -848,20 +890,28 @@ test("a scan saves each company as it is found and reports the count", async () 
         companyList: async () => [{ name: "Early Co" }],
         events: { progress: (value) => seen.push([value.done, value.total, value.found]) },
         discoverFromList: async (options) => {
-          const hit = { name: "Early Co", source: "lever", ident: "earlyco", openRoles: 1 };
-          // As the real sweep does: the board is handed over before the sweep ends.
-          options?.onHit?.(hit);
-          options?.onProgress?.(1, 3);
-          assert.ok(
-            listBoards(db).some((b) => b.ident === "earlyco"),
-            "the board is stored before the sweep finishes",
+          const hits = Array.from({ length: 10 }, (_, i) => ({
+            name: `Early Co ${i}`,
+            source: "lever" as const,
+            ident: `earlyco${i}`,
+            openRoles: 1,
+          }));
+          // As the real sweep does: boards are handed over in batches of ten
+          // before the sweep ends.
+          for (const hit of hits) options?.onHit?.(hit);
+          options?.onProgress?.(10, 10);
+          assert.equal(
+            hits.filter((hit) => listBoards(db).some((b) => b.ident === hit.ident)).length,
+            10,
+            "the batch is stored before the sweep finishes",
           );
-          return { names: 1, probed: 1, hits: [hit], checked: ["Early Co"], errors: [] };
+          return { names: 10, probed: 10, hits, checked: hits.map((h) => h.name), errors: [] };
         },
       });
   });
 
-  assert.deepEqual(seen, [[1, 3, 1]]);
+  assert.deepEqual(seen, [[10, 10, 10]]);
+  assert.equal(listBoards(db).length, 10);
 });
 
 test("a run can grow the directory before collecting", async () => {

@@ -25,3 +25,14 @@ test("a missing key is reported as a pill", async () => {
   expect(await screen.findByText(/Scoring is off/)).toBeTruthy();
   expect(screen.getByText(/add an API key/)).toBeTruthy();
 });
+
+test("a broken market or tracks config is reported as an error pill", async () => {
+  const state = { ...stateFixture, configError: "market.yaml: country is required" };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify(state), { status: 200 })),
+  );
+  renderWithClient(<Header />);
+
+  expect(await screen.findByText(/Configuration error: market\.yaml: country is required/)).toBeTruthy();
+});

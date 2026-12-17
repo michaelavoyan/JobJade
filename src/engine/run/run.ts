@@ -87,7 +87,10 @@ export async function runScan(
     const before = listBoards(db, false).length;
     const market = d.loadMarket();
     d.events?.stage?.("directory");
-    await growCompanyDirectory(db, d, options);
+    const directoryErrors = await growCompanyDirectory(db, d, options);
+    if (directoryErrors.length) {
+      throw new Error(`Could not build the company list: ${directoryErrors[0]}`);
+    }
     stopIfCancelled(options.signal);
     let matchedRoles = 0;
     if (options.discover) {
@@ -159,6 +162,9 @@ export interface FollowSummary {
   collected: number;
   inserted: number;
   scored: number;
+  failed: number;
+  failure?: string;
+  errors: SourceError[];
   /** True when the run stopped at its token or cost budget. */
   partial: boolean;
   seconds: number;
@@ -184,6 +190,9 @@ export async function runFollow(
   let collected = 0;
   let inserted = 0;
   let scored = 0;
+  let failed = 0;
+  let failure: string | undefined;
+  const errors: SourceError[] = [];
   let tokens = 0;
   let costUsd = 0;
   let partial = false;
@@ -201,6 +210,7 @@ export async function runFollow(
     const c = await collectBoards(db, d, boards);
     collected += c.fetched;
     inserted += c.inserted;
+    errors.push(...c.errors);
     d.events?.batch?.({ companies: boards.length, postings: c.fetched, scored: 0 });
     log(
       `batch: ${boards.length} compan${boards.length === 1 ? "y" : "ies"} · ` +
@@ -220,6 +230,8 @@ export async function runFollow(
     }
     const s = await runScore(db, d, { newOnly: true });
     scored += s.scored;
+    failed += s.failed;
+    if (s.failure && !failure) failure = s.failure;
     tokens += s.tokensIn + s.tokensOut;
     costUsd += s.costUsd;
     if (s.scored) d.events?.batch?.({ companies: 0, postings: 0, scored: s.scored });
@@ -278,7 +290,7 @@ export async function runFollow(
     d.events?.stage?.("sweep");
     const sweep = (async () => {
       try {
-        await growCompanyDirectory(
+        const directoryErrors = await growCompanyDirectory(
           db,
           {
             ...d,
@@ -288,6 +300,7 @@ export async function runFollow(
           },
           options,
         );
+        for (const message of directoryErrors) errors.push({ source: "directory", message });
       } finally {
         queue.close();
       }
@@ -350,6 +363,9 @@ export async function runFollow(
       collected,
       inserted,
       scored,
+      failed,
+      ...(failure ? { failure } : {}),
+      errors,
       partial,
       seconds: Math.round((Date.now() - started) / 100) / 10,
     };
@@ -405,6 +421,9 @@ export async function runAll(
   evaluated: number;
   eligible: number;
   scored: number;
+  failed: number;
+  failure?: string;
+  errors: SourceError[];
   costUsd: number;
   matches: number;
   digest?: string;
@@ -430,6 +449,8 @@ export async function runAll(
   let evaluated = 0;
   let eligible = 0;
   let scored = 0;
+  let failed = 0;
+  let failure: string | undefined;
   let tokensIn = 0;
   let tokensOut = 0;
   let costUsd = 0;
@@ -479,7 +500,8 @@ export async function runAll(
       log(`discovery: ${found.probed} company(ies) checked · ${fresh.length} new board(s)`);
     }
 
-    await growCompanyDirectory(db, d, optionsOf(d, "search"));
+    const directoryErrors = await growCompanyDirectory(db, d, optionsOf(d, "search"));
+    for (const message of directoryErrors) errors.push({ source: "directory", message });
 
     stopIfCancelled(options.signal);
     lap("board");
@@ -497,6 +519,8 @@ export async function runAll(
     evaluated = s.evaluated;
     eligible = s.eligible;
     scored = s.scored;
+    failed = s.failed;
+    failure = s.failure;
     tokensIn = s.tokensIn;
     tokensOut = s.tokensOut;
     costUsd = s.costUsd;
@@ -578,6 +602,9 @@ export async function runAll(
     evaluated,
     eligible,
     scored,
+    failed,
+    ...(failure ? { failure } : {}),
+    errors,
     costUsd,
     matches: digestMatches,
     digest: digestPath,
