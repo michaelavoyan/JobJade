@@ -59,7 +59,7 @@ Company career pages, read from their public APIs — never scraped:
 | 🔎 | **Jooble** | a licensed aggregated feed |
 | 🌍 | **RemoteOK** | a global remote-jobs feed |
 
-A full sweep searches those eight ATS domains in every city of the market (about 632 queries in Israel) plus the plan's extra queries. `Start setup and search` and **Settings → Refresh company list** run it; an early search continues the directory sweep it started. LinkedIn
+A full sweep searches those eight ATS domains in every city of the market (about 632 queries in Israel) plus the plan's extra queries. `Start setup and search` and **Settings → Your data → Refresh company list** run it; an early search continues the directory sweep it started. LinkedIn
 and Indeed are out of scope by design: neither offers a public search API, and
 scraping breaches their terms. Aggregated reach comes from licensed feeds
 (Adzuna, Jooble), not a scraper.

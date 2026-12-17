@@ -21,7 +21,7 @@ function storedTheme(): Theme {
 }
 
 /** "system" resolves against the OS preference; the other two are explicit. */
-function resolvedTheme(theme: Theme): "light" | "dark" {
+export function resolvedTheme(theme: Theme): "light" | "dark" {
   if (theme !== "system") return theme;
   return media()?.matches ? "dark" : "light";
 }

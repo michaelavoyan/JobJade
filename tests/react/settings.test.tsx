@@ -177,6 +177,11 @@ test("refreshing companies starts a scan and closes the panel", async () => {
   await screen.findByText(/Find jobs/);
 
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.queryByText(/companies in the directory/)).toBeNull();
+  expect(dialog.queryByText(/JobJade checks/)).toBeNull();
+  expect(dialog.queryByRole("heading", { name: "Companies" })).toBeNull();
+  expect(dialog.getByText(/Look again for companies hiring in your field/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Refresh company list" }));
 
   const stream = FakeStream.last as unknown as FakeStream;

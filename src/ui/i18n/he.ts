@@ -332,4 +332,6 @@ export const he: Record<string, string> = {
   "Open jobs get a fit score with reasons. Mark jobs Applied or Skipped and JobJade learns from your choices. You always decide what to apply to.": "משרות פתוחות מקבלות ציון התאמה עם נימוקים. סמן משרות כ'הוחל' או 'דולג' ו-JobJade לומד מהבחירות שלך. תמיד אתה מחליט על מה להגיש בקשה.",
   "Free, no account. Your CV, jobs and decisions stay in this browser. Only the text the model reads and your search queries go to the provider you choose.": "בחינם, בלי חשבון. קורות החיים, המשרות וההחלטות שלך נשארים בדפדפן הזה. רק הטקסט שהמודל קורא ושאילתות החיפוש שלך עוברים לספק שתבחר.",
   "If this site doesn't supply AI access, add your model key in Settings. Scores are suggestions, not guarantees — check every posting before applying.": "אם האתר הזה לא מספק גישה ל-AI, הוסף את מפתח הדגם שלך בהגדרות. ציונים הם הצעות, לא ערבויות - בדוק כל פרסום לפני הגשה.",
+  "Add your CV to begin": "הוסף את קורות החיים שלך כדי להתחיל",
+  "Look again for companies hiring in your field — about 15 minutes.": "חפש שוב חברות שמגייסות לתחום שלך — כ-15 דקות.",
 };

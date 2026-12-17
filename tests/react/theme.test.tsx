@@ -58,32 +58,45 @@ test("system follows the OS preference", async () => {
   }
 });
 
-test("the header theme menu offers System, Light and Dark on every app page", async () => {
-  fakeServer();
-  renderWithClient(<App />);
-  await screen.findByText(/Find jobs/);
+test("the header theme menu offers Light and Dark only; System lives in Settings", async () => {
+  const original = window.matchMedia;
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
+  try {
+    useThemeStore.getState().set("system");
+    fakeServer();
+    renderWithClient(<App />);
+    await screen.findByText(/Find jobs/);
 
-  const menuButton = () => document.querySelector(".theme-button") as HTMLButtonElement;
-  const options = () => document.querySelectorAll(".theme-option");
-  expect(options()).toHaveLength(0);
-  expect(menuButton().getAttribute("aria-label")).toMatch(/^Appearance: /);
+    const menuButton = () => document.querySelector(".theme-button") as HTMLButtonElement;
+    const options = () => document.querySelectorAll(".theme-option");
+    expect(options()).toHaveLength(0);
+    expect(menuButton().getAttribute("aria-label")).toBe("Appearance: Light");
+    expect(menuButton().textContent).toContain("Light");
 
-  fireEvent.click(menuButton());
-  expect([...options()].map((option) => option.textContent?.trim())).toEqual([
-    "◐System",
-    "☀Light",
-    "☾Dark",
-  ]);
-  fireEvent.click(options()[1]);
-  expect(useThemeStore.getState().theme).toBe("light");
-  expect(document.documentElement.dataset.theme).toBe("light");
-  expect(localStorage.getItem("jobjade.theme.v1")).toBe("light");
-  expect(menuButton().textContent).toContain("Light");
-  expect(options()).toHaveLength(0);
+    fireEvent.click(menuButton());
+    expect([...options()].map((option) => option.textContent?.trim())).toEqual([
+      "☀Light",
+      "☾Dark",
+    ]);
 
-  fireEvent.click(menuButton());
-  fireEvent.click(options()[2]);
-  expect(document.documentElement.dataset.theme).toBe("dark");
-  expect(localStorage.getItem("jobjade.theme.v1")).toBe("dark");
-  expect(menuButton().textContent).toContain("Dark");
+    fireEvent.click(options()[1]);
+    expect(useThemeStore.getState().theme).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("jobjade.theme.v1")).toBe("dark");
+    expect(menuButton().textContent).toContain("Dark");
+    expect(options()).toHaveLength(0);
+
+    fireEvent.click(menuButton());
+    fireEvent.click(options()[0]);
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem("jobjade.theme.v1")).toBe("light");
+    expect(menuButton().textContent).toContain("Light");
+  } finally {
+    window.matchMedia = original;
+  }
 });

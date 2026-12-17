@@ -12,7 +12,6 @@ import { useThemeStore, type Theme } from "../theme.ts";
 import { ResetDialog } from "./ResetDialog.tsx";
 import { SettingsFields } from "./SettingsPanel.tsx";
 import { useDialogFocus, useEscapeKey } from "../hooks/useDialogFocus.ts";
-import { platformList } from "./platforms.ts";
 import { useI18n } from "../i18n/index.ts";
 
 function ImportConfirmDialog({
@@ -101,9 +100,6 @@ export function SettingsDialog({
   const canDiscover = Boolean(state.data?.discovery.configured);
   const theme = useThemeStore((store) => store.theme);
   const setTheme = useThemeStore((store) => store.set);
-  const sources = state.data?.sources ?? [];
-  const platforms = platformList(sources);
-  const boards = state.data?.boards ?? 0;
 
   useEscapeKey(() => {
     if (resetting) return;
@@ -170,41 +166,6 @@ export function SettingsDialog({
             </>
           )}
 
-          <h3>{t("Companies")}</h3>
-          <p className="note">
-            {state.data
-              ? t("{boards} companies in the directory. JobJade checks {count} platforms: {platforms}.", {
-                  boards: boards.toLocaleString(),
-                  count: sources.length,
-                  platforms,
-                })
-              : t("Loading the directory…")}
-          </p>
-          <div className="data-actions">
-            <button
-              type="button"
-              className="ghost"
-              disabled={searching || !canDiscover}
-              onClick={() => {
-                onClose();
-                run(
-                  "/api/run?action=scan",
-                  "Refreshing the company list…",
-                  describeDiscovery,
-                );
-              }}
-            >
-              {searching ? t("Searching…") : t("Refresh company list")}
-            </button>
-          </div>
-          {canDiscover ? (
-            <p className="note">
-              {t("A full sweep searches each city in the market on every platform with your search key — about 15 minutes — and keeps companies that have open roles in your field.")}
-            </p>
-          ) : (
-            <p className="note">{t("Add a search key above to sweep for more companies.")}</p>
-          )}
-
           <h3>{t("Appearance")}</h3>
           <div className="theme-choices" role="radiogroup" aria-label={t("Appearance")}>
             {(
@@ -260,6 +221,30 @@ export function SettingsDialog({
             </button>
           </div>
           {searching && <p className="note">{t("Stop the run before clearing data.")}</p>}
+          <div className="data-actions">
+            <button
+              type="button"
+              className="ghost"
+              disabled={searching || !canDiscover}
+              onClick={() => {
+                onClose();
+                run(
+                  "/api/run?action=scan",
+                  "Refreshing the company list…",
+                  describeDiscovery,
+                );
+              }}
+            >
+              {searching ? t("Searching…") : t("Refresh company list")}
+            </button>
+          </div>
+          {canDiscover ? (
+            <p className="note">
+              {t("Look again for companies hiring in your field — about 15 minutes.")}
+            </p>
+          ) : (
+            <p className="note">{t("Add a search key above to sweep for more companies.")}</p>
+          )}
           <input
             ref={importInput}
             type="file"
