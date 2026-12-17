@@ -22,6 +22,7 @@ test("the header language menu switches English, Hebrew and Russian", async () =
   expect(document.documentElement.dir).toBe("rtl");
   expect(document.documentElement.lang).toBe("he");
   expect(screen.getByRole("button", { name: "הגדרות" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: /התאמות/ })).toBeTruthy();
   expect(localStorage.getItem("jobjade.locale.v1")).toBe("he");
 
   fireEvent.click(menuButton());
@@ -29,6 +30,7 @@ test("the header language menu switches English, Hebrew and Russian", async () =
   await waitFor(() => expect(document.documentElement.dir).toBe("ltr"));
   expect(document.documentElement.lang).toBe("ru");
   expect(screen.getByRole("button", { name: "Настройки" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: /Совпадения/ })).toBeTruthy();
 
   fireEvent.click(menuButton());
   fireEvent.click(list().getByRole("option", { name: /English/ }));

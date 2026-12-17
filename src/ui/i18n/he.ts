@@ -118,7 +118,7 @@ export const he: Record<string, string> = {
   "Light": "אור",
   "Loading the directory…": "טוען את הספרייה...",
   "Loading…": "טוען…",
-  "Matches": "גפרורים",
+  "Matches": "התאמות",
   "Model": "דגם",
   "Model and search": "דגם וחיפוש",
   "Model tokens": "אסימוני דגם",

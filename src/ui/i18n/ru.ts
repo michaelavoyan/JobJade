@@ -118,7 +118,7 @@ export const ru: Record<string, string> = {
   "Light": "Свет",
   "Loading the directory…": "Загрузка каталога…",
   "Loading…": "Загрузка…",
-  "Matches": "Матчи",
+  "Matches": "Совпадения",
   "Model": "Модель",
   "Model and search": "Модель и поиск",
   "Model tokens": "Модельные токены",
