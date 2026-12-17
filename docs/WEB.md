@@ -253,12 +253,10 @@ System/Light/Dark theme picker.
 
 ## Appearance
 
-**Settings → Appearance** offers **System**, **Light** and **Dark**. The app
-header menu next to the language menu offers **Light** and **Dark** only and
-reflects the resolved theme, so System is not duplicated there; the static
-public pages and the 404 page keep the System/Light/Dark header picker because
-they have no Settings panel. Both sites share `localStorage` key
-`jobjade.theme.v1`. The choice is applied before the
+**Settings → Appearance** offers **System**, **Light** and **Dark**; the app
+header has no appearance picker. The static public pages and the 404 page keep
+a System/Light/Dark header picker because they have no Settings panel. Both
+sites share `localStorage` key `jobjade.theme.v1`. The choice is applied before the
 first render (`/theme.js` on static pages, `initTheme` in the app), and
 **System** follows the OS preference while the page is open. The light palette
 is a set of CSS variables; no rule is duplicated.
@@ -269,7 +267,7 @@ One panel, opened from the header, with five sections:
 
 - Fixed title and footer around a scrolling body; Close and the save status are always visible. Escape closes Settings; from Clear data it closes only the reset dialog; focus returns to the opener.
 - **Model and search** — visible labels, Saved badges and Show/Hide toggles for keys; text fields save on blur, selects on change; the footer says **Saving…** then **Saved**. Owner mode has no fields.
-- **Appearance** — System, Light or Dark (System stays here; the app header menu is Light/Dark only).
+- **Appearance** — System, Light or Dark (the only theme control in the app).
 - **Your data** — export, import (with its own confirmation and clean navigation), red-tinted clear, and **Refresh company list** for a later market sweep.
 - **About** — **How it works**, privacy notice, terms, support.
 

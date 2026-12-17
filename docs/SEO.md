@@ -105,14 +105,19 @@ like the app's language menu (current flag, `EN`/`HE`/`RU` code and caret,
 opening flags plus native names).
 
 Every static page also carries a System/Light/Dark appearance picker in the
-header (and the 404 page has it too); the app header offers Light/Dark only so
-System is not duplicated with Settings. Both sites share the
+header (and the 404 page has it too); the app header has no appearance picker
+and **Settings → Appearance** is the app's theme control. Both sites share the
 `jobjade.theme.v1` localStorage key: choosing a theme on a static page applies in
 the app and vice versa, "System" follows `prefers-color-scheme` while the page
 is open, and the inline-critical `/theme.js` sets `data-theme` before styles
 paint so there is no flash. The language picker still opens with JavaScript
 disabled; the theme chooser needs the tiny script to change and persist the
 choice.
+
+The app shell at `/` also carries Open Graph and Twitter Card metadata pointing
+at `/og/jobjade-1200x630.png`, so sharing `https://jobjade.com/` in LinkedIn or
+other link previews shows the JobJade title, description and logo. Root stays
+`noindex` for search engines.
 
 ## Headers, caching and privacy
 
@@ -177,7 +182,7 @@ Automated checks cover:
 - static docs page `/how-it-works/` works in a browser with JavaScript disabled;
 - every static page and the 404 page offer System/Light/Dark via the shared
   `/theme.js` key, and the choice persists across reload and matches the app;
-- the app header offers Light/Dark on every app page and reflects the resolved theme, while System stays in Settings;
+- the app header has no appearance picker; Settings Appearance remains;
 - robots, sitemap, redirects and headers through the local preview server,
   then the full app smoke flow at `/`.
 
