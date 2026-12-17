@@ -46,7 +46,7 @@ import {
   type RunMode,
   type RunOptions,
 } from "../run/types.ts";
-import { israelHighTechCompanies, ISRAEL_HIGH_TECH_DIRECTORY } from "../company-list.ts";
+import { israelHighTechCompanies, usTechCompanies, ISRAEL_HIGH_TECH_DIRECTORY } from "../company-list.ts";
 import { configureScheduler, scheduler } from "../concurrency.ts";
 import { buildLearning, hasLearning, LEARNING_VERSION, renderLearning } from "../learn.ts";
 import { renderDigest, writeDigest } from "../deliver/digest.ts";
@@ -95,6 +95,7 @@ export interface PipelineDeps {
   pushTelegram: typeof pushTelegram;
   discoverFromList: typeof discoverFromList;
   companyList: typeof israelHighTechCompanies;
+  usCompanyList: typeof usTechCompanies;
   plan: typeof planRun;
   /** What this run is allowed to do; absent means the entry point's default. */
   options?: RunOptions;
@@ -116,6 +117,7 @@ const realDeps: PipelineDeps = {
   pushTelegram,
   discoverFromList,
   companyList: israelHighTechCompanies,
+  usCompanyList: usTechCompanies,
   plan: planRun,
 };
 

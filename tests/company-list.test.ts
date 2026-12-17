@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { israelHighTechCompanies } from "../src/engine/company-list.ts";
+import { israelHighTechCompanies, usTechCompanies, US_COMPANY_CATEGORIES } from "../src/engine/company-list.ts";
 import { setRunSignal } from "../src/engine/util.ts";
 
 function jwt(payload: Record<string, unknown>): string {
@@ -79,4 +79,47 @@ test("stopping the run aborts a request that is still in flight", async () => {
   } finally {
     setRunSignal(null);
   }
+});
+
+test("US technology companies come from public Wikipedia categories", async () => {
+  const calls: string[] = [];
+  let secondPageSeen = false;
+  const fetchFn = (async (input: string) => {
+    const url = new URL(String(input));
+    calls.push(url.toString());
+    assert.equal(url.origin + url.pathname, "https://en.wikipedia.org/w/api.php");
+    assert.equal(url.searchParams.get("origin"), "*");
+    assert.equal(url.searchParams.get("cmnamespace"), "0");
+    const category = url.searchParams.get("cmtitle");
+    if (category === US_COMPANY_CATEGORIES[0]) {
+      return response(
+        JSON.stringify({
+          query: { categorymembers: [{ title: "Acme" }, { title: "List of Acme companies" }, { title: "Acme" }] },
+        }),
+      );
+    }
+    if (category === US_COMPANY_CATEGORIES[1]) {
+      if (!url.searchParams.get("cmcontinue")) {
+        return response(
+          JSON.stringify({
+            query: { categorymembers: [{ title: "Beta" }] },
+            continue: { cmcontinue: "page-2" },
+          }),
+        );
+      }
+      secondPageSeen = url.searchParams.get("cmcontinue") === "page-2";
+      return response(JSON.stringify({ query: { categorymembers: [{ title: "Gamma" }] } }));
+    }
+    return response(JSON.stringify({ query: { categorymembers: [] } }));
+  }) as unknown as typeof fetch;
+
+  const list = await usTechCompanies(fetchFn);
+  assert.deepEqual(list, [{ name: "Acme" }, { name: "Beta" }, { name: "Gamma" }]);
+  assert.equal(secondPageSeen, true, "category continuations are followed");
+  assert.equal(calls.length, US_COMPANY_CATEGORIES.length + 1);
+});
+
+test("a refused US category list fails clearly instead of looking empty", async () => {
+  const fetchFn = (async () => response("{}", 429)) as unknown as typeof fetch;
+  await assert.rejects(usTechCompanies(fetchFn), /429/);
 });

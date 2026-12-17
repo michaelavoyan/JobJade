@@ -138,10 +138,13 @@ clearance filters and a bounded list of ~23 tech metro areas for discovery.
 It is disabled in the UI for normal visitors: `MarketStep` only offers
 **United States** when the owner diagnostics flag from `GET /debug` is active
 (i.e. `DEBUG_UI=true` and the caller is in `DEBUG_IPS`). Selecting it uses the
-same collector/scoring pipeline as Israel. The daily signed index now carries
-separate `companies/il/current.json` and `companies/us/current.json` objects.
-Adzuna and Comeet stay off by default for the US; USAJOBS/Adzuna/Jooble remain
-follow-up sources once key configuration exists.
+same collector/scoring pipeline as Israel. The daily signed index carries
+separate `companies/il/current.json` and `companies/us/current.json` objects;
+for the US the directory seed comes from public Wikipedia technology and
+software company categories, read at runtime and probed against the ATS
+platforms without needing a search key. Adzuna and Comeet stay off by default
+for the US; USAJOBS/Adzuna/Jooble remain follow-up sources once key
+configuration exists.
 
 ## Companies
 
@@ -162,11 +165,13 @@ progress. **Stop** aborts the request in flight, not only the next stage.
 **Settings → Your data** holds **Refresh company list**, which runs the same market sweep on demand. The directory count and platform list are no longer shown in Settings; one plain note says "Look again for companies hiring in your field — about 15 minutes." It reports companies added and roles found, and the run panel shows progress.
 
 For Israel the run also reads a public company directory
-([israelhightech.com/directory](https://www.israelhightech.com/directory/)),
-skips names already in the directory, and probes the rest against every platform
-that can be addressed by a slug. The site's public anon key is read from its own
-bundle on each run; no key is stored in this repository. The list is read in
-full every run, so expect several minutes before collection starts.
+([israelhightech.com/directory](https://www.israelhightech.com/directory/));
+for the US it reads public Wikipedia technology/software company categories.
+Both skip names already in the directory and probe the rest against every
+platform that can be addressed by a slug. The Israeli site's public anon key is
+read from its own bundle on each run; no key is stored in this repository. The
+list is read in full every run, so expect several minutes before collection
+starts.
 
 Owner mode always has a search key. A per-user install without one falls back to
 the global RemoteOK feed; the CLI can still build a directory

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { configDir, setConfigDir } from "../src/engine/util.ts";
@@ -57,6 +57,16 @@ function quietConfigDir(): string {
     "utf8",
   );
   writeFileSync(join(dir, "tracks.yaml"), "tracks:\n  b:\n    label: B\n    title_include: [manager]\n", "utf8");
+  return dir;
+}
+
+function usConfigDir(): string {
+  const dir = quietConfigDir();
+  const marketPath = join(dir, "market.yaml");
+  const market = readFileSync(marketPath, "utf8")
+    .replace("country: IL", "country: US")
+    .replace("country_names: [Israel]", "country_names: [United States]");
+  writeFileSync(marketPath, market, "utf8");
   return dir;
 }
 
@@ -717,6 +727,44 @@ test("the public company list adds boards in addition to discovery", async () =>
     listBoards(db).some((b) => b.ats === "workable" && b.ident === "newco"),
     "the hit is stored alongside the existing directory",
   );
+});
+
+test("the US company list seeds the directory without a search key", async () => {
+  const dir = usConfigDir();
+  const db = open(":memory:");
+  let ilListCalled = false;
+  let usListCalled = false;
+  let probed: string[] = [];
+
+  const result = await withConfig(dir, async () =>
+    runScan(db, {
+      options: { ...defaultOptions("scan"), discover: false },
+      companyList: async () => {
+        ilListCalled = true;
+        return [{ name: "Wrong Market" }];
+      },
+      usCompanyList: async () => {
+        usListCalled = true;
+        return [{ name: "US Startup" }];
+      },
+      discoverFromList: async (options) => {
+        probed = options?.names ?? [];
+        return {
+          names: probed.length,
+          probed: probed.length,
+          hits: [{ name: "US Startup", source: "greenhouse", ident: "usstartup", openRoles: 2 }],
+          checked: probed,
+          errors: [],
+        };
+      },
+    }),
+  );
+
+  assert.equal(usListCalled, true);
+  assert.equal(ilListCalled, false, "the IL directory is not read for a US market");
+  assert.deepEqual(probed, ["US Startup"]);
+  assert.equal(result.added, 1);
+  assert.ok(listBoards(db).some((b) => b.ats === "greenhouse" && b.ident === "usstartup"));
 });
 
 test("a run can skip the company list on request", async () => {

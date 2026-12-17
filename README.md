@@ -65,8 +65,9 @@ scraping breaches their terms. Aggregated reach comes from licensed feeds
 (Adzuna, Jooble), not a scraper.
 
 An Israeli run also reads a public company directory,
-[israelhightech.com/directory](https://www.israelhightech.com/directory/), and
-probes every name it does not already have against the platforms that accept a
+[israelhightech.com/directory](https://www.israelhightech.com/directory/); a US
+run reads public Wikipedia US technology and software company categories. Both
+probe every name they do not already have against the platforms that accept a
 company slug.
 
 ## 🔁 It learns you
@@ -111,8 +112,9 @@ Support is voluntary and changes nothing: the full product stays free. See
 build time.
 
 A search key is optional: with one, the company-list scan searches every city
-against the eight ATS platforms; without one, the global RemoteOK feed and, for
-Israel, the public company directory supply the names.
+against the eight ATS platforms; without one, the global RemoteOK feed and the
+public company lists (Israeli directory, US Wikipedia categories) supply the
+names.
 
 To build the public pages and the app: `npm run build:web`, then run
 `npm run preview:web` locally or serve `dist/web` from a host that sets
