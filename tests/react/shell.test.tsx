@@ -196,3 +196,17 @@ test("the React shell renders", async () => {
   expect(await screen.findByText("CV: jane-doe.pdf")).toBeTruthy();
   expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
 });
+
+test("the Settings support button uses the same jade heart as the header", async () => {
+  fakeServer();
+  renderWithClient(<App supportUrl={support} />);
+  await screen.findByText(/Michael Avoyan/);
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  const settings = within(screen.getByRole("dialog"));
+  const button = settings.getByRole("button", { name: "Support JobJade" });
+  expect(button.className).toContain("support-button");
+  expect(button.querySelector("svg")).toBeTruthy();
+  expect(button.querySelector("svg path")?.getAttribute("fill")).toContain("url(#");
+  fireEvent.click(button);
+  expect(screen.getByRole("heading", { name: "Support JobJade" })).toBeTruthy();
+});

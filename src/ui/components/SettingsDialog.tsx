@@ -13,6 +13,7 @@ import { ResetDialog } from "./ResetDialog.tsx";
 import { SettingsFields } from "./SettingsPanel.tsx";
 import { useDialogFocus, useEscapeKey } from "../hooks/useDialogFocus.ts";
 import { useI18n } from "../i18n/index.ts";
+import { SupportHeart } from "./SupportHeart.tsx";
 
 function ImportConfirmDialog({
   file,
@@ -277,7 +278,8 @@ export function SettingsDialog({
               {t("Terms of use")}
             </button>
             {supportUrl ? (
-              <button type="button" className="ghost" onClick={openSupport}>
+              <button type="button" className="ghost support-button" onClick={openSupport}>
+                <SupportHeart id="support-heart-gradient-settings" />
                 {t("Support JobJade")}
               </button>
             ) : null}
