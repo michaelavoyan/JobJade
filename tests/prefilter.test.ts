@@ -195,3 +195,24 @@ test("US clearance and citizenship requirements drop postings when authorization
   const allowed = prefilterJobs([clearance, sponsor], { ...us, profile: notRequired });
   assert.deepEqual(allowed.keep.map((entry) => entry.id).sort(), ["clearance", "sponsor"]);
 });
+
+test("a US annual pay floor is compared monthly", () => {
+  const floor = { ...profile, comp_floor: { amount: 150_000, currency: "USD", period: "year" } } as unknown as Profile;
+  const low = job({
+    id: "low",
+    country: "US",
+    locations: ["New York"],
+    title: "Low Engineering Manager",
+    comp: { amount: 100_000, currency: "USD", period: "year" },
+  });
+  const high = job({
+    id: "high",
+    country: "US",
+    locations: ["New York"],
+    title: "High Engineering Manager",
+    comp: { amount: 180_000, currency: "USD", period: "year" },
+  });
+  const result = prefilterJobs([low, high], { ...context, market: usMarket, profile: floor });
+  assert.deepEqual(result.keep.map((entry) => entry.id), ["high"]);
+  assert.equal(result.rejected[0].reason, "below-pay-floor");
+});

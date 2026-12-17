@@ -1,6 +1,6 @@
 import type { Market, Profile, Track } from "../config.ts";
 import type { RunPlan } from "../plan.ts";
-import type { Job } from "../types.ts";
+import type { Comp, Job, Period } from "../types.ts";
 import { jobAllowedInMarket } from "./location.ts";
 
 export interface PrefilterContext {
@@ -38,13 +38,14 @@ function matchesAny(text: string, patterns: string[]): boolean {
   });
 }
 
-function monthlyAmount(job: Job): number | null {
-  const comp = job.comp;
-  if (!comp?.amount || !comp.period) return null;
-  if (comp.period === "month") return comp.amount;
-  if (comp.period === "year") return Math.round(comp.amount / 12);
-  if (comp.period === "day") return Math.round(comp.amount * 21);
-  if (comp.period === "hour") return Math.round(comp.amount * 160);
+function monthlyAmount(comp: Comp | null | undefined, defaultPeriod?: Period): number | null {
+  if (!comp?.amount) return null;
+  const period = comp.period ?? defaultPeriod;
+  if (!period) return null;
+  if (period === "month") return comp.amount;
+  if (period === "year") return Math.round(comp.amount / 12);
+  if (period === "day") return Math.round(comp.amount * 21);
+  if (period === "hour") return Math.round(comp.amount * 160);
   return null;
 }
 
@@ -67,10 +68,9 @@ export function prefilterJobs(jobs: Job[], context: PrefilterContext): Prefilter
   const clearancePatterns = profile.authorization_must_pass
     ? (market.clearance_patterns ?? [])
     : [];
-  const floor =
-    profile.comp_floor?.amount && profile.comp_floor.amount > 0
-      ? profile.comp_floor.amount
-      : null;
+  const floor = profile.comp_floor?.amount && profile.comp_floor.amount > 0
+    ? monthlyAmount(profile.comp_floor, market.comp_period as Period)
+    : null;
 
   const keep: Job[] = [];
   const rejected: { job: Job; reason: RejectReason }[] = [];
@@ -96,7 +96,7 @@ export function prefilterJobs(jobs: Job[], context: PrefilterContext): Prefilter
       continue;
     }
 
-    const amount = monthlyAmount(job);
+    const amount = monthlyAmount(job.comp, market.comp_period as Period);
     if (floor && amount !== null && amount < floor) {
       rejected.push({ job, reason: "below-pay-floor" });
       continue;
