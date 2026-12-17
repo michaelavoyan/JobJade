@@ -46,7 +46,7 @@ test("a run ends with a plain sentence when diagnostics are off", () => {
   );
 });
 
-test("partial source and scoring failures are named in the run result", () => {
+test("partial source and scoring details are not shown; blocking failures are", () => {
   const summary = {
     collected: 4,
     inserted: 4,
@@ -64,7 +64,7 @@ test("partial source and scoring failures are named in the run result", () => {
     sources: 4,
   };
   expect(describeRun({ code: 0, summary }, false)).toBe(
-    "Done. 4 postings read from 4 sources. 2 source errors — results may be incomplete. 1 posting could not be scored.",
+    "Done. 4 postings read from 4 sources.",
   );
   expect(describeRun({ code: 1, summary: null, error: "Could not read job boards: boom" }, false)).toBe(
     "The run failed: Could not read job boards: boom",

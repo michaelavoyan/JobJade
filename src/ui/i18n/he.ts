@@ -330,8 +330,4 @@ export const he: Record<string, string> = {
   "Add your CV to begin": "הוסף את קורות החיים שלך כדי להתחיל",
   "Look again for companies hiring in your field — about 15 minutes.": "חפש שוב חברות שמגייסות לתחום שלך — כ-15 דקות.",
   "Configuration error: {error}": "שגיאת תצורה: {error}",
-  "1 source error — results may be incomplete.": "שגיאת מקור אחת — התוצאות עשויות להיות חלקיות.",
-  "{count} source errors — results may be incomplete.": "{count} שגיאות מקור — התוצאות עשויות להיות חלקיות.",
-  "1 posting could not be scored.": "לא ניתן היה לנקד משרה אחת.",
-  "{count} postings could not be scored.": "לא ניתן היה לנקד {count} משרות.",
 };

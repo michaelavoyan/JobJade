@@ -34,30 +34,6 @@ function took(seconds?: number | null): string {
   return total >= 60 ? `${Math.floor(total / 60)}m ${total % 60}s` : `${total}s`;
 }
 
-function runWarnings(summary: RunDone["summary"]): string {
-  if (!summary) return "";
-  const notes: string[] = [];
-  if (summary.errors && summary.errors > 0) {
-    notes.push(
-      tGlobal(
-        summary.errors === 1
-          ? "1 source error — results may be incomplete."
-          : "{count} source errors — results may be incomplete.",
-        { count: summary.errors },
-      ),
-    );
-  }
-  if (summary.failed && summary.failed > 0) {
-    notes.push(
-      tGlobal(
-        summary.failed === 1 ? "1 posting could not be scored." : "{count} postings could not be scored.",
-        { count: summary.failed },
-      ),
-    );
-  }
-  return notes.length ? ` ${notes.join(" ")}` : "";
-}
-
 export function describeRun(done: RunDone, debug: boolean): string {
   if (done.error === "cancelled") return tGlobal("Stopped — results may be partial.");
   if (done.code !== 0) {
@@ -66,7 +42,6 @@ export function describeRun(done: RunDone, debug: boolean): string {
     return reason ? `The run failed: ${reason.slice(0, 160)}` : tGlobal("The run failed — try again.");
   }
   const summary = done.summary;
-  const notes = runWarnings(summary);
   if (!debug) {
     const seconds = took(summary?.seconds);
     // A follow run found companies and then searched them: say both, including
@@ -77,8 +52,7 @@ export function describeRun(done: RunDone, debug: boolean): string {
       const scored = summary.scored ?? 0;
       return (
         tGlobal("Found {added} more companies · {collected} postings · {scored} scored.", { added: added.toLocaleString(), collected: collected.toLocaleString(), scored: scored.toLocaleString() }) +
-        (seconds ? ` ${tGlobal("Took {seconds}.", { seconds })}` : "") +
-        notes
+        (seconds ? ` ${tGlobal("Took {seconds}.", { seconds })}` : "")
       );
     }
     const read =
@@ -87,7 +61,7 @@ export function describeRun(done: RunDone, debug: boolean): string {
             ? tGlobal("{count} postings read from {sources} sources.", { count: summary.collected.toLocaleString(), sources: summary.sources })
             : tGlobal("{count} postings read.", { count: summary.collected.toLocaleString() })}`
         : "";
-    return `${tGlobal("Done.")}${read || ` ${tGlobal("Your matches are on the right.")}`}${seconds ? ` ${tGlobal("Took {seconds}.", { seconds })}` : ""}${notes}`;
+    return `${tGlobal("Done.")}${read || ` ${tGlobal("Your matches are on the right.")}`}${seconds ? ` ${tGlobal("Took {seconds}.", { seconds })}` : ""}`;
   }
   if (!summary) return tGlobal("Done. Your matches are on the right.");
   const parts: string[] = [];
@@ -96,8 +70,8 @@ export function describeRun(done: RunDone, debug: boolean): string {
   if (summary.scored != null) parts.push(`${summary.scored} scored`);
   const seconds = took(summary.seconds);
   const sources = summary.sources ? ` · ${summary.sources} source${summary.sources === 1 ? "" : "s"}` : "";
-  if (!parts.length) return tGlobal("Done. Your matches are on the right.") + notes;
-  return parts.join(" · ") + sources + (seconds ? ` · took ${seconds}` : "") + notes;
+  if (!parts.length) return tGlobal("Done. Your matches are on the right.");
+  return parts.join(" · ") + sources + (seconds ? ` · took ${seconds}` : "");
 }
 
 export function describeScan(done: RunDone): string {

@@ -330,8 +330,4 @@ export const ka: Record<string, string> = {
   "Add your CV to begin": "დაამატეთ რეზიუმე დასაწყებად",
   "Look again for companies hiring in your field — about 15 minutes.": "კიდევ მოძებნეთ კომპანიები, რომლებიც თქვენს სფეროში ასაქმებენ — დაახლოებით 15 წუთი.",
   "Configuration error: {error}": "კონფიგურაციის შეცდომა: {error}",
-  "1 source error — results may be incomplete.": "წყაროს 1 შეცდომა — შედეგები შესაძლოა არასრული იყოს.",
-  "{count} source errors — results may be incomplete.": "წყაროს {count} შეცდომა — შედეგები შესაძლოა არასრული იყოს.",
-  "1 posting could not be scored.": "1 ვაკანსიის შეფასება ვერ მოხერხდა.",
-  "{count} postings could not be scored.": "{count} ვაკანსიის შეფასება ვერ მოხერხდა.",
 };

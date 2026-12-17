@@ -131,17 +131,23 @@ page. If a run's tab is hidden, the page says a suspended tab can pause it.
 
 **Partial results.** With one model sample (the default), each scoring batch is saved as it completes and its `batch` event invalidates the job query, so matches appear before the run ends without polling. With `SCORE_SAMPLES` above one, the saved batch is a single sample rather than the combined score, so nothing is saved per batch and the list appears at the end.
 
-## US market
+## US market (owner-debug rollout)
 
 `templates/market.us.yaml` defines the US market with USD/year salaries, US
-clearance/citizenship filters, full US state names, expanded major-city aliases and a bounded `discovery_cities` list of ~23 tech metros for search discovery; the prefilter enforces those patterns when the profile requires authorization, normalizes annual pay floors to monthly, and drops remote roles restricted to denied regions. **United States** is offered in the Country
-selector to every visitor alongside Israel and uses the same collector/scoring
-pipeline. The daily signed index carries separate
-`companies/il/current.json` and `companies/us/current.json` objects; for the US
-the directory seed comes from public Wikipedia technology and software company
-categories, read at runtime and probed against the ATS platforms without
-needing a search key. Adzuna and Comeet stay off by default for the US;
-USAJOBS/Adzuna/Jooble remain follow-up sources once key configuration exists.
+clearance/citizenship filters, full US state names, expanded major-city aliases
+and a bounded `discovery_cities` list of ~23 tech metros for search discovery;
+the prefilter enforces those patterns when the profile requires authorization,
+normalizes annual pay floors to monthly, and drops remote roles restricted to
+denied regions. **United States** is hidden in production for normal visitors:
+`MarketStep` offers it only when the owner diagnostics flag from `GET /debug` is
+active (`DEBUG_UI=true` and the caller is in `DEBUG_IPS`). Selecting it uses the
+same collector/scoring pipeline as Israel. The daily signed index carries
+separate `companies/il/current.json` and `companies/us/current.json` objects;
+for the US the directory seed comes from public Wikipedia technology and
+software company categories, read at runtime and probed against the ATS
+platforms without needing a search key. Adzuna and Comeet stay off by default
+for the US; USAJOBS/Adzuna/Jooble remain follow-up sources once key
+configuration exists.
 
 ## Companies
 
