@@ -3,8 +3,9 @@ import { useGuideStore } from "../state/guide.ts";
 import { useI18n } from "../i18n/index.ts";
 
 /**
- * The first-visit guide: what JobJade does, in three steps, and what stays in
- * the browser. It can be reopened from the footer or Settings → About.
+ * The first-visit guide: what JobJade does, in four plain-language steps,
+ * what stays in the browser, and how to get help if AI access is missing. It
+ * can be reopened from the footer or Settings → About.
  */
 function GuideDialog({ onClose }: { onClose: () => void }) {
   const panel = useDialogFocus<HTMLDivElement>();
@@ -23,10 +24,10 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
         onClick={(event) => event.stopPropagation()}
       >
         <div className="guide-body">
-          <p className="guide-kicker">{t("How it works")}</p>
+          <p className="guide-kicker">{t("Welcome to JobJade")}</p>
           <h2 id="guide-title">{t("From CV to a short list")}</h2>
           <p className="guide-lede">
-            {t("JobJade finds companies that hire for your kind of role, scores their open postings against your CV, and puts the best fits first.")}
+            {t("JobJade is your friendly AI job-search helper. Add your CV and it finds companies worth watching, scores their open jobs and explains what fits — so you can spend your time on the right roles.")}
           </p>
           <ol className="guide-steps">
             <li>
@@ -35,7 +36,7 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
               </span>
               <div>
                 <strong>{t("Add your CV.")}</strong>{" "}
-                {t("JobJade reads your field, level and roles from it. The file stays in this browser.")}
+                {t("PDF, Word or Markdown. JobJade reads your field, level and roles from it. The file stays in this browser.")}
               </div>
             </li>
             <li>
@@ -43,8 +44,8 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
                 2
               </span>
               <div>
-                <strong>{t("Find companies.")}</strong>{" "}
-                {t("It checks public company lists and job boards for companies that hire for those roles.")}
+                <strong>{t("Choose where you want to work.")}</strong>{" "}
+                {t("Pick your market and check the roles you're open to. You can change this later.")}
               </div>
             </li>
             <li>
@@ -52,13 +53,25 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
                 3
               </span>
               <div>
-                <strong>{t("Search and score.")}</strong>{" "}
-                {t("Open postings are scored against your CV, with the reason for each score. You decide what to apply to.")}
+                <strong>{t("Find companies.")}</strong>{" "}
+                {t("The first scan takes about 15–20 minutes and looks for companies with open roles. Keep this tab open — later searches reuse the list and are much faster.")}
+              </div>
+            </li>
+            <li>
+              <span className="guide-num" aria-hidden="true">
+                4
+              </span>
+              <div>
+                <strong>{t("Search, score and choose.")}</strong>{" "}
+                {t("Open jobs get a fit score with reasons. Mark jobs Applied or Skipped and JobJade learns from your choices. You always decide what to apply to.")}
               </div>
             </li>
           </ol>
           <p className="guide-note">
-            {t("Your CV, jobs and decisions stay in this browser. Only the text the model reads and your search queries go to the provider you configure.")}
+            {t("Free, no account. Your CV, jobs and decisions stay in this browser. Only the text the model reads and your search queries go to the provider you choose.")}
+          </p>
+          <p className="guide-note">
+            {t("If this site doesn't supply AI access, add your model key in Settings. Scores are suggestions, not guarantees — check every posting before applying.")}
           </p>
         </div>
         <div className="onboarding-actions guide-actions">

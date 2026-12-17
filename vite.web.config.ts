@@ -45,9 +45,9 @@ export default defineConfig(({ mode }) => {
 
   return {
   root: "src/web",
-  // The app lives at /app/; the static landing pages, robots, manifest and
-  // social images are written to dist/web by scripts/build-seo.ts.
-  base: "/app/",
+  // The app is served at /; the static docs pages, robots, manifest and social
+  // images are written to dist/web by scripts/build-seo.ts.
+  base: "/",
   publicDir: false,
   plugins: [react(), debugRoute()],
   define: {
@@ -69,7 +69,7 @@ export default defineConfig(({ mode }) => {
     },
   },
   build: {
-    outDir: "../../dist/web/app",
+    outDir: "../../dist/web",
     emptyOutDir: true,
     sourcemap: true,
     target: "es2022",

@@ -1,41 +1,43 @@
 # The local-first site
 
-The app is a static site at `/app/`. There is no server, no account and no
+The app is a static site at `/`. There is no server, no account and no
 database outside the browser. Everything the product knows lives in the
-browser profile that opened it. `https://jobjade.com/` is a separate static
-public site (home, how it works, guides, about, legal pages) with no app bundle;
-only a tiny `/theme.js` applies the shared theme before paint. See
-[`SEO.md`](./SEO.md).
+browser profile that opened it. The site opens directly in the app; static docs
+pages (how it works, guides, about, privacy, terms) remain at their own paths
+with no app bundle, and only a tiny `/theme.js` applies the shared theme before
+paint. See [`SEO.md`](./SEO.md).
 
 ## Run it
 
 ```bash
 npm install
-npm run dev:web      # app only, http://127.0.0.1:5174/app/
-npm run build:web    # dist/web: static pages at /, app at /app/
+npm run dev:web      # app only, http://127.0.0.1:5174/
+npm run build:web    # dist/web: app at /, static docs pages at their paths
 npm run preview:web  # serve dist/web on http://127.0.0.1:5174
 ```
 
 The deployed site is <https://jobjade.com>. Deployment
 is a `v*` tag; see [`DEPLOY.md`](./DEPLOY.md).
 
-The `/app/` routes need `Cross-Origin-Opener-Policy: same-origin` and
-`Cross-Origin-Embedder-Policy: require-corp` because SQLite's OPFS filesystem
-needs that isolation. The Vite dev server and `scripts/serve-web.ts` set them
-for the app; the Worker sets them only under `/app/*`. Landing pages at `/` do
-not request isolation or executable JavaScript. On another static host, copy
+The `/` app and its `/assets/*` files need `Cross-Origin-Opener-Policy: same-origin`
+and `Cross-Origin-Embedder-Policy: require-corp` (plus same-origin resource
+policy) because SQLite's OPFS filesystem and its module worker need that
+isolation. The Vite dev server and `scripts/serve-web.ts` set them for the app;
+the Worker sets them on `/` and `/assets/*`. Static docs pages do not request
+isolation or executable app JavaScript. On another static host, copy
 `src/web/public/_headers` (Netlify, Cloudflare Pages) or set the matching
 headers there.
 
 ## Public site and app
 
-`npm run build:web` removes `dist/web`, lets Vite emit the app into
-`dist/web/app` with `base: "/app/"`, then `scripts/build-seo.ts` copies
-`src/web/public` and writes the static pages, `sitemap.xml` and `404.html` into
-`dist/web`. The Worker serves canonical `/app/` shell fallback, `/how-it-works/`
-trailing-slash redirects, real 404 statuses and `X-Robots-Tag: noindex` for the
-app and API. See [`SEO.md`](./SEO.md) for the URL map, metadata, drafts and
-launch checklist.
+`npm run build:web` removes `dist/web`, lets Vite emit the app into `dist/web`
+with `base: "/"`, then `scripts/build-seo.ts` copies `src/web/public` and writes
+the static docs pages, `sitemap.xml` and `404.html` into `dist/web` without
+overwriting the app's `index.html`. The Worker serves the app at `/` with
+`X-Robots-Tag: noindex, nofollow`, redirects old `/app` and `/app/*` links to
+their root paths, redirects missing trailing slashes on static pages, returns a
+real 404 status and keeps `/api/*` JSON and noindex. See [`SEO.md`](./SEO.md)
+for the URL map, metadata, drafts and launch checklist.
 
 ## Themes
 
@@ -64,7 +66,7 @@ The icon (`favicon-mirror.svg`, `docs/icon.svg`) is the chosen graphite tile wit
 
 ## First open
 
-A first-visit guide opens once, remembered in `localStorage` (`jobjade.guide.v1`). It covers the three steps and what stays in the browser; **Get started**, Escape or the backdrop dismisses it. It reopens from the footer **How it works** button or **Settings → About → How it works**. The page also explains itself where the visitor is: the CV step with **What happens next** underneath (one-time company list build, then much faster searches), the first-run panel when a CV exists but no directory does, and the live status line while a run is in flight.
+A first-visit guide opens once, remembered in `localStorage` (`jobjade.guide.v1`). It covers four plain-language steps — add your CV, choose where to work, find companies once (about 15–20 minutes, keep the tab open), then search, score and choose — plus what stays in the browser and where to add a model key if the site does not supply AI access. **Get started**, Escape or the backdrop dismisses it. It reopens from the footer **How it works** button or **Settings → About → How it works**. The page also explains itself where the visitor is: the CV step with **What happens next** underneath (one-time company list build, then much faster searches), the first-run panel when a CV exists but no directory does, and the live status line while a run is in flight.
 
 The **What** step is read-only: the target and its tracks come from the run
 plan, which the model derives from the CV. There is no selector and no shipped
@@ -227,10 +229,11 @@ This is product text, not legal review.
 
 ## What runs where
 
-The React UI is served at `/app/`, with `noindex` headers. A worker hosts the
+The React UI is served at `/`, with `noindex` headers. A worker hosts the
 engine and answers `/api/*`, so the app code has no second server. The
 browser's `fetch` and `EventSource` are bridged to that worker in
-`src/web/bridge.ts`. The public pages at `/` are plain generated HTML under
+`src/web/bridge.ts`. The static docs pages at `/how-it-works/`, `/guides/`,
+`/about/`, `/privacy/`, `/terms/` are plain generated HTML under
 `src/shared/seo-pages.ts` and share no runtime with the app bundle.
 
 ## Languages

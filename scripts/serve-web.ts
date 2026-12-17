@@ -1,7 +1,7 @@
 /**
- * Local production-like server for dist/web. Mirrors the Worker's static
- * routing: /app/ is the only app shell, static landing pages end in a slash,
- * unknown URLs return the real 404 page, and API routes are not the SPA.
+ * Local production-like server for dist/web. Mirrors the Worker's routing:
+ * / is the app shell, static docs pages end in a slash, /app/* redirects to
+ * the root paths, unknown URLs return the real 404 page and API routes are JSON.
  *
  * Run after `npm run build:web`: `node scripts/serve-web.ts --port 5174`.
  */
@@ -13,7 +13,6 @@ import {
   isAppPath,
   isDraftRoute,
   isStaticRoute,
-  looksLikeAsset,
   staticPathRedirect,
 } from "../src/shared/seo-routes.ts";
 
@@ -46,6 +45,7 @@ const MIME: Record<string, string> = {
 const SECURITY = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Cross-Origin-Resource-Policy": "same-origin",
 };
 const ISOLATION = {
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -100,28 +100,8 @@ function notFound(req: IncomingMessage, res: ServerResponse): void {
   });
 }
 
-function appResponse(req: IncomingMessage, res: ServerResponse, pathname: string): void {
-  const appRoot = join(DIST, "app");
-  const candidate = resolve(join(DIST, pathname.replace(/^\/app\/?/, "/app/")));
-  if (insideDist(candidate) && existsSync(candidate) && statSync(candidate).isFile()) {
-    const hashed = pathname.startsWith("/app/assets/");
-    serveFile(req, res, candidate, 200, {
-      ...ISOLATION,
-      "X-Robots-Tag": "noindex, nofollow",
-      "Cache-Control": hashed ? "public, max-age=31536000, immutable" : "public, max-age=0, must-revalidate",
-    });
-    return;
-  }
-  if (looksLikeAsset(pathname)) {
-    send(req, res, 404, {
-      ...SECURITY,
-      ...ISOLATION,
-      "X-Robots-Tag": "noindex, nofollow",
-      "Content-Type": "text/plain; charset=utf-8",
-    }, "Not found");
-    return;
-  }
-  serveFile(req, res, join(appRoot, "index.html"), 200, {
+function serveApp(req: IncomingMessage, res: ServerResponse): void {
+  serveFile(req, res, join(DIST, "index.html"), 200, {
     ...ISOLATION,
     "X-Robots-Tag": "noindex, nofollow",
     "Cache-Control": "public, max-age=0, must-revalidate",
@@ -165,7 +145,7 @@ const server = createServer((req, res) => {
   }
 
   if (isAppPath(pathname)) {
-    appResponse(req, res, pathname);
+    serveApp(req, res);
     return;
   }
 
@@ -183,7 +163,7 @@ const server = createServer((req, res) => {
     return;
   }
   const versioned = url.searchParams.has("v");
-  const immutable = versioned || pathname.startsWith("/app/assets/");
+  const immutable = versioned || pathname.startsWith("/assets/");
   const cache = immutable
     ? "public, max-age=31536000, immutable"
     : pathname === "/site.css" || pathname === "/theme.js"
@@ -191,12 +171,13 @@ const server = createServer((req, res) => {
       : "public, max-age=3600";
   serveFile(req, res, file, 200, {
     "Cache-Control": cache,
+    ...(pathname.startsWith("/assets/") ? ISOLATION : {}),
     ...(isDraftRoute(pathname) ? { "X-Robots-Tag": "noindex, nofollow" } : {}),
   });
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`web: serving dist/web at http://${HOST}:${PORT}/app/`);
+  console.log(`web: serving dist/web at http://${HOST}:${PORT}/`);
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

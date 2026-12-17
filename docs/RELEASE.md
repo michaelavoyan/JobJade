@@ -68,7 +68,7 @@ A note that only lists features is incomplete.
 |---|---|---|
 | `test` | yes | Node 24, the declared floor |
 | `test-next` | no | Node 26, early warning |
-| `web` | no | real-browser smoke of static site and app at `/app/` |
+| `web` | no | real-browser smoke of static docs pages and app at `/` |
 | `audit` | no | `npm audit --omit=dev --audit-level=high` |
 
 The workflows run with read-only token permissions; only `release` gets
