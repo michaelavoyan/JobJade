@@ -87,6 +87,18 @@ test("the root app shell is noindex, isolated, and hashed assets are immutable",
   const asset = await worker.fetch(new Request("https://jobjade.com/assets/index-abc.js"), env);
   assert.equal(asset.status, 200);
   assert.equal(asset.headers.get("cache-control"), "public, max-age=31536000, immutable");
+
+  const linkedin = await worker.fetch(
+    new Request("https://jobjade.com/", { headers: { "user-agent": "LinkedInBot/1.0" } }),
+    env,
+  );
+  assert.equal(linkedin.status, 200);
+  assert.equal(linkedin.headers.get("x-robots-tag"), null, "social preview crawlers can read the root metadata");
+  const google = await worker.fetch(
+    new Request("https://jobjade.com/", { headers: { "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1)" } }),
+    env,
+  );
+  assert.equal(google.headers.get("x-robots-tag"), "noindex, nofollow", "search engines still see noindex");
 });
 
 test("a missing root index falls back to /index.html; unknown paths stay 404", async () => {

@@ -117,7 +117,10 @@ choice.
 The app shell at `/` also carries Open Graph and Twitter Card metadata pointing
 at `/og/jobjade-1200x630.png`, so sharing `https://jobjade.com/` in LinkedIn or
 other link previews shows the JobJade title, description and logo. Root stays
-`noindex` for search engines.
+`noindex` for search engines through `X-Robots-Tag`, with no `meta robots` in
+the HTML; social preview crawlers (LinkedInBot, Twitterbot, Slackbot and
+similar) get the root without that `X-Robots-Tag` so their thumbnails are not
+suppressed.
 
 ## Headers, caching and privacy
 
