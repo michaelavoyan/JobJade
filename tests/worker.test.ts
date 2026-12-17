@@ -125,8 +125,10 @@ test("an exhausted daily limit stops before the provider", async () => {
 
 test("OpenCode requests carry a stable session header", async () => {
   const seen: (string | null)[] = [];
+  const bodies: Record<string, unknown>[] = [];
   stubFetch((_url, init) => {
     seen.push(new Headers(init?.headers).get("x-opencode-session"));
+    bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
     return new Response(
       JSON.stringify({ choices: [{ message: { content: "ok" } }], usage: {} }),
       { status: 200, headers: { "content-type": "application/json" } },
@@ -167,6 +169,7 @@ test("OpenCode requests carry a stable session header", async () => {
       owner,
     );
     assert.match(String(seen[2]), /^[0-9a-f-]{8,}$/, "an invalid session is replaced, not forwarded");
+    assert.deepEqual(bodies[0].thinking, { type: "disabled" }, "OpenCode reasoning is disabled for plan/scoring");
   } finally {
     globalThis.fetch = realFetch;
   }

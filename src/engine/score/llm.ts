@@ -76,6 +76,15 @@ function llmFetch(input: string, init: RequestInit): Promise<Response> {
   return scheduler.run("llm", () => fetch(input, init), getRunSignal());
 }
 
+/** OpenCode Go reasoning models can spend an entire JSON budget on hidden
+ * reasoning and return empty content. Disable thinking by default; set
+ * LLM_THINKING=enabled to keep the provider default. */
+function openCodeThinking(): Record<string, unknown> {
+  const value = (env("LLM_THINKING") ?? "disabled").trim().toLowerCase();
+  if (value === "enabled" || value === "on" || value === "default") return {};
+  return { thinking: { type: "disabled" } };
+}
+
 async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
   let last: unknown;
   for (let i = 0; i < attempts; i++) {
@@ -85,7 +94,10 @@ async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
       last = err;
       if ((err as Error).name === "AbortError" || getRunSignal()?.aborted) throw err;
       const message = String((err as Error).message ?? "");
-      const retryable = /\b(429|500|502|503|504|overloaded|timeout)\b/i.test(message);
+      const retryable =
+        /\b(429|500|502|503|504|overloaded|timeout)\b|load failed|failed to fetch|networkerror|network request failed|fetch failed|econnreset|enotfound/i.test(
+          message,
+        );
       if (!retryable || i === attempts - 1) throw err;
       await sleep(800 * (i + 1));
     }
@@ -106,26 +118,43 @@ export async function chat(
     );
   }
   if (p === "proxy") {
-    const res = await withRetry(() =>
-      llmFetch("/api/llm", {
-        method: "POST",
-        // The owner proxy forwards this to OpenCode Go, which routes on it.
-        headers: {
-          "content-type": "application/json",
-          "x-opencode-session": OPENCODE_SESSION,
-        },
-        body: JSON.stringify({ system, user, maxTokens }),
-        signal: requestSignal(opts.signal),
-      }),
-    );
-    if (!res.ok) {
-      throw new HttpError(
-        res.status,
-        `llm proxy HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`,
-        retryAfterMs(res.headers.get("retry-after")),
+    const call = async (budget: number): Promise<ChatResult> => {
+      const res = await withRetry(() =>
+        llmFetch("/api/llm", {
+          method: "POST",
+          // The owner proxy forwards this to OpenCode Go, which routes on it.
+          headers: {
+            "content-type": "application/json",
+            "x-opencode-session": OPENCODE_SESSION,
+          },
+          body: JSON.stringify({ system, user, maxTokens: budget }),
+          signal: anySignal(AbortSignal.timeout(120_000), opts.signal, getRunSignal()),
+        }),
       );
+      if (!res.ok) {
+        throw new HttpError(
+          res.status,
+          `llm proxy HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`,
+          retryAfterMs(res.headers.get("retry-after")),
+        );
+      }
+      return (await res.json()) as ChatResult;
+    };
+    let budget = maxTokens;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const result = await call(budget);
+      if (result.text.trim()) return result;
+      if (result.tokensOut === 0 && result.finishReason !== "length") return result;
+      if (budget >= 32_000) {
+        throw new Error(
+          `${result.model || "the model"} returned no content even with a ${budget}-token budget. ` +
+            "Try a different LLM_MODEL.",
+        );
+      }
+      budget = Math.min(32_000, budget * 2);
+      warn(`${result.model || "the model"} answered with reasoning only; retrying with ${budget} output tokens`);
     }
-    return (await res.json()) as ChatResult;
+    throw new Error("the model returned no content after three attempts");
   }
   const model = requireModel();
 
@@ -146,6 +175,7 @@ export async function chat(
               "user-agent": "jobjade/0.1",
               "x-opencode-session": OPENCODE_SESSION,
             },
+            extraBody: openCodeThinking(),
             reportsCost: true,
           })
         : p === "deepseek"
@@ -257,6 +287,7 @@ async function openAiCompatible(opts: {
   maxTokens: number;
   signal?: AbortSignal;
   extraHeaders?: Record<string, string>;
+  extraBody?: Record<string, unknown>;
   reportsCost?: boolean;
 }): Promise<ChatResult> {
   const url = opts.baseUrl.replace(/\/+$/, "") + "/chat/completions";
@@ -273,6 +304,7 @@ async function openAiCompatible(opts: {
         model: opts.model,
         max_tokens: opts.maxTokens,
         temperature: temperature(),
+        ...(opts.extraBody ?? {}),
         messages: [
           { role: "system", content: opts.system },
           { role: "user", content: opts.user },

@@ -8,6 +8,8 @@ const KEYS = [
   "DEEPSEEK_API_KEY",
   "OPENAI_API_KEY",
   "LLM_MODEL",
+  "LLM_THINKING",
+  "LLM_PROXY",
 ] as const;
 
 function withEnv(vars: Partial<Record<(typeof KEYS)[number], string>>, fn: () => void): void {
@@ -18,6 +20,27 @@ function withEnv(vars: Partial<Record<(typeof KEYS)[number], string>>, fn: () =>
   }
   try {
     fn();
+  } finally {
+    for (const key of KEYS) {
+      const value = saved[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+
+async function withEnvAsync<T>(
+  vars: Partial<Record<(typeof KEYS)[number], string>>,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+  for (const key of KEYS) delete process.env[key];
+  for (const [key, value] of Object.entries(vars)) {
+    if (value !== undefined) process.env[key] = value;
+  }
+  try {
+    return await fn();
   } finally {
     for (const key of KEYS) {
       const value = saved[key];
@@ -134,6 +157,7 @@ test("the OpenAI-compatible providers ask for the same", async (t) => {
   try {
     await chat("system", "user", 100);
     assert.equal(sent.temperature, 0);
+    assert.deepEqual(sent.thinking, { type: "disabled" }, "OpenCode reasoning is disabled by default");
   } finally {
     for (const [key, value] of [
       ["LLM_MODEL", saved.model],
@@ -143,4 +167,48 @@ test("the OpenAI-compatible providers ask for the same", async (t) => {
       else process.env[key] = value;
     }
   }
+});
+
+test("OpenCode requests retry Safari network errors and keep thinking off", async (t) => {
+  await withEnvAsync(
+    { LLM_MODEL: "test-model", OPENCODE_API_KEY: "test-key" },
+    async () => {
+      let calls = 0;
+      t.mock.method(globalThis, "fetch", async (_url: string, init: { body: string }) => {
+        calls++;
+        if (calls === 1) throw new TypeError("Load failed");
+        const body = JSON.parse(init.body) as Record<string, unknown>;
+        assert.deepEqual(body.thinking, { type: "disabled" });
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: "{}" } }], usage: {} }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      });
+      const result = await chat("system", "user", 100);
+      assert.equal(result.text, "{}");
+      assert.equal(calls, 2);
+    },
+  );
+});
+
+test("the owner proxy retries an empty truncated reply with a larger budget", async (t) => {
+  await withEnvAsync({ LLM_PROXY: "1", LLM_MODEL: "owner-model" }, async () => {
+    const budgets: number[] = [];
+    t.mock.method(globalThis, "fetch", async (_url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body) as { maxTokens: number };
+      budgets.push(body.maxTokens);
+      const empty = budgets.length === 1;
+      return new Response(
+        JSON.stringify(
+          empty
+            ? { text: "", model: "owner-model", tokensIn: 10, tokensOut: body.maxTokens, finishReason: "length" }
+            : { text: "{}", model: "owner-model", tokensIn: 10, tokensOut: 5, finishReason: "stop" },
+        ),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+    const result = await chat("system", "user", 100);
+    assert.equal(result.text, "{}");
+    assert.deepEqual(budgets, [100, 200]);
+  });
 });
