@@ -23,7 +23,7 @@ export const INDEXABLE_PATHS = [
  * the page data) after review; the build then adds them to the sitemap and
  * reciprocal hreflang tags automatically.
  */
-export const DRAFT_PATHS = ["/he/", "/ru/"] as const;
+export const DRAFT_PATHS = ["/he/", "/ru/", "/ka/"] as const;
 
 export const STATIC_ROUTE_PATHS: readonly string[] = [...INDEXABLE_PATHS, ...DRAFT_PATHS];
 

@@ -2,9 +2,10 @@ import { useCallback } from "react";
 import { create } from "zustand";
 import { he } from "./he.ts";
 import { ru } from "./ru.ts";
+import { ka } from "./ka.ts";
 import { readLocal } from "../storage.ts";
 
-export type Locale = "en" | "he" | "ru";
+export type Locale = "en" | "he" | "ru" | "ka";
 
 const KEY = "jobjade.locale.v1";
 
@@ -12,6 +13,7 @@ export const LOCALE_META: Record<Locale, { flag: string; name: string; short: st
   en: { flag: "🇺🇸", name: "English", short: "EN" },
   he: { flag: "🇮🇱", name: "עברית", short: "HE" },
   ru: { flag: "🇷🇺", name: "Русский", short: "RU" },
+  ka: { flag: "🇬🇪", name: "ქართული", short: "KA" },
 };
 
 /** First supported browser language; everything unsupported falls back to English. */
@@ -20,6 +22,7 @@ export function localeFromLanguages(languages: readonly string[]): Locale {
     const primary = String(raw).toLowerCase().split(/[-_]/)[0];
     if (primary === "he" || primary === "iw") return "he";
     if (primary === "ru") return "ru";
+    if (primary === "ka") return "ka";
     if (primary === "en") return "en";
   }
   return "en";
@@ -38,7 +41,7 @@ function browserLanguages(): readonly string[] {
  */
 export function detectLocale(): Locale {
   const value = readLocal(KEY);
-  if (value === "en" || value === "he" || value === "ru") return value;
+  if (value === "en" || value === "he" || value === "ru" || value === "ka") return value;
   return localeFromLanguages(browserLanguages());
 }
 
@@ -48,7 +51,7 @@ function applyLocale(locale: Locale): void {
   document.documentElement.dir = locale === "he" ? "rtl" : "ltr";
 }
 
-const dictionaries: Record<"he" | "ru", Record<string, string>> = { he, ru };
+const dictionaries: Record<"he" | "ru" | "ka", Record<string, string>> = { he, ru, ka };
 
 export function translate(
   locale: Locale,

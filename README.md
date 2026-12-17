@@ -89,7 +89,7 @@ everything in your browser: SQLite in OPFS, settings in IndexedDB. No account,
 no JobJade server. It opens directly in the app, with an informative welcome
 guide on first visit; how-it-works, guides, about and legal pages remain
 generated static HTML at their own paths. The interface is available in English,
-Hebrew (RTL) and Russian from the language picker in the header.
+Hebrew (RTL), Russian and Georgian from the language picker in the header.
 
 ```bash
 git clone https://github.com/michaelavoyan/JobJade.git

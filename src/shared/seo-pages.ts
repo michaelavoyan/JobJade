@@ -14,7 +14,7 @@ import {
 } from "./legal.ts";
 import { CANONICAL_ORIGIN, INDEXABLE_PATHS } from "./seo-routes.ts";
 
-export type SeoLocale = "en" | "he" | "ru";
+export type SeoLocale = "en" | "he" | "ru" | "ka";
 
 export interface SeoPage {
   id: string;
@@ -162,7 +162,7 @@ const HOW_IT_WORKS_BODY = `
 
 <section class="section" aria-labelledby="language-title">
   <h2 id="language-title">Languages and access</h2>
-  <p>The app interface is available in English, Hebrew (right-to-left) and Russian. The public documentation site is English-first; translated landing pages are published as drafts until a native speaker reviews them. JobJade runs in a modern browser with OPFS support and asks for persistent storage, though a browser may still evict local data — export a backup before clearing site data.</p>
+  <p>The app interface is available in English, Hebrew (right-to-left), Russian and Georgian. The public documentation site is English-first; translated landing pages are published as drafts until a native speaker reviews them. JobJade runs in a modern browser with OPFS support and asks for persistent storage, though a browser may still evict local data — export a backup before clearing site data.</p>
 </section>
 
 ${CTA}
@@ -501,6 +501,32 @@ const RU_HOME_BODY = `
 </section>
 `;
 
+const KA_HOME_BODY = `
+<section class="page-head">
+  <p class="eyebrow">JobJade</p>
+  <h1>რეზიუმედან მოკლე სიამდე</h1>
+  <p class="lede">JobJade პოულობს კომპანიებს, რომლებიც მსგავს როლებზე ასაქმებენ, აფასებს მათ ღია ვაკანსიებს თქვენი რეზიუმეს მიხედვით და ჯერ ყველაზე შესაბამისებს აჩვენებს.</p>
+  <div class="actions">
+    <a class="button button-primary" href="/">დაწყება</a>
+    <a class="button button-quiet" href="/">English</a>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="ka-steps-title">
+  <h2 id="ka-steps-title">როგორ მუშაობს</h2>
+  <ol class="steps">
+    <li><h3>დაამატეთ რეზიუმე.</h3><p>JobJade მისგან კითხულობს თქვენს სფეროს, დონესა და როლებს. ფაილი ამ ბრაუზერში რჩება.</p></li>
+    <li><h3>იპოვეთ კომპანიები.</h3><p>ის ამოწმებს საჯარო კომპანიების სიებსა და ვაკანსიების დაფებს კომპანიებისთვის, რომლებიც ამ როლებზე ასაქმებენ.</p></li>
+    <li><h3>მოძებნეთ და შეაფასეთ.</h3><p>ღია ვაკანსიები იღებენ შესაბამისობის ქულას თქვენი რეზიუმეს მიხედვით, თითოეული ქულის მიზეზით. თქვენ წყვეტთ, სად მიმართოთ.</p></li>
+  </ol>
+  <p class="fineprint">თქვენი რეზიუმე, ვაკანსიები და გადაწყვეტილებები ამ ბრაუზერში რჩება. მხოლოდ ტექსტი, რომელსაც მოდელი კითხულობს, და თქვენი საძიებო მოთხოვნები მიდის თქვენ მიერ არჩეულ პროვაიდერთან.</p>
+</section>
+
+<section class="section" aria-label="Legal">
+  <p class="fineprint">This Georgian landing page is a draft awaiting native review. <a href="/">English home</a> · <a href="/privacy/">Privacy notice</a> · <a href="/terms/">Terms of use</a></p>
+</section>
+`;
+
 export const SEO_PAGES: SeoPage[] = [
   {
     id: "how-it-works",
@@ -670,6 +696,18 @@ export const SEO_PAGES: SeoPage[] = [
     body: RU_HOME_BODY,
     jsonLd: [],
   },
+  {
+    id: "home",
+    locale: "ka",
+    path: "/ka/",
+    title: "JobJade — ჭკვიანი ვაკანსიების ძიება",
+    description: "JobJade კითხულობს თქვენს რეზიუმეს, პოულობს შესაბამის კომპანიებს და აფასებს ღია ვაკანსიებს — ანგარიშის გარეშე, მონაცემები ბრაუზერში რჩება.",
+    indexable: false,
+    reviewed: false,
+    heading: "რეზიუმედან მოკლე სიამდე",
+    body: KA_HOME_BODY,
+    jsonLd: [],
+  },
 ];
 
 export { INDEXABLE_PATHS };
@@ -751,6 +789,25 @@ const CHROME: Record<SeoLocale, Chrome> = {
     themeSystem: "Система",
     themeLight: "Светлая",
     themeDark: "Тёмная",
+  },
+  ka: {
+    lang: "ka",
+    dir: "ltr",
+    skip: "გადასვლა შიგთავსზე",
+    home: "JobJade",
+    howItWorks: "როგორ მუშაობს",
+    guides: "გზამკვლევები",
+    about: "ჩვენ შესახებ",
+    open: "დაწყება",
+    privacy: "კონფიდენციალურობა",
+    terms: "პირობები",
+    navLabel: "მთავარი ნავიგაცია",
+    footerNote: "ლოკალური AI ვაკანსიების ძიება. თქვენი რეზიუმე და გადაწყვეტილებები ბრაუზერში რჩება.",
+    languagesLabel: "ენა",
+    appearance: "გარეგნობა",
+    themeSystem: "სისტემა",
+    themeLight: "ღია",
+    themeDark: "მუქი",
   },
 };
 
@@ -867,6 +924,7 @@ export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS)
     { code: "en", label: "English", short: "EN", flag: "🇺🇸", path: "/" },
     { code: "he", label: "עברית", short: "HE", flag: "🇮🇱", path: "/he/" },
     { code: "ru", label: "Русский", short: "RU", flag: "🇷🇺", path: "/ru/" },
+    { code: "ka", label: "ქართული", short: "KA", flag: "🇬🇪", path: "/ka/" },
   ];
   const currentLang = langLinks.find((link) => link.code === page.locale) ?? langLinks[0];
   const brandHref = page.locale === "en" ? "/" : `/${page.locale}/`;
@@ -897,7 +955,7 @@ ${alternateLinks}
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="JobJade — AI job search that learns you">
-<meta property="og:locale" content="${{ en: "en_US", he: "he_IL", ru: "ru_RU" }[page.locale]}">
+<meta property="og:locale" content="${{ en: "en_US", he: "he_IL", ru: "ru_RU", ka: "ka_GE" }[page.locale]}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${escapeHtml(page.title)}">
 <meta name="twitter:description" content="${escapeHtml(page.description)}">

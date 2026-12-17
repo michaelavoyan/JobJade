@@ -23,7 +23,7 @@ paint.
 | `/guides/cv-job-matching/` | CV → plan → prefilter → score → calibration | Yes |
 | `/privacy/` | Privacy notice, same copy as the dialog | Yes |
 | `/terms/` | Terms of use, same copy as the dialog | Yes |
-| `/he/`, `/ru/` | Translated landing drafts | No (`noindex` until native review) |
+| `/he/`, `/ru/`, `/ka/` | Translated landing drafts | No (`noindex` until native review) |
 | `/api/*`, `/debug` | Worker/API endpoints | No (`X-Robots-Tag: noindex`) |
 | `/404.html` | Static not-found page | No |
 | `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest` | Crawler and install metadata | — |
@@ -82,10 +82,10 @@ as the visible FAQ.
 
 ## Internationalization
 
-Hebrew and Russian landing pages ship as drafts with
+Hebrew, Russian and Georgian landing pages ship as drafts with
 `<meta name="robots" content="noindex,nofollow">`, an `X-Robots-Tag: noindex`
 header and no sitemap entry. Hebrew sets `lang="he" dir="rtl"`; Russian sets
-`lang="ru"`.
+`lang="ru"` and Georgian sets `lang="ka"`.
 
 Before indexing a translated page:
 
@@ -101,7 +101,7 @@ Before indexing a translated page:
 
 `x-default` always points at the English page. There is no IP or browser-language
 redirect; visitors switch language with a no-JavaScript `<details>` picker styled
-like the app's language menu (current flag, `EN`/`HE`/`RU` code and caret,
+like the app's language menu (current flag, `EN`/`HE`/`RU`/`KA` code and caret,
 opening flags plus native names).
 
 Every static page also carries a System/Light/Dark appearance picker in the
@@ -164,8 +164,8 @@ change:
 - Test `/how-it-works/` and a guide in Google's Rich Results Test and a social
   Open Graph debugger; static docs pages have no app JS (only `/theme.js`) and
   no web fonts.
-- Have native Hebrew and Russian speakers review the draft landing pages
-  before changing their indexability.
+- Have native Hebrew, Russian and Georgian speakers review the draft landing
+  pages before changing their indexability.
 - After launch, monitor 404s, indexed pages and non-branded queries in Search
   Console, and improve titles/snippets from real queries instead of generating
   thin city or job-title pages.
@@ -190,5 +190,5 @@ Automated checks cover:
   then the full app smoke flow at `/`.
 
 Not verified here: live Search Console/Bing/Yandex indexing, Lighthouse scores,
-social-debugger previews, and native Hebrew/Russian review. Localized guides
-beyond the `/he/` and `/ru/` home drafts are not written yet.
+social-debugger previews, and native Hebrew/Russian/Georgian review. Localized guides
+beyond the `/he/`, `/ru/` and `/ka/` home drafts are not written yet.

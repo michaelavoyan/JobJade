@@ -1,12 +1,12 @@
-# Hebrew/Russian localization QA checklist
+# Hebrew/Russian/Georgian localization QA checklist
 
 Run through this for any string, component or layout change that affects
-Hebrew or Russian.
+Hebrew, Russian or Georgian.
 
 ## Text and schema
 
-- [ ] `he.ts` and `ru.ts` have the same keys, in the same order.
-- [ ] Every `{placeholder}` in the English key appears unchanged in both
+- [ ] `he.ts`, `ru.ts` and `ka.ts` have the same keys, in the same order.
+- [ ] Every `{placeholder}` in the English key appears unchanged in all
       translations; no extra placeholders.
 - [ ] No empty values; brand names stay JobJade/Latin; no English leftovers
       unless intentionally product names.
@@ -32,6 +32,14 @@ Hebrew or Russian.
 - [ ] Status/error messages are full sentences in natural Russian, not
       word-for-word English.
 
+## Georgian
+
+- [ ] `<html lang="ka" dir="ltr">`.
+- [ ] Natural Georgian wording, not literal English; Matches = შესაბამისობები,
+      Applied = გაგზავნილია.
+- [ ] Long Georgian compound words do not overflow buttons or cards at mobile
+      width.
+
 ## Screens
 
 Check desktop (≈1280px) and mobile (≈390px):
@@ -41,7 +49,7 @@ Check desktop (≈1280px) and mobile (≈390px):
 - [ ] CV step, What/Where/Also open to steps, Find jobs/status, run panel.
 - [ ] Matches heading, hint, preview prompt/results, cards, empty/error states.
 - [ ] Settings: Appearance, Your data, About, support dialog, privacy/terms.
-- [ ] Footer and static `/he/` or `/ru/` page if touched.
+- [ ] Footer and static `/he/`, `/ru/` or `/ka/` page if touched.
 
 ## Commands
 
