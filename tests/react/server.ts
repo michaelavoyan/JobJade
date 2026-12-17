@@ -32,7 +32,6 @@ export interface Call {
 
 interface Options {
   jobs?: ScoredJob[];
-  previewJobs?: { id: string; title: string; company: string; url: string; locations: string[]; remote: boolean }[];
   sharedBoards?: { ats: string; ident: string; name: string }[];
   decisions?: Decision[];
   boards?: number;
@@ -91,7 +90,6 @@ export function fakeServer(options: Options = {}) {
     failFeedback: options.failFeedback ?? false,
     failCv: options.failCv ?? false,
     cvGate: null as Promise<void> | null,
-    previewJobs: options.previewJobs ?? [],
     sharedBoards: options.sharedBoards ?? [],
     calls: [] as Call[],
   };
@@ -109,9 +107,6 @@ export function fakeServer(options: Options = {}) {
       }
       if (url.includes("/api/companies")) {
         return json({ payload: null, signature: null });
-      }
-      if (url.includes("/api/preview")) {
-        return json({ jobs: server.previewJobs, postings: server.state.stats.jobs });
       }
       if (url.includes("/api/reset")) return json({ ok: true });
       if (url.includes("/api/export")) {

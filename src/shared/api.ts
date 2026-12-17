@@ -130,21 +130,6 @@ export interface JobsResponse {
   postings: number;
 }
 
-/** A posting shown before a CV exists: no score, no decision. */
-export interface PreviewJob {
-  id: string;
-  title: string;
-  company: string;
-  url: string;
-  locations: string[];
-  remote: boolean;
-}
-
-export interface PreviewResponse {
-  jobs: PreviewJob[];
-  postings: number;
-}
-
 export interface Decision {
   jobId: string;
   label: Stage;

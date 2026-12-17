@@ -6,7 +6,6 @@ export const keys = {
   jobs: (min = 1, q = "", remote = false) => ["jobs", min, q, remote] as const,
   decisions: ["decisions"] as const,
   learning: ["learning"] as const,
-  preview: ["preview"] as const,
   shared: ["shared"] as const,
 };
 
@@ -19,7 +18,7 @@ const afterDecision = [
 ] as const;
 
 /** What a run changes. */
-export const afterRun = [...afterDecision, keys.preview] as const;
+export const afterRun = afterDecision;
 
 /** Marks everything a decision touches as stale. One call, one list. */
 export function invalidateAfterDecision(queryClient: QueryClient): void {

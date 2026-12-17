@@ -30,7 +30,6 @@ import {
   STAGES,
   stats,
   topScored,
-  recentJobs,
   upsertBoards,
   type Db,
   getMeta,
@@ -68,7 +67,7 @@ import {
 import { buildLearning, LEARNING_VERSION } from "../engine/learn.ts";
 import { classifyNote, describeConstraint, type ConstraintKind } from "../engine/notes.ts";
 import { shadowStats } from "../engine/report.ts";
-import { runAll, runCollect, runFollow, runScan } from "../engine/pipeline.ts";
+import { runAll, runFollow, runScan } from "../engine/pipeline.ts";
 import { enabledSources } from "../engine/ingest/index.ts";
 import { defaultOptions } from "../engine/run/types.ts";
 import { verifyIndex } from "../index/verify.ts";
@@ -123,7 +122,6 @@ export class Backend {
       return { status: 200, body: { ok: true } };
     }
     if (path === "/api/jobs" && method === "GET") return this.jobs(parsed);
-    if (path === "/api/preview" && method === "GET") return this.preview(parsed);
     if (path === "/api/health" && method === "GET") {
       return { status: 200, body: { ok: true, running: this.running } };
     }
@@ -380,48 +378,6 @@ export class Backend {
         });
         return;
       }
-      if (action === "preview") {
-        // Without a CV there is nothing to target, so the page shows what the
-        // verified directory holds. The index is imported before this action.
-        if (!listBoards(this.db, false).length) {
-          emit("done", {
-            code: 1,
-            summary: null,
-            error: "no company list yet — add your CV so JobJade can build one",
-          });
-          return;
-        }
-        // A preview reads the directory it imported; it never discovers.
-        const collected = await runCollect(this.db, {
-          options: withEnvTuning({
-            ...defaultOptions("preview"),
-            signal: this.active?.signal,
-            discover: false,
-            companyList: false,
-          }),
-        });
-        emit("done", {
-          code: 0,
-          summary: {
-            collected: collected.fetched,
-            inserted: collected.inserted,
-            evaluated: null,
-            eligible: null,
-            scored: null,
-            matches: null,
-            found: null,
-            stored: null,
-            added: null,
-            matchedRoles: null,
-            errors: null,
-            failure: null,
-            seconds: null,
-            sources: Object.keys(collected.perSource).length,
-          } satisfies RunSummary,
-        });
-        return;
-      }
-
       if (action === "follow") {
         // The early search: existing companies first, then each batch the
         // sweep finds, collected and scored while the sweep keeps running.
@@ -716,34 +672,6 @@ export class Backend {
       postings: stats(this.db).active,
     } satisfies JobsResponse;
     return { status: 200, body: payload };
-  }
-
-  /**
-   * Postings as they were collected, with no CV and no scores. The page shows
-   * them as a preview, then scores them once a CV exists.
-   */
-  private preview(url: URL): ApiResponse {
-    const limit = Number(url.searchParams.get("limit") ?? 40);
-    const eligible = marketEligibility();
-    const jobs = recentJobs(
-      this.db,
-      Number.isFinite(limit) ? Math.min(200, Math.max(1, limit)) : 40,
-      eligible,
-    );
-    return {
-      status: 200,
-      body: {
-        jobs: jobs.map((job) => ({
-          id: job.id,
-          title: job.title,
-          company: job.company,
-          url: job.url,
-          locations: job.locations,
-          remote: job.remote,
-        })),
-        postings: stats(this.db).jobs,
-      },
-    };
   }
 
   private learning(): ApiResponse {
