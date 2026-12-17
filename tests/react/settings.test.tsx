@@ -214,4 +214,7 @@ test("a sweep reports companies, not postings", () => {
     }),
   ).toBe("3 new companies · 40 roles in your field");
   expect(describeDiscovery({ code: 1, summary: null })).toBe("Discovery failed — see the log.");
+  expect(describeDiscovery({ code: 1, summary: null, error: "Could not build the company list: directory down" })).toBe(
+    "Discovery failed: Could not build the company list: directory down",
+  );
 });

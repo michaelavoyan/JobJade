@@ -174,8 +174,8 @@ npm run test:web  # the site in a real browser
 ```
 
 > **Status: early prototype.** Built for one person and a hi-tech job search in
-> Israel and the United States. The design anticipates more markets and fields;
-> the interface and scoring will change. Issues and pull requests are welcome.
+> Israel. The design anticipates more markets and fields; the interface and
+> scoring will change. Issues and pull requests are welcome.
 
 ## Support <img src="docs/heart.svg" width="24" height="24" alt="" />
 

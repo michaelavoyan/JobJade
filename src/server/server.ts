@@ -266,6 +266,7 @@ export function startServer(options: ServerOptions = {}) {
       if (pathname === "/api/state" && req.method === "GET") {
         let profile: ProfileSummary | null = null;
         let profileError: string | null = null;
+        let configError: string | null = null;
         try {
           const p = loadProfile();
           const tracks = enabledTracksForFields(loadTracks(), fieldsForProfile(p));
@@ -293,7 +294,8 @@ export function startServer(options: ServerOptions = {}) {
           const m = loadMarket();
           market = { country: m.country, currency: m.currency, period: m.comp_period };
           sources = enabledSources(m);
-        } catch {
+        } catch (error) {
+          if (!configError) configError = (error as Error).message || String(error);
           market = null;
         }
 
@@ -302,6 +304,7 @@ export function startServer(options: ServerOptions = {}) {
           llm: { configured: Boolean(provider()), model: env("LLM_MODEL") ?? null },
           profile,
           profileError,
+          configError,
           market,
           interests: (() => {
             try {
@@ -330,7 +333,8 @@ export function startServer(options: ServerOptions = {}) {
           fields: (() => {
             try {
               return fieldsWithTracks(loadTracks());
-            } catch {
+            } catch (error) {
+              if (!configError) configError = (error as Error).message || String(error);
               return [];
             }
           })(),

@@ -58,6 +58,11 @@ export function Header({
               <b>{t("Scoring is off")}</b> — {t("add an API key in Settings")}
             </span>
           )}
+          {data?.configError && (
+            <span className="pill bad">
+              {t("Configuration error: {error}", { error: data.configError })}
+            </span>
+          )}
           {state.isError && (
             <span className="pill bad">{t("Could not reach the server — is it running?")}</span>
           )}

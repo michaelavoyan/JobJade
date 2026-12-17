@@ -36,14 +36,23 @@ for (const market of MARKETS) {
   setConfigDir(dir);
   const db = open();
   try {
-    const result = await runScan(db, {
-      options: {
-        ...defaultOptions("scan"),
-        // US discovery uses the public company categories; IL may supplement
-        // its directory with the optional search sweep when a key is present.
-        discover: market.code === "IL" && Boolean(process.env.SERPER_API_KEY),
-      },
-    });
+    let result: Awaited<ReturnType<typeof runScan>>;
+    try {
+      result = await runScan(db, {
+        options: {
+          ...defaultOptions("scan"),
+          // US discovery uses the public company categories; IL may supplement
+          // its directory with the optional search sweep when a key is present.
+          discover: market.code === "IL" && Boolean(process.env.SERPER_API_KEY),
+        },
+      });
+    } catch (error) {
+      if (market.code === "US") {
+        console.log(`US scan failed: ${(error as Error).message}; skipping US index`);
+        continue;
+      }
+      throw error;
+    }
     console.log(`${market.code} scan: +${result.added} board(s) in ${result.seconds}s`);
 
     const boards = listBoards(db, false).map((board) => ({

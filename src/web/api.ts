@@ -365,6 +365,7 @@ export class Backend {
             evaluated: null,
             eligible: null,
             scored: null,
+            failed: null,
             matches: null,
             found: null,
             stored: null,
@@ -392,20 +393,28 @@ export class Backend {
             batch: (value) => emit("batch", value),
           },
         });
+        const failure =
+          result.errors.length > 0 && result.collected === 0
+            ? `Could not read job boards: ${result.errors[0].message}`
+            : result.failed > 0 && result.scored === 0 && result.collected > 0
+              ? `Could not score postings: ${result.failure ?? "the model returned no scores"}`
+              : null;
         emit("done", {
-          code: 0,
+          code: failure ? 1 : 0,
+          ...(failure ? { error: failure } : {}),
           summary: {
             collected: result.collected,
             inserted: result.inserted,
             evaluated: null,
             eligible: null,
             scored: result.scored,
+            failed: result.failed,
             matches: null,
             found: null,
             stored: null,
             added: result.added,
             matchedRoles: null,
-            errors: null,
+            errors: result.errors.length,
             failure: null,
             seconds: result.seconds,
             sources: null,
@@ -431,20 +440,28 @@ export class Backend {
             batch: (value) => emit("batch", value),
           },
         });
+        const failure =
+          result.errors.length > 0 && result.collected === 0
+            ? `Could not read job boards: ${result.errors[0].message}`
+            : result.failed > 0 && result.scored === 0 && result.eligible > 0
+              ? `Could not score postings: ${result.failure ?? "the model returned no scores"}`
+              : null;
         emit("done", {
-          code: 0,
+          code: failure ? 1 : 0,
+          ...(failure ? { error: failure } : {}),
           summary: {
             collected: result.collected,
             inserted: result.inserted,
             evaluated: result.evaluated,
             eligible: result.eligible,
             scored: result.scored,
+            failed: result.failed,
             matches: result.matches,
             found: null,
             stored: null,
             added: null,
             matchedRoles: null,
-            errors: null,
+            errors: result.errors.length,
             failure: null,
             seconds: result.seconds,
             sources: result.sources,
@@ -507,6 +524,7 @@ export class Backend {
             evaluated: null,
             eligible: null,
             scored: null,
+            failed: null,
             matches: null,
             ...detail,
           } satisfies RunSummary,
@@ -532,11 +550,15 @@ export class Backend {
   private state(): ApiResponse {
     let profile: ProfileSummary | null = null;
     let profileError: string | null = null;
+    let configError: string | null = null;
+    const noteConfigError = (error: unknown) => {
+      if (!configError) configError = (error as Error).message || String(error);
+    };
     let fields: ReturnType<typeof fieldsWithTracks> = [];
     try {
       fields = fieldsWithTracks(loadTracks());
-    } catch {
-      // A broken tracks file surfaces in the profile error below.
+    } catch (error) {
+      noteConfigError(error);
     }
     try {
       const p = loadProfile();
@@ -564,7 +586,8 @@ export class Backend {
     try {
       const m = loadMarket();
       market = { country: m.country, currency: m.currency, period: m.comp_period };
-    } catch {
+    } catch (error) {
+      noteConfigError(error);
       market = null;
     }
 
@@ -573,6 +596,7 @@ export class Backend {
       llm: { configured: Boolean(provider()), model: env("LLM_MODEL") ?? null },
       profile,
       profileError,
+      configError,
       market,
       interests: (() => {
         try {
@@ -637,7 +661,8 @@ export class Backend {
       sources: (() => {
         try {
           return enabledSources(loadMarket());
-        } catch {
+        } catch (error) {
+          noteConfigError(error);
           return [];
         }
       })(),

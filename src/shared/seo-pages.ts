@@ -124,7 +124,7 @@ const HOW_IT_WORKS_BODY = `
     </li>
     <li>
       <h3>2. Find companies</h3>
-      <p>An explicit company scan searches every city in the market across the public ATS platforms the build supports, adds the plan's queries, and keeps companies that have open roles. It reads public APIs from Greenhouse, Lever, Ashby, Comeet, Workable, HiBob, Workday and SmartRecruiters, plus the RemoteOK feed, a public company directory for Israel and public technology-company categories for the United States. No jobs are scored during this stage.</p>
+      <p>An explicit company scan searches every city in the market across the public ATS platforms the build supports, adds the plan's queries, and keeps companies that have open roles. It reads public APIs from Greenhouse, Lever, Ashby, Comeet, Workable, HiBob, Workday and SmartRecruiters, plus the RemoteOK feed and, for Israel, a public company directory. No jobs are scored during this stage.</p>
       <p class="fineprint">The first scan takes roughly 15–20 minutes; later searches reuse the saved list and are much faster. Keep the tab open while a run is in progress.</p>
     </li>
     <li>
@@ -193,8 +193,8 @@ const ABOUT_BODY = `
 
 <section class="section prose" aria-labelledby="mission-title">
   <h2 id="mission-title">Why it exists</h2>
-  <p>Job hunting is a search problem with too much noise. Most postings are the wrong level, place or field, and job-board filters rarely explain why a role fits or does not. JobJade started as a personal tool for a hi-tech job search in Israel and now also supports the United States: read the CV, work out what to look for, find the companies that hire for it, and produce a short list you can question.</p>
-  <p>The name comes from <strong>jade</strong>, the gemstone long associated with clarity, luck and renewal — a calm, valuable find for your next move. It is an early prototype; the interface and scoring will change, and coverage in other countries is still in progress.</p>
+  <p>Job hunting is a search problem with too much noise. Most postings are the wrong level, place or field, and job-board filters rarely explain why a role fits or does not. JobJade started as a personal tool for a hi-tech job search in Israel: read the CV, work out what to look for, find the companies that hire for it, and produce a short list you can question.</p>
+  <p>The name comes from <strong>jade</strong>, the gemstone long associated with clarity, luck and renewal — a calm, valuable find for your next move. It is an early prototype; the interface and scoring will change, and coverage outside Israel is still in progress.</p>
 
   <h2 id="who-title">Who builds it</h2>
   <p>JobJade is built and maintained by <strong>Michael Avoyan</strong>. Questions, bug reports and corrections are welcome through the <a href="${REPO}/issues">GitHub repository issues</a>. You can also find the code and release notes in <a href="${REPO}">github.com/michaelavoyan/JobJade</a>.</p>
@@ -329,7 +329,7 @@ const AI_GUIDE_BODY = `
   </ol>
 
   <h2 id="jobjade-title">How JobJade fits</h2>
-  <p>JobJade is a fixed pipeline, not an open-ended agent. The model plans the search from your CV and scores postings; code decides the order, filters obvious mismatches with a recorded reason, and keeps your data in your browser. It never submits applications. It is an early prototype for a hi-tech job search in Israel and the United States, free to use, with no account and no tracking cookies.</p>
+  <p>JobJade is a fixed pipeline, not an open-ended agent. The model plans the search from your CV and scores postings; code decides the order, filters obvious mismatches with a recorded reason, and keeps your data in your browser. It never submits applications. It is an early prototype for a hi-tech job search in Israel, free to use, with no account and no tracking cookies.</p>
   <p>Next: <a href="/guides/cv-job-matching/">how CV-to-job matching scores postings</a> or <a href="/guides/private-job-search/">private job search in practice</a>.</p>
 </section>
 

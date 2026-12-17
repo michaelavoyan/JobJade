@@ -329,4 +329,5 @@ export const ka: Record<string, string> = {
   "If this site doesn't supply AI access, add your model key in Settings. Scores are suggestions, not guarantees — check every posting before applying.": "თუ ეს საიტი არ აწვდის AI წვდომას, დაამატეთ თქვენი მოდელის გასაღები პარამეტრებში. ქულები რეკომენდაციებია და არა გარანტია — შეამოწმეთ ყველა ვაკანსია მიმართვამდე.",
   "Add your CV to begin": "დაამატეთ რეზიუმე დასაწყებად",
   "Look again for companies hiring in your field — about 15 minutes.": "კიდევ მოძებნეთ კომპანიები, რომლებიც თქვენს სფეროში ასაქმებენ — დაახლოებით 15 წუთი.",
+  "Configuration error: {error}": "კონფიგურაციის შეცდომა: {error}",
 };

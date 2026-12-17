@@ -329,4 +329,5 @@ export const he: Record<string, string> = {
   "If this site doesn't supply AI access, add your model key in Settings. Scores are suggestions, not guarantees — check every posting before applying.": "אם האתר הזה לא מספק גישה ל-AI, הוסף את מפתח המודל שלך בהגדרות. ציונים הם הצעות, לא ערבויות — בדוק כל משרה לפני הגשה.",
   "Add your CV to begin": "הוסף את קורות החיים שלך כדי להתחיל",
   "Look again for companies hiring in your field — about 15 minutes.": "חפש שוב חברות שמגייסות לתחום שלך — כ-15 דקות.",
+  "Configuration error: {error}": "שגיאת תצורה: {error}",
 };

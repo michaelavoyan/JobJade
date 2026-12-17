@@ -67,6 +67,7 @@ export interface StateResponse {
   llm: { configured: boolean; model: string | null };
   profile: ProfileSummary | null;
   profileError: string | null;
+  configError: string | null;
   market: MarketSummary | null;
   interests: string[];
   stats: Stats;
@@ -212,6 +213,8 @@ export interface RunSummary {
   matchedRoles: number | null;
   /** Search errors; a non-zero count makes the run a failure. */
   errors: number | null;
+  /** Postings whose model scoring failed. */
+  failed?: number | null;
   /** Wall-clock duration of the run, in seconds. */
   seconds?: number | null;
   /** Adapters the run read, however many postings each returned. */

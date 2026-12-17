@@ -439,7 +439,7 @@ try {
   await page.waitForSelector(".run-progress", { timeout: 20_000 });
   await page.waitForSelector(".run-progress", { state: "detached", timeout: 90_000 });
   await page.waitForFunction(
-    () => /new compan/.test(document.querySelector("#searchStatus")?.textContent ?? ""),
+    () => /Discovery failed: Could not build the company list/.test(document.querySelector("#searchStatus")?.textContent ?? ""),
     null,
     { timeout: 30_000 },
   );

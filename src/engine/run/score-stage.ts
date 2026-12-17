@@ -68,6 +68,7 @@ export interface ScoreSummary {
   eligible: number;
   scored: number;
   failed: number;
+  failure?: string;
   tokensIn: number;
   tokensOut: number;
   costUsd: number;
@@ -311,6 +312,7 @@ export async function runScore(
   }
   summary.scored = new Set(outcome.scores.map((s) => s.jobId)).size;
   summary.failed = outcome.failed.length;
+  if (outcome.failed[0]) summary.failure = outcome.failed[0].reason;
   summary.tokensIn = outcome.tokensIn;
   summary.tokensOut = outcome.tokensOut;
   summary.costUsd = outcome.costUsd;

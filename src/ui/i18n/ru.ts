@@ -329,4 +329,5 @@ export const ru: Record<string, string> = {
   "If this site doesn't supply AI access, add your model key in Settings. Scores are suggestions, not guarantees — check every posting before applying.": "Если этот сайт не предоставляет доступ к ИИ, добавьте ключ модели в настройках. Оценки — это рекомендации, а не гарантия; проверяйте каждую вакансию перед откликом.",
   "Add your CV to begin": "Добавьте свое резюме, чтобы начать",
   "Look again for companies hiring in your field — about 15 minutes.": "Снова поискать компании, нанимающие в вашей сфере, — около 15 минут.",
+  "Configuration error: {error}": "Ошибка конфигурации: {error}",
 };

@@ -92,9 +92,9 @@ test("the target is shown from the plan, with its tracks", async () => {
   expect(screen.getByText(/Tracks: Engineering Manager/)).toBeTruthy();
 });
 
-test("every visitor sees the configured markets and can switch to the US", async () => {
-  const server = fakeServer();
-  renderWithClient(<App />, { debug: false });
+test("the country dropdown offers the configured markets and selects the active one", async () => {
+  fakeServer();
+  renderWithClient(<App />);
 
   const select = (await screen.findByLabelText("Country")) as HTMLSelectElement;
   await waitFor(() => expect(select.options.length).toBe(2));
@@ -104,7 +104,22 @@ test("every visitor sees the configured markets and can switch to the US", async
   expect(select.options[1].textContent).toBe("United States");
   expect(select.options[1].disabled).toBe(false);
   expect(screen.getByText("ILS · salaries per month")).toBeTruthy();
+});
 
+test("the US market is hidden unless owner diagnostics are on", async () => {
+  fakeServer();
+  renderWithClient(<App />, { debug: false });
+  const select = (await screen.findByLabelText("Country")) as HTMLSelectElement;
+  await waitFor(() => expect(select.options.length).toBe(1));
+  expect([...select.options].map((option) => option.value)).toEqual(["il"]);
+  expect(screen.queryByText("United States")).toBeNull();
+});
+
+test("a debug user can switch to the US market", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  const select = (await screen.findByLabelText("Country")) as HTMLSelectElement;
+  await waitFor(() => expect(select.options.length).toBe(2));
   fireEvent.change(select, { target: { value: "us" } });
   await waitFor(() => expect(screen.getByText("USD · salaries per year")).toBeTruthy());
   expect(select.value).toBe("us");

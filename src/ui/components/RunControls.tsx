@@ -16,7 +16,10 @@ import { trackEvent } from "../analytics.ts";
 /** A discovery sweep reports companies, not postings. */
 export function describeDiscovery(done: RunDone): string {
   if (done.error === "cancelled") return tGlobal("Stopped.");
-  if (done.code !== 0) return tGlobal("Discovery failed — see the log.");
+  if (done.code !== 0) {
+    const reason = (done.error ?? "").trim();
+    return reason ? `Discovery failed: ${reason.slice(0, 160)}` : tGlobal("Discovery failed — see the log.");
+  }
   const summary = done.summary;
   const added = summary?.added ?? 0;
   const roles = summary?.matchedRoles ?? 0;
