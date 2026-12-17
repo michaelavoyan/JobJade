@@ -38,7 +38,7 @@ export function Footer({ version, supportUrl }: { version?: string; supportUrl?:
   return (
     <footer className="site-footer">
       <div className="who">
-        <span>
+        <span dir="ltr">
           © {new Date().getFullYear()} Michael Avoyan
           {version ? ` · v${version}` : ""}
         </span>
