@@ -3,6 +3,7 @@ import { useTermsStore } from "../state/terms.ts";
 import { useSupportStore } from "../state/support.ts";
 import { useGuideStore } from "../state/guide.ts";
 import { useI18n } from "../i18n/index.ts";
+import { SupportHeart } from "./SupportHeart.tsx";
 
 function GitHubIcon() {
   return (
@@ -93,7 +94,8 @@ export function Footer({ version, supportUrl }: { version?: string; supportUrl?:
         {supportUrl ? (
           <>
             <span className="sep" aria-hidden="true">·</span>
-            <button type="button" className="footer-button" onClick={openSupport}>
+            <button type="button" className="footer-button support-button" onClick={openSupport}>
+              <SupportHeart id="support-heart-gradient-footer" />
               {t("Support")}
             </button>
           </>

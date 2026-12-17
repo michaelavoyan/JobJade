@@ -195,33 +195,29 @@ button.ghost.support-button:not(:disabled):hover svg { filter: brightness(1.07) 
 @media (prefers-reduced-motion: reduce) {
   .support-button svg { transition: none; }
 }
-.lang-menu, .theme-menu { position: relative; }
-button.ghost.lang-button, button.ghost.theme-button {
+.lang-menu { position: relative; }
+button.ghost.lang-button {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 8px 10px; font-size: 13px;
 }
 .lang-flag { font-size: 15px; line-height: 1; }
 .lang-code { font-size: 11px; font-weight: 700; letter-spacing: .04em; }
 .lang-caret { font-size: 10px; color: var(--muted); margin-top: -2px; }
-.theme-icon { font-size: 14px; line-height: 1; }
-.theme-label { font-size: 12px; }
-.lang-list, .theme-list {
+.lang-list {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
   min-width: 152px; margin: 0; padding: 4px; list-style: none;
   background: var(--panel-2); border: 1px solid var(--border);
   border-radius: 10px; box-shadow: var(--shadow);
 }
-.lang-option, .theme-option {
+.lang-option {
   width: 100%; display: flex; align-items: center; gap: 8px;
   background: transparent; border: 0; border-radius: 7px;
   padding: 8px 10px; font-size: 13px; text-align: start;
   color: var(--text); cursor: pointer;
 }
-.lang-option:hover, .theme-option:hover { background: var(--ghost-hover); }
-.lang-option.active, .theme-option.active { background: var(--tag-bg); color: var(--link); font-weight: 600; }
-[dir="rtl"] .lang-list, [dir="rtl"] .theme-list { right: auto; left: 0; }
-.theme-menu .theme-list { right: auto; left: 0; }
-[dir="rtl"] .theme-menu .theme-list { right: 0; left: auto; }
+.lang-option:hover { background: var(--ghost-hover); }
+.lang-option.active { background: var(--tag-bg); color: var(--link); font-weight: 600; }
+[dir="rtl"] .lang-list { right: auto; left: 0; }
 [dir="rtl"] .best-tag { margin-left: 0; margin-right: 8px; }
 @media (min-width: 641px) {
   [dir="rtl"] .support-card, [dir="rtl"] .run-progress { right: auto; left: 20px; }
@@ -594,7 +590,9 @@ button.ghost.skipped:not(:disabled):active {
 }
 .site-footer .footer-button:hover { color: var(--text); }
 .site-footer .footer-button:active { transform: translateY(1px); opacity: .8; }
+.site-footer .support-button { display: inline-flex; align-items: center; gap: 5px; }
 .site-footer svg { width: 18px; height: 18px; fill: currentColor; display: block; }
+.site-footer .support-button svg { width: 15px; height: 15px; flex: none; }
 @media (max-width: 560px) {
   .site-footer .links { gap: 14px; }
   .site-footer .links .sep { display: none; }

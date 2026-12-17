@@ -264,4 +264,16 @@ test("required public assets are present", () => {
   const appHtml = readFileSync(join(ROOT, "src", "web", "index.html"), "utf8");
   assert.match(appHtml, /<meta name="robots" content="noindex, nofollow" \/>/);
   assert.match(appHtml, /<script src="\/theme.js"><\/script>/);
+  assert.match(appHtml, /<meta property="og:title" content="JobJade — AI job search that learns you" \/>/);
+  assert.match(appHtml, /<meta property="og:url" content="https:\/\/jobjade\.com\/" \/>/);
+  assert.match(appHtml, /<meta property="og:image" content="https:\/\/jobjade\.com\/og\/jobjade-1200x630\.png" \/>/);
+  assert.match(appHtml, /<meta property="og:image:width" content="1200" \/>/);
+  assert.match(appHtml, /<meta property="og:image:height" content="630" \/>/);
+  assert.match(appHtml, /<meta name="twitter:card" content="summary_large_image" \/>/);
+  assert.ok(existsSync(join(PUBLIC, "og", "jobjade-1200x630.png")));
+  assert.ok(existsSync(join(ROOT, "docs", "heart.svg")));
+  assert.ok(existsSync(join(ROOT, "docs", "support-button.svg")));
+  const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+  assert.match(readme, /docs\/heart\.svg/);
+  assert.match(readme, /docs\/support-button\.svg/);
 });

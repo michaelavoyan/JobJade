@@ -107,7 +107,7 @@ Then, on the page:
 5. Press **Start setup and search** — the first time it scans for companies that hire for your kind of role (15–20 minutes); once ten are found, **Search the N companies found so far** starts the search and keeps the sweep going. Results stream in while the run is still working.
 
 Support is voluntary and changes nothing: the full product stays free. See
-[Support](#-support); the site shows the link only when `SUPPORT_URL` is set at
+[Support](#support); the site shows the link only when `SUPPORT_URL` is set at
 build time.
 
 A search key is optional: with one, the company-list scan searches every city
@@ -175,9 +175,9 @@ npm run test:web  # the site in a real browser
 > Israel. The design anticipates more markets and fields; the interface and
 > scoring will change. Issues and pull requests are welcome.
 
-## 💜 Support
+## Support <img src="docs/heart.svg" width="24" height="24" alt="" />
 
-<a href="https://github.com/sponsors/michaelavoyan"><img src="https://img.shields.io/badge/Sponsor-michaelavoyan-EA4AAA?logo=githubsponsors&logoColor=white" alt="Sponsor michaelavoyan on GitHub" /></a>
+<a href="https://github.com/sponsors/michaelavoyan"><img src="docs/support-button.svg" width="178" height="44" alt="Support JobJade on GitHub Sponsors" /></a>
 
 JobJade stays free and unrestricted. If it saves you time, you can support
 development through [GitHub Sponsors](https://github.com/sponsors/michaelavoyan),
