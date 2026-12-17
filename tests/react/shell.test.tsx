@@ -185,7 +185,8 @@ test("a tip-only deployment shows the option with no GitHub link", async () => {
 test("the footer shows the version when the build provides one", async () => {
   fakeServer();
   renderWithClient(<App version="9.9.9" />);
-  expect(await screen.findByText(/v9\.9\.9/)).toBeTruthy();
+  const line = await screen.findByText(/v9\.9\.9/);
+  expect(line.getAttribute("dir")).toBe("ltr");
 });
 
 test("the React shell renders", async () => {
