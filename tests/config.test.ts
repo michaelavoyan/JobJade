@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parse } from "yaml";
@@ -12,6 +12,7 @@ import {
   invalidFieldSelection,
   loadMarket,
   loadTracks,
+  marketHeader,
   profileHash,
   tracksForField,
 } from "../src/engine/config.ts";
@@ -96,6 +97,19 @@ test("city aliases are unambiguous enough to be safe as substrings", () => {
 
 // A fresh clone has no config/: init creates it. The suite must still pass.
 const hasConfig = existsSync(join(configDir(), "market.yaml"));
+
+test("marketHeader reports the active market for proxied requests", () => {
+  const before = configDir();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-market-header-"));
+  try {
+    copyFileSync(join(templatesDir(), "market.us.yaml"), join(dir, "market.yaml"));
+    setConfigDir(dir);
+    assert.deepEqual(marketHeader(), { "x-jobjade-market": "us" });
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("the active market config is valid", { skip: hasConfig ? false : "no config directory yet" }, () => {
   const market = loadMarket();

@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chat, provider, requireModel } from "../src/engine/score/llm.ts";
+import { configDir, setConfigDir, templatesDir } from "../src/engine/util.ts";
 
 const KEYS = [
   "ANTHROPIC_API_KEY",
@@ -189,6 +193,31 @@ test("OpenCode requests retry Safari network errors and keep thinking off", asyn
       assert.equal(calls, 2);
     },
   );
+});
+
+test("owner proxy requests carry the active market header", async (t) => {
+  const before = configDir();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-proxy-market-"));
+  copyFileSync(join(templatesDir(), "market.us.yaml"), join(dir, "market.yaml"));
+  setConfigDir(dir);
+  let seen = "";
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    seen = new Headers(init.headers).get("x-jobjade-market") ?? "";
+    return new Response(
+      JSON.stringify({ text: "{}", model: "owner-model", tokensIn: 1, tokensOut: 1, finishReason: "stop" }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  });
+  try {
+    await withEnvAsync({ LLM_PROXY: "1", LLM_MODEL: "owner-model" }, async () => {
+      const result = await chat("system", "user", 100);
+      assert.equal(result.text, "{}");
+    });
+    assert.equal(seen, "us");
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the owner proxy retries an empty truncated reply with a larger budget", async (t) => {

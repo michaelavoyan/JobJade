@@ -9,6 +9,8 @@
  * and emails are redacted or never collected.
  */
 
+export type SentryMarket = "il" | "us";
+
 export interface SentryContext {
   source: "browser" | "web-worker" | "cloudflare-worker" | "node";
   operation?: string;
@@ -16,10 +18,18 @@ export interface SentryContext {
   locale?: string;
   mode?: string;
   route?: string;
+  market?: string;
 }
 
 export interface SentryInit {
+  /** Default DSN, used for Israel and any unknown market (EU region). */
   dsn?: string;
+  /** Optional US-market DSN; falls back to `dsn` when unset. */
+  usDsn?: string;
+  /** Default market when a call does not pass one in the context. */
+  market?: string;
+  /** Dynamic market lookup for global error handlers (browser / web worker). */
+  getMarket?: () => string | undefined;
   release?: string;
   environment?: string;
   fetchFn?: typeof fetch;
@@ -47,6 +57,26 @@ const SECRET_PATTERNS: [RegExp, string][] = [
   [/\b(?:sk|pk|rk|ghp|gho|ghu|ghs|github_pat|xoxb|xoxp|AIza)[A-Za-z0-9_-]{8,}\b/g, "[redacted-key]"],
   [/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[redacted-email]"],
 ];
+
+/** Normalize a market to the two codes Sentry routing knows; others are ignored. */
+export function normalizeSentryMarket(value: unknown): SentryMarket | undefined {
+  const code = String(value ?? "").trim().toLowerCase();
+  return code === "il" || code === "us" ? code : undefined;
+}
+
+/** Pick the regional DSN for a market; US falls back to the default if unset. */
+export function resolveSentryDsn(init: SentryInit | undefined, market?: string): string | undefined {
+  if (!init) return undefined;
+  const code = normalizeSentryMarket(market ?? init.market);
+  const candidate = code === "us" ? init.usDsn?.trim() || init.dsn?.trim() : init.dsn?.trim();
+  return candidate || undefined;
+}
+
+/** True when either configured DSN is a valid Sentry endpoint. */
+export function sentryConfigured(init: SentryInit | undefined): boolean {
+  if (!init) return false;
+  return Boolean(parseSentryDsn(init.dsn ?? "") || parseSentryDsn(init.usDsn ?? ""));
+}
 
 /** Parse a standard Sentry DSN; malformed or empty DSNs disable reporting. */
 export function parseSentryDsn(dsn: string): ParsedDsn | null {
@@ -139,6 +169,8 @@ function cleanContext(context: SentryContext): Record<string, string> {
     const route = redactSentryText(context.route).split(/[?#]/)[0];
     if (route) out.route = route.slice(0, 200);
   }
+  const market = normalizeSentryMarket(context.market);
+  if (market) out.market = market;
   return out;
 }
 
@@ -147,14 +179,16 @@ export function buildSentryEnvelope(
   context: SentryContext,
   init: SentryInit,
 ): { url: string; headers: Record<string, string>; body: string } | null {
-  if (!init.dsn) return null;
-  const dsn = parseSentryDsn(init.dsn);
+  const market = normalizeSentryMarket(context.market ?? init.market);
+  const dsnValue = resolveSentryDsn(init, market);
+  if (!dsnValue) return null;
+  const dsn = parseSentryDsn(dsnValue);
   if (!dsn) return null;
   const eventId = crypto.randomUUID().replace(/-/g, "");
   const details = describeError(error);
   const release = init.release ?? "dev";
   const environment = init.environment ?? "production";
-  const contextFields = cleanContext(context);
+  const contextFields = cleanContext({ ...context, ...(market ? { market } : {}) });
   const event = {
     event_id: eventId,
     timestamp: Math.floor(Date.now() / 1000),
@@ -176,11 +210,12 @@ export function buildSentryEnvelope(
     tags: {
       source: contextFields.source,
       ...(contextFields.operation ? { operation: contextFields.operation } : {}),
+      ...(market ? { market } : {}),
     },
     extra: contextFields,
   };
   const envelope = [
-    JSON.stringify({ event_id: eventId, sent_at: new Date().toISOString(), dsn: init.dsn }),
+    JSON.stringify({ event_id: eventId, sent_at: new Date().toISOString(), dsn: dsnValue }),
     JSON.stringify({ type: "event", content_type: "application/json" }),
     JSON.stringify(event),
   ].join("\n");
@@ -202,7 +237,8 @@ export async function sendSentryError(
   error: unknown,
   context: SentryContext,
 ): Promise<boolean> {
-  if (!init?.dsn || !shouldReportSentryError(error)) return false;
+  if (!init || !shouldReportSentryError(error)) return false;
+  if (!resolveSentryDsn(init, context.market)) return false;
   const envelope = buildSentryEnvelope(error, context, init);
   if (!envelope) return false;
   const fetchFn = init.fetchFn ?? globalThis.fetch;
@@ -233,7 +269,7 @@ export function captureSentryError(
 export function installSentryErrorHandlers(
   init: SentryInit & { source: SentryContext["source"] },
 ): void {
-  if (!init.dsn || !parseSentryDsn(init.dsn)) return;
+  if (!sentryConfigured(init)) return;
   const scope = globalThis as unknown as {
     addEventListener?: (type: string, listener: (event: unknown) => void) => void;
     __jobjadeSentryInstalled?: string[];
@@ -245,20 +281,25 @@ export function installSentryErrorHandlers(
   scope.__jobjadeSentryInstalled.push(init.source);
 
   const route = () => scope.location?.pathname;
+  const market = () => init.getMarket?.() ?? init.market;
   scope.addEventListener("error", (event) => {
     const errorEvent = event as { error?: unknown; message?: string; filename?: string };
     const error = errorEvent.error ?? new Error(errorEvent.message || "Unhandled error");
+    const active = market();
     void sendSentryError(init, error, {
       source: init.source,
       operation: "unhandled-error",
+      ...(active ? { market: active } : {}),
       ...(route() ? { route: route() } : {}),
     });
   });
   scope.addEventListener("unhandledrejection", (event) => {
     const reason = (event as { reason?: unknown }).reason;
+    const active = market();
     void sendSentryError(init, reason instanceof Error ? reason : new Error(String(reason)), {
       source: init.source,
       operation: "unhandled-rejection",
+      ...(active ? { market: active } : {}),
       ...(route() ? { route: route() } : {}),
     });
   });

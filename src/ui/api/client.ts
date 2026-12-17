@@ -1,3 +1,4 @@
+import { setActiveMarket } from "../../shared/market.ts";
 import type {
   CvResponse,
   DecisionsResponse,
@@ -52,7 +53,11 @@ function postJson<T>(url: string, body: unknown): Promise<T> {
 }
 
 export const api = {
-  getState: (): Promise<StateResponse> => getJson("/api/state"),
+  getState: async (): Promise<StateResponse> => {
+    const state = await getJson<StateResponse>("/api/state");
+    setActiveMarket(state.market?.country);
+    return state;
+  },
 
   getJobs: (options: {
     min?: number;
@@ -92,8 +97,11 @@ export const api = {
     postJson("/api/companies/sync", {}),
 
 
-  setMarket: (market: string): Promise<MarketResponse> =>
-    postJson("/api/market", { market }),
+  setMarket: async (market: string): Promise<MarketResponse> => {
+    const response = await postJson<MarketResponse>("/api/market", { market });
+    setActiveMarket(response.market.country);
+    return response;
+  },
 
   setInterests: (interests: string[]): Promise<InterestsResponse> =>
     postJson("/api/interests", { interests }),
