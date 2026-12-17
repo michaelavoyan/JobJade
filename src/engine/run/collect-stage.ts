@@ -46,7 +46,7 @@ import {
   type RunMode,
   type RunOptions,
 } from "../run/types.ts";
-import { israelHighTechCompanies, ISRAEL_HIGH_TECH_DIRECTORY } from "../company-list.ts";
+import { ISRAEL_HIGH_TECH_DIRECTORY, US_COMPANY_LIST } from "../company-list.ts";
 import { configureScheduler, scheduler } from "../concurrency.ts";
 import { buildLearning, hasLearning, LEARNING_VERSION, renderLearning } from "../learn.ts";
 import { renderDigest, writeDigest } from "../deliver/digest.ts";
@@ -178,16 +178,17 @@ export async function growCompanyDirectory(
   d: PipelineDeps,
   options: RunOptions,
 ): Promise<void> {
-// A public list of Israeli employers, in addition to whatever discovery
-// already found. Names already in the directory or attempted within the TTL
-// are skipped; the rest are probed against every ATS addressable by a slug.
-if (!options.companyList || d.loadMarket().country !== "IL") {
+// A public list of employers for the market (the Israeli directory or US
+// technology company categories), in addition to whatever discovery already
+// found. Names already in the directory or attempted within the TTL are
+// skipped; the rest are probed against every ATS addressable by a slug.
+  const country = d.loadMarket().country;
+  if (!options.companyList || (country !== "IL" && country !== "US")) {
     return;
   }
-  {
   try {
     log("company list: reading the public directory…");
-    const listed = await d.companyList();
+    const listed = country === "US" ? await d.usCompanyList() : await d.companyList();
     const boards = listBoards(db, false);
     const days = Math.max(0, options.companyListTtlDays);
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
@@ -205,7 +206,9 @@ if (!options.companyList || d.loadMarket().country !== "IL") {
         .map((company) => [normName(company.name), company.domain!] as const),
     );
     if (names.length) {
-      log(`company list: ${names.length} name(s) from ${ISRAEL_HIGH_TECH_DIRECTORY}`);
+      log(
+        `company list: ${names.length} name(s) from ${country === "US" ? US_COMPANY_LIST : ISRAEL_HIGH_TECH_DIRECTORY}`,
+      );
       // Boards are saved in small batches as they are found, so a visitor who
       // stops the sweep early still has a directory to search.
       let foundSoFar = 0;
@@ -268,6 +271,5 @@ if (!options.companyList || d.loadMarket().country !== "IL") {
     if (isRunAbort(options.signal, error)) throw error;
     warn(`company list skipped: ${(error as Error).message}`);
   }
-}
 }
 

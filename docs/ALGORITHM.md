@@ -38,13 +38,18 @@ RUN(db):
 
   if COMPANY_LIST and market.country == "IL":
       companies = GET israelhightech.com/directory   # anon key read from its bundle
-      for each name not already in boards and not probed in the last 7 days:
-          probe Greenhouse, Ashby, Lever, SmartRecruiters, Workable, HiBob
-          store each board as it is found (batches of 10), so a sweep stopped
-          early still leaves a usable directory
-          using slug candidates from the name and its domain
-          add boards that report at least one open role
-          remember the attempt
+      probe names as below
+  if COMPANY_LIST and market.country == "US":
+      companies = GET Wikipedia US technology/software company categories
+      probe names as below
+      (both lists are public; names are fetched at runtime and never committed)
+  for each name not already in boards and not probed in the last 7 days:
+      probe Greenhouse, Ashby, Lever, SmartRecruiters, Workable, HiBob
+      store each board as it is found (batches of 10), so a sweep stopped
+      early still leaves a usable directory
+      using slug candidates from the name and its domain
+      add boards that report at least one open role
+      remember the attempt
 
   ── 4. COLLECT ───────────────────────────────────────────
   COLLECT():

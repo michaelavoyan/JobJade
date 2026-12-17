@@ -116,13 +116,14 @@ key: it runs in both cases.
   three original platforms: about one board per fifteen names.
 - `discover-list` remembers every Wikipedia name it probed, so a daily run does
   not ask the same companies again.
-- For Israel, `COMPANY_LIST=1` adds a public company directory. Its ~900 names
-  are read in full on every scan; names already in the directory are skipped and
-  the rest are probed against the platforms that accept a company slug
-  (Greenhouse, Ashby, Lever, SmartRecruiters, Workable, HiBob; Workday and
-  Comeet cannot be addressed by name). A name that produced no board is
-  remembered for seven days
-  (`COMPANY_LIST_TTL_DAYS`), so later runs only probe new names.
+- `COMPANY_LIST=1` adds a public company list for the market: Israel reads its
+  ~900-name public directory, and the US reads Wikipedia US technology/software
+  company categories. Names are read in full on every scan; names already in
+  the directory are skipped and the rest are probed against the platforms that
+  accept a company slug (Greenhouse, Ashby, Lever, SmartRecruiters, Workable,
+  HiBob; Workday and Comeet cannot be addressed by name). A name that produced
+  no board is remembered for seven days (`COMPANY_LIST_TTL_DAYS`), so later
+  runs only probe new names.
 - Each adapter fetches its companies in parallel under the `company` key; the
   `ats:<host>` keys keep one employer's platform from being hammered.
 - `collect` reads `boards` from storage. There is no company file.

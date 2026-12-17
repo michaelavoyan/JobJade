@@ -47,7 +47,6 @@ import {
   type RunMode,
   type RunOptions,
 } from "../run/types.ts";
-import { israelHighTechCompanies, ISRAEL_HIGH_TECH_DIRECTORY } from "../company-list.ts";
 import { configureScheduler, scheduler } from "../concurrency.ts";
 import { buildLearning, hasLearning, LEARNING_VERSION, renderLearning } from "../learn.ts";
 import { renderDigest, writeDigest } from "../deliver/digest.ts";

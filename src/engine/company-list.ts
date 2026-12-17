@@ -126,3 +126,75 @@ export async function israelHighTechCompanies(
   }
   return companies;
 }
+
+/**
+ * US technology and software company categories on Wikipedia. The API is
+ * public, needs no key, and the names are fetched at runtime; only verified
+ * ATS board hits are stored in the directory. This is the US equivalent of the
+ * Israeli directory seed and keeps the daily index off metered search APIs.
+ */
+export const US_COMPANY_LIST = "Wikipedia US technology company categories";
+export const US_COMPANY_CATEGORIES = [
+  "Category:Software companies of the United States",
+  "Category:Technology companies of the United States",
+  "Category:Information technology companies of the United States",
+  "Category:Internet technology companies of the United States",
+  "Category:Electronics companies of the United States",
+] as const;
+const US_CATEGORY_PAGE_CAP = 4;
+
+export async function usTechCompanies(
+  fetchFn: typeof fetch = fetch,
+): Promise<ListedCompany[]> {
+  const titles: string[] = [];
+  for (const category of US_COMPANY_CATEGORIES) {
+    let continuation: string | undefined;
+    for (let page = 0; page < US_CATEGORY_PAGE_CAP; page++) {
+      const base = "https://en.wikipedia.org/w/api.php";
+      const params = new URLSearchParams({
+        action: "query",
+        list: "categorymembers",
+        cmtitle: category,
+        cmlimit: "500",
+        cmnamespace: "0",
+        format: "json",
+        origin: "*",
+      });
+      if (continuation) params.set("cmcontinue", continuation);
+      const data = await scheduler.run("directory", async () => {
+        const res = await fetchFn(`${base}?${params.toString()}`, {
+          headers: { "user-agent": AGENT, accept: "application/json" },
+          signal: withRun(getRunSignal()),
+        });
+        if (!res.ok) {
+          throw new HttpError(
+            res.status,
+            `company category HTTP ${res.status}`,
+            retryAfterMs(res.headers.get("retry-after")),
+          );
+        }
+        return (await res.json()) as {
+          query?: { categorymembers?: { title?: unknown }[] };
+          continue?: { cmcontinue?: unknown };
+        };
+      }, getRunSignal());
+      for (const member of data.query?.categorymembers ?? []) {
+        if (typeof member.title === "string") titles.push(member.title);
+      }
+      continuation = typeof data.continue?.cmcontinue === "string" ? data.continue.cmcontinue : undefined;
+      if (!continuation) break;
+    }
+  }
+
+  const seen = new Set<string>();
+  const companies: ListedCompany[] = [];
+  for (const raw of titles) {
+    const name = raw.trim();
+    if (!name || /^List of\b/i.test(name)) continue;
+    const key = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    companies.push({ name });
+  }
+  return companies;
+}
