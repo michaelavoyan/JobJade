@@ -12,9 +12,17 @@
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { open, listBoards } from "../src/storage/db.ts";
+import { open, listBoards, upsertBoards } from "../src/storage/db.ts";
 import { runScan } from "../src/engine/pipeline.ts";
 import { defaultOptions } from "../src/engine/run/types.ts";
+import {
+  buildQueries,
+  discoverCompanies,
+  marketCities,
+  parseBands,
+  searchConfigured,
+} from "../src/engine/discovery.ts";
+import { loadMarket } from "../src/engine/config.ts";
 import { setConfigDir } from "../src/engine/util.ts";
 import { canonicalIndex, INDEX_VERSION, type CompanyIndex } from "../src/index/schema.ts";
 import { publicKeyFrom, signIndex } from "../src/index/sign.ts";
@@ -36,13 +44,47 @@ for (const market of MARKETS) {
   setConfigDir(dir);
   const db = open();
   try {
-    const result = await runScan(db, {
-      options: {
-        ...defaultOptions("scan"),
-        discover: Boolean(process.env.SERPER_API_KEY),
-      },
-    });
-    console.log(`${market.code} scan: +${result.added} board(s) in ${result.seconds}s`);
+    if (market.code === "US") {
+      if (!searchConfigured()) {
+        throw new Error("US index needs SERPER_API_KEY (or another search key) for discovery");
+      }
+      const config = loadMarket();
+      const cities = marketCities(config);
+      const queries = buildQueries(config, cities);
+      console.log(`US discovery: ${queries.length} queries across ${cities.length} cities`);
+      const found = await discoverCompanies({
+        market: config,
+        cities,
+        bands: parseBands("1-20,21-100"),
+        queries,
+        maxQueries: queries.length,
+      });
+      if (found.errors.length) {
+        console.log(`US discovery errors: ${found.errors.slice(0, 5).join(" | ")}`);
+      }
+      upsertBoards(
+        db,
+        found.boards.map((board) => ({
+          ats: board.ats,
+          ident: board.slug ?? board.uid!,
+          token: board.token,
+          name: board.name,
+          openRoles: board.openRoles,
+        })),
+      );
+      console.log(
+        `US discovery: ${found.boards.length} board(s) from ${found.stats.queries} queries, ` +
+          `${found.stats.candidates} candidates, ${found.stats.verified} verified`,
+      );
+    } else {
+      const result = await runScan(db, {
+        options: {
+          ...defaultOptions("scan"),
+          discover: Boolean(process.env.SERPER_API_KEY),
+        },
+      });
+      console.log(`${market.code} scan: +${result.added} board(s) in ${result.seconds}s`);
+    }
 
     const boards = listBoards(db, false).map((board) => ({
       ats: board.ats,
