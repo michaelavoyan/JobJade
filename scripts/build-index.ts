@@ -99,6 +99,10 @@ for (const market of MARKETS) {
       boards,
     };
     if (!boards.length) {
+      if (market.code === "US") {
+        console.log("US index has no boards; skipping US index (daily IL index still publishes)");
+        continue;
+      }
       throw new Error(`${market.code} index has no boards; refusing to publish an empty index`);
     }
     const payload = canonicalIndex(index);

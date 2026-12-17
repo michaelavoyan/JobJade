@@ -63,9 +63,13 @@ jobs:
           npx --yes wrangler@4.170.0 r2 object put \
             jobjade-companies/companies/il/current.json \
             --file dist/index-il.json --remote
-          npx --yes wrangler@4.170.0 r2 object put \
-            jobjade-companies/companies/us/current.json \
-            --file dist/index-us.json --remote
+          if [ -f dist/index-us.json ]; then
+            npx --yes wrangler@4.170.0 r2 object put \
+              jobjade-companies/companies/us/current.json \
+              --file dist/index-us.json --remote
+          else
+            echo "::warning title=US index skipped::US discovery produced no boards; existing US index left unchanged."
+          fi
           # Keep the root key for older Worker deployments during rollout.
           npx --yes wrangler@4.170.0 r2 object put \
             jobjade-companies/companies/current.json \
