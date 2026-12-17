@@ -3,6 +3,7 @@ declare const __APP_VERSION__: string;
 declare const __SUPPORT_URL__: string;
 declare const __TIP_URL__: string;
 declare const __INDEX_PUBLIC_KEY__: string;
+declare const __SENTRY_DSN__: string;
 
 /** Build-time switch: true keeps per-user keys, false uses the Worker proxy. */
 export const SETTINGS_ON = typeof __SETTINGS_ON__ === "boolean" ? __SETTINGS_ON__ : true;
@@ -19,3 +20,7 @@ export const TIP_URL = typeof __TIP_URL__ === "string" ? __TIP_URL__ : "";
 /** Empty when this build has no shared company index; verification fails closed. */
 export const INDEX_PUBLIC_KEY =
   typeof __INDEX_PUBLIC_KEY__ === "string" ? __INDEX_PUBLIC_KEY__ : "";
+
+/** Optional public Sentry DSN. Empty disables error reporting entirely. */
+export const SENTRY_DSN =
+  typeof __SENTRY_DSN__ === "string" ? __SENTRY_DSN__ : "";

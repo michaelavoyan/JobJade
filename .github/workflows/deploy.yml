@@ -49,6 +49,7 @@ jobs:
           INDEX_PUBLIC_KEY: ${{ vars.INDEX_PUBLIC_KEY }}
           ANALYTICS_ON: ${{ vars.ANALYTICS_ON }}
           ANALYTICS_TOKEN: ${{ vars.ANALYTICS_TOKEN }}
+          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
 
       - name: Deploy the site
         env:
@@ -94,3 +95,20 @@ jobs:
           sync OWNER_LLM_KEY "$OWNER_LLM_KEY"
           sync OWNER_SEARCH_PROVIDER "$OWNER_SEARCH_PROVIDER"
           sync OWNER_SEARCH_KEY "$OWNER_SEARCH_KEY"
+
+      - name: Sync Sentry DSN to the Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning title=Sentry skipped::Cloudflare credentials are missing."
+            exit 0
+          fi
+          if [ -z "$SENTRY_DSN" ]; then
+            echo "::warning title=Sentry skipped::Set repository variable SENTRY_DSN to enable Worker error reporting."
+            exit 0
+          fi
+          printf '%s' "$SENTRY_DSN" | npx --yes wrangler@4.170.0 secret put SENTRY_DSN
