@@ -232,6 +232,7 @@ export const he: Record<string, string> = {
   "Understanding your experience": "הבנת הניסיון שלך",
   "Undo": "החזר",
   "United States": "ארצות הברית",
+  "United States (coming soon)": "ארצות הברית (בקרוב)",
   "Voluntary support": "תמיכה מרצון",
   "What": "מה",
   "What happens next": "מה קורה אחר כך",
