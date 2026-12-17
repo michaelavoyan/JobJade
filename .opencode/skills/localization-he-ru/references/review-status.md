@@ -5,7 +5,7 @@ recorded in this repository.**
 
 | Area | File(s) | Status |
 |---|---|---|
-| UI dictionary | `src/ui/i18n/he.ts`, `src/ui/i18n/ru.ts` | Draft; needs native review screen by screen. Known literal defects have been corrected individually (for example Matches → התאמות / Совпадения), but that is not a full review. |
+| UI dictionary | `src/ui/i18n/he.ts`, `src/ui/i18n/ru.ts` | Draft; passed a full literal/glossary audit (all 336 keys checked and known bad literals corrected), but still needs native review screen by screen. |
 | Legal copy translations | `he.ts`, `ru.ts` entries for `src/shared/legal.ts` | Draft; requires native/legal review before relying on it. |
 | Public docs drafts | `/he/`, `/ru/` in `src/shared/seo-pages.ts` | `noindex` drafts outside the sitemap until native review. |
 | Guide translations | `src/ui/components/Guide.tsx` keys | Draft; review with the welcome dialog visually. |
