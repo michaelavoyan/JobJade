@@ -218,6 +218,32 @@ button.ghost.lang-button {
 .lang-option:hover { background: var(--ghost-hover); }
 .lang-option.active { background: var(--tag-bg); color: var(--link); font-weight: 600; }
 [dir="rtl"] .lang-list { right: auto; left: 0; }
+.market-menu { position: relative; }
+.market-button {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: var(--bg); border: 1px solid var(--border); color: var(--text);
+  border-radius: 9px; padding: 9px 11px; font: inherit; text-align: start; cursor: pointer;
+}
+.market-button:not(:disabled):hover { background: var(--bg); border-color: var(--accent); }
+.market-button:not(:disabled):active { transform: none; box-shadow: none; }
+.market-button:disabled { background: var(--disabled-bg); color: var(--disabled-text); cursor: not-allowed; }
+.market-caret { font-size: 10px; color: var(--muted); margin-top: -2px; flex: none; }
+.market-list {
+  position: absolute; inset-inline: 0; top: calc(100% + 6px); z-index: 70;
+  margin: 0; padding: 4px; list-style: none; max-height: 260px; overflow-y: auto;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+.market-option {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: transparent; border: 0; border-radius: 7px; padding: 10px; min-height: 40px;
+  font: inherit; font-size: 14px; text-align: start; color: var(--text); cursor: pointer;
+}
+.market-option:not(:disabled):hover, .market-option:focus-visible { background: var(--ghost-hover); }
+.market-option:not(:disabled):active { transform: none; box-shadow: none; }
+.market-option.active { background: var(--tag-bg); color: var(--link); font-weight: 600; }
+.market-option:disabled { background: transparent; color: var(--disabled-text); cursor: not-allowed; }
+.market-check { color: var(--link); font-weight: 700; }
 [dir="rtl"] .best-tag { margin-left: 0; margin-right: 8px; }
 @media (min-width: 641px) {
   [dir="rtl"] .support-card, [dir="rtl"] .run-progress { right: auto; left: 20px; }

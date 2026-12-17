@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import App from "../../src/ui/App.tsx";
 import { renderWithClient } from "./helpers.tsx";
 import { fakeServer } from "./server.ts";
@@ -96,34 +96,55 @@ test("the country dropdown offers the configured markets and selects the active 
   fakeServer();
   renderWithClient(<App />);
 
-  const select = (await screen.findByLabelText("Country")) as HTMLSelectElement;
-  await waitFor(() => expect(select.options.length).toBe(2));
-  expect([...select.options].map((option) => option.value)).toEqual(["il", "us"]);
-  expect(select.value).toBe("il");
-  expect(select.options[0].textContent).toBe("Israel");
-  expect(select.options[1].textContent).toBe("United States");
-  expect(select.options[1].disabled).toBe(false);
+  const button = await screen.findByLabelText("Country");
+  expect(button.getAttribute("aria-haspopup")).toBe("listbox");
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(button.textContent).toContain("Israel");
+  fireEvent.click(button);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  const options = within(screen.getByRole("listbox", { name: "Country" })).getAllByRole("option");
+  expect(options.map((option) => option.textContent?.replace("✓", "").trim())).toEqual([
+    "Israel",
+    "United States",
+  ]);
+  expect(options[0].getAttribute("aria-selected")).toBe("true");
+  expect((options[1] as HTMLButtonElement).disabled).toBe(false);
   expect(screen.getByText("ILS · salaries per month")).toBeTruthy();
 });
 
 test("the US market is hidden unless owner diagnostics are on", async () => {
   fakeServer();
   renderWithClient(<App />, { debug: false });
-  const select = (await screen.findByLabelText("Country")) as HTMLSelectElement;
-  await waitFor(() => expect(select.options.length).toBe(1));
-  expect([...select.options].map((option) => option.value)).toEqual(["il"]);
+  const button = await screen.findByLabelText("Country");
+  fireEvent.click(button);
+  expect(within(screen.getByRole("listbox", { name: "Country" })).getAllByRole("option")).toHaveLength(1);
   expect(screen.queryByText("United States")).toBeNull();
 });
 
 test("a debug user can switch to the US market", async () => {
   const server = fakeServer();
   renderWithClient(<App />);
-  const select = (await screen.findByLabelText("Country")) as HTMLSelectElement;
-  await waitFor(() => expect(select.options.length).toBe(2));
-  fireEvent.change(select, { target: { value: "us" } });
+  const button = await screen.findByLabelText("Country");
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("option", { name: /United States/ }));
   await waitFor(() => expect(screen.getByText("USD · salaries per year")).toBeTruthy());
-  expect(select.value).toBe("us");
+  expect(button.textContent).toContain("United States");
+  expect(screen.queryByRole("listbox")).toBeNull();
   expect(server.calls.some((call) => call.url.includes("/api/market") && call.body?.includes('"us"'))).toBe(true);
+});
+
+test("the country dropdown closes on Escape and supports arrow keys", async () => {
+  fakeServer();
+  renderWithClient(<App />);
+  const button = await screen.findByLabelText("Country");
+  fireEvent.keyDown(button, { key: "ArrowDown" });
+  const list = await screen.findByRole("listbox", { name: "Country" });
+  await waitFor(() => expect(document.activeElement?.textContent).toContain("United States"));
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowUp" });
+  await waitFor(() => expect(document.activeElement?.textContent).toContain("Israel"));
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(document.activeElement).toBe(button);
 });
 
 test("interests render as chips inside the field", async () => {
