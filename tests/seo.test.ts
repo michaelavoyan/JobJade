@@ -129,10 +129,10 @@ test("every static page offers the same System, Light and Dark theme picker as t
   assert.ok(page.includes('<span class="theme-option-label">Dark</span>'));
   const he = renderSeoPage(SEO_PAGES.find((page) => page.path === "/he/")!);
   assert.ok(he.includes('aria-label="מראה: מערכת"'));
-  assert.ok(he.includes('<span class="theme-option-label">אור</span>'));
+  assert.ok(he.includes('<span class="theme-option-label">בהיר</span>'));
   const ru = renderSeoPage(SEO_PAGES.find((page) => page.path === "/ru/")!);
   assert.ok(ru.includes('aria-label="Внешний вид: Система"'));
-  assert.ok(ru.includes('<span class="theme-option-label">Темный</span>'));
+  assert.ok(ru.includes('<span class="theme-option-label">Тёмная</span>'));
   const notFound = renderNotFoundPage();
   assert.ok(notFound.includes('<details class="theme-menu">'));
   assert.ok(notFound.includes('data-theme-choice="dark"'));

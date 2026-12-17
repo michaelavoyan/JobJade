@@ -250,11 +250,14 @@ language picker shows flags and native names for English, Hebrew and Russian.
 Hebrew switches
 `<html>` to `dir="rtl" lang="he"`; Russian uses `lang="ru"`. Translations live
 in `src/ui/i18n/` with placeholders preserved; raw postings, company names and
-model reasons stay in their source language. The public site's `/he/` and
-`/ru/` landing drafts are `noindex` until a native speaker reviews them; the
-site switches language with a no-JavaScript `<details>` menu of links styled
-like the app picker, not an automatic redirect. Its header also has the shared
-System/Light/Dark theme picker.
+model reasons stay in their source language. Hebrew and Russian UI copy is
+still draft copy pending native-speaker review; use the project-local
+`.opencode/skills/localization-he-ru` skill and its glossary/QA checklist before
+editing translations, and update its `review-status.md` after a review. The
+public site's `/he/` and `/ru/` landing drafts are `noindex` until a native
+speaker reviews them; the site switches language with a no-JavaScript
+`<details>` menu of links styled like the app picker, not an automatic
+redirect. Its header also has the shared System/Light/Dark theme picker.
 
 ## Appearance
 
