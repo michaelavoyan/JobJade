@@ -19,6 +19,16 @@ test("Hebrew, Russian and Georgian dictionaries cover the same keys with placeho
   }
 });
 
+test("UI status and pre-CV hint copy is translated in every supported language", () => {
+  const hint = "Add your CV to unlock search and filters. Your matches appear here after the first search — title, company, fit score and why it fits.";
+  for (const [lang, dictionary] of [["Hebrew", he], ["Russian", ru], ["Georgian", ka]] as const) {
+    for (const key of ["Saving…", hint]) {
+      assert.ok(dictionary[key], `${lang} is missing ${key}`);
+      assert.notEqual(dictionary[key], key, `${lang} left ${key} in English`);
+    }
+  }
+});
+
 test("known literal mistranslations stay fixed", () => {
   const regressions: [Record<string, string>, string, string][] = [
     [he, "Matches", "גפרורים"],

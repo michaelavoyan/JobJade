@@ -96,8 +96,9 @@ names live in Settings) in about 15–20 minutes, then search and score much
 faster on later runs. **Where** and **Also open to** stay hidden until a CV has been
 read: before one there is nothing to decide. The field and the roles come from
 the CV; the country starts at the site's default and is the visitor's to change.
-The match pane promises matches rather than telling a visitor to press a button
-that is not there; the drop zone is the only action before a CV.
+The match pane tells a visitor that adding a CV unlocks search and filters,
+and promises matches rather than a button that cannot be pressed; the drop
+zone is the only action before a CV.
 
 On a fresh install with a CV and no directory the page shows a **first-run
 screen**: “Find companies, then jobs”, one sentence stating the wait and the

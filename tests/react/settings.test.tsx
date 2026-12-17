@@ -5,6 +5,7 @@ import { describeDiscovery } from "../../src/ui/components/RunControls.tsx";
 import App from "../../src/ui/App.tsx";
 import { renderWithClient } from "./helpers.tsx";
 import { fakeServer } from "./server.ts";
+import { useLocaleStore } from "../../src/ui/i18n/index.ts";
 
 function respond(body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -126,6 +127,22 @@ test("key fields have visible labels and a show toggle", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Show AI key" }));
   expect((screen.getByLabelText("AI key") as HTMLInputElement).type).toBe("text");
   expect(screen.getByRole("button", { name: "Hide AI key" })).toBeTruthy();
+});
+
+test("settings save status uses the active locale", async () => {
+  fakeServer();
+  useLocaleStore.setState({ locale: "ru" });
+  try {
+    const statuses: string[] = [];
+    renderWithClient(<SettingsFields onStatus={(text) => statuses.push(text)} />);
+    const model = await screen.findByLabelText("Модель");
+    fireEvent.change(model, { target: { value: "deepseek-chat" } });
+    fireEvent.blur(model);
+    await waitFor(() => expect(statuses).toContain("Сохранено"));
+    expect(statuses).not.toContain("Saved");
+  } finally {
+    useLocaleStore.setState({ locale: "en" });
+  }
 });
 
 test("the dialog keeps Close outside the scrolling body", async () => {
