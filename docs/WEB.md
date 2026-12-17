@@ -134,7 +134,7 @@ page. If a run's tab is hidden, the page says a suspended tab can pause it.
 ## US market (debug-only rollout)
 
 `templates/market.us.yaml` defines the US market with USD/year salaries, US
-clearance filters and a bounded list of ~23 tech metro areas for discovery.
+clearance/citizenship filters and a bounded list of ~23 tech metro areas for discovery; the prefilter enforces those patterns when the profile requires authorization and drops remote roles restricted to denied regions.
 It is disabled in the UI for normal visitors: `MarketStep` only offers
 **United States** when the owner diagnostics flag from `GET /debug` is active
 (i.e. `DEBUG_UI=true` and the caller is in `DEBUG_IPS`). Selecting it uses the

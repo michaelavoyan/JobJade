@@ -22,7 +22,7 @@ export const PRIVACY_OWNER_INDEX = 3;
 
 export const TERMS_PARAGRAPHS = [
   "Effective 16 December 2026. By using JobJade you accept these terms. If you do not accept them, do not use the site.",
-  "What this is. JobJade reads your CV, searches public job sources and scores postings with an AI model. A deterministic filter drops some postings before scoring — wrong location, plan exclusions, duplicates and below-floor pay — and records the reason. Scores and reasons are suggestions, not facts. The model can be wrong, incomplete or biased, and a filtered posting is not judged at all. You decide what to apply to; verify every posting and its requirements yourself.",
+  "What this is. JobJade reads your CV, searches public job sources and scores postings with an AI model. A deterministic filter drops some postings before scoring — wrong location, plan exclusions, duplicates, clearance or citizenship requirements and below-floor pay — and records the reason. Scores and reasons are suggestions, not facts. The model can be wrong, incomplete or biased, and a filtered posting is not judged at all. You decide what to apply to; verify every posting and its requirements yourself.",
   "No employment guarantee. The site does not promise interviews, offers or employment, and is not a recruiter, employment agency or legal adviser.",
   "Eligibility. You must be at least 18 and able to enter a binding agreement.",
   "Acceptable use. Do not use the site unlawfully, to scrape or overload third-party services, to bypass rate limits, or to offer it — or a modified version — as a competing hosted or managed service. In owner mode the site pays for model and search calls: fair use applies, and access may be rate-limited or blocked to prevent abuse.",

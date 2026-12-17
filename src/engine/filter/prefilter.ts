@@ -19,6 +19,7 @@ export interface PrefilterResult {
 export type RejectReason =
   | "other-country"
   | "excluded-title"
+  | "authorization"
   | "duplicate"
   | "below-pay-floor";
 
@@ -51,7 +52,8 @@ function monthlyAmount(job: Job): number | null {
  * Drops only what is impossible, not what is merely unlikely.
  *
  * A posting is removed before the model when the market cannot employ the
- * candidate there, when the plan excludes its title, when it repeats another
+ * candidate there, when the plan excludes its title, when it requires a
+ * clearance or citizenship the candidate must pass on, when it repeats another
  * posting, or when it pays below a known floor. Everything else — including a
  * title that only partly matches — still gets a model verdict, because the
  * model is the judge of fit and the filter is not.
@@ -62,6 +64,9 @@ export function prefilterJobs(jobs: Job[], context: PrefilterContext): Prefilter
     ...(plan?.field.excludeTitles ?? []),
     ...market.exclude_title_patterns,
   ];
+  const clearancePatterns = profile.authorization_must_pass
+    ? (market.clearance_patterns ?? [])
+    : [];
   const floor =
     profile.comp_floor?.amount && profile.comp_floor.amount > 0
       ? profile.comp_floor.amount
@@ -80,6 +85,14 @@ export function prefilterJobs(jobs: Job[], context: PrefilterContext): Prefilter
 
     if (excludedTitles.length && matchesAny(job.title, excludedTitles)) {
       rejected.push({ job, reason: "excluded-title" });
+      continue;
+    }
+
+    if (
+      clearancePatterns.length &&
+      matchesAny(`${job.title}\n${job.description}`, clearancePatterns)
+    ) {
+      rejected.push({ job, reason: "authorization" });
       continue;
     }
 

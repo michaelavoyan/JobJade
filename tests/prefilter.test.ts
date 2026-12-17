@@ -1,5 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "yaml";
+import { templatesDir } from "../src/engine/util.ts";
 import { prefilterJobs } from "../src/engine/filter/prefilter.ts";
 import type { Market, Profile, Track } from "../src/engine/config.ts";
 import type { RunPlan } from "../src/engine/plan.ts";
@@ -50,6 +54,10 @@ function job(over: Partial<Job> = {}): Job {
 }
 
 const context = { plan, profile, market, tracks: [track] };
+
+const usMarket = parse(
+  readFileSync(join(templatesDir(), "market.us.yaml"), "utf8"),
+) as unknown as Market;
 
 test("an on-site posting in another country never reaches the model", () => {
   const { keep, rejected } = prefilterJobs([job({ country: "US" })], context);
@@ -143,4 +151,47 @@ test("the best signal is scored first", () => {
   });
   const { keep } = prefilterJobs([weak, strong], context);
   assert.deepEqual(keep.map((entry) => entry.id), ["strong", "weak"]);
+});
+
+test("US locations and remote-region rules keep US roles and drop foreign regions", () => {
+  const us = { ...context, market: usMarket };
+  const { keep, rejected } = prefilterJobs(
+    [
+      job({ id: "ny", country: "US", locations: ["New York"] }),
+      job({ id: "london", country: "US", locations: ["London, United Kingdom"] }),
+      job({ id: "emea", country: "US", company: "EmeaCo", locations: ["Remote - EMEA"], remote: true }),
+      job({ id: "us-remote", country: "US", company: "UsCo", locations: ["Remote - US"], remote: true }),
+      job({ id: "world", country: "US", company: "WorldCo", locations: ["Worldwide remote"], remote: true }),
+    ],
+    us,
+  );
+  assert.deepEqual(keep.map((entry) => entry.id).sort(), ["ny", "us-remote", "world"]);
+  assert.ok(rejected.every((entry) => entry.reason === "other-country"));
+});
+
+test("US clearance and citizenship requirements drop postings when authorization must pass", () => {
+  const requires = { ...profile, authorization_must_pass: true } as unknown as Profile;
+  const notRequired = { ...profile, authorization_must_pass: false } as unknown as Profile;
+  const clearance = job({
+    id: "clearance",
+    country: "US",
+    locations: ["New York"],
+    title: "Security Engineering Manager",
+    description: "This role requires an active security clearance.",
+  });
+  const sponsor = job({
+    id: "sponsor",
+    country: "US",
+    locations: ["New York"],
+    title: "Platform Engineering Manager",
+    description: "Visa sponsorship is available.",
+  });
+  const us = { ...context, market: usMarket };
+
+  const blocked = prefilterJobs([clearance, sponsor], { ...us, profile: requires });
+  assert.deepEqual(blocked.keep.map((entry) => entry.id), ["sponsor"]);
+  assert.equal(blocked.rejected[0].reason, "authorization");
+
+  const allowed = prefilterJobs([clearance, sponsor], { ...us, profile: notRequired });
+  assert.deepEqual(allowed.keep.map((entry) => entry.id).sort(), ["clearance", "sponsor"]);
 });
