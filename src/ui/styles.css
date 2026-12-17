@@ -625,7 +625,7 @@ button.ghost.skipped:not(:disabled):active {
 .onboarding h2 { margin: 0 0 12px; font-size: 20px; }
 .onboarding-body { color: var(--text); font-size: 14px; }
 .onboarding-body p { margin: 0 0 10px; }
-.onboarding-body ol { margin: 0; padding-left: 20px; }
+.onboarding-body ol { margin: 0; padding-inline-start: 20px; }
 .onboarding-body li { margin-bottom: 8px; }
 .onboarding-actions {
   display: flex; align-items: center; justify-content: space-between;
@@ -670,7 +670,7 @@ button.link-button:not(:disabled):active {
   border-top: 1px solid var(--border); background: var(--panel);
 }
 button.ghost.quiet-danger {
-  margin-left: auto; color: var(--skip-text);
+  color: var(--skip-text);
   border-color: var(--bad-border); background: var(--bad-bg);
 }
 button.ghost.quiet-danger:not(:disabled):hover {
@@ -885,6 +885,38 @@ button.ghost.support-not-now {
 }
 button.ghost.support-not-now:not(:disabled):hover {
   background: var(--ghost-hover); border-color: transparent; color: var(--text);
+}
+
+/*
+ * Dialog action groups: on phones every action fills the dialog width and
+ * stacks in one column. Grid columns are direction-agnostic, so LTR and RTL
+ * align identically. The base rows use logical properties and flex direction
+ * inherited from <html dir>, keeping desktop LTR and RTL mirrored.
+ */
+@media (max-width: 640px) {
+  .onboarding .data-actions,
+  .onboarding .settings-import,
+  .onboarding-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .onboarding .data-actions > button,
+  .onboarding .settings-import > button,
+  .onboarding-actions > button,
+  .onboarding-actions > .inline,
+  .onboarding-actions > .inline > button {
+    width: 100%;
+    margin-inline: 0;
+  }
+  .onboarding-actions > .inline {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .onboarding-actions > .onboarding-progress:empty {
+    display: none;
+  }
 }
 
 

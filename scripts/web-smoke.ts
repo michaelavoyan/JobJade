@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 
 const PORT = 5180;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -50,6 +50,45 @@ const PROFILE = {
   languages: { English: "fluent" },
   citizenship: [],
 };
+
+/** Mobile dialogs: each action group paints as one full-width column in LTR/RTL. */
+async function assertDialogActionsFillWidth(page: Page): Promise<void> {
+  const problems = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const dialog of document.querySelectorAll(".onboarding")) {
+      const groups = dialog.querySelectorAll(
+        ".data-actions, .settings-import, .onboarding-actions, .onboarding-actions .inline",
+      );
+      for (const group of groups) {
+        const buttons = [...group.querySelectorAll(":scope > button")];
+        if (!buttons.length) continue;
+        const rect = group.getBoundingClientRect();
+        const style = getComputedStyle(group);
+        const contentLeft = rect.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+        const contentRight = rect.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+        const contentWidth = contentRight - contentLeft;
+        let previousTop = -Infinity;
+        for (const button of buttons) {
+          const label = button.textContent?.trim() ?? "";
+          const box = button.getBoundingClientRect();
+          if (Math.abs(box.width - contentWidth) > 1) {
+            out.push(`${label}: width ${box.width.toFixed(1)} != ${contentWidth.toFixed(1)}`);
+          }
+          if (Math.abs(box.left - contentLeft) > 1) {
+            out.push(`${label}: left ${box.left.toFixed(1)} != ${contentLeft.toFixed(1)}`);
+          }
+          if (Math.abs(box.right - contentRight) > 1) {
+            out.push(`${label}: right ${box.right.toFixed(1)} != ${contentRight.toFixed(1)}`);
+          }
+          if (box.top <= previousTop) out.push(`${label}: actions are not stacked`);
+          previousTop = box.top;
+        }
+      }
+    }
+    return out;
+  });
+  assert.deepEqual(problems, [], `dialog actions are misaligned: ${problems.join("; ")}`);
+}
 
 const browser = await chromium.launch();
 // Context-level routes: the site's engine runs in a Web Worker, and a page
@@ -419,6 +458,39 @@ try {
     null,
     { timeout: 10_000 },
   );
+
+  // Mobile dialogs: generic LTR and RTL action alignment. Settings groups and
+  // the nested reset confirmation must stack as full-width, aligned buttons.
+  const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const mobilePage = await mobileContext.newPage();
+  const mobileErrors: string[] = [];
+  mobilePage.on("pageerror", (error) => mobileErrors.push(String(error)));
+  await mobilePage.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+  await mobilePage.waitForSelector("#search, #drop", { state: "attached" });
+  const mobileGuide = mobilePage.getByRole("button", { name: "Get started" });
+  await mobileGuide.waitFor({ state: "visible", timeout: 3_000 }).catch(() => {});
+  if (await mobileGuide.isVisible().catch(() => false)) await mobileGuide.click();
+  await mobilePage.getByRole("button", { name: "Settings" }).click();
+  await mobilePage.waitForSelector(".settings-dialog");
+  await assertDialogActionsFillWidth(mobilePage);
+  await mobilePage.getByRole("button", { name: "Clear data" }).click();
+  await mobilePage.waitForSelector(".onboarding.reset");
+  await assertDialogActionsFillWidth(mobilePage);
+  await mobilePage.getByRole("button", { name: "Cancel" }).click();
+  await mobilePage.getByRole("button", { name: "Close" }).click();
+
+  await mobilePage.evaluate(() => localStorage.setItem("jobjade.locale.v1", "he"));
+  await mobilePage.reload({ waitUntil: "domcontentloaded" });
+  await mobilePage.waitForSelector("#search, #drop", { state: "attached" });
+  assert.equal(await mobilePage.evaluate(() => document.documentElement.dir), "rtl");
+  await mobilePage.getByRole("button", { name: "הגדרות" }).click();
+  await mobilePage.waitForSelector(".settings-dialog");
+  await assertDialogActionsFillWidth(mobilePage);
+  await mobilePage.getByRole("button", { name: "נקה נתונים" }).click();
+  await mobilePage.waitForSelector(".onboarding.reset");
+  await assertDialogActionsFillWidth(mobilePage);
+  if (mobileErrors.length) throw new Error(`mobile page errors: ${mobileErrors.join(" | ")}`);
+  await mobileContext.close();
 
   if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);
   console.log("web: settings, CV, field, run, stop, decision, reload and reset are green");
