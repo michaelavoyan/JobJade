@@ -29,7 +29,11 @@ function assetEnv(routes: Record<string, AssetHandler>, extra: Partial<Env> = {}
 }
 
 const PAGE_ROUTES: Record<string, AssetHandler> = {
-  "/": '<div id="root">app</div>',
+  "/": () =>
+    new Response('<div id="root">app</div>', {
+      status: 200,
+      headers: { "content-type": "text/html", "x-robots-tag": "noindex, nofollow" },
+    }),
   "/index.html": '<div id="root">app index</div>',
   "/assets/index-abc.js": "console.log('app')",
   "/how-it-works/": "<h1>How it works</h1>",
