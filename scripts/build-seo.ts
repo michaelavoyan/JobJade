@@ -67,7 +67,7 @@ write("sitemap.xml", renderSitemap(pages, lastModified));
 
 // Vite emits the app shell with the public /theme.js reference; version it
 // with the same content hash so browsers do not keep an old theme script.
-const appIndex = join(OUT, "app", "index.html");
+const appIndex = join(OUT, "index.html");
 if (existsSync(appIndex)) {
   const html = readFileSync(appIndex, "utf8");
   const versioned = html.replace(/src="\/theme\.js(?:\?[^"]*)?"/g, `src="${assets.theme}"`);

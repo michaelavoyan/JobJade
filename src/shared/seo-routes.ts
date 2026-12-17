@@ -3,11 +3,10 @@
  * preview server so redirects and 404 handling agree everywhere.
  */
 export const CANONICAL_ORIGIN = "https://jobjade.com";
-export const APP_PATH = "/app/";
+export const APP_PATH = "/";
 
 /** Static English pages. These are indexable and appear in sitemap.xml. */
 export const INDEXABLE_PATHS = [
-  "/",
   "/how-it-works/",
   "/about/",
   "/guides/",
@@ -34,7 +33,8 @@ const DRAFT_ROUTES = new Set<string>(DRAFT_PATHS);
 /** Trailing-slash and canonical-file redirects for static pages. */
 export function staticPathRedirect(pathname: string): string | null {
   if (pathname === "/index.html") return "/";
-  if (pathname === "/app" || pathname === "/app/index.html") return APP_PATH;
+  if (pathname === "/app" || pathname === "/app/" || pathname === "/app/index.html") return "/";
+  if (pathname.startsWith("/app/")) return pathname.slice("/app".length) || "/";
   if (STATIC_ROUTES.has(pathname)) return null;
   if (pathname.endsWith("/")) return null;
   const dashed = `${pathname}/`;
@@ -51,7 +51,7 @@ export function isDraftRoute(pathname: string): boolean {
 }
 
 export function isAppPath(pathname: string): boolean {
-  return pathname === "/app" || pathname.startsWith(APP_PATH);
+  return pathname === "/";
 }
 
 export function isApiPath(pathname: string): boolean {

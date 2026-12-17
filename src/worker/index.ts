@@ -3,7 +3,6 @@ import {
   isAppPath,
   isDraftRoute,
   isStaticRoute,
-  looksLikeAsset,
   staticPathRedirect,
 } from "../shared/seo-routes.ts";
 
@@ -413,6 +412,7 @@ const CANONICAL_HOST = "jobjade.com";
 const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Cross-Origin-Resource-Policy": "same-origin",
 };
 
 const APP_ISOLATION_HEADERS: Record<string, string> = {
@@ -474,10 +474,8 @@ async function notFound(url: URL, env: Env, request: Request): Promise<Response>
 
 async function serveApp(url: URL, env: Env, request: Request): Promise<Response> {
   let response = await env.ASSETS.fetch(request);
-  // A client-side route under /app/ falls back to the app shell; a missing
-  // file with an extension is a real 404 and never gets HTML.
-  if (response.status === 404 && !looksLikeAsset(url.pathname)) {
-    response = await env.ASSETS.fetch(assetRequest(url, "/app/index.html", request));
+  if (response.status === 404) {
+    response = await env.ASSETS.fetch(assetRequest(url, "/index.html", request));
   }
   if (response.status === 404) {
     return withHeaders(response, {
@@ -486,14 +484,11 @@ async function serveApp(url: URL, env: Env, request: Request): Promise<Response>
       ...NOINDEX_HEADERS,
     });
   }
-  const cache = url.pathname.startsWith("/app/assets/")
-    ? "public, max-age=31536000, immutable"
-    : "public, max-age=0, must-revalidate";
   return withHeaders(response, {
     ...SECURITY_HEADERS,
     ...APP_ISOLATION_HEADERS,
     ...NOINDEX_HEADERS,
-    "Cache-Control": cache,
+    "Cache-Control": "public, max-age=0, must-revalidate",
   });
 }
 
@@ -567,16 +562,17 @@ export default {
     const response = await env.ASSETS.fetch(request);
     if (response.status === 404) return notFound(url, env, request);
     const versioned = url.searchParams.has("v");
-    const immutable =
-      url.pathname.startsWith("/assets/") ||
-      url.pathname.startsWith("/app/assets/") ||
-      versioned;
+    const immutable = url.pathname.startsWith("/assets/") || versioned;
     const cache = immutable
       ? "public, max-age=31536000, immutable"
       : url.pathname === "/site.css" || url.pathname === "/theme.js"
         ? "public, max-age=0, must-revalidate"
         : "public, max-age=3600";
-    return withHeaders(response, { ...SECURITY_HEADERS, "Cache-Control": cache });
+    return withHeaders(response, {
+      ...SECURITY_HEADERS,
+      ...(url.pathname.startsWith("/assets/") ? APP_ISOLATION_HEADERS : {}),
+      "Cache-Control": cache,
+    });
   },
 };
 

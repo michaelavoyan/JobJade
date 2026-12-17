@@ -86,18 +86,18 @@ test("rendered pages can use content-versioned theme and stylesheet URLs", () =>
 });
 
 test("the static language menu matches the app picker: flag, code, caret and native names", () => {
-  const home = renderSeoPage(SEO_PAGES.find((page) => page.path === "/")!);
-  assert.ok(home.includes('<details class="lang-menu">'));
-  assert.ok(home.includes('class="lang-button" aria-label="Language: English"'));
-  assert.ok(home.includes('<span class="lang-flag" aria-hidden="true">🇺🇸</span>'));
-  assert.ok(home.includes('<span class="lang-code" aria-hidden="true">EN</span>'));
-  assert.ok(home.includes('<span class="lang-caret" aria-hidden="true">▾</span>'));
+  const page = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/how-it-works/")!);
+  assert.ok(page.includes('<details class="lang-menu">'));
+  assert.ok(page.includes('class="lang-button" aria-label="Language: English"'));
+  assert.ok(page.includes('<span class="lang-flag" aria-hidden="true">🇺🇸</span>'));
+  assert.ok(page.includes('<span class="lang-code" aria-hidden="true">EN</span>'));
+  assert.ok(page.includes('<span class="lang-caret" aria-hidden="true">▾</span>'));
   for (const name of ["English", "עברית", "Русский"]) {
-    assert.ok(home.includes(`<span>${name}</span>`), `language option: ${name}`);
+    assert.ok(page.includes(`<span>${name}</span>`), `language option: ${name}`);
   }
-  assert.ok(home.includes('href="/" hreflang="en" lang="en" aria-current="page"'));
-  assert.ok(home.includes('href="/he/" hreflang="he" lang="he"'));
-  assert.ok(home.includes('href="/ru/" hreflang="ru" lang="ru"'));
+  assert.ok(page.includes('href="/" hreflang="en" lang="en" aria-current="page"'));
+  assert.ok(page.includes('href="/he/" hreflang="he" lang="he"'));
+  assert.ok(page.includes('href="/ru/" hreflang="ru" lang="ru"'));
 
   const he = renderSeoPage(SEO_PAGES.find((page) => page.path === "/he/")!);
   assert.ok(he.includes('class="lang-button" aria-label="שפה: עברית"'));
@@ -118,11 +118,11 @@ test("every static page offers the same System, Light and Dark theme picker as t
     assert.ok(html.includes('data-theme-choice="dark"'), `${page.path}: dark option`);
     assert.ok(html.includes('<script src="/theme.js"></script>'), `${page.path}: shared theme script`);
   }
-  const home = renderSeoPage(SEO_PAGES.find((page) => page.path === "/")!);
-  assert.ok(home.includes('class="theme-button" aria-label="Appearance: System"'));
-  assert.ok(home.includes('<span class="theme-option-label">System</span>'));
-  assert.ok(home.includes('<span class="theme-option-label">Light</span>'));
-  assert.ok(home.includes('<span class="theme-option-label">Dark</span>'));
+  const page = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/how-it-works/")!);
+  assert.ok(page.includes('class="theme-button" aria-label="Appearance: System"'));
+  assert.ok(page.includes('<span class="theme-option-label">System</span>'));
+  assert.ok(page.includes('<span class="theme-option-label">Light</span>'));
+  assert.ok(page.includes('<span class="theme-option-label">Dark</span>'));
   const he = renderSeoPage(SEO_PAGES.find((page) => page.path === "/he/")!);
   assert.ok(he.includes('aria-label="מראה: מערכת"'));
   assert.ok(he.includes('<span class="theme-option-label">אור</span>'));
@@ -133,21 +133,6 @@ test("every static page offers the same System, Light and Dark theme picker as t
   assert.ok(notFound.includes('<details class="theme-menu">'));
   assert.ok(notFound.includes('data-theme-choice="dark"'));
   assert.ok(notFound.includes('<script src="/theme.js"></script>'));
-});
-
-test("home FAQ structured data matches the visible questions and answers", () => {
-  const home = SEO_PAGES.find((page) => page.path === "/")!;
-  const html = renderSeoPage(home);
-  const parsed = JSON.parse(
-    /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1],
-  ) as { "@graph": { "@type": string; mainEntity?: { name: string; acceptedAnswer: { text: string } }[] }[] };
-  const faq = parsed["@graph"].find((entry) => entry["@type"] === "FAQPage");
-  assert.ok(faq?.mainEntity && faq.mainEntity.length >= 4);
-  for (const item of faq.mainEntity) {
-    assert.ok(home.body.includes(item.name), `visible question: ${item.name}`);
-    assert.ok(home.body.includes(item.acceptedAnswer.text), `visible answer: ${item.name}`);
-  }
-  assert.ok(!html.includes("aggregateRating"), "no fabricated ratings");
 });
 
 test("guides carry Article and BreadcrumbList structured data", () => {
@@ -201,6 +186,7 @@ test("unreviewed translated drafts are noindex and excluded from the sitemap", (
   for (const path of INDEXABLE_PATHS) {
     assert.ok(sitemap.includes(`<loc>https://jobjade.com${path}</loc>`), `${path} in sitemap`);
   }
+  assert.ok(!sitemap.includes("<loc>https://jobjade.com/</loc>"), "the app root is noindex");
   assert.ok(!sitemap.includes("/app/"));
   assert.ok(!sitemap.includes("/api/"));
 });
@@ -219,7 +205,7 @@ test("the 404 page and all output carry no old brand names", () => {
   const notFound = renderNotFoundPage();
   assert.match(notFound, /<meta name="robots" content="noindex">/);
   assert.match(notFound, /That page is not here/);
-  assert.ok(notFound.includes('href="/app/"'));
+  assert.ok(notFound.includes('href="/"'));
 });
 
 test("output paths map directories to index.html", () => {
@@ -230,8 +216,10 @@ test("output paths map directories to index.html", () => {
 
 test("canonical redirects cover trailing slashes, index files and the app", () => {
   assert.equal(staticPathRedirect("/index.html"), "/");
-  assert.equal(staticPathRedirect("/app"), "/app/");
-  assert.equal(staticPathRedirect("/app/index.html"), "/app/");
+  assert.equal(staticPathRedirect("/app"), "/");
+  assert.equal(staticPathRedirect("/app/"), "/");
+  assert.equal(staticPathRedirect("/app/index.html"), "/");
+  assert.equal(staticPathRedirect("/app/how-it-works/"), "/how-it-works/");
   assert.equal(staticPathRedirect("/how-it-works"), "/how-it-works/");
   assert.equal(staticPathRedirect("/guides"), "/guides/");
   assert.equal(staticPathRedirect("/he"), "/he/");
@@ -265,7 +253,7 @@ test("required public assets are present", () => {
     start_url: string;
     icons: { src: string; sizes: string }[];
   };
-  assert.equal(manifest.start_url, "/app/");
+  assert.equal(manifest.start_url, "/");
   for (const icon of manifest.icons) {
     assert.ok(existsSync(join(PUBLIC, icon.src.replace(/^\//, ""))), `manifest icon: ${icon.src}`);
   }

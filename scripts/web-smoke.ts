@@ -12,7 +12,7 @@ import { chromium } from "playwright";
 const PORT = 5180;
 const BASE = `http://127.0.0.1:${PORT}`;
 
-if (!existsSync("dist/web/index.html") || !existsSync("dist/web/app/index.html")) {
+if (!existsSync("dist/web/index.html")) {
   throw new Error("dist/web is missing. Run: npm run build:web");
 }
 
@@ -63,14 +63,14 @@ page.on("pageerror", (error) => pageErrors.push(String(error)));
 try {
   await waitForServer();
 
-  // The crawlable site: static HTML without JavaScript, real 404, redirects,
-  // robots/sitemap and noindex on the app shell.
+  // The app opens at /; static docs pages still work without an app bundle,
+  // with real 404s, redirects, robots/sitemap and noindex on the app shell.
   const noJs = await browser.newContext({ javaScriptEnabled: false });
   const landing = await noJs.newPage();
-  await landing.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
-  assert.equal(await landing.title(), "JobJade — AI job search that learns you");
-  assert.equal(await landing.locator("h1").innerText(), "AI job search that learns you");
-  assert.equal(await landing.locator('a[href="/app/"]').count() > 0, true);
+  await landing.goto(`${BASE}/how-it-works/`, { waitUntil: "domcontentloaded" });
+  assert.equal(await landing.title(), "How JobJade works — from CV to a short list");
+  assert.equal(await landing.locator("h1").innerText(), "From CV to a scored short list");
+  assert.equal(await landing.locator('a[href="/"]').count() > 0, true);
   const landingScripts = await landing
     .locator("script[src]")
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("src")));
@@ -81,7 +81,7 @@ try {
   assert.equal(
     await landing.locator('script:not([src]):not([type="application/ld+json"])').count(),
     0,
-    "no inline executable JavaScript on landing pages",
+    "no inline executable JavaScript on docs pages",
   );
   assert.equal(await landing.locator(".lang-button .lang-code").innerText(), "EN");
   await landing.locator(".lang-menu summary").click();
@@ -89,11 +89,11 @@ try {
   assert.equal(await landing.locator(".lang-option").count(), 3);
   await noJs.close();
 
-  // The static pages share the app's theme preference key and offer System,
+  // Static docs pages share the app's theme preference key and offer System,
   // Light and Dark in a no-JS-friendly menu with the tiny theme script.
   const themeContext = await browser.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: "dark" });
   const themePage = await themeContext.newPage();
-  await themePage.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+  await themePage.goto(`${BASE}/how-it-works/`, { waitUntil: "domcontentloaded" });
   assert.equal(await themePage.evaluate(() => document.documentElement.dataset.theme), "dark");
   assert.equal(await themePage.locator(".theme-label").innerText(), "System");
   await themePage.locator(".theme-menu summary").click();
@@ -126,30 +126,35 @@ try {
   const sitemap = await fetch(`${BASE}/sitemap.xml`);
   assert.equal(sitemap.status, 200);
   const sitemapText = await sitemap.text();
-  assert.match(sitemapText, /<loc>https:\/\/jobjade\.com\/<\/loc>/);
-  assert.ok(!sitemapText.includes("/app/"), "the app must not be in the sitemap");
+  assert.match(sitemapText, /<loc>https:\/\/jobjade\.com\/how-it-works\/<\/loc>/);
+  assert.ok(!sitemapText.includes("<loc>https://jobjade.com/</loc>"), "the app root is noindex");
+  assert.ok(!sitemapText.includes("/app/"), "the old app path must not be in the sitemap");
   assert.ok(!sitemapText.includes("/he/"), "unreviewed drafts are not in the sitemap");
 
   const slash = await fetch(`${BASE}/how-it-works`, { redirect: "manual" });
   assert.equal(slash.status, 301);
   assert.equal(slash.headers.get("location"), "/how-it-works/");
-  const appBare = await fetch(`${BASE}/app`, { redirect: "manual" });
-  assert.equal(appBare.status, 301);
-  assert.equal(appBare.headers.get("location"), "/app/");
+  for (const oldApp of ["/app", "/app/", "/app/index.html"]) {
+    const legacy = await fetch(`${BASE}${oldApp}`, { redirect: "manual" });
+    assert.equal(legacy.status, 301, oldApp);
+    assert.equal(legacy.headers.get("location"), "/", oldApp);
+  }
+  const legacyStatic = await fetch(`${BASE}/app/how-it-works/`, { redirect: "manual" });
+  assert.equal(legacyStatic.status, 301);
+  assert.equal(legacyStatic.headers.get("location"), "/how-it-works/");
 
   const missing = await fetch(`${BASE}/not-a-real-page`);
   assert.equal(missing.status, 404);
   assert.match(await missing.text(), /That page is not here/);
 
-  const appShell = await fetch(`${BASE}/app/`);
+  const appShell = await fetch(`${BASE}/`);
   assert.equal(appShell.status, 200);
   assert.equal(appShell.headers.get("x-robots-tag"), "noindex, nofollow");
   assert.equal(appShell.headers.get("cross-origin-opener-policy"), "same-origin");
   assert.equal(appShell.headers.get("cross-origin-embedder-policy"), "require-corp");
   const appShellHtml = await appShell.text();
   assert.match(appShellHtml, /<script src="\/theme\.js\?v=[a-f0-9]{10}"><\/script>/);
-  const appRoute = await fetch(`${BASE}/app/some/client/route`);
-  assert.equal(appRoute.status, 200);
+  assert.match(appShellHtml, /<div id="root">/);
   const he = await fetch(`${BASE}/he/`);
   assert.equal(he.status, 200);
   const heHtml = await he.text();
@@ -254,7 +259,7 @@ try {
     });
   });
 
-  await page.goto(`${BASE}/app/`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#search, #drop", { state: "attached" });
   // First visit: the guide opens once; dismiss it before using the page.
   const guide = page.getByRole("button", { name: "Get started" });

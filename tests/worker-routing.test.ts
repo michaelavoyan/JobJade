@@ -29,12 +29,11 @@ function assetEnv(routes: Record<string, AssetHandler>, extra: Partial<Env> = {}
 }
 
 const PAGE_ROUTES: Record<string, AssetHandler> = {
-  "/": "<h1>JobJade</h1>",
+  "/": '<div id="root">app</div>',
+  "/index.html": '<div id="root">app index</div>',
+  "/assets/index-abc.js": "console.log('app')",
   "/how-it-works/": "<h1>How it works</h1>",
   "/he/": '<html lang="he" dir="rtl">דף</html>',
-  "/app/": '<div id="root">app</div>',
-  "/app/index.html": '<div id="root">app index</div>',
-  "/app/assets/index-abc.js": "console.log('app')",
   "/404.html": "<h1>That page is not here</h1>",
   "/site.css": "body{}",
   "/theme.js": "/* theme */",
@@ -43,16 +42,16 @@ const PAGE_ROUTES: Record<string, AssetHandler> = {
   "/sitemap.xml": "<urlset/>",
 };
 
-test("static landing pages are served with canonical cache headers", async () => {
+test("static docs pages are served with canonical cache headers and are indexable", async () => {
   const { env } = assetEnv(PAGE_ROUTES);
-  const response = await worker.fetch(new Request("https://jobjade.com/"), env);
+  const response = await worker.fetch(new Request("https://jobjade.com/how-it-works/"), env);
   assert.equal(response.status, 200);
-  assert.equal(await response.text(), "<h1>JobJade</h1>");
+  assert.equal(await response.text(), "<h1>How it works</h1>");
   assert.equal(response.headers.get("cache-control"), "public, max-age=0, must-revalidate");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
-  assert.equal(response.headers.get("x-robots-tag"), null, "the home page is indexable");
-  assert.equal(response.headers.get("cross-origin-opener-policy"), null, "landing pages do not need isolation");
+  assert.equal(response.headers.get("x-robots-tag"), null, "docs pages are indexable");
+  assert.equal(response.headers.get("cross-origin-opener-policy"), null, "docs pages do not need isolation");
 });
 
 test("missing trailing slashes redirect permanently and keep the query", async () => {
@@ -62,8 +61,11 @@ test("missing trailing slashes redirect permanently and keep the query", async (
     ["https://jobjade.com/how-it-works?ref=docs", "/how-it-works/?ref=docs"],
     ["https://jobjade.com/he", "/he/"],
     ["https://jobjade.com/index.html", "/"],
-    ["https://jobjade.com/app", "/app/"],
-    ["https://jobjade.com/app/index.html", "/app/"],
+    ["https://jobjade.com/app", "/"],
+    ["https://jobjade.com/app/", "/"],
+    ["https://jobjade.com/app/index.html", "/"],
+    ["https://jobjade.com/app/?q=dev", "/?q=dev"],
+    ["https://jobjade.com/app/how-it-works/", "/how-it-works/"],
   ] as const) {
     const response = await worker.fetch(new Request(input), env);
     assert.equal(response.status, 301, input);
@@ -72,34 +74,32 @@ test("missing trailing slashes redirect permanently and keep the query", async (
   assert.deepEqual(seen, [], "redirects happen before touching assets");
 });
 
-test("the app shell is noindex, isolated and cached differently for hashed assets", async () => {
+test("the root app shell is noindex, isolated, and hashed assets are immutable", async () => {
   const { env } = assetEnv(PAGE_ROUTES);
-  const shell = await worker.fetch(new Request("https://jobjade.com/app/"), env);
+  const shell = await worker.fetch(new Request("https://jobjade.com/"), env);
   assert.equal(shell.status, 200);
+  assert.equal(await shell.text(), '<div id="root">app</div>');
   assert.equal(shell.headers.get("x-robots-tag"), "noindex, nofollow");
   assert.equal(shell.headers.get("cross-origin-opener-policy"), "same-origin");
   assert.equal(shell.headers.get("cross-origin-embedder-policy"), "require-corp");
   assert.equal(shell.headers.get("cache-control"), "public, max-age=0, must-revalidate");
 
-  const asset = await worker.fetch(new Request("https://jobjade.com/app/assets/index-abc.js"), env);
+  const asset = await worker.fetch(new Request("https://jobjade.com/assets/index-abc.js"), env);
   assert.equal(asset.status, 200);
-  assert.equal(asset.headers.get("x-robots-tag"), "noindex, nofollow");
   assert.equal(asset.headers.get("cache-control"), "public, max-age=31536000, immutable");
 });
 
-test("client routes under /app/ fall back to the app shell, missing files do not", async () => {
-  const { env, seen } = assetEnv(PAGE_ROUTES);
-  const route = await worker.fetch(new Request("https://jobjade.com/app/client/route"), env);
-  assert.equal(route.status, 200);
-  assert.equal(await route.text(), '<div id="root">app index</div>');
-  assert.equal(route.headers.get("x-robots-tag"), "noindex, nofollow");
-  assert.deepEqual(seen, ["/app/client/route", "/app/index.html"]);
+test("a missing root index falls back to /index.html; unknown paths stay 404", async () => {
+  const { env, seen } = assetEnv({ "/index.html": PAGE_ROUTES["/index.html"], "/404.html": PAGE_ROUTES["/404.html"] });
+  const root = await worker.fetch(new Request("https://jobjade.com/"), env);
+  assert.equal(root.status, 200);
+  assert.equal(await root.text(), '<div id="root">app index</div>');
+  assert.equal(root.headers.get("x-robots-tag"), "noindex, nofollow");
+  assert.deepEqual(seen, ["/", "/index.html"]);
 
-  seen.length = 0;
-  const missing = await worker.fetch(new Request("https://jobjade.com/app/missing.js"), env);
+  const missing = await worker.fetch(new Request("https://jobjade.com/missing.js"), env);
   assert.equal(missing.status, 404);
-  assert.equal(missing.headers.get("x-robots-tag"), "noindex, nofollow");
-  assert.deepEqual(seen, ["/app/missing.js"], "a missing asset never gets the HTML shell");
+  assert.deepEqual(seen, ["/", "/index.html", "/missing.js", "/404.html"]);
 });
 
 test("unknown URLs return the real 404 page with status 404 and noindex", async () => {

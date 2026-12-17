@@ -1,17 +1,20 @@
 # SEO and the public site
 
-`https://jobjade.com/` is a static landing site with no application bundle. The
-only script on public pages is the tiny `/theme.js` bootstrap that applies the
-shared System/Light/Dark choice before paint. The app lives at `/app/` and is
-`noindex`. Search engines get immediate HTML for the home, how-it-works, about,
-guides, privacy and terms pages; they never need to load React, SQLite or
-PDF.js to read about the product.
+`https://jobjade.com/` opens directly in the local-first app and is `noindex`:
+a text-heavy landing page confused non-technical first-time visitors, so the
+app is now the main page with a more informative welcome guide. Static docs
+pages remain at their own URLs (`/how-it-works/`, `/guides/`, `/about/`,
+`/privacy/`, `/terms/`); search engines get immediate HTML there without loading
+React, SQLite or PDF.js. The only script on those static pages is the tiny
+`/theme.js` bootstrap that applies the shared System/Light/Dark choice before
+paint.
 
 ## URL map
 
 | URL | Purpose | Index |
 |---|---|---|
-| `/` | English landing page | Yes |
+| `/` | The local-first application (main page) | No (`X-Robots-Tag: noindex, nofollow`) |
+| `/app/`, `/app/*` | Legacy app path; 301 redirects to `/` (or the matching root path) | No |
 | `/how-it-works/` | Pipeline, scoring and privacy workflow | Yes |
 | `/about/` | Who builds it, transparency, contact | Yes |
 | `/guides/` | Guide hub | Yes |
@@ -21,15 +24,15 @@ PDF.js to read about the product.
 | `/privacy/` | Privacy notice, same copy as the dialog | Yes |
 | `/terms/` | Terms of use, same copy as the dialog | Yes |
 | `/he/`, `/ru/` | Translated landing drafts | No (`noindex` until native review) |
-| `/app/` and `/app/*` | The local-first application | No (`X-Robots-Tag: noindex, nofollow`) |
 | `/api/*`, `/debug` | Worker/API endpoints | No (`X-Robots-Tag: noindex`) |
 | `/404.html` | Static not-found page | No |
 | `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest` | Crawler and install metadata | — |
 
-Trailing-slash paths are canonical. `/how-it-works`, `/guides`, `/he`, `/app`
-and `/index.html` redirect permanently to their canonical form. Unknown paths
-return the 404 page with HTTP 404 instead of the app shell (`wrangler.jsonc`
-uses `not_found_handling: "none"`; the Worker handles `/app/*` SPA fallback).
+Trailing-slash paths are canonical. `/how-it-works`, `/guides`, `/he`,
+`/index.html` and the old `/app`, `/app/`, `/app/index.html` and `/app/*` paths
+redirect permanently to their canonical root paths (`/app/?q=dev` →
+`/?q=dev`). Unknown paths return the 404 page with HTTP 404 instead of the app
+shell (`wrangler.jsonc` uses `not_found_handling: "none"`).
 Legacy-domain redirects are handled outside this repository by the redirect
 Worker.
 
@@ -43,19 +46,19 @@ Worker.
 | `scripts/build-seo.ts` | Cleans `dist/web`, writes every page to `dist/web/<route>/index.html`, `sitemap.xml`, `404.html`, and copies `src/web/public` |
 | `scripts/serve-web.ts` | Local production-like server over `dist/web` used by `preview:web` and the browser smoke test |
 | `src/web/public/` | `robots.txt`, `manifest.webmanifest`, `site.css`, icons, Open Graph image and `_headers` |
-| `src/worker/index.ts` | Canonical redirects, `/app/` noindex and isolation headers, API noindex, 404 handling |
+| `src/worker/index.ts` | Canonical and legacy `/app` redirects, `/` noindex and isolation headers, API noindex, 404 handling |
 
 `npm run build:web` runs in this order:
 
 1. remove `dist/web`;
-2. Vite builds the app with `base: "/app/"` into `dist/web/app`;
-3. `scripts/build-seo.ts` copies public assets and writes the static pages,
-   sitemap and 404 page into `dist/web`.
+2. Vite builds the app with `base: "/"` into `dist/web` (`index.html`, `assets/`);
+3. `scripts/build-seo.ts` copies public assets, writes the static docs pages,
+   sitemap and 404 page into `dist/web` without overwriting the app's
+   `index.html`, and versions `/theme.js` in the app shell.
 
-`npm run dev:web` serves only the app at
-`http://127.0.0.1:5174/app/`. To inspect the full public site and its headers
-locally, run `npm run build:web` then `npm run preview:web` and open
-`http://127.0.0.1:5174/`.
+`npm run dev:web` serves the app at `http://127.0.0.1:5174/`. To inspect the
+full site, static docs pages and headers locally, run `npm run build:web` then
+`npm run preview:web` and open `http://127.0.0.1:5174/`.
 
 ## Metadata and structured data
 
@@ -114,11 +117,13 @@ choice.
 
 The Worker mirrors the important rules from `src/web/public/_headers`:
 
-- `/app/*`: `X-Robots-Tag: noindex, nofollow`,
+- `/`: `X-Robots-Tag: noindex, nofollow`,
   `Cross-Origin-Opener-Policy: same-origin`,
-  `Cross-Origin-Embedder-Policy: require-corp` (SQLite OPFS needs isolation);
-- `/app/assets/*`: `Cache-Control: public, max-age=31536000, immutable`;
-- landing HTML: `Cache-Control: public, max-age=0, must-revalidate`;
+  `Cross-Origin-Embedder-Policy: require-corp` (SQLite OPFS and its module
+  worker need isolation);
+- `/assets/*`: the same isolation headers (assets must be embeddable under
+  COEP) plus `Cache-Control: public, max-age=31536000, immutable`;
+- static docs HTML: `Cache-Control: public, max-age=0, must-revalidate`;
 - `/site.css` and `/theme.js` are referenced with a content-hash query
   (`?v=<hash>`) and cached `immutable` at that URL; unversioned requests
   revalidate (`max-age=0`), so a deploy cannot leave a stale picker stylesheet
@@ -137,15 +142,16 @@ These items are outside the repository and were not performed by the code
 change:
 
 - Verify `jobjade.com` in Google Search Console (Domain property via DNS TXT),
-  submit `https://jobjade.com/sitemap.xml` and request indexing for `/`,
-  `/how-it-works/`, `/about/` and the guide pages.
+  submit `https://jobjade.com/sitemap.xml` and request indexing for
+  `/how-it-works/`, `/about/`, `/guides/` and the legal pages. The app root is
+  deliberately `noindex`.
 - Verify the domain in Bing Webmaster Tools and Yandex Webmaster (for Russian)
   and submit the same sitemap.
-- Run Lighthouse mobile on `/`, `/how-it-works/`, `/about/` and `/guides/`;
-  target Performance ≥ 90, SEO 100, Accessibility ≥ 95, LCP ≤ 2.0 s and
-  CLS ≤ 0.05.
-- Test the home page and a guide in Google's Rich Results Test and a social
-  Open Graph debugger; the landing pages have no app JS (only `/theme.js`) and
+- Run Lighthouse mobile on `/how-it-works/`, `/about/`, `/guides/` and the app
+  root `/`; target Performance ≥ 90, SEO 100 on docs pages, Accessibility ≥ 95
+  and CLS ≤ 0.05.
+- Test `/how-it-works/` and a guide in Google's Rich Results Test and a social
+  Open Graph debugger; static docs pages have no app JS (only `/theme.js`) and
   no web fonts.
 - Have native Hebrew and Russian speakers review the draft landing pages
   before changing their indexability.
@@ -161,16 +167,16 @@ Automated checks cover:
 
 - every static route has a page, unique title/description, canonical,
   Open Graph/Twitter, hreflang, JSON-LD and zero old brand names;
-- FAQ structured data matches the visible FAQ;
 - legal pages use the shared dialog copy and owner-mode paragraph;
 - drafts are `noindex`, `noindex` header and excluded from the sitemap;
-- Worker redirects, 404 status, `/app/` fallback, headers and API noindex;
-- static home works in a browser with JavaScript disabled;
+- Worker redirects (including `/app` and `/app/*` → root paths), 404 status,
+  root app shell headers, asset isolation and API noindex;
+- static docs page `/how-it-works/` works in a browser with JavaScript disabled;
 - every static page and the 404 page offer System/Light/Dark via the shared
   `/theme.js` key, and the choice persists across reload and matches the app;
 - the app header offers the same System/Light/Dark picker on every app page;
 - robots, sitemap, redirects and headers through the local preview server,
-  then the full app smoke flow at `/app/`.
+  then the full app smoke flow at `/`.
 
 Not verified here: live Search Console/Bing/Yandex indexing, Lighthouse scores,
 social-debugger previews, and native Hebrew/Russian review. Localized guides

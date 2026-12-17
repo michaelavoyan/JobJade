@@ -98,169 +98,8 @@ const CTA = `
     <h2 id="cta-title">Put your next search to work</h2>
     <p>Open JobJade, drop in your CV and let it find the companies worth reading first. No account, no tracking, free to use.</p>
   </div>
-  <a class="button button-primary" href="/app/">Open JobJade</a>
+  <a class="button button-primary" href="/">Open JobJade</a>
 </section>`;
-
-const FAQ_ITEMS = [
-  {
-    q: "Is JobJade free?",
-    a: "Yes. JobJade is free to use, and support is voluntary — it buys no credits, priority or extra features. Model and search keys may be supplied by this deployment (owner mode) or configured by you in Settings.",
-  },
-  {
-    q: "Does my CV stay in the browser?",
-    a: "Yes. Your CV, jobs, decisions, notes and keys are stored in this browser. To read the CV or score postings, the CV text, your profile and posting text are sent to the model provider you configured; search queries go to the search provider and public job boards are requested when you search.",
-  },
-  {
-    q: "Do I need an account?",
-    a: "No. There is no sign-up, no login and no server-side JobJade database. Everything the page knows lives in the browser that opened it, so export a backup before clearing site data.",
-  },
-  {
-    q: "Does JobJade guarantee interviews or a job?",
-    a: "No. Scores and reasons are suggestions, not facts. The model can be wrong, incomplete or biased, and a posting can be filtered before it is judged. Verify every posting and its requirements and decide what to apply to yourself.",
-  },
-  {
-    q: "Which job sources does it read?",
-    a: "Company career pages through public ATS APIs such as Greenhouse, Lever, Ashby, Comeet, Workable, HiBob, Workday and SmartRecruiters, plus the RemoteOK feed, licensed feeds where configured, and a public Israeli company directory. It does not scrape LinkedIn or Indeed.",
-  },
-  {
-    q: "Does it work outside Israel?",
-    a: "JobJade is an early prototype built for a hi-tech job search in Israel. Its design anticipates more markets and fields, and a US market template exists, but coverage outside Israel is still in progress.",
-  },
-];
-
-const FAQ_HTML = `
-<section class="section" id="faq" aria-labelledby="faq-title">
-  <p class="eyebrow">Questions</p>
-  <h2 id="faq-title">What people ask before opening it</h2>
-  <div class="faq">
-    ${FAQ_ITEMS.map(
-      (item) => `<details>
-      <summary>${item.q}</summary>
-      <p>${item.a}</p>
-    </details>`,
-    ).join("\n    ")}
-  </div>
-</section>`;
-
-const HOME_BODY = `
-<section class="hero" aria-labelledby="hero-title">
-  <div class="hero-copy">
-    <p class="eyebrow">Local-first AI job search</p>
-    <h1 id="hero-title">AI job search that learns you</h1>
-    <p class="lede">Upload your CV. JobJade plans the search, finds companies that hire for your kind of role, scores their open postings against your CV, and recalibrates from the jobs you apply to or skip.</p>
-    <div class="actions">
-      <a class="button button-primary" href="/app/">Open JobJade</a>
-      <a class="button button-quiet" href="/how-it-works/">How it works</a>
-    </div>
-    <p class="fineprint">Free · No account · Your CV stays in this browser</p>
-  </div>
-  <div class="hero-card" aria-label="JobJade workflow summary">
-    <ol class="mini-steps">
-      <li><span>1</span><div><strong>Read your CV</strong><br />Field, level and roles become the search plan.</div></li>
-      <li><span>2</span><div><strong>Find companies</strong><br />Public career pages are checked for open roles.</div></li>
-      <li><span>3</span><div><strong>Score and explain</strong><br />Open postings get a 0–100 fit score and reasons.</div></li>
-    </ol>
-    <p class="card-note">Your CV, jobs and decisions stay in your browser.</p>
-  </div>
-</section>
-
-<section class="section" aria-labelledby="why-title">
-  <p class="eyebrow">Why</p>
-  <h2 id="why-title">Job hunting is a search problem with too much noise</h2>
-  <p class="section-lede">Hundreds of postings, most at the wrong level, in the wrong place or in the wrong field. Keyword filters and alerts miss the good ones, and job boards rarely explain why something fits. JobJade reads your CV, works out what to look for, and reads the career pages of the companies that hire for it.</p>
-  <div class="grid three">
-    <article class="card">
-      <h3>A plan from your CV</h3>
-      <p>The model derives the field, tracks, excluded roles and search queries from your CV. The plan is reused until your CV or the market changes.</p>
-    </article>
-    <article class="card">
-      <h3>Scores with reasons</h3>
-      <p>Every surviving posting is scored 0–100 against your profile with reasons in plain words. Zero means “not for this candidate” and is never listed; everything above zero is listed best first.</p>
-    </article>
-    <article class="card">
-      <h3>Learning from decisions</h3>
-      <p>Mark a job Applied or Skipped. The next run includes what you actually chose, so the scoring calibrates to where your own bar sits.</p>
-    </article>
-  </div>
-  <p class="section-link"><a href="/guides/cv-job-matching/">Read how CV-to-job matching and scoring work →</a></p>
-</section>
-
-<section class="section split" aria-labelledby="scoring-title">
-  <div>
-    <p class="eyebrow">How scoring works</p>
-    <h2 id="scoring-title">A deterministic filter first, a model for judgement</h2>
-    <p>Wrong-country roles, plan exclusions, duplicates and below-floor pay are dropped before the model sees them, and the reason is recorded. Every remaining posting goes to the model for a fit score across your tracks, with reasons.</p>
-    <ul class="ticks">
-      <li>No keyword list to maintain and no fixed score band.</li>
-      <li>Denied decisions like Applied and Skipped stay reversible; nothing is auto-applied.</li>
-      <li>Re-scoring runs on every search, so changes in your CV or market show up.</li>
-    </ul>
-    <p><a href="/how-it-works/">See the full workflow →</a></p>
-  </div>
-  <aside class="callout">
-    <h3>What you stay in control of</h3>
-    <p>You decide what to apply to. JobJade never submits applications, never logs into job boards and never scrapes sites without a public API. It is advice, not an employment guarantee.</p>
-  </aside>
-</section>
-
-<section class="section split" aria-labelledby="privacy-title">
-  <div>
-    <p class="eyebrow">Private by default</p>
-    <h2 id="privacy-title">Your CV, jobs and decisions stay in your browser</h2>
-    <p>There is no account and no server-side JobJade database. Data lives in this browser using SQLite in OPFS and IndexedDB. Two kinds of request leave when a feature needs them, and you choose the providers:</p>
-    <ul class="ticks">
-      <li>CV, profile and posting text go to the model provider to plan and score.</li>
-      <li>Company queries go to the search provider; public job boards and directories receive requests, but not your CV or keys.</li>
-      <li>No advertising cookies, no analytics scripts and no sale of personal data.</li>
-    </ul>
-    <p><a href="/guides/private-job-search/">Read the private job search guide →</a> or the <a href="/privacy/">privacy notice</a>.</p>
-  </div>
-  <aside class="callout">
-    <h3>Built for one person's search</h3>
-    <p>JobJade is an early prototype built for a hi-tech job search in Israel while its design anticipates more markets and fields. It is free to use; voluntary support covers model and search costs.</p>
-  </aside>
-</section>
-
-${FAQ_HTML}
-
-${CTA}
-`;
-
-const HOME_JSONLD: Record<string, unknown>[] = [
-  {
-    "@type": "WebSite",
-    name: "JobJade",
-    url: `${CANONICAL_ORIGIN}/`,
-    inLanguage: "en",
-  },
-  {
-    "@type": "SoftwareApplication",
-    name: "JobJade",
-    applicationCategory: "BusinessApplication",
-    operatingSystem: "Any modern web browser",
-    url: `${CANONICAL_ORIGIN}/app/`,
-    description:
-      "Local-first AI job search that reads your CV, finds companies and scores public job postings against your profile.",
-    isAccessibleForFree: true,
-    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-    featureList: [
-      "CV-based search planning",
-      "Company discovery across public ATS job boards",
-      "AI fit scoring with plain-language reasons",
-      "Calibration from Applied and Skipped decisions",
-      "Browser-local CV, jobs and decisions",
-    ],
-    author: AUTHOR,
-  },
-  {
-    "@type": "FAQPage",
-    mainEntity: FAQ_ITEMS.map((item) => ({
-      "@type": "Question",
-      name: item.q,
-      acceptedAnswer: { "@type": "Answer", text: item.a },
-    })),
-  },
-];
 
 const HOW_IT_WORKS_BODY = `
 <section class="page-head">
@@ -268,7 +107,7 @@ const HOW_IT_WORKS_BODY = `
   <h1>From CV to a scored short list</h1>
   <p class="lede">JobJade is a fixed pipeline, not an open-ended agent. The model plans the search and judges postings; code decides the order, keeps the data local and records every filtered posting's reason.</p>
   <div class="actions">
-    <a class="button button-primary" href="/app/">Open JobJade</a>
+    <a class="button button-primary" href="/">Open JobJade</a>
     <a class="button button-quiet" href="/guides/">Read the guides</a>
   </div>
 </section>
@@ -614,7 +453,7 @@ const HE_HOME_BODY = `
   <h1>מקורות חיים ועד רשימה קצרה</h1>
   <p class="lede">JobJade מוצאת חברות שמגייסות לסוג התפקיד שלך, מבקיעה את הפרסומים הפתוחים שלהן מול קורות החיים שלך ומציבה את המתאימים ביותר במקום הראשון.</p>
   <div class="actions">
-    <a class="button button-primary" href="/app/">התחל</a>
+    <a class="button button-primary" href="/">התחל</a>
     <a class="button button-quiet" href="/">English</a>
   </div>
 </section>
@@ -640,7 +479,7 @@ const RU_HOME_BODY = `
   <h1>От резюме до короткого списка</h1>
   <p class="lede">JobJade находит компании, которые нанимают сотрудников на ваши должности, сравнивает их открытые объявления с вашим резюме и ставит на первое место наиболее подходящих кандидатов.</p>
   <div class="actions">
-    <a class="button button-primary" href="/app/">Начать</a>
+    <a class="button button-primary" href="/">Начать</a>
     <a class="button button-quiet" href="/">English</a>
   </div>
 </section>
@@ -661,19 +500,6 @@ const RU_HOME_BODY = `
 `;
 
 export const SEO_PAGES: SeoPage[] = [
-  {
-    id: "home",
-    locale: "en",
-    path: "/",
-    title: "JobJade — AI job search that learns you",
-    description:
-      "Upload your CV. JobJade plans the search, finds matching companies, scores relevant postings and learns from what you apply to or skip. Free and private.",
-    indexable: true,
-    reviewed: true,
-    heading: "AI job search that learns you",
-    body: HOME_BODY,
-    jsonLd: HOME_JSONLD,
-  },
   {
     id: "how-it-works",
     locale: "en",
@@ -1098,7 +924,7 @@ ${jsonLd}
         </ul>
       </details>
       ${themeMenuHtml(chrome)}
-      <a class="button button-primary button-small" href="/app/">${escapeHtml(chrome.open)}</a>
+      <a class="button button-primary button-small" href="/">${escapeHtml(chrome.open)}</a>
     </nav>
   </div>
 </header>
@@ -1142,7 +968,7 @@ export function renderNotFoundPage(assets: SeoAssets = DEFAULT_ASSETS): string {
     <a class="brand" href="/"><img src="/favicon-mirror.svg" width="36" height="36" alt="" /><span>JobJade</span></a>
     <div class="head-actions">
       ${themeMenuHtml(CHROME.en)}
-      <a class="button button-primary button-small" href="/app/">Open JobJade</a>
+      <a class="button button-primary button-small" href="/">Open JobJade</a>
     </div>
   </div>
 </header>
@@ -1153,7 +979,7 @@ export function renderNotFoundPage(assets: SeoAssets = DEFAULT_ASSETS): string {
     <p class="lede">The address may have changed, or the page never existed. Start from the home page or open the app.</p>
     <div class="actions">
       <a class="button button-primary" href="/">Go to the home page</a>
-      <a class="button button-quiet" href="/app/">Open JobJade</a>
+      <a class="button button-quiet" href="/">Open JobJade</a>
     </div>
   </section>
 </main>

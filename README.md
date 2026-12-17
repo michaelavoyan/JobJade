@@ -84,17 +84,18 @@ page proposes a rule. Nothing changes until you confirm it.
 
 ## 🚀 Run it
 
-The product's app is a static site at `https://jobjade.com/app/` that keeps
+The product's app is a static site at `https://jobjade.com/` that keeps
 everything in your browser: SQLite in OPFS, settings in IndexedDB. No account,
-no JobJade server. The public landing page, how-it-works, guides and legal
-pages at `/` are generated static HTML. The interface is available in English,
+no JobJade server. It opens directly in the app, with an informative welcome
+guide on first visit; how-it-works, guides, about and legal pages remain
+generated static HTML at their own paths. The interface is available in English,
 Hebrew (RTL) and Russian from the language picker in the header.
 
 ```bash
 git clone https://github.com/michaelavoyan/JobJade.git
 cd JobJade
 npm install
-npm run dev:web      # app only, http://127.0.0.1:5174/app/
+npm run dev:web      # app only, http://127.0.0.1:5174/
 ```
 
 Then, on the page:
@@ -116,7 +117,7 @@ Israel, the public company directory supply the names.
 To build the public pages and the app: `npm run build:web`, then run
 `npm run preview:web` locally or serve `dist/web` from a host that sets
 `Cross-Origin-Opener-Policy: same-origin` and
-`Cross-Origin-Embedder-Policy: require-corp` on `/app/*`. Details in
+`Cross-Origin-Embedder-Policy: require-corp` on `/` and `/assets/*`. Details in
 [`docs/WEB.md`](docs/WEB.md) and [`docs/SEO.md`](docs/SEO.md).
 
 The Node CLI, scheduler and local server are optional, for power users and the
