@@ -307,7 +307,47 @@ export function deactivateMissing(db: Db, source: string, seenIds: string[]): nu
 }
 
 /** Newest active postings, scored or not. The preview has no CV to rank them. */
-export function recentJobs(db: Db, limit: number): Job[] {
+export function recentJobs(
+  db: Db,
+  limit: number,
+  eligible?: (job: Job) => boolean,
+): Job[] {
+  if (eligible) {
+    // Filter before the limit: otherwise the newest batch can be entirely
+    // outside the market and hide every eligible posting behind it.
+    const candidates = db
+      .prepare(
+        `SELECT id, locations, remote, country FROM jobs
+         WHERE active = 1
+         ORDER BY first_seen DESC`,
+      )
+      .all() as Row[];
+    const ids: string[] = [];
+    for (const row of candidates) {
+      const candidate = {
+        id: String(row.id),
+        source: "",
+        company: "",
+        title: "",
+        url: "",
+        locations: parseJsonArray(String(row.locations ?? "[]")),
+        remote: Number(row.remote) === 1,
+        description: "",
+        lang: "und",
+        country: String(row.country ?? ""),
+      } satisfies Job;
+      if (!eligible(candidate)) continue;
+      ids.push(candidate.id);
+      if (ids.length >= limit) break;
+    }
+    if (!ids.length) return [];
+    const placeholders = ids.map(() => "?").join(",");
+    const rows = db
+      .prepare(`SELECT * FROM jobs WHERE id IN (${placeholders})`)
+      .all(...ids) as Row[];
+    const byId = new Map(rows.map((row) => [String(row.id), rowToJob(row)]));
+    return ids.map((id) => byId.get(id)).filter((job): job is Job => Boolean(job));
+  }
   const rows = db
     .prepare(
       `SELECT * FROM jobs

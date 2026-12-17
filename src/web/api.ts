@@ -725,7 +725,8 @@ export class Backend {
     const jobs = recentJobs(
       this.db,
       Number.isFinite(limit) ? Math.min(200, Math.max(1, limit)) : 40,
-    ).filter((job) => !eligible || eligible(job));
+      eligible,
+    );
     return {
       status: 200,
       body: {
