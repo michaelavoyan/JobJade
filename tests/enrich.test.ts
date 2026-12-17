@@ -3,6 +3,12 @@ import assert from "node:assert/strict";
 import { clean, detectLang, jobId, repairMojibake } from "../src/engine/enrich/normalize.ts";
 import { commissionHeavy, extractComp, toMonthly } from "../src/engine/enrich/comp.ts";
 import { canonicalLocation } from "../src/engine/enrich/location.ts";
+import { buildJob } from "../src/engine/enrich/index.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "yaml";
+import { templatesDir } from "../src/engine/util.ts";
+import type { Market } from "../src/engine/config.ts";
 
 const MARKERS = {
   ILS: ["₪", 'ש"ח', "ils", "nis", "שקל", "שקלים"],
@@ -151,4 +157,26 @@ test("commission-heavy text is recognised in both languages", () => {
   assert.equal(commissionHeavy("שכר בסיס ועמלות"), true);
   assert.equal(commissionHeavy("בונוס מכירות"), true);
   assert.equal(commissionHeavy("monthly salary 40,000 ₪"), false);
+});
+
+test("a US posting gets annual USD pay and a canonical US city", () => {
+  const usMarket = parse(
+    readFileSync(join(templatesDir(), "market.us.yaml"), "utf8"),
+  ) as unknown as Market;
+  const job = buildJob(
+    {
+      source: "test",
+      company: "Acme",
+      title: "Engineering Manager",
+      url: "https://example.com/1",
+      locations: ["San Francisco, CA"],
+      description: "Base salary: $180,000.",
+    },
+    usMarket,
+  );
+  assert.equal(job.country, "US");
+  assert.deepEqual(job.locations, ["San Francisco Bay Area"]);
+  assert.equal(job.comp?.currency, "USD");
+  assert.equal(job.comp?.period, "year");
+  assert.equal(job.comp?.amount, 180_000);
 });

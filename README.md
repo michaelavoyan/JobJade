@@ -29,7 +29,7 @@ and explained. No keyword lists to maintain, no filters to tune.
 | | Step | What happens |
 |---|---|---|
 | 1 | **Plan** | The model reads the CV and decides the field, the tracks, the roles to exclude and the queries. The plan is reused until the CV or the market changes. |
-| 2 | **Find companies** | One explicit scan searches every city in the market against eight ATS platforms, plus the public directory for Israel. No jobs are fetched or scored. It runs again only when you refresh it. |
+| 2 | **Find companies** | One explicit scan searches every city in the market against eight ATS platforms, plus the public company lists for Israel and the United States. No jobs are fetched or scored. It runs again only when you refresh it. |
 | 3 | **Fetch** | **Find jobs** reads every company in the list, whatever its current titles. Nothing is dropped by a title rule. |
 | 4 | **Score** | A deterministic prefilter drops wrong-country, excluded-title, clearance/citizenship-required, duplicate and below-floor postings first (each with a recorded reason). Every survivor goes to the model, 0–100 against your profile, with reasons in plain words. A score of 0 means "not for this candidate": stored, never shown. Everything above 0 is listed, best first. Cards flow in three columns on desktop, under the form once it ends; search, min fit and Remote only stay in the address bar. |
 | 5 | **Learn** | Your **Applied** and **Skip** decisions become calibration: the next run is scored against your own choices. |
@@ -174,8 +174,8 @@ npm run test:web  # the site in a real browser
 ```
 
 > **Status: early prototype.** Built for one person and a hi-tech job search in
-> Israel. The design anticipates more markets and fields; the interface and
-> scoring will change. Issues and pull requests are welcome.
+> Israel and the United States. The design anticipates more markets and fields;
+> the interface and scoring will change. Issues and pull requests are welcome.
 
 ## Support <img src="docs/heart.svg" width="24" height="24" alt="" />
 
