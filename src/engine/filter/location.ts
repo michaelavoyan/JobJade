@@ -14,7 +14,10 @@ export function locationsInMarket(locations: string[], market: Market): boolean 
   const places = locations.map(norm).filter(Boolean);
   if (!places.length) return false;
 
-  const names = (market.country_names ?? []).map(norm).filter(Boolean);
+  const names = [
+    ...(market.country_names ?? []),
+    ...(market.region_names ?? []),
+  ].map(norm).filter(Boolean);
   const cities = new Set<string>();
   for (const [alias, canonical] of Object.entries(market.city_aliases ?? {})) {
     if (alias) cities.add(norm(alias));

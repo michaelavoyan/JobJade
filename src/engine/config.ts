@@ -88,6 +88,11 @@ export interface Market {
   adzuna_country?: string;
   /** How this country is written in postings. */
   country_names: string[];
+  /** Full region/state names accepted as being in this market. */
+  region_names?: string[];
+  /** Explicit cities used for search discovery, keeping it bounded while
+   *  city_aliases can cover more places for location matching. */
+  discovery_cities?: string[];
   /** Regions that mean "remote, but not for candidates in this market".
    *  A remote posting whose location names one of these is dropped. */
   remote_deny_regions: string[];
@@ -294,6 +299,8 @@ export function loadMarket(): Market {
   m.currency_markers = m.currency_markers ?? {};
   m.remote_deny_regions = m.remote_deny_regions ?? [];
   m.country_names = m.country_names ?? [];
+  m.region_names = m.region_names ?? [];
+  if (!Array.isArray(m.discovery_cities)) m.discovery_cities = undefined;
   return m;
 }
 

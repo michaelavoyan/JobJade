@@ -200,6 +200,9 @@ export async function search(query: string): Promise<string[]> {
 
 /** The cities a market actually names, used by both discovery paths. */
 export function marketCities(market: Market): string[] {
+  if (market.discovery_cities?.length) {
+    return [...new Set(market.discovery_cities.filter((v) => v.length > 2))];
+  }
   return [
     ...new Set(
       Object.values(market.city_aliases ?? {}).filter(

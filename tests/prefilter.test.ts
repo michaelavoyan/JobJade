@@ -216,3 +216,16 @@ test("a US annual pay floor is compared monthly", () => {
   assert.deepEqual(result.keep.map((entry) => entry.id), ["high"]);
   assert.equal(result.rejected[0].reason, "below-pay-floor");
 });
+
+test("US state names and expanded cities are recognized without matching foreign state codes", () => {
+  const { keep, rejected } = prefilterJobs(
+    [
+      job({ id: "houston", country: "US", company: "HoustonCo", locations: ["Houston, TX"] }),
+      job({ id: "lubbock", country: "US", company: "LubbockCo", locations: ["Lubbock, Texas"] }),
+      job({ id: "berlin", country: "US", company: "BerlinCo", locations: ["Berlin, DE"] }),
+    ],
+    { ...context, market: usMarket },
+  );
+  assert.deepEqual(keep.map((entry) => entry.id).sort(), ["houston", "lubbock"]);
+  assert.equal(rejected[0].reason, "other-country");
+});
