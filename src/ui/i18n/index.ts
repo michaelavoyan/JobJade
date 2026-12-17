@@ -14,14 +14,32 @@ export const LOCALE_META: Record<Locale, { flag: string; name: string; short: st
   ru: { flag: "🇷🇺", name: "Русский", short: "RU" },
 };
 
-function storedLocale(): Locale {
-  try {
-    const value = readLocal(KEY);
-    if (value === "en" || value === "he" || value === "ru") return value;
-  } catch {
-    /* private mode */
+/** First supported browser language; everything unsupported falls back to English. */
+export function localeFromLanguages(languages: readonly string[]): Locale {
+  for (const raw of languages) {
+    const primary = String(raw).toLowerCase().split(/[-_]/)[0];
+    if (primary === "he" || primary === "iw") return "he";
+    if (primary === "ru") return "ru";
+    if (primary === "en") return "en";
   }
   return "en";
+}
+
+function browserLanguages(): readonly string[] {
+  if (typeof navigator === "undefined") return [];
+  const list = navigator.languages;
+  if (list && list.length) return list;
+  return navigator.language ? [navigator.language] : [];
+}
+
+/**
+ * An explicit picker choice wins. Otherwise follow the system/browser language
+ * without writing that inferred value back as a stored preference.
+ */
+export function detectLocale(): Locale {
+  const value = readLocal(KEY);
+  if (value === "en" || value === "he" || value === "ru") return value;
+  return localeFromLanguages(browserLanguages());
 }
 
 function applyLocale(locale: Locale): void {
@@ -49,7 +67,7 @@ interface LocaleStore {
   setLocale: (locale: Locale) => void;
 }
 
-const initial = storedLocale();
+const initial = detectLocale();
 applyLocale(initial);
 
 export const useLocaleStore = create<LocaleStore>((set) => ({

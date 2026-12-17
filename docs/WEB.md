@@ -241,8 +241,13 @@ browser's `fetch` and `EventSource` are bridged to that worker in
 
 ## Languages
 
-The header language picker shows flags and native names for English (default),
-Hebrew and Russian (`jobjade.locale.v1` in `localStorage`). Hebrew switches
+The app starts in the first supported browser language from `navigator.languages`
+(`en`, `he`/`iw`, `ru`; anything else falls back to English) when no explicit
+choice is stored. Picking a language in the header stores `jobjade.locale.v1` in
+`localStorage`, which always wins on later visits; the detected language is not
+written back, so an unset user keeps following the system language. The header
+language picker shows flags and native names for English, Hebrew and Russian.
+Hebrew switches
 `<html>` to `dir="rtl" lang="he"`; Russian uses `lang="ru"`. Translations live
 in `src/ui/i18n/` with placeholders preserved; raw postings, company names and
 model reasons stay in their source language. The public site's `/he/` and
