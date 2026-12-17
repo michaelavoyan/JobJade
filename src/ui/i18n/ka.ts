@@ -232,6 +232,7 @@ export const ka: Record<string, string> = {
   "Understanding your experience": "თქვენი გამოცდილების გაანალიზება",
   "Undo": "გაუქმება",
   "United States": "აშშ",
+  "United States (coming soon)": "აშშ (მალე)",
   "Voluntary support": "ნებაყოფლობითი მხარდაჭერა",
   "What": "რა",
   "What happens next": "რა მოხდება შემდეგ",

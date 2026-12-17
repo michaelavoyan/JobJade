@@ -232,6 +232,7 @@ export const ru: Record<string, string> = {
   "Understanding your experience": "Анализ вашего опыта",
   "Undo": "Отменить",
   "United States": "США",
+  "United States (coming soon)": "США (скоро)",
   "Voluntary support": "Добровольная поддержка",
   "What": "Что",
   "What happens next": "Что будет дальше",

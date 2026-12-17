@@ -1,9 +1,9 @@
 {
   "name": "jobjade",
-  "version": "0.9.14",
+  "version": "0.9.15",
   "private": true,
   "type": "module",
-  "description": "JobJade — personal job-search agent: ingest postings, filter, score against a profile, emit a digest.",
+  "description": "JobJade \u2014 personal job-search agent: ingest postings, filter, score against a profile, emit a digest.",
   "engines": {
     "node": ">=24"
   },

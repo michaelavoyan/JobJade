@@ -60,10 +60,10 @@ export function MarketStep() {
         : "";
   const marketLabel = (code: string) =>
     code === "il" ? t("Israel") : code === "us" ? t("United States") : label(code);
-  const markets = (state.data?.markets ?? []).filter(
-    (code) => code !== "us" || debug || code === current,
-  );
-  const enabled = markets.filter((code) => !(code === "us" && !debug));
+  const markets = state.data?.markets ?? [];
+  const enabled = markets.filter((code) => code !== "us" || debug);
+  const optionLabel = (code: string) =>
+    code === "us" && !debug ? t("United States (coming soon)") : marketLabel(code);
   const selected = markets.includes(value) ? value : current;
   const selectedLabel = selected ? marketLabel(selected) : t("Country");
 
@@ -157,7 +157,7 @@ export function MarketStep() {
                     className={"market-option" + (active ? " active" : "")}
                     onClick={() => choose(code)}
                   >
-                    <span>{marketLabel(code)}</span>
+                    <span>{optionLabel(code)}</span>
                     {active ? (
                       <span className="market-check" aria-hidden="true">
                         ✓

@@ -112,13 +112,16 @@ test("the country dropdown offers the configured markets and selects the active 
   expect(screen.getByText("ILS · salaries per month")).toBeTruthy();
 });
 
-test("the US market is hidden unless owner diagnostics are on", async () => {
+test("the US market is disabled and marked coming soon unless owner diagnostics are on", async () => {
   fakeServer();
   renderWithClient(<App />, { debug: false });
   const button = await screen.findByLabelText("Country");
   fireEvent.click(button);
-  expect(within(screen.getByRole("listbox", { name: "Country" })).getAllByRole("option")).toHaveLength(1);
-  expect(screen.queryByText("United States")).toBeNull();
+  const options = within(screen.getByRole("listbox", { name: "Country" })).getAllByRole("option");
+  expect(options).toHaveLength(2);
+  expect(options[0].textContent).toContain("Israel");
+  expect(options[1].textContent).toContain("United States (coming soon)");
+  expect((options[1] as HTMLButtonElement).disabled).toBe(true);
 });
 
 test("a debug user can switch to the US market", async () => {
