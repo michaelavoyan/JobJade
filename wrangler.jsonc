@@ -29,6 +29,11 @@
   "r2_buckets": [
     { "binding": "COMPANIES", "bucket_name": "jobjade-companies" }
   ],
+  // Anonymous aggregate funnel events (Workers Analytics Engine, free tier).
+  // The dataset is created on the first write after deploy.
+  "analytics_engine_datasets": [
+    { "binding": "ANALYTICS", "dataset": "jobjade_events" }
+  ],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RunLimit"] }],
   "assets": {
     "directory": "./dist/web",

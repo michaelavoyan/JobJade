@@ -47,6 +47,8 @@ jobs:
           SUPPORT_URL: ${{ vars.SUPPORT_URL }}
           TIP_URL: ${{ vars.TIP_URL }}
           INDEX_PUBLIC_KEY: ${{ vars.INDEX_PUBLIC_KEY }}
+          ANALYTICS_ON: ${{ vars.ANALYTICS_ON }}
+          ANALYTICS_TOKEN: ${{ vars.ANALYTICS_TOKEN }}
 
       - name: Deploy the site
         env:

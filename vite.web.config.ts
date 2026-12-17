@@ -36,6 +36,8 @@ export default defineConfig(({ mode }) => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
   const raw = process.env.IS_SETTINGS_ON ?? env.IS_SETTINGS_ON;
   const value = raw?.toLowerCase();
+  const analyticsOn = (process.env.ANALYTICS_ON ?? env.ANALYTICS_ON ?? "").trim().toLowerCase() === "true";
+  const analyticsToken = (process.env.ANALYTICS_TOKEN ?? env.ANALYTICS_TOKEN ?? "").trim();
   if (value !== "true" && value !== "false") {
     throw new Error(
       "IS_SETTINGS_ON must be set to true or false. " +
@@ -56,6 +58,8 @@ export default defineConfig(({ mode }) => {
     __SUPPORT_URL__: JSON.stringify(process.env.SUPPORT_URL ?? env.SUPPORT_URL ?? ""),
     __TIP_URL__: JSON.stringify(process.env.TIP_URL ?? env.TIP_URL ?? ""),
     __INDEX_PUBLIC_KEY__: JSON.stringify(process.env.INDEX_PUBLIC_KEY ?? env.INDEX_PUBLIC_KEY ?? ""),
+    __ANALYTICS_ON__: JSON.stringify(analyticsOn),
+    __ANALYTICS_TOKEN__: JSON.stringify(analyticsToken),
   },
   resolve: {
     alias: {

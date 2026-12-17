@@ -194,10 +194,13 @@ nobody reads. Two places carry it:
   the model, search and public job-board/directory requests and when they
   happen, that Cloudflare processes
   request metadata and may set a security cookie during a bot challenge, that
-  there are no advertising or analytics cookies, provider
-  retention, the user rights, that clearing site data deletes
-  everything, and — in owner mode — that the site supplies the keys through a
-  proxy and pays for the requests.
+  there are no advertising or tracking cookies, that optional cookieless
+  analytics counts page views and anonymous aggregate funnel events without
+  CV/job content or user identifiers, provider retention, the user rights, that
+  clearing site data deletes everything, and — in owner mode — that the site
+  supplies the keys through a proxy and pays for the requests. The optional
+  analytics build flags and free Cloudflare tooling are documented in
+  [`ANALYTICS.md`](./ANALYTICS.md).
 
 The dialog lives in `src/ui/components/Privacy.tsx`; the owner-mode sentence is
 rendered only when `settingsOn` is false. The static `/privacy/` and `/terms/`
@@ -327,6 +330,7 @@ again.
 
 - clearing site data deletes everything
 - browser quota and eviction vary; keep an export
-- API keys are readable by any script on the origin; the site loads no
-  third-party scripts, but an XSS would expose them
+- API keys are readable by any script on the origin; when analytics is enabled
+  the only third-party script is Cloudflare's cookieless Web Analytics beacon,
+  but an XSS would still expose keys
 - no cross-device sync

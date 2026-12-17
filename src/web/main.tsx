@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import App from "../ui/App.tsx";
 import { useDebugStore } from "../ui/state/debug.ts";
 import { initTheme } from "../ui/theme.ts";
+import { initAnalytics } from "../ui/analytics.ts";
 import { createQueryClient } from "../ui/state/queries.ts";
 import { APP_VERSION, SETTINGS_ON, SUPPORT_URL, TIP_URL } from "./build.ts";
 import { installBridge } from "./bridge.ts";
@@ -30,6 +31,7 @@ async function loadDebug(): Promise<void> {
 }
 void loadDebug();
 initTheme();
+initAnalytics(SETTINGS_ON ? "byok" : "owner");
 
 createRoot(container).render(
   <StrictMode>

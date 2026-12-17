@@ -18,19 +18,26 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, "dist", "web");
 const PUBLIC = join(ROOT, "src", "web", "public");
 
-/** Match Vite's loadEnv for the one build-time flag the legal page needs. */
-function ownerModeFromEnv(): boolean {
-  let raw = process.env.IS_SETTINGS_ON;
-  if (!raw) {
-    try {
-      const env = readFileSync(join(ROOT, ".env"), "utf8");
-      const match = /^\s*IS_SETTINGS_ON\s*=\s*["']?([^"'\r\n#]+)/m.exec(env);
-      raw = match?.[1];
-    } catch {
-      /* no .env: default to per-user mode */
-    }
+/** Match Vite's loadEnv for build-time flags used by the static pages. */
+function envValue(name: string): string {
+  const direct = process.env[name];
+  if (direct !== undefined) return direct;
+  try {
+    const env = readFileSync(join(ROOT, ".env"), "utf8");
+    const match = new RegExp(`^\\s*${name}\\s*=\\s*["']?([^"'\\r\\n#]+)`, "m").exec(env);
+    return match?.[1] ?? "";
+  } catch {
+    return "";
   }
-  return raw?.trim().toLowerCase() === "false";
+}
+
+function ownerModeFromEnv(): boolean {
+  return envValue("IS_SETTINGS_ON").trim().toLowerCase() === "false";
+}
+
+function analyticsTokenFromEnv(): string {
+  if (envValue("ANALYTICS_ON").trim().toLowerCase() !== "true") return "";
+  return envValue("ANALYTICS_TOKEN").trim();
 }
 
 function write(relative: string, content: string): void {
@@ -51,9 +58,11 @@ if (existsSync(PUBLIC)) cpSync(PUBLIC, OUT, { recursive: true });
 const lastModified = new Date().toISOString().slice(0, 10);
 const assetVersion = (file: string): string =>
   createHash("sha256").update(readFileSync(join(PUBLIC, file))).digest("hex").slice(0, 10);
+const analyticsToken = analyticsTokenFromEnv();
 const assets = {
   css: `/site.css?v=${assetVersion("site.css")}`,
   theme: `/theme.js?v=${assetVersion("theme.js")}`,
+  ...(analyticsToken ? { analytics: analyticsToken } : {}),
 };
 const pages = seoPages({ ownerMode: ownerModeFromEnv(), lastModified });
 for (const page of pages) {

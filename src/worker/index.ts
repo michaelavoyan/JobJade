@@ -5,6 +5,7 @@ import {
   isStaticRoute,
   staticPathRedirect,
 } from "../shared/seo-routes.ts";
+import { parseAnalyticsPayload } from "../shared/analytics.ts";
 
 /**
  * The only server in the local-first design: a key proxy for owner mode.
@@ -48,6 +49,12 @@ export interface Env {
   /** Owner-funded requests per address per day; 0 disables the limit. */
   OWNER_LLM_DAILY?: string;
   OWNER_SEARCH_DAILY?: string;
+  /** Anonymous aggregate funnel events (Workers Analytics Engine, free tier). */
+  ANALYTICS?: AnalyticsDataset;
+}
+
+export interface AnalyticsDataset {
+  writeDataPoint(point: { blobs?: string[]; doubles?: number[]; indexes?: string[] }): void;
 }
 
 /** An address as a number, or null when it is not one. */
@@ -407,6 +414,57 @@ async function ats(request: Request): Promise<Response> {
   }
 }
 
+const ANALYTICS_MAX_BODY = 512;
+const ANALYTICS_LIMIT_PER_MINUTE = 60;
+const analyticsBuckets = new Map<string, { count: number; resetAt: number }>();
+
+/** Per-isolate burst control; the key is never stored or logged. */
+function analyticsAllowed(ip: string, now = Date.now()): boolean {
+  if (!ip) return true;
+  if (analyticsBuckets.size > 5000) analyticsBuckets.clear();
+  const bucket = analyticsBuckets.get(ip);
+  if (!bucket || bucket.resetAt <= now) {
+    analyticsBuckets.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (bucket.count >= ANALYTICS_LIMIT_PER_MINUTE) return false;
+  bucket.count += 1;
+  return true;
+}
+
+/**
+ * Store one anonymous aggregate event. Only the shared allowlist is accepted;
+ * free-form text, unknown fields and cross-origin posts are rejected.
+ */
+async function analyticsEvent(request: Request, env: Env, url: URL): Promise<Response> {
+  if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
+  const origin = request.headers.get("origin");
+  if (origin && origin !== url.origin) return json({ error: "forbidden" }, 403);
+  const type = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (type !== "application/json") return json({ error: "body must be JSON" }, 415);
+  const ip = request.headers.get("cf-connecting-ip")?.trim() ?? "";
+  if (!analyticsAllowed(ip)) return json({ error: "too many events" }, 429);
+  const body = await request.text();
+  if (body.length > ANALYTICS_MAX_BODY) return json({ error: "body too large" }, 413);
+  let value: unknown;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    return json({ error: "body must be JSON" }, 400);
+  }
+  const payload = parseAnalyticsPayload(value);
+  if (!payload) return json({ error: "invalid event" }, 400);
+  env.ANALYTICS?.writeDataPoint({
+    blobs: [payload.event, payload.locale ?? "", payload.mode ?? "", payload.result ?? ""],
+    doubles: [1],
+    indexes: [payload.event],
+  });
+  return new Response(null, {
+    status: 204,
+    headers: { "cache-control": "no-store" },
+  });
+}
+
 const CANONICAL_HOST = "jobjade.com";
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -512,6 +570,9 @@ export default {
       return Response.redirect(`${url.origin}${redirectPath}${url.search}`, 301);
     }
 
+    if (url.pathname === "/api/analytics") {
+      return apiResponse(await analyticsEvent(request, env, url));
+    }
     if (url.pathname === "/api/llm" || url.pathname === "/api/search") {
       if (request.method !== "POST") return apiResponse(json({ error: "method not allowed" }, 405));
       const kind = url.pathname === "/api/llm" ? "llm" : "search";

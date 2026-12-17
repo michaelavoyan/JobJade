@@ -156,6 +156,7 @@ with the rules in [`AGENTS.md`](AGENTS.md), enforced by `npm test`.
 | [`docs/LEARNING.md`](docs/LEARNING.md) | decisions → calibration → measurement |
 | [`docs/WEB.md`](docs/WEB.md) | the local-first site |
 | [`docs/SEO.md`](docs/SEO.md) | static public pages, metadata, drafts and launch checks |
+| [`docs/ANALYTICS.md`](docs/ANALYTICS.md) | free, cookieless analytics flags, events and queries |
 | [`docs/PROXY.md`](docs/PROXY.md) | owner mode and the diagnostics flag |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | why it is built this way |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | the plan for the run architecture, scoring, UI events and the company index |

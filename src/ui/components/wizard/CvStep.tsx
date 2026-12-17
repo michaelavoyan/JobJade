@@ -8,6 +8,7 @@ import { keys } from "../../state/queries.ts";
 import { useDebugStore } from "../../state/debug.ts";
 import { ProgressPanel } from "../ProgressPanel.tsx";
 import { useI18n } from "../../i18n/index.ts";
+import { trackEvent } from "../../analytics.ts";
 
 const ACCEPT = ".pdf,.docx,.md,.markdown";
 
@@ -37,7 +38,14 @@ export function CvStep() {
 
   const send = (file: File | undefined) => {
     if (!file || busy) return;
-    upload.mutate(file);
+    trackEvent("cv_upload_started");
+    upload.mutate(file, {
+      onSuccess: () => trackEvent("cv_upload_succeeded"),
+      onError: (error) =>
+        trackEvent("cv_upload_failed", {
+          result: (error as Error).name === "AbortError" ? "cancelled" : "error",
+        }),
+    });
   };
 
   const onDrop = (event: DragEvent) => {

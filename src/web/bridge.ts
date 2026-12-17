@@ -96,7 +96,9 @@ export function installBridge(instance: Worker): void {
 
   globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
-    if (!url.startsWith("/api/")) return realFetch(input, init);
+    // The page worker answers local data routes; analytics is a network event
+    // for the Cloudflare Worker endpoint, not local browser storage.
+    if (!url.startsWith("/api/") || url.startsWith("/api/analytics")) return realFetch(input, init);
 
     if (url === "/api/export") {
       const id = nextId();

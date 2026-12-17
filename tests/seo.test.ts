@@ -83,6 +83,10 @@ test("rendered pages can use content-versioned theme and stylesheet URLs", () =>
   const notFound = renderNotFoundPage(assets);
   assert.ok(notFound.includes('<script src="/theme.js?v=abc123"></script>'));
   assert.ok(notFound.includes('<link rel="stylesheet" href="/site.css?v=abc123">'));
+  const withAnalytics = renderSeoPage(SEO_PAGES[0], { ...assets, analytics: "site-token" });
+  assert.ok(withAnalytics.includes('<meta name="jobjade-analytics-token" content="site-token">'));
+  const plain = renderSeoPage(SEO_PAGES[0], assets);
+  assert.ok(!plain.includes("jobjade-analytics-token"), "analytics stays off unless configured");
 });
 
 test("the static language menu matches the app picker: flag, code, caret and native names", () => {
