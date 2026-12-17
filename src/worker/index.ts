@@ -547,12 +547,16 @@ async function serveApp(url: URL, env: Env, request: Request): Promise<Response>
     });
   }
   const previewCrawler = PREVIEW_CRAWLER.test(request.headers.get("user-agent") ?? "");
-  return withHeaders(response, {
+  const result = withHeaders(response, {
     ...SECURITY_HEADERS,
     ...APP_ISOLATION_HEADERS,
     ...(previewCrawler ? {} : NOINDEX_HEADERS),
     "Cache-Control": "public, max-age=0, must-revalidate",
   });
+  // `_headers` adds X-Robots-Tag to the asset response itself; strip it for
+  // social preview crawlers instead of only skipping our header.
+  if (previewCrawler) result.headers.delete("x-robots-tag");
+  return result;
 }
 
 export default {
