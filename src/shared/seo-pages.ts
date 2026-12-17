@@ -129,7 +129,7 @@ const HOW_IT_WORKS_BODY = `
     </li>
     <li>
       <h3>3. Fetch and score postings</h3>
-      <p>Find jobs reads the open postings from the saved companies. A deterministic prefilter drops wrong-country roles, plan exclusions, duplicates and below-floor pay, recording a reason in the rejects list. Every survivor is scored 0–100 against your CV and tracks by the model, with plain-language reasons. Zero means “not for this candidate” and is stored but never shown; everything above zero appears best first. Results stream in as batches complete.</p>
+      <p>Find jobs reads the open postings from the saved companies. A deterministic prefilter drops wrong-country roles, plan exclusions, duplicates, clearance or citizenship requirements and below-floor pay, recording a reason in the rejects list. Every survivor is scored 0–100 against your CV and tracks by the model, with plain-language reasons. Zero means “not for this candidate” and is stored but never shown; everything above zero appears best first. Results stream in as batches complete.</p>
     </li>
     <li>
       <h3>4. Learn from your decisions</h3>
@@ -413,7 +413,7 @@ const CV_GUIDE_BODY = `
   <p>This is why there is no shipped field catalog or keyword list to maintain in the interface. The adapters and safety limits are code; the target is the model's answer about your CV.</p>
 
   <h2 id="prefilter-title">A deterministic prefilter with recorded reasons</h2>
-  <p>Before any model call, a small set of rules drops postings that are clearly not for this search: wrong country, title excluded by the plan, duplicate postings, and below-floor pay where a floor exists. Each dropped posting is recorded with its reason so the funnel is visible in diagnostics. The prefilter is deliberately narrow; it does not decide whether a plausible posting is a good fit.</p>
+  <p>Before any model call, a small set of rules drops postings that are clearly not for this search: wrong country, title excluded by the plan, duplicate postings, clearance or citizenship requirements, and below-floor pay where a floor exists. Each dropped posting is recorded with its reason so the funnel is visible in diagnostics. The prefilter is deliberately narrow; it does not decide whether a plausible posting is a good fit.</p>
 
   <h2 id="score-title">Model scoring, 0–100</h2>
   <p>Every posting that survives the prefilter is sent to the model with your profile and the active tracks. The model returns a 0–100 fit score per track with reasons in plain words. Zero means “not for this candidate”: it is stored but never shown. A failed score is never turned into a zero because that would look like a confident verdict. Everything above zero is listed best first, with cards flowing into columns on desktop.</p>

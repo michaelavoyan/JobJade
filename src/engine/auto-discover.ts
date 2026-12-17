@@ -48,6 +48,9 @@ export async function discoverBeforeRun(
   market: Market,
   now: Date = new Date(),
 ): Promise<AutoDiscoverResult | null> {
+  // US discovery uses the public Wikipedia company categories in the market
+  // scan, not the metered city x ATS search sweep.
+  if (market.country === "US") return null;
   const boards = listBoards(db, false);
   if (!searchConfigured()) return null;
 

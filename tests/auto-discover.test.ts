@@ -11,9 +11,9 @@ import { configDir, setConfigDir, templatesDir } from "../src/engine/util.ts";
 import { savePlan } from "../src/engine/plan.ts";
 
 /** A config directory with a profile and a legacy track the matcher can read. */
-function configDirWithProfile(prefix: string): string {
+function configDirWithProfile(prefix: string, marketFile = "market.il.yaml"): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
-  writeFileSync(join(dir, "market.yaml"), readFileSync(join(templatesDir(), "market.il.yaml"), "utf8"));
+  writeFileSync(join(dir, "market.yaml"), readFileSync(join(templatesDir(), marketFile), "utf8"));
   writeFileSync(
     join(dir, "profile.yaml"),
     [
@@ -79,6 +79,19 @@ test("without a search key there is no discovery", async () => {
     setConfigDir(before);
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("US discovery uses the public company seed, not the search sweep", async () => {
+  const dir = configDirWithProfile("jobjade-auto-us-", "market.us.yaml");
+  let searches = 0;
+  await withSearch(dir, () => {
+    searches++;
+    return { organic: [] };
+  }, async () => {
+    const db = open(":memory:");
+    assert.equal(await discoverBeforeRun(db, loadMarket()), null);
+  });
+  assert.equal(searches, 0, "a US scan never spends search quota");
 });
 
 test("every run searches, whatever the directory holds", async () => {

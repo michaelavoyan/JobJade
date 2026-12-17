@@ -39,8 +39,18 @@ export function locationsInMarket(locations: string[], market: Market): boolean 
  * locations decide. An explicit foreign country on an imported/external job
  * still excludes it.
  */
+function remoteRegionDenied(locations: string[], market: Market): boolean {
+  const text = locations.map(norm).join(" ");
+  if (!text) return false;
+  // Worldwide / anywhere overrides a regional restriction.
+  if (/\b(?:worldwide|anywhere|global)\b/.test(text)) return false;
+  return (market.remote_deny_regions ?? []).some(
+    (region) => Boolean(region) && text.includes(norm(region)),
+  );
+}
+
 export function jobAllowedInMarket(job: Job, market: Market): boolean {
-  if (job.remote) return true;
+  if (job.remote) return !remoteRegionDenied(job.locations, market);
   if (
     job.country &&
     market.country &&
