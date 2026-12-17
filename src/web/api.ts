@@ -48,6 +48,8 @@ import { marketEligibility } from "../engine/filter/location.ts";
 import { initConfig } from "../engine/setup.ts";
 import { loadPlan, plannedProfile } from "../engine/plan.ts";
 import { clearLocalData } from "./reset.ts";
+import { APP_VERSION, SENTRY_DSN } from "./build.ts";
+import { captureSentryError } from "../shared/sentry.ts";
 import type {
   JobsResponse,
   MarketSummary,
@@ -222,6 +224,11 @@ export class Backend {
       setMeta(this.db, "index.at", index.builtAt);
       return { status: 200, body: { boards: index.boards.length, builtAt: index.builtAt } };
     } catch (error) {
+      await captureSentryError(
+        { dsn: SENTRY_DSN, release: APP_VERSION },
+        error,
+        { source: "web-worker", operation: "sync-companies" },
+      );
       return { status: 200, body: { boards: 0, reason: (error as Error).message } };
     }
   }
@@ -537,6 +544,13 @@ export class Backend {
       // A stop is not a failure: the page distinguishes the two.
       const cancelled = this.active?.signal.aborted === true;
       const message = cancelled ? "cancelled" : (error as Error).message;
+      if (!cancelled) {
+        await captureSentryError(
+          { dsn: SENTRY_DSN, release: APP_VERSION },
+          error,
+          { source: "web-worker", operation: `run:${action}`, route: parsed.pathname },
+        );
+      }
       emit("log", { text: `run ${cancelled ? "stopped" : "failed"}: ${message}\n` });
       emit("done", { code: 1, summary: null, error: message });
     } finally {
@@ -553,6 +567,11 @@ export class Backend {
     let configError: string | null = null;
     const noteConfigError = (error: unknown) => {
       if (!configError) configError = (error as Error).message || String(error);
+      void captureSentryError(
+        { dsn: SENTRY_DSN, release: APP_VERSION },
+        error,
+        { source: "web-worker", operation: "state-config" },
+      );
     };
     let fields: ReturnType<typeof fieldsWithTracks> = [];
     try {

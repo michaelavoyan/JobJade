@@ -60,6 +60,7 @@ export default defineConfig(({ mode }) => {
     __INDEX_PUBLIC_KEY__: JSON.stringify(process.env.INDEX_PUBLIC_KEY ?? env.INDEX_PUBLIC_KEY ?? ""),
     __ANALYTICS_ON__: JSON.stringify(analyticsOn),
     __ANALYTICS_TOKEN__: JSON.stringify(analyticsToken),
+    __SENTRY_DSN__: JSON.stringify((process.env.SENTRY_DSN ?? env.SENTRY_DSN ?? "").trim()),
   },
   resolve: {
     alias: {

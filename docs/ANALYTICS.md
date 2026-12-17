@@ -128,6 +128,22 @@ Column mapping: `blob1` event, `blob2` locale, `blob3` mode, `blob4` result.
 Free-tier limits apply to writes and read queries; keep dashboards and queries
 lean and do not poll in a tight loop.
 
+## Error reporting (Sentry)
+
+When repository variable `SENTRY_DSN` is set, browser, web-worker and Cloudflare
+Worker errors are sent to Sentry through its HTTP envelope endpoint without
+adding an SDK dependency. `SENTRY_DSN` is a public client DSN; it is passed to
+the web build as `__SENTRY_DSN__` and synced to the Worker as a secret.
+
+Only sanitized error type/message, parsed stack frames (URL queries stripped),
+release, environment and coarse context labels (`source`, `operation`, `phase`,
+`route`) are sent. Bearer tokens, JWTs, API-key patterns and email addresses
+are redacted before sending; CV text, job text, profiles, search queries and
+keys are never attached. User-cancelled/aborted errors are skipped.
+
+Leave `SENTRY_DSN` unset to disable all error reporting. The privacy notice
+(`src/shared/legal.ts` and translations) discloses this behavior.
+
 ## Verification checklist
 
 - `npm test` covers payload validation, unknown-field/PII rejection, origin and

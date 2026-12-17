@@ -6,6 +6,7 @@ import {
   staticPathRedirect,
 } from "../shared/seo-routes.ts";
 import { parseAnalyticsPayload } from "../shared/analytics.ts";
+import { captureSentryError } from "../shared/sentry.ts";
 
 /**
  * The only server in the local-first design: a key proxy for owner mode.
@@ -51,6 +52,8 @@ export interface Env {
   OWNER_SEARCH_DAILY?: string;
   /** Anonymous aggregate funnel events (Workers Analytics Engine, free tier). */
   ANALYTICS?: AnalyticsDataset;
+  /** Optional public Sentry DSN for Worker error reporting. */
+  SENTRY_DSN?: string;
 }
 
 export interface AnalyticsDataset {
@@ -281,6 +284,11 @@ async function llm(request: Request, env: Env): Promise<Response> {
       finishReason: data.choices?.[0]?.finish_reason,
     });
   } catch (error) {
+    await captureSentryError(
+      { dsn: env.SENTRY_DSN, environment: "production" },
+      error,
+      { source: "cloudflare-worker", operation: "llm", ...(provider ? { phase: provider } : {}) },
+    );
     return json({ error: (error as Error).message }, 502);
   }
 }
@@ -331,6 +339,11 @@ async function search(request: Request, env: Env): Promise<Response> {
 
     return json({ error: `unknown owner search provider "${provider}"` }, 503);
   } catch (error) {
+    await captureSentryError(
+      { dsn: env.SENTRY_DSN, environment: "production" },
+      error,
+      { source: "cloudflare-worker", operation: "search", ...(provider ? { phase: provider } : {}) },
+    );
     return json({ error: (error as Error).message }, 502);
   }
 }
@@ -381,7 +394,7 @@ function atsAllowed(hostname: string): boolean {
 }
 
 /** A narrow proxy for ATS hosts that send no CORS headers or need a header. */
-async function ats(request: Request): Promise<Response> {
+async function ats(request: Request, env: Env): Promise<Response> {
   const target = new URL(request.url).searchParams.get("url") ?? "";
   let url: URL;
   try {
@@ -417,6 +430,11 @@ async function ats(request: Request): Promise<Response> {
     if (retryAfter) out["retry-after"] = retryAfter;
     return new Response(await res.text(), { status: res.status, headers: out });
   } catch (error) {
+    await captureSentryError(
+      { dsn: env.SENTRY_DSN, environment: "production" },
+      error,
+      { source: "cloudflare-worker", operation: "ats" },
+    );
     return json({ error: (error as Error).message }, 502);
   }
 }
@@ -566,8 +584,7 @@ async function serveApp(url: URL, env: Env, request: Request): Promise<Response>
   return result;
 }
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+async function handleFetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
     if (
@@ -610,7 +627,7 @@ export default {
       if (request.method !== "GET" && request.method !== "POST") {
         return apiResponse(json({ error: "method not allowed" }, 405));
       }
-      return apiResponse(await ats(request));
+      return apiResponse(await ats(request, env));
     }
     if (isApiPath(url.pathname)) {
       return apiResponse(json({ error: "not found" }, 404));
@@ -650,6 +667,20 @@ export default {
       ...(url.pathname.startsWith("/assets/") ? APP_ISOLATION_HEADERS : {}),
       "Cache-Control": cache,
     });
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    try {
+      return await handleFetch(request, env);
+    } catch (error) {
+      await captureSentryError(
+        { dsn: env.SENTRY_DSN, environment: "production" },
+        error,
+        { source: "cloudflare-worker", operation: "fetch", route: new URL(request.url).pathname },
+      );
+      return apiResponse(json({ error: "internal error" }, 500));
+    }
   },
 };
 

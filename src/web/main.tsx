@@ -6,8 +6,9 @@ import { useDebugStore } from "../ui/state/debug.ts";
 import { initTheme } from "../ui/theme.ts";
 import { initAnalytics } from "../ui/analytics.ts";
 import { createQueryClient } from "../ui/state/queries.ts";
-import { APP_VERSION, SETTINGS_ON, SUPPORT_URL, TIP_URL } from "./build.ts";
+import { APP_VERSION, SENTRY_DSN, SETTINGS_ON, SUPPORT_URL, TIP_URL } from "./build.ts";
 import { installBridge } from "./bridge.ts";
+import { installSentryErrorHandlers } from "../shared/sentry.ts";
 import "../ui/styles.css";
 
 const container = document.getElementById("root");
@@ -15,6 +16,12 @@ if (!container) throw new Error("#root is missing");
 
 const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 installBridge(worker);
+installSentryErrorHandlers({
+  dsn: SENTRY_DSN,
+  release: APP_VERSION,
+  environment: import.meta.env.PROD ? "production" : "development",
+  source: "browser",
+});
 
 // The Worker owns the flag and decides by address; a missing route or a failed
 // request leaves diagnostics off. There is no client-side override: an address
