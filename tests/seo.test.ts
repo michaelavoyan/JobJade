@@ -96,12 +96,13 @@ test("the static language menu matches the app picker: flag, code, caret and nat
   assert.ok(page.includes('<span class="lang-flag" aria-hidden="true">🇺🇸</span>'));
   assert.ok(page.includes('<span class="lang-code" aria-hidden="true">EN</span>'));
   assert.ok(page.includes('<span class="lang-caret" aria-hidden="true">▾</span>'));
-  for (const name of ["English", "עברית", "Русский"]) {
+  for (const name of ["English", "עברית", "Русский", "ქართული"]) {
     assert.ok(page.includes(`<span>${name}</span>`), `language option: ${name}`);
   }
   assert.ok(page.includes('href="/" hreflang="en" lang="en" aria-current="page"'));
   assert.ok(page.includes('href="/he/" hreflang="he" lang="he"'));
   assert.ok(page.includes('href="/ru/" hreflang="ru" lang="ru"'));
+  assert.ok(page.includes('href="/ka/" hreflang="ka" lang="ka"'));
 
   const he = renderSeoPage(SEO_PAGES.find((page) => page.path === "/he/")!);
   assert.ok(he.includes('class="lang-button" aria-label="שפה: עברית"'));
@@ -111,6 +112,11 @@ test("the static language menu matches the app picker: flag, code, caret and nat
   const ru = renderSeoPage(SEO_PAGES.find((page) => page.path === "/ru/")!);
   assert.ok(ru.includes('class="lang-button" aria-label="Язык: Русский"'));
   assert.ok(ru.includes('<span class="lang-code" aria-hidden="true">RU</span>'));
+
+  const ka = renderSeoPage(SEO_PAGES.find((page) => page.path === "/ka/")!);
+  assert.ok(ka.includes('class="lang-button" aria-label="ენა: ქართული"'));
+  assert.ok(ka.includes('<span class="lang-code" aria-hidden="true">KA</span>'));
+  assert.ok(ka.includes('href="/ka/" hreflang="ka" lang="ka" aria-current="page"'));
 });
 
 test("every static page offers the same System, Light and Dark theme picker as the app", () => {
@@ -184,6 +190,8 @@ test("unreviewed translated drafts are noindex and excluded from the sitemap", (
   assert.match(he, /<html lang="he" dir="rtl">/);
   const ru = renderSeoPage(drafts.find((page) => page.locale === "ru")!);
   assert.match(ru, /<html lang="ru" dir="ltr">/);
+  const ka = renderSeoPage(drafts.find((page) => page.locale === "ka")!);
+  assert.match(ka, /<html lang="ka" dir="ltr">/);
 
   const sitemap = renderSitemap();
   for (const page of drafts) assert.ok(!sitemap.includes(page.path), `${page.path} not in sitemap`);
@@ -216,6 +224,7 @@ test("output paths map directories to index.html", () => {
   assert.equal(outputPathForPage("/"), "index.html");
   assert.equal(outputPathForPage("/guides/ai-job-search/"), "guides/ai-job-search/index.html");
   assert.equal(outputPathForPage("/he/"), "he/index.html");
+  assert.equal(outputPathForPage("/ka/"), "ka/index.html");
 });
 
 test("canonical redirects cover trailing slashes, index files and the app", () => {
@@ -227,6 +236,7 @@ test("canonical redirects cover trailing slashes, index files and the app", () =
   assert.equal(staticPathRedirect("/how-it-works"), "/how-it-works/");
   assert.equal(staticPathRedirect("/guides"), "/guides/");
   assert.equal(staticPathRedirect("/he"), "/he/");
+  assert.equal(staticPathRedirect("/ka"), "/ka/");
   assert.equal(staticPathRedirect("/how-it-works/"), null);
   assert.equal(staticPathRedirect("/unknown"), null);
   assert.equal(staticPathRedirect("/guides/ai-job-search/extra"), null);

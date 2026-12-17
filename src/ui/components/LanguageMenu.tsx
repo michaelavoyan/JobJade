@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LOCALE_META, useI18n, type Locale } from "../i18n/index.ts";
 
-const LOCALES: Locale[] = ["en", "he", "ru"];
+const LOCALES: Locale[] = ["en", "he", "ru", "ka"];
 
 export function LanguageMenu() {
   const { locale, setLocale, t } = useI18n();

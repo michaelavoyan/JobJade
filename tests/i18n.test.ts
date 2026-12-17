@@ -2,17 +2,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { he } from "../src/ui/i18n/he.ts";
 import { ru } from "../src/ui/i18n/ru.ts";
+import { ka } from "../src/ui/i18n/ka.ts";
 
-test("Hebrew and Russian dictionaries cover the same keys with placeholders intact", () => {
+test("Hebrew, Russian and Georgian dictionaries cover the same keys with placeholders intact", () => {
   assert.deepEqual(Object.keys(he), Object.keys(ru));
-  for (const [key, value] of Object.entries(he)) {
-    assert.ok(value.trim(), `empty Hebrew translation for ${key}`);
-    for (const placeholder of key.match(/\{\w+\}/g) ?? []) {
-      assert.ok(value.includes(placeholder), `Hebrew ${key} lost ${placeholder}`);
-      assert.ok(ru[key].includes(placeholder), `Russian ${key} lost ${placeholder}`);
+  assert.deepEqual(Object.keys(he), Object.keys(ka));
+  for (const [lang, dictionary] of [["Hebrew", he], ["Russian", ru], ["Georgian", ka]] as const) {
+    for (const [key, value] of Object.entries(dictionary)) {
+      assert.ok(value.trim(), `empty ${lang} translation for ${key}`);
+      for (const placeholder of key.match(/\{\w+\}/g) ?? []) {
+        assert.ok(value.includes(placeholder), `${lang} ${key} lost ${placeholder}`);
+      }
+      const extra = (value.match(/\{\w+\}/g) ?? []).filter((p) => !key.includes(p));
+      assert.deepEqual(extra, [], `${lang} ${key} has extra placeholders`);
     }
   }
-  for (const [key, value] of Object.entries(ru)) assert.ok(value.trim(), `empty Russian translation for ${key}`);
 });
 
 test("known literal mistranslations stay fixed", () => {
@@ -39,6 +43,8 @@ test("known literal mistranslations stay fixed", () => {
     [he, "Greenhouse", "חממה"],
     [he, "Remote", "שלט"],
     [he, "Search key", "מקש חיפוש"],
+    [ka, "Matches", "მატჩები"],
+    [ka, "Applied", "გამოყენებული"],
   ];
   for (const [dictionary, key, wrong] of regressions) {
     assert.notEqual(dictionary[key], wrong, `${key} regressed to ${wrong}`);

@@ -18,7 +18,7 @@ export const ANALYTICS_EVENTS = [
 
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
 
-export const ANALYTICS_LOCALES = ["en", "he", "ru"] as const;
+export const ANALYTICS_LOCALES = ["en", "he", "ru", "ka"] as const;
 export type AnalyticsLocale = (typeof ANALYTICS_LOCALES)[number];
 
 export const ANALYTICS_MODES = ["owner", "byok"] as const;

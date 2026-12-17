@@ -167,5 +167,5 @@ Expected: `/` is the app shell, carrying `X-Robots-Tag: noindex, nofollow`,
 `Cross-Origin-Embedder-Policy: require-corp` (SQLite in OPFS and its module
 worker need that isolation, or the app will not start); `/app` redirects 301 to
 `/`; static docs pages end in a slash and serve generated HTML without the app
-bundle; unknown URLs return HTTP 404; `/he/` and `/ru/` are `noindex` until
+bundle; unknown URLs return HTTP 404; `/he/`, `/ru/` and `/ka/` are `noindex` until
 native review; the sitemap lists only indexable docs pages and excludes `/`.

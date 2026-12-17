@@ -86,7 +86,7 @@ try {
   assert.equal(await landing.locator(".lang-button .lang-code").innerText(), "EN");
   await landing.locator(".lang-menu summary").click();
   assert.ok(await landing.locator(".lang-option").first().isVisible(), "language menu opens without JavaScript");
-  assert.equal(await landing.locator(".lang-option").count(), 3);
+  assert.equal(await landing.locator(".lang-option").count(), 4);
   await noJs.close();
 
   // Static docs pages share the app's theme preference key and offer System,
@@ -130,6 +130,7 @@ try {
   assert.ok(!sitemapText.includes("<loc>https://jobjade.com/</loc>"), "the app root is noindex");
   assert.ok(!sitemapText.includes("/app/"), "the old app path must not be in the sitemap");
   assert.ok(!sitemapText.includes("/he/"), "unreviewed drafts are not in the sitemap");
+  assert.ok(!sitemapText.includes("/ka/"), "unreviewed Georgian draft is not in the sitemap");
 
   const slash = await fetch(`${BASE}/how-it-works`, { redirect: "manual" });
   assert.equal(slash.status, 301);
@@ -160,6 +161,11 @@ try {
   const heHtml = await he.text();
   assert.match(heHtml, /<html lang="he" dir="rtl">/);
   assert.match(heHtml, /<meta name="robots" content="noindex,nofollow">/);
+  const ka = await fetch(`${BASE}/ka/`);
+  assert.equal(ka.status, 200);
+  const kaHtml = await ka.text();
+  assert.match(kaHtml, /<html lang="ka" dir="ltr">/);
+  assert.match(kaHtml, /<meta name="robots" content="noindex,nofollow">/);
 
   const PLAN = {
     field: {

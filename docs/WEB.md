@@ -254,22 +254,23 @@ browser's `fetch` and `EventSource` are bridged to that worker in
 ## Languages
 
 The app starts in the first supported browser language from `navigator.languages`
-(`en`, `he`/`iw`, `ru`; anything else falls back to English) when no explicit
-choice is stored. Picking a language in the header stores `jobjade.locale.v1` in
-`localStorage`, which always wins on later visits; the detected language is not
-written back, so an unset user keeps following the system language. The header
-language picker shows flags and native names for English, Hebrew and Russian.
-Hebrew switches
-`<html>` to `dir="rtl" lang="he"`; Russian uses `lang="ru"`. Translations live
-in `src/ui/i18n/` with placeholders preserved; raw postings, company names and
-model reasons stay in their source language. Hebrew and Russian UI copy is
-still draft copy pending native-speaker review; use the project-local
-`.opencode/skills/localization-he-ru` skill and its glossary/QA checklist before
-editing translations, and update its `review-status.md` after a review. The
-public site's `/he/` and `/ru/` landing drafts are `noindex` until a native
-speaker reviews them; the site switches language with a no-JavaScript
-`<details>` menu of links styled like the app picker, not an automatic
-redirect. Its header also has the shared System/Light/Dark theme picker.
+(`en`, `he`/`iw`, `ru`, `ka`; anything else falls back to English) when no
+explicit choice is stored. Picking a language in the header stores
+`jobjade.locale.v1` in `localStorage`, which always wins on later visits; the
+detected language is not written back, so an unset user keeps following the
+system language. The header language picker shows flags and native names for
+English, Hebrew, Russian and Georgian. Hebrew switches `<html>` to
+`dir="rtl" lang="he"`; Russian uses `lang="ru"` and Georgian uses `lang="ka"`
+(both LTR). Translations live in `src/ui/i18n/` with placeholders preserved;
+raw postings, company names and model reasons stay in their source language.
+Hebrew, Russian and Georgian UI copy is still draft copy pending native-speaker
+review; use the project-local `.opencode/skills/localization-he-ru` skill and
+its glossary/QA checklist before editing translations, and update its
+`review-status.md` after a review. The public site's `/he/`, `/ru/` and `/ka/`
+landing drafts are `noindex` until a native speaker reviews them; the site
+switches language with a no-JavaScript `<details>` menu of links styled like the
+app picker, not an automatic redirect. Its header also has the shared
+System/Light/Dark theme picker.
 
 ## Appearance
 

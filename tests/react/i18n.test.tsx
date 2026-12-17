@@ -5,7 +5,7 @@ import { detectLocale, localeFromLanguages } from "../../src/ui/i18n/index.ts";
 import { renderWithClient } from "./helpers.tsx";
 import { fakeServer } from "./server.ts";
 
-test("the header language menu switches English, Hebrew and Russian", async () => {
+test("the header language menu switches English, Hebrew, Russian and Georgian", async () => {
   fakeServer();
   renderWithClient(<App />);
   await screen.findByText(/CV: jane-doe.pdf/);
@@ -14,9 +14,14 @@ test("the header language menu switches English, Hebrew and Russian", async () =
   expect(menuButton().getAttribute("aria-label")).toContain("English");
   fireEvent.click(menuButton());
   const list = () => within(document.querySelector(".lang-list") as HTMLElement);
-  expect(list().getAllByRole("option")).toHaveLength(3);
+  expect(list().getAllByRole("option")).toHaveLength(4);
   const options = list().getAllByRole("option");
-  expect(options.map((option) => option.textContent?.trim())).toEqual(["🇺🇸English", "🇮🇱עברית", "🇷🇺Русский"]);
+  expect(options.map((option) => option.textContent?.trim())).toEqual([
+    "🇺🇸English",
+    "🇮🇱עברית",
+    "🇷🇺Русский",
+    "🇬🇪ქართული",
+  ]);
 
   fireEvent.click(list().getByRole("option", { name: /עברית/ }));
   expect(document.documentElement.dir).toBe("rtl");
@@ -31,6 +36,12 @@ test("the header language menu switches English, Hebrew and Russian", async () =
   expect(screen.getByRole("button", { name: "Настройки" })).toBeTruthy();
 
   fireEvent.click(menuButton());
+  fireEvent.click(list().getByRole("option", { name: /ქართული/ }));
+  expect(document.documentElement.dir).toBe("ltr");
+  expect(document.documentElement.lang).toBe("ka");
+  expect(screen.getByRole("button", { name: "პარამეტრები" })).toBeTruthy();
+
+  fireEvent.click(menuButton());
   fireEvent.click(list().getByRole("option", { name: /English/ }));
   expect(document.documentElement.lang).toBe("en");
   expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy();
@@ -40,8 +51,10 @@ test("system language detection maps browser locales and falls back to English",
   expect(localeFromLanguages(["he-IL", "en-US"])).toBe("he");
   expect(localeFromLanguages(["iw-IL"])).toBe("he");
   expect(localeFromLanguages(["ru-RU"])).toBe("ru");
+  expect(localeFromLanguages(["ka-GE"])).toBe("ka");
   expect(localeFromLanguages(["en-GB"])).toBe("en");
   expect(localeFromLanguages(["fr-FR", "he-IL"])).toBe("he");
+  expect(localeFromLanguages(["fr-FR", "ka-GE"])).toBe("ka");
   expect(localeFromLanguages(["fr-FR", "de-DE"])).toBe("en");
   expect(localeFromLanguages([])).toBe("en");
 });
