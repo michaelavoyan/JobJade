@@ -77,7 +77,9 @@ test("before a CV the pane offers no preview run, only disabled filters and a hi
   });
   renderWithClient(<App />);
 
-  expect(await screen.findByText(/Your matches appear here after the first search/)).toBeTruthy();
+  expect(
+    await screen.findByText(/Add your CV to unlock search and filters\. Your matches appear here after the first search/),
+  ).toBeTruthy();
   const search = screen.getByLabelText("Search jobs") as HTMLInputElement;
   const band = screen.getByLabelText("min fit") as HTMLInputElement;
   const remote = screen.getByRole("button", { name: "Remote only" }) as HTMLButtonElement;

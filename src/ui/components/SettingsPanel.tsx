@@ -36,10 +36,10 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
 
   useEffect(() => {
     if (!onStatus) return;
-    if (save.isPending) onStatus("Saving…");
-    else if (save.isSuccess) onStatus("Saved");
+    if (save.isPending) onStatus(t("Saving…"));
+    else if (save.isSuccess) onStatus(t("Saved"));
     else if (save.isError) onStatus("");
-  }, [onStatus, save.isPending, save.isSuccess, save.isError]);
+  }, [onStatus, save.isPending, save.isSuccess, save.isError, t]);
 
   // Only seed the fields once. A save invalidates the settings query; resetting
   // on every refetch would overwrite a value the user is still typing.

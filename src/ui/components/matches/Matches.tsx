@@ -82,7 +82,7 @@ export function Matches() {
   } else if (jobs.data) {
     const shown = jobs.data.total;
     if (noCv) {
-      hint = t("Your matches appear here after the first search — title, company, fit score and why it fits.");
+      hint = t("Add your CV to unlock search and filters. Your matches appear here after the first search — title, company, fit score and why it fits.");
     } else if (collected === 0) {
       hint = t("Nothing collected yet — press Find jobs to read the directory.");
     } else if (shown) {
