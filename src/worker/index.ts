@@ -255,6 +255,9 @@ async function llm(request: Request, env: Env): Promise<Response> {
         model,
         temperature: 0,
         max_tokens: maxTokens,
+        // Reasoning models can consume the entire JSON budget before writing
+        // content; the plan and scoring prompts need the final answer.
+        ...(provider === "opencode" ? { thinking: { type: "disabled" } } : {}),
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
