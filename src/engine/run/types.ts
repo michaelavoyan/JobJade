@@ -4,7 +4,7 @@
  * Behaviour is a parameter, not an environment variable: a hidden flag that
  * changes a run is how `SKIP_DISCOVERY` sat dead in the code for months.
  */
-export type RunMode = "search" | "scan" | "follow" | "preview";
+export type RunMode = "search" | "scan" | "follow";
 
 export interface RunBudget {
   /** Stop before spending more than this. Absent means no cap. */

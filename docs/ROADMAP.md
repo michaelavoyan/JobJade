@@ -42,7 +42,7 @@ and cancellation defined per stage.
 
   ```ts
   interface RunOptions {
-    mode: "search" | "scan" | "follow" | "preview";
+    mode: "search" | "scan" | "follow";
     discover: boolean;
     companyList: boolean;
     scoreNew: boolean;

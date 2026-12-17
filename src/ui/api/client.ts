@@ -5,7 +5,6 @@ import type {
   JobsResponse,
   LearningResponse,
   MarketResponse,
-  PreviewResponse,
   SettingsView,
   Stage,
   StateResponse,
@@ -54,9 +53,6 @@ function postJson<T>(url: string, body: unknown): Promise<T> {
 
 export const api = {
   getState: (): Promise<StateResponse> => getJson("/api/state"),
-
-  getPreview: (): Promise<PreviewResponse> =>
-    getJson("/api/preview"),
 
   getJobs: (options: {
     min?: number;

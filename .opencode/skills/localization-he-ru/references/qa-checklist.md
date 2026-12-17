@@ -47,7 +47,7 @@ Check desktop (≈1280px) and mobile (≈390px):
 - [ ] Header, subtitle, language menu, Settings entry and support button.
 - [ ] First-visit welcome guide and its scrollable body.
 - [ ] CV step, What/Where/Also open to steps, Find jobs/status, run panel.
-- [ ] Matches heading, hint, preview prompt/results, cards, empty/error states.
+- [ ] Matches heading, hint, cards, empty/error states.
 - [ ] Settings: Appearance, Your data, About, support dialog, privacy/terms.
 - [ ] Footer and static `/he/`, `/ru/` or `/ka/` page if touched.
 

@@ -96,7 +96,7 @@ src/
       ProgressPanel.tsx    stage-by-stage panel for a run and a CV read
       SettingsDialog.tsx   keys, data (export/import/clear) and the tour
       wizard/              Cv, Field, Market, Interests
-      matches/             Matches, JobCard, Preview
+      matches/             Matches, JobCard
       hidden/              HiddenPanel, HiddenRow
       learning/            LearningPanel, ConstraintRow
     styles.css             the stylesheet, unchanged
@@ -161,7 +161,7 @@ One helper, `invalidateAfterDecision`, names what a decision touches: `jobs`,
 
 | Mutation | Invalidates |
 |---|---|
-| feedback, undo, restore all, finished run | jobs, decisions, learning, state (run also preview) |
+| feedback, undo, restore all, finished run | jobs, decisions, learning, state |
 | constraint confirm / reject | `learning` |
 | CV, field, market, interests | `state` |
 | add company | `state`, `jobs` |
@@ -230,7 +230,6 @@ App
 │  └─ Matches
 │     ├─ results-top      heading, Search, min fit, Remote only, hint
 │     ├─ JobCard[]        score band, reasons, flags, Applied/Skip tints
-│     ├─ Preview          real postings before a CV
 │     ├─ HiddenPanel → HiddenRow[]
 │     └─ LearningPanel → ConstraintRow[]
 ├─ Footer                 copyright, How it works, Privacy, Terms, License

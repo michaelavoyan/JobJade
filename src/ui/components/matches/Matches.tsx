@@ -7,7 +7,6 @@ import { useRunStore } from "../../state/run.ts";
 import { HiddenPanel } from "../hidden/HiddenPanel.tsx";
 import { LearningPanel } from "../learning/LearningPanel.tsx";
 import { JobCard } from "./JobCard.tsx";
-import { Preview } from "./Preview.tsx";
 import { useI18n } from "../../i18n/index.ts";
 import { JobSkeletonCards, LoadingBar, ResultsLoading } from "../Loading.tsx";
 
@@ -83,11 +82,7 @@ export function Matches() {
   } else if (jobs.data) {
     const shown = jobs.data.total;
     if (noCv) {
-      // With postings collected, the preview below says what they are.
-      hint =
-        collected === 0
-          ? t("Your matches appear here after the first search — title, company, fit score and why it fits.")
-          : "";
+      hint = t("Your matches appear here after the first search — title, company, fit score and why it fits.");
     } else if (collected === 0) {
       hint = t("Nothing collected yet — press Find jobs to read the directory.");
     } else if (shown) {
@@ -168,9 +163,7 @@ export function Matches() {
       </p>
       </div>
 
-      {noCv ? (
-        <Preview />
-      ) : jobs.isPending ? (
+      {noCv ? null : jobs.isPending ? (
         <div id="jobs" aria-hidden="true">
           <JobSkeletonCards />
         </div>

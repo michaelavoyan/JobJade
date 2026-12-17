@@ -248,14 +248,12 @@ main {
   .results { display: contents; }
   .results-top { grid-column: 2 / -1; min-width: 0; }
   main .results > #jobs { display: contents; }
-  .results > .preview { grid-column: 2 / -1; min-width: 0; }
   .results > .hidden-jobs,
   .results > .learning { grid-column: 1 / -1; min-width: 0; }
 }
 @media (min-width: 981px) and (max-width: 1179px) {
   main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .results-top { grid-column: 2; }
-  .results > .preview { grid-column: 2; }
 }
 @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
 
@@ -962,14 +960,3 @@ button.ghost.support-not-now:not(:disabled):hover {
 .next-steps p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 .first-run-screen .note { margin-top: 8px; }
 
-/* Postings read before a CV exists: no scores, so no cards, just the list. */
-.preview-list {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-.preview-list li { line-height: 1.4; }
-.preview-list a { color: var(--text); text-decoration: none; }
-.preview-list a:hover { text-decoration: underline; }

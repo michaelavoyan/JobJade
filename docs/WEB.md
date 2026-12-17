@@ -97,11 +97,7 @@ faster on later runs. **Where** and **Also open to** stay hidden until a CV has 
 read: before one there is nothing to decide. The field and the roles come from
 the CV; the country starts at the site's default and is the visitor's to change.
 The match pane promises matches rather than telling a visitor to press a button
-that is not there. When the site already has a shared company list, it also
-offers **Preview open roles**: the directory is imported, the postings are read
-and their titles and companies are listed — real jobs, no scores, no CV. The
-page says adding a CV scores the same postings. Without a shared list there is
-nothing to preview, so the action is not offered.
+that is not there; the drop zone is the only action before a CV.
 
 On a fresh install with a CV and no directory the page shows a **first-run
 screen**: “Find companies, then jobs”, one sentence stating the wait and the

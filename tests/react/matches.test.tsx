@@ -66,12 +66,13 @@ test("a card shows one location and keeps the rest in the tooltip", async () => 
   expect(meta.getAttribute("title")).toMatch(/Israel - HQ/);
 });
 
-test("before a CV the match controls keep their place but are disabled", async () => {
-  fakeServer({
+test("before a CV the pane offers no preview run, only disabled filters and a hint", async () => {
+  const server = fakeServer({
+    sharedBoards: [{ ats: "lever", ident: "acme", name: "Acme" }],
     state: {
       profile: null,
       profileError: "no profile yet",
-      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+      stats: { jobs: 1690, active: 1690, scored: 0, decisions: 0, rejects: 0 },
     },
   });
   renderWithClient(<App />);
@@ -86,47 +87,9 @@ test("before a CV the match controls keep their place but are disabled", async (
   // No manual Refresh: the list refreshes on every batch, decision and focus.
   expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Preview open roles" })).toBeNull();
-});
-
-test("before a CV the site's company list can be previewed", async () => {
-  fakeServer({
-    sharedBoards: [{ ats: "lever", ident: "acme", name: "Acme" }],
-    state: {
-      profile: null,
-      profileError: "no profile yet",
-      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
-    },
-  });
-  renderWithClient(<App />);
-
-  expect(await screen.findByRole("button", { name: "Preview open roles" })).toBeTruthy();
-  expect(screen.getByText(/Want a look around first/)).toBeTruthy();
-});
-
-test("collected postings are listed before a CV, unscored", async () => {
-  fakeServer({
-    previewJobs: [
-      {
-        id: "abc",
-        title: "Mobile Team Lead",
-        company: "Via",
-        url: "https://example.com/1",
-        locations: ["Tel Aviv"],
-        remote: false,
-      },
-    ],
-    state: {
-      profile: null,
-      profileError: "no profile yet",
-      stats: { jobs: 1690, active: 1690, scored: 0, decisions: 0, rejects: 0 },
-    },
-  });
-  renderWithClient(<App />);
-
-  expect(await screen.findByText(/1,690 open roles collected/)).toBeTruthy();
-  expect(screen.getByText("Mobile Team Lead")).toBeTruthy();
-  expect(screen.getByText(/Add your CV to score them/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Preview open roles" })).toBeNull();
+  expect(screen.queryByText(/Want a look around first/)).toBeNull();
+  expect(screen.queryByText("Mobile Team Lead")).toBeNull();
+  expect(server.calls.some((call) => call.url.includes("/api/preview"))).toBe(false);
 });
 
 test("a score is green, amber or red by its band", async () => {
