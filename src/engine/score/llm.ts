@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { anySignal, env, getRunSignal, sleep, warn } from "../util.ts";
 import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
+import { marketHeader } from "../config.ts";
 
 export type Provider = "anthropic" | "opencode" | "deepseek" | "openai" | "proxy";
 
@@ -126,6 +127,7 @@ export async function chat(
           headers: {
             "content-type": "application/json",
             "x-opencode-session": OPENCODE_SESSION,
+            ...marketHeader(),
           },
           body: JSON.stringify({ system, user, maxTokens: budget }),
           signal: anySignal(AbortSignal.timeout(120_000), opts.signal, getRunSignal()),

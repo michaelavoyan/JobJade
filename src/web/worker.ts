@@ -3,7 +3,8 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { setSqlite3 } from "./shims/sqlite.ts";
 import { hydrateFs } from "./shims/fs.ts";
 import { seedTemplates } from "./templates.ts";
-import { APP_VERSION, SENTRY_DSN, SETTINGS_ON } from "./build.ts";
+import { APP_VERSION, SENTRY_DSN, SENTRY_DSN_US, SETTINGS_ON } from "./build.ts";
+import { getActiveMarket } from "../shared/market.ts";
 import { captureSentryError, installSentryErrorHandlers } from "../shared/sentry.ts";
 import { applySettings, loadSettings } from "./settings.ts";
 import type { Backend } from "./api.ts";
@@ -18,6 +19,8 @@ type Incoming =
 
 const SENTRY = {
   dsn: SENTRY_DSN,
+  usDsn: SENTRY_DSN_US,
+  getMarket: getActiveMarket,
   release: APP_VERSION,
   environment: "production",
 };
@@ -123,7 +126,11 @@ self.onmessage = async (event: MessageEvent<Incoming>) => {
       uploads.get(data.id)?.abort();
     }
   } catch (error) {
-    await captureSentryError(SENTRY, error, { source: "web-worker", operation: data.type });
+    await captureSentryError(SENTRY, error, {
+      source: "web-worker",
+      operation: data.type,
+      market: getActiveMarket(),
+    });
     const message = (error as Error).message;
     if (data.type === "request" || data.type === "upload" || data.type === "import") {
       postMessage({ type: "failed", id: data.id, message });

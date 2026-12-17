@@ -1,6 +1,7 @@
 import { anySignal, env, getRunSignal } from "../util.ts";
 import { HttpError, keyForUrl, retryAfterMs, scheduler } from "../concurrency.ts";
 import { getJson } from "./types.ts";
+import { marketHeader } from "../config.ts";
 
 const TIMEOUT = 30_000;
 
@@ -27,6 +28,7 @@ export async function atsJson(
     key,
     async () => {
       const res = await fetch(`/api/ats?url=${encodeURIComponent(url)}`, {
+        headers: marketHeader(),
         signal: anySignal(AbortSignal.timeout(TIMEOUT), getRunSignal()),
       });
       if (!res.ok) throw proxyError(res, await res.text());
@@ -73,7 +75,7 @@ export async function atsPost(url: string, body: unknown): Promise<unknown> {
     async () => {
       const res = await fetch(`/api/ats?url=${encodeURIComponent(url)}`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...marketHeader() },
         body: JSON.stringify(body),
         signal,
       });

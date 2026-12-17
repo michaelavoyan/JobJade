@@ -61,6 +61,7 @@ export default defineConfig(({ mode }) => {
     __ANALYTICS_ON__: JSON.stringify(analyticsOn),
     __ANALYTICS_TOKEN__: JSON.stringify(analyticsToken),
     __SENTRY_DSN__: JSON.stringify((process.env.SENTRY_DSN ?? env.SENTRY_DSN ?? "").trim()),
+    __SENTRY_DSN_US__: JSON.stringify((process.env.SENTRY_DSN_US ?? env.SENTRY_DSN_US ?? "").trim()),
   },
   resolve: {
     alias: {

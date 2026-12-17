@@ -203,6 +203,41 @@ test("Worker provider exceptions are sent to Sentry when SENTRY_DSN is configure
   }
 });
 
+test("Worker Sentry routing follows the market header", async () => {
+  const calls: string[] = [];
+  const EU_DSN = "https://eu-key@o123.ingest.de.sentry.io/456";
+  const US_DSN = "https://us-key@o456.ingest.us.sentry.io/789";
+  stubFetch((url) => {
+    calls.push(url);
+    if (url.includes("opencode.ai")) throw new Error("upstream down");
+    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+  });
+  try {
+    for (const market of ["us", "il"]) {
+      const response = await worker.fetch(
+        new Request("https://jobjade.com/api/llm", {
+          method: "POST",
+          headers: { "x-jobjade-market": market },
+          body: JSON.stringify({ user: "u" }),
+        }),
+        env({
+          OWNER_LLM_PROVIDER: "opencode",
+          OWNER_LLM_MODEL: "owner-model",
+          OWNER_LLM_KEY: "secret-key",
+          SENTRY_DSN: EU_DSN,
+          SENTRY_DSN_US: US_DSN,
+        }),
+      );
+      assert.equal(response.status, 502);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(calls.some((url) => url.startsWith("https://o456.ingest.us.sentry.io/api/789/envelope/")));
+    assert.ok(calls.some((url) => url.startsWith("https://o123.ingest.de.sentry.io/api/456/envelope/")));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test("the search proxy returns Serper links", async () => {
   stubFetch(() =>
     new Response(JSON.stringify({ organic: [{ link: "https://jobs.lever.co/acme" }] }), {

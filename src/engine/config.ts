@@ -304,6 +304,19 @@ export function loadMarket(): Market {
   return m;
 }
 
+/**
+ * Header that lets the edge Worker route Sentry errors for proxied requests to
+ * the region of the active market. Returns no header when config is unreadable.
+ */
+export function marketHeader(): Record<string, string> {
+  try {
+    const country = loadMarket().country.trim().toLowerCase();
+    return /^[a-z]{2}$/.test(country) ? { "x-jobjade-market": country } : {};
+  } catch {
+    return {};
+  }
+}
+
 /** Optional: the tenant directory in the database is the primary source, and
  *  this file only holds manual pins. */
 

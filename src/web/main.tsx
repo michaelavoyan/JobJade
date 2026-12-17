@@ -6,9 +6,10 @@ import { useDebugStore } from "../ui/state/debug.ts";
 import { initTheme } from "../ui/theme.ts";
 import { initAnalytics } from "../ui/analytics.ts";
 import { createQueryClient } from "../ui/state/queries.ts";
-import { APP_VERSION, SENTRY_DSN, SETTINGS_ON, SUPPORT_URL, TIP_URL } from "./build.ts";
+import { APP_VERSION, SENTRY_DSN, SENTRY_DSN_US, SETTINGS_ON, SUPPORT_URL, TIP_URL } from "./build.ts";
 import { installBridge } from "./bridge.ts";
 import { installSentryErrorHandlers } from "../shared/sentry.ts";
+import { getActiveMarket } from "../shared/market.ts";
 import "../ui/styles.css";
 
 const container = document.getElementById("root");
@@ -18,6 +19,8 @@ const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "modu
 installBridge(worker);
 installSentryErrorHandlers({
   dsn: SENTRY_DSN,
+  usDsn: SENTRY_DSN_US,
+  getMarket: getActiveMarket,
   release: APP_VERSION,
   environment: import.meta.env.PROD ? "production" : "development",
   source: "browser",

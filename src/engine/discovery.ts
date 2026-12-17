@@ -2,7 +2,7 @@ import { env, getRunSignal, numEnv, warn } from "./util.ts";
 import { HttpError, keyForUrl, retryAfterMs, scheduler } from "./concurrency.ts";
 import { getJson } from "./ingest/types.ts";
 import { parseWorkdaySlug, workdayPage } from "./ingest/workday.ts";
-import type { Company, Market } from "./config.ts";
+import { marketHeader, type Company, type Market } from "./config.ts";
 
 export interface Candidate {
   ats: string;
@@ -127,7 +127,7 @@ export async function search(query: string): Promise<string[]> {
     return scheduler.run("search", async () => {
       const res = await fetch("/api/search", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...marketHeader() },
         body: JSON.stringify({ query }),
         signal: AbortSignal.timeout(30_000),
       });

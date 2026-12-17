@@ -4,11 +4,16 @@ import {
   buildSentryEnvelope,
   parseSentryDsn,
   redactSentryText,
+  resolveSentryDsn,
   sendSentryError,
+  sentryConfigured,
   shouldReportSentryError,
 } from "../src/shared/sentry.ts";
+import { api } from "../src/ui/api/client.ts";
+import { getActiveMarket, setActiveMarket } from "../src/shared/market.ts";
 
 const DSN = "https://public-key@o123.ingest.sentry.io/456";
+const US_DSN = "https://us-key@o456.ingest.us.sentry.io/789";
 
 test("Sentry DSN parsing validates shape", () => {
   assert.deepEqual(parseSentryDsn(DSN), {
@@ -49,6 +54,72 @@ test("Sentry envelope has auth query, versioned event and redacted text", () => 
   assert.ok(!value.includes("q=private"));
   assert.equal(event.exception.values[0].stacktrace?.frames[0].filename, "https://jobjade.com/assets/app.js");
   assert.equal(event.extra.route, "/");
+});
+
+test("Sentry resolves the US regional DSN only for the US market", () => {
+  const config = { dsn: DSN, usDsn: US_DSN };
+  assert.equal(resolveSentryDsn(config, "us"), US_DSN);
+  assert.equal(resolveSentryDsn(config, "US"), US_DSN);
+  assert.equal(resolveSentryDsn(config, "il"), DSN);
+  assert.equal(resolveSentryDsn(config, "de"), DSN);
+  assert.equal(resolveSentryDsn(config, undefined), DSN);
+  assert.equal(resolveSentryDsn({ dsn: DSN }, "us"), DSN);
+  assert.equal(resolveSentryDsn({ usDsn: US_DSN }, "us"), US_DSN);
+  assert.equal(resolveSentryDsn({ usDsn: US_DSN }, "il"), undefined);
+  assert.equal(resolveSentryDsn(undefined, "us"), undefined);
+  assert.equal(sentryConfigured({ dsn: DSN }), true);
+  assert.equal(sentryConfigured({ usDsn: US_DSN }), true);
+  assert.equal(sentryConfigured({ dsn: "bad" }), false);
+  assert.equal(sentryConfigured(undefined), false);
+});
+
+test("Sentry envelope routes and tags by market", () => {
+  const config = { dsn: DSN, usDsn: US_DSN, release: "0.9.16", environment: "production" };
+  const us = buildSentryEnvelope(
+    new Error("us boom"),
+    { source: "browser", operation: "run", market: "US" },
+    config,
+  );
+  assert.ok(us);
+  assert.match(us.url, /^https:\/\/o456\.ingest\.us\.sentry\.io\/api\/789\/envelope\//);
+  assert.match(us.url, /sentry_key=us-key/);
+  const usLines = us.body.split("\n");
+  const usEvent = JSON.parse(usLines[2]) as {
+    tags: { market?: string };
+    extra: { market?: string };
+  };
+  assert.equal((JSON.parse(usLines[0]) as { dsn: string }).dsn, US_DSN);
+  assert.equal(usEvent.tags.market, "us");
+  assert.equal(usEvent.extra.market, "us");
+
+  const il = buildSentryEnvelope(
+    new Error("il boom"),
+    { source: "browser", operation: "run", market: "il" },
+    config,
+  );
+  assert.ok(il);
+  assert.match(il.url, /^https:\/\/o123\.ingest\.sentry\.io\/api\/456\/envelope\//);
+  assert.equal((JSON.parse(il.body.split("\n")[2]) as { tags: { market?: string } }).tags.market, "il");
+});
+
+test("the browser API client keeps the Sentry market in sync with state and switches", async () => {
+  const originalFetch = globalThis.fetch;
+  setActiveMarket(undefined);
+  let response: unknown = { market: { country: "US", currency: "USD", period: "year" } };
+  globalThis.fetch = (async () => new Response(JSON.stringify(response), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  })) as typeof fetch;
+  try {
+    await api.getState();
+    assert.equal(getActiveMarket(), "us");
+    response = { market: { country: "IL", currency: "ILS", period: "month" } };
+    await api.setMarket("il");
+    assert.equal(getActiveMarket(), "il");
+  } finally {
+    globalThis.fetch = originalFetch;
+    setActiveMarket(undefined);
+  }
 });
 
 test("Sentry sending never throws and ignores aborts", async () => {

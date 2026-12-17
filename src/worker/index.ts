@@ -6,7 +6,7 @@ import {
   staticPathRedirect,
 } from "../shared/seo-routes.ts";
 import { parseAnalyticsPayload } from "../shared/analytics.ts";
-import { captureSentryError } from "../shared/sentry.ts";
+import { captureSentryError, normalizeSentryMarket } from "../shared/sentry.ts";
 
 /**
  * The only server in the local-first design: a key proxy for owner mode.
@@ -52,8 +52,10 @@ export interface Env {
   OWNER_SEARCH_DAILY?: string;
   /** Anonymous aggregate funnel events (Workers Analytics Engine, free tier). */
   ANALYTICS?: AnalyticsDataset;
-  /** Optional public Sentry DSN for Worker error reporting. */
+  /** Optional public Sentry DSN for default/EU (Israel) Worker errors. */
   SENTRY_DSN?: string;
+  /** Optional public Sentry DSN for US-market Worker errors. */
+  SENTRY_DSN_US?: string;
 }
 
 export interface AnalyticsDataset {
@@ -180,6 +182,17 @@ function upstreamFailure(label: string, res: Response, body: string): Response {
   });
 }
 
+/** Build the Sentry config for one Worker request, using its market header. */
+function sentryInit(request: Request, env: Env) {
+  const market = normalizeSentryMarket(request.headers.get("x-jobjade-market"));
+  return {
+    dsn: env.SENTRY_DSN,
+    usDsn: env.SENTRY_DSN_US,
+    environment: "production",
+    ...(market ? { market } : {}),
+  };
+}
+
 async function llm(request: Request, env: Env): Promise<Response> {
   const provider = env.OWNER_LLM_PROVIDER;
   const model = env.OWNER_LLM_MODEL;
@@ -285,7 +298,7 @@ async function llm(request: Request, env: Env): Promise<Response> {
     });
   } catch (error) {
     await captureSentryError(
-      { dsn: env.SENTRY_DSN, environment: "production" },
+      sentryInit(request, env),
       error,
       { source: "cloudflare-worker", operation: "llm", ...(provider ? { phase: provider } : {}) },
     );
@@ -340,7 +353,7 @@ async function search(request: Request, env: Env): Promise<Response> {
     return json({ error: `unknown owner search provider "${provider}"` }, 503);
   } catch (error) {
     await captureSentryError(
-      { dsn: env.SENTRY_DSN, environment: "production" },
+      sentryInit(request, env),
       error,
       { source: "cloudflare-worker", operation: "search", ...(provider ? { phase: provider } : {}) },
     );
@@ -431,7 +444,7 @@ async function ats(request: Request, env: Env): Promise<Response> {
     return new Response(await res.text(), { status: res.status, headers: out });
   } catch (error) {
     await captureSentryError(
-      { dsn: env.SENTRY_DSN, environment: "production" },
+      sentryInit(request, env),
       error,
       { source: "cloudflare-worker", operation: "ats" },
     );
@@ -675,7 +688,7 @@ export default {
       return await handleFetch(request, env);
     } catch (error) {
       await captureSentryError(
-        { dsn: env.SENTRY_DSN, environment: "production" },
+        sentryInit(request, env),
         error,
         { source: "cloudflare-worker", operation: "fetch", route: new URL(request.url).pathname },
       );

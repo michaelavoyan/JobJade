@@ -45,6 +45,7 @@ token, and `deploy` syncs the owner keys to the Worker.
 | `OWNER_SEARCH_KEY` | owner-mode search key | Worker secret | Cloudflare |
 | `DEBUG_IPS` | addresses allowed to see diagnostics | Worker secret | Cloudflare |
 | `DEBUG_UI` | whether diagnostics exist at all | Worker variable, `wrangler.jsonc` | no |
+| `SENTRY_DSN`, `SENTRY_DSN_US` | public client DSNs for error reporting (default/EU and US market) | build, Worker secrets | no (repository variables; public client keys) |
 | `GITHUB_TOKEN` | publish a release | `release` workflow | built in, not stored |
 
 The site's model and search keys are the user's own. They are entered in
@@ -64,10 +65,12 @@ to read them.
 - Repository secrets: **`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
   `IS_SETTINGS_ON`, `OPENCODE_API_KEY`, `SERPER_API_KEY`**
 - Repository variables: **`LLM_MODEL`, `OWNER_LLM_PROVIDER`,
-  `OWNER_SEARCH_PROVIDER`, optional `SUPPORT_URL`, `TIP_URL`, `ANALYTICS_ON` and
-  `ANALYTICS_TOKEN`** (configuration, readable; `SUPPORT_URL` is the GitHub
-  Sponsors page, `TIP_URL` the Ko-fi one-time tip page, and the analytics flags
-  enable free cookieless Cloudflare analytics — see [`ANALYTICS.md`](./ANALYTICS.md))
+  `OWNER_SEARCH_PROVIDER`, optional `SUPPORT_URL`, `TIP_URL`, `ANALYTICS_ON`,
+  `ANALYTICS_TOKEN`, `SENTRY_DSN` and `SENTRY_DSN_US`** (configuration,
+  readable; `SUPPORT_URL` is the GitHub Sponsors page, `TIP_URL` the Ko-fi
+  one-time tip page, the analytics flags enable free cookieless Cloudflare
+  analytics, and the Sentry DSNs route sanitized errors by market — see
+  [`ANALYTICS.md`](./ANALYTICS.md))
 - Workflows reading them: **`integration`** (provider keys, manual) and
   **`deploy`** (Cloudflare token and the owner-key sync, tags/manual)
 - CI needs none: the suite is offline

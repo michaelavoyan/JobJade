@@ -48,7 +48,8 @@ import { marketEligibility } from "../engine/filter/location.ts";
 import { initConfig } from "../engine/setup.ts";
 import { loadPlan, plannedProfile } from "../engine/plan.ts";
 import { clearLocalData } from "./reset.ts";
-import { APP_VERSION, SENTRY_DSN } from "./build.ts";
+import { APP_VERSION, SENTRY_DSN, SENTRY_DSN_US } from "./build.ts";
+import { getActiveMarket, setActiveMarket } from "../shared/market.ts";
 import { captureSentryError } from "../shared/sentry.ts";
 import type {
   JobsResponse,
@@ -88,6 +89,23 @@ import {
   today,
 } from "../engine/util.ts";
 import { loadSettings, saveSettings, settingsView, type Settings } from "./settings.ts";
+
+const SENTRY = {
+  dsn: SENTRY_DSN,
+  usDsn: SENTRY_DSN_US,
+  release: APP_VERSION,
+};
+
+/** Refresh the in-worker market used by Sentry routing; broken config keeps the last value. */
+function refreshMarket(): string | undefined {
+  try {
+    const country = loadMarket().country;
+    setActiveMarket(country);
+  } catch {
+    // A broken market config must not throw while reporting errors.
+  }
+  return getActiveMarket();
+}
 
 export interface ApiResponse {
   status: number;
@@ -205,8 +223,10 @@ export class Backend {
    * leaves the directory untouched; the caller then scans as before.
    */
   private async syncCompanies(): Promise<ApiResponse> {
+    refreshMarket();
     try {
       const market = loadMarket().country;
+      setActiveMarket(market);
       const response = await fetch(
         `/api/companies?market=${encodeURIComponent(market)}`,
         { headers: { accept: "application/json" } },
@@ -224,11 +244,11 @@ export class Backend {
       setMeta(this.db, "index.at", index.builtAt);
       return { status: 200, body: { boards: index.boards.length, builtAt: index.builtAt } };
     } catch (error) {
-      await captureSentryError(
-        { dsn: SENTRY_DSN, release: APP_VERSION },
-        error,
-        { source: "web-worker", operation: "sync-companies" },
-      );
+      await captureSentryError(SENTRY, error, {
+        source: "web-worker",
+        operation: "sync-companies",
+        market: getActiveMarket(),
+      });
       return { status: 200, body: { boards: 0, reason: (error as Error).message } };
     }
   }
@@ -351,6 +371,7 @@ export class Backend {
 
     const parsed = new URL(url, "http://local");
     const action = parsed.searchParams.get("action") ?? "";
+    const market = refreshMarket();
 
     try {
       if (action === "scan") {
@@ -545,11 +566,12 @@ export class Backend {
       const cancelled = this.active?.signal.aborted === true;
       const message = cancelled ? "cancelled" : (error as Error).message;
       if (!cancelled) {
-        await captureSentryError(
-          { dsn: SENTRY_DSN, release: APP_VERSION },
-          error,
-          { source: "web-worker", operation: `run:${action}`, route: parsed.pathname },
-        );
+        await captureSentryError(SENTRY, error, {
+          source: "web-worker",
+          operation: `run:${action}`,
+          route: parsed.pathname,
+          market: market ?? getActiveMarket(),
+        });
       }
       emit("log", { text: `run ${cancelled ? "stopped" : "failed"}: ${message}\n` });
       emit("done", { code: 1, summary: null, error: message });
@@ -562,16 +584,17 @@ export class Backend {
   }
 
   private state(): ApiResponse {
+    refreshMarket();
     let profile: ProfileSummary | null = null;
     let profileError: string | null = null;
     let configError: string | null = null;
     const noteConfigError = (error: unknown) => {
       if (!configError) configError = (error as Error).message || String(error);
-      void captureSentryError(
-        { dsn: SENTRY_DSN, release: APP_VERSION },
-        error,
-        { source: "web-worker", operation: "state-config" },
-      );
+      void captureSentryError(SENTRY, error, {
+        source: "web-worker",
+        operation: "state-config",
+        market: getActiveMarket(),
+      });
     };
     let fields: ReturnType<typeof fieldsWithTracks> = [];
     try {
@@ -604,6 +627,7 @@ export class Backend {
     let market: MarketSummary | null = null;
     try {
       const m = loadMarket();
+      setActiveMarket(m.country);
       market = { country: m.country, currency: m.currency, period: m.comp_period };
     } catch (error) {
       noteConfigError(error);
@@ -848,6 +872,7 @@ export class Backend {
     }
     copyFileSync(source, join(configDir(), "market.yaml"));
     const market = loadMarket();
+    setActiveMarket(market.country);
     return {
       status: 200,
       body: { market: { country: market.country, currency: market.currency, period: market.comp_period } },

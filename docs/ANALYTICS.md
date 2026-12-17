@@ -130,19 +130,27 @@ lean and do not poll in a tight loop.
 
 ## Error reporting (Sentry)
 
-When repository variable `SENTRY_DSN` is set, browser, web-worker and Cloudflare
+When `SENTRY_DSN` or `SENTRY_DSN_US` is set, browser, web-worker and Cloudflare
 Worker errors are sent to Sentry through its HTTP envelope endpoint without
-adding an SDK dependency. `SENTRY_DSN` is a public client DSN; it is passed to
-the web build as `__SENTRY_DSN__` and synced to the Worker as a secret.
+adding an SDK dependency. Both are public client DSNs: `SENTRY_DSN` is the
+default / Israel project in the EU region, and `SENTRY_DSN_US` is the optional
+US-market project in the US region. They are passed to the web build as
+`__SENTRY_DSN__` and `__SENTRY_DSN_US__`, and synced to the Worker as secrets.
+
+Routing follows the selected market: Israel and unknown markets use
+`SENTRY_DSN`; the US market uses `SENTRY_DSN_US` and falls back to `SENTRY_DSN`
+when the US DSN is unset. The browser and local web worker update the market
+from `/api/state` and `/api/market`; proxied engine requests carry the coarse
+`x-jobjade-market` header so the Cloudflare Worker picks the same project.
 
 Only sanitized error type/message, parsed stack frames (URL queries stripped),
 release, environment and coarse context labels (`source`, `operation`, `phase`,
-`route`) are sent. Bearer tokens, JWTs, API-key patterns and email addresses
-are redacted before sending; CV text, job text, profiles, search queries and
-keys are never attached. User-cancelled/aborted errors are skipped.
+`route`, `market`) are sent. Bearer tokens, JWTs, API-key patterns and email
+addresses are redacted before sending; CV text, job text, profiles, search
+queries and keys are never attached. User-cancelled/aborted errors are skipped.
 
-Leave `SENTRY_DSN` unset to disable all error reporting. The privacy notice
-(`src/shared/legal.ts` and translations) discloses this behavior.
+Leave both DSN variables unset to disable all error reporting. The privacy
+notice (`src/shared/legal.ts` and translations) discloses this behavior.
 
 ## Verification checklist
 
