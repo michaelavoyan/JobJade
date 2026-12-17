@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import App from "../../src/ui/App.tsx";
+import { detectLocale, localeFromLanguages } from "../../src/ui/i18n/index.ts";
 import { renderWithClient } from "./helpers.tsx";
 import { fakeServer } from "./server.ts";
 
@@ -33,4 +34,32 @@ test("the header language menu switches English, Hebrew and Russian", async () =
   fireEvent.click(list().getByRole("option", { name: /English/ }));
   expect(document.documentElement.lang).toBe("en");
   expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy();
+});
+
+test("system language detection maps browser locales and falls back to English", () => {
+  expect(localeFromLanguages(["he-IL", "en-US"])).toBe("he");
+  expect(localeFromLanguages(["iw-IL"])).toBe("he");
+  expect(localeFromLanguages(["ru-RU"])).toBe("ru");
+  expect(localeFromLanguages(["en-GB"])).toBe("en");
+  expect(localeFromLanguages(["fr-FR", "he-IL"])).toBe("he");
+  expect(localeFromLanguages(["fr-FR", "de-DE"])).toBe("en");
+  expect(localeFromLanguages([])).toBe("en");
+});
+
+test("a saved language choice wins over the browser language", () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, "languages");
+  try {
+    Object.defineProperty(navigator, "languages", {
+      value: ["he-IL", "en-US"],
+      configurable: true,
+    });
+    localStorage.removeItem("jobjade.locale.v1");
+    expect(detectLocale()).toBe("he");
+
+    localStorage.setItem("jobjade.locale.v1", "en");
+    expect(detectLocale()).toBe("en");
+  } finally {
+    if (original) Object.defineProperty(navigator, "languages", original);
+    else Reflect.deleteProperty(navigator, "languages");
+  }
 });
