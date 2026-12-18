@@ -138,7 +138,6 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
   // A search has already run if postings exist, even when the directory was
   // lost: that is not a first run and must not be explained as one.
   const showSetup = hasProfile && !hasBoards && postings === 0;
-  const sourceCount = state.data?.sources.length ?? 0;
 
   const runResult = (done: RunDone): "ok" | "error" | "cancelled" =>
     done.error === "cancelled" ? "cancelled" : done.code === 0 ? "ok" : "error";
@@ -243,13 +242,7 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
   return (
     <>
       {showSetup ? (
-        <section className="first-run-screen" aria-labelledby="setup-title">
-          <p className="kicker">{t("Before the first search")}</p>
-          <h2 id="setup-title">{t("Find companies, then jobs")}</h2>
-          <p>
-            {t("JobJade keeps a directory of companies hiring{platforms}, updated every night. Your first search uses it to find open roles and score them against your CV, so it usually starts right away. If no directory is ready yet, JobJade finds the companies first and continues automatically.", { platforms: sourceCount ? t(" across {count} platforms", { count: sourceCount }) : "" })}
-          </p>
-
+        <section className="first-run-screen">
           <button
             id="search"
             type="button"

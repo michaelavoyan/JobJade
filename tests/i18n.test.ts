@@ -1,8 +1,39 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { he } from "../src/ui/i18n/he.ts";
 import { ru } from "../src/ui/i18n/ru.ts";
 import { ka } from "../src/ui/i18n/ka.ts";
+import {
+  PRIVACY_OWNER_PARAGRAPH,
+  PRIVACY_PARAGRAPHS,
+  TERMS_PARAGRAPHS,
+} from "../src/shared/legal.ts";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const DICTIONARIES = [["Hebrew", he], ["Russian", ru], ["Georgian", ka]] as const;
+
+function sourceFiles(dir: string): string[] {
+  const files: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== "i18n") files.push(...sourceFiles(path));
+    } else if (path.endsWith(".ts") || path.endsWith(".tsx")) {
+      files.push(path);
+    }
+  }
+  return files;
+}
+
+function decodeLiteral(raw: string): string | null {
+  try {
+    return JSON.parse(`"${raw}"`);
+  } catch {
+    return null;
+  }
+}
 
 test("Hebrew, Russian and Georgian dictionaries cover the same keys with placeholders intact", () => {
   assert.deepEqual(Object.keys(he), Object.keys(ru));
@@ -61,3 +92,68 @@ test("known literal mistranslations stay fixed", () => {
   }
 });
 
+
+function sourceHasLiteral(source: string, key: string): boolean {
+  if (source.includes(JSON.stringify(key))) return true;
+  const single = `'${key.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
+  return source.includes(single) || source.includes(`\`${key}\``);
+}
+
+test("dictionary keys are all used in the UI and literal t() keys are all translated", () => {
+  const source = sourceFiles(join(ROOT, "src")).map((file) => readFileSync(file, "utf8")).join("\n");
+  for (const [lang, dictionary] of DICTIONARIES) {
+    for (const key of Object.keys(dictionary)) {
+      assert.ok(sourceHasLiteral(source, key), `${lang} dictionary has unused key: ${JSON.stringify(key)}`);
+    }
+  }
+
+  const used = new Set<string>();
+  for (const match of source.matchAll(/\bt(?:Global)?\(\s*"((?:[^"\\]|\\.)*)"/g)) {
+    const value = decodeLiteral(match[1]);
+    if (value !== null) used.add(value);
+  }
+  for (const match of source.matchAll(/\bt(?:Global)?\([^)\n]*\?\s*"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
+    for (const raw of [match[1], match[2]]) {
+      const value = decodeLiteral(raw);
+      if (value !== null) used.add(value);
+    }
+  }
+  for (const [lang, dictionary] of DICTIONARIES) {
+    for (const key of used) {
+      assert.ok(key in dictionary, `${lang} dictionary is missing t() key: ${JSON.stringify(key)}`);
+    }
+  }
+});
+
+test("dynamic labels and legal copy are translated in every supported language", () => {
+  const keys = [
+    "shortlisted", "applied", "screening", "interview", "offer", "rejected", "skipped",
+    "Understanding your experience", "Saving your profile",
+    "Reading your CV and planning the search", "Reading the open roles",
+    "Scoring matches against your CV", "Preparing your matches",
+    "Finding companies hiring for your roles", "Reading companies already found",
+    "Finding more companies hiring for your roles",
+    "month", "year", "hour", "day",
+    "{count} posting", "{count} postings",
+    "{count} company in the directory", "{count} companies in the directory",
+    ...PRIVACY_PARAGRAPHS, PRIVACY_OWNER_PARAGRAPH, ...TERMS_PARAGRAPHS,
+  ];
+  for (const [lang, dictionary] of DICTIONARIES) {
+    for (const key of keys) {
+      assert.ok(dictionary[key], `${lang} is missing ${JSON.stringify(key)}`);
+    }
+  }
+});
+
+test("translations are not left in English except universal names and formats", () => {
+  const universal = new Set([
+    "Ashby", "Comeet", "Greenhouse", "HiBob", "Lever", "Remote OK",
+    "SmartRecruiters", "Workable", "Workday", "{label} · {company} — {title}",
+  ]);
+  for (const [lang, dictionary] of DICTIONARIES) {
+    for (const [key, value] of Object.entries(dictionary)) {
+      if (universal.has(key)) continue;
+      assert.notEqual(value, key, `${lang} left ${JSON.stringify(key)} in English`);
+    }
+  }
+});

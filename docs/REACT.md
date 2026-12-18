@@ -89,7 +89,6 @@ src/
       ResetDialog.tsx      the destructive confirmation
       Guide.tsx            inline guide content, on-demand dialog and Gate
       progressText.ts      plain progress and stage sentences
-      platforms.ts         adapter labels for the page
       Privacy.tsx          your-data notice, opened from the CV step and footer
       Toast.tsx
       RunControls.tsx      Find jobs and the live run status
