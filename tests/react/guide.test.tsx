@@ -24,6 +24,14 @@ test("the first visit opens the guide once, then remembers it", async () => {
   expect(localStorage.getItem("jobjade.guide.v1")).toBe("1");
 });
 
+test("the footer links to the static About page", async () => {
+  fakeServer();
+  renderWithClient(<App />);
+  await screen.findByText(/CV: jane-doe.pdf/);
+  const about = within(screen.getByRole("contentinfo")).getByRole("link", { name: "About" });
+  expect(about.getAttribute("href")).toBe("/about/");
+});
+
 test("Escape dismisses the guide", async () => {
   localStorage.removeItem("jobjade.guide.v1");
   fakeServer();

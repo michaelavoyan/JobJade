@@ -75,6 +75,10 @@ export function Footer({ version, supportUrl }: { version?: string; supportUrl?:
           {t("How it works")}
         </button>
         <span className="sep" aria-hidden="true">·</span>
+        <a className="footer-button" href="/about/">
+          {t("About")}
+        </a>
+        <span className="sep" aria-hidden="true">·</span>
         <button type="button" className="footer-button" onClick={openPrivacy}>
           {t("Privacy")}
         </button>
