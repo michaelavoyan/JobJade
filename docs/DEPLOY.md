@@ -85,7 +85,11 @@ Worker's `ANALYTICS` Analytics Engine binding is declared in `wrangler.jsonc`
 and its dataset is created on the first write.
 
 `SENTRY_DSN` and `SENTRY_DSN_US` are optional public client DSNs read by the
-build and synced to the Worker as secrets by the deploy workflow. `SENTRY_DSN`
+build and synced to the Worker as secrets by the deploy workflow. The deploy
+also syncs `APP_VERSION` and runs `scripts/health-check.ts` as a release
+canary; the scheduled `monitor` workflow runs the same check every 30 minutes
+without secrets. See [`OBSERVABILITY.md`](./OBSERVABILITY.md) and
+[`RUNBOOK.md`](./RUNBOOK.md). `SENTRY_DSN`
 handles Israel/default errors (EU project) and `SENTRY_DSN_US` handles
 US-market errors (US project), falling back to `SENTRY_DSN` when unset. Leave
 both unset to disable error reporting. See [`ANALYTICS.md`](./ANALYTICS.md).

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker, { ipAllowed, type Env } from "../src/worker/index.ts";
+import worker, { ipAllowed, logEvent, type Env } from "../src/worker/index.ts";
 
 function env(overrides: Partial<Env> = {}): Env {
   return {
@@ -435,6 +435,62 @@ test("diagnostics are for the owner's address only", async () => {
 
   const spoofed = await (await fetchDebug({ "X-Forwarded-For": "203.0.113.7" }, allowed)).json();
   assert.deepEqual(spoofed, { debug: false }, "only Cloudflare's header counts");
+});
+
+test("health is public-safe and structured logs drop secrets and user text", async () => {
+  const logs: string[] = [];
+  const originalLog = console.log;
+  console.log = (...args: unknown[]) => {
+    logs.push(args.map(String).join(" "));
+  };
+  try {
+    const health = await worker.fetch(
+      new Request("https://jobjade.com/api/health"),
+      env({ APP_VERSION: "0.9.22" }),
+    );
+    assert.equal(health.status, 200);
+    assert.equal(health.headers.get("cache-control"), "no-store");
+    assert.equal(health.headers.get("x-robots-tag"), "noindex");
+    assert.deepEqual(await health.json(), { ok: true, release: "0.9.22" });
+    const post = await worker.fetch(
+      new Request("https://jobjade.com/api/health", { method: "POST" }),
+      env(),
+    );
+    assert.equal(post.status, 405);
+
+    logEvent("test_event", { route: "/safe", status: 200, secret: "must-not-log" });
+    const parsed = JSON.parse(logs.at(-1) ?? "{}") as Record<string, unknown>;
+    assert.equal(parsed.route, "/safe");
+    assert.equal(parsed.secret, undefined);
+
+    stubFetch(() => {
+      throw new Error("upstream down");
+    });
+    const failed = await worker.fetch(
+      new Request("https://jobjade.com/api/llm", {
+        method: "POST",
+        headers: { "x-jobjade-market": "il" },
+        body: JSON.stringify({ system: "private system prompt", user: "my private cv" }),
+      }),
+      env({
+        OWNER_LLM_PROVIDER: "opencode",
+        OWNER_LLM_MODEL: "owner-model",
+        OWNER_LLM_KEY: "super-secret-key",
+        SENTRY_DSN: "https://public-key@o123.ingest.de.sentry.io/456",
+      }),
+    );
+    assert.equal(failed.status, 502);
+    const text = logs.join("\n");
+    assert.match(text, /"event":"worker_error"/);
+    assert.match(text, /"route":"\/api\/llm"/);
+    assert.ok(!text.includes("super-secret-key"));
+    assert.ok(!text.includes("my private cv"));
+    assert.ok(!text.includes("private system prompt"));
+    assert.ok(!text.includes("public-key@"));
+  } finally {
+    console.log = originalLog;
+    globalThis.fetch = realFetch;
+  }
 });
 
 test("an IPv6 prefix admits the household and nothing else", () => {

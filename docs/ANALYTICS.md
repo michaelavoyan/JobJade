@@ -47,6 +47,9 @@ one aggregate `(event, locale, mode, result)` data point with a count of `1`.
 | `first_scan_completed` | The first company scan ends | `locale`, `mode`, `result` |
 | `search_started` | Find jobs or the early follow search starts | `locale`, `mode` |
 | `search_completed` | A search ends | `locale`, `mode`, `result` |
+| `first_match_ready` | First scored batch arrives during a run | `locale`, `mode` |
+| `early_search_clicked` | User starts searching discovered companies early | `locale`, `mode` |
+| `worker_boot_failed` | Local web worker emits an error | `locale`, `mode`, `result` |
 
 Allowed property values:
 

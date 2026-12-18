@@ -1,0 +1,29 @@
+name: monitor
+
+# Synthetic production checks: public headers, health/release, signed company
+# index freshness and the analytics contract. Read-only and secret-free.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - name: Check production health
+        env:
+          HEALTH_URL: https://jobjade.com
+        run: node scripts/health-check.ts

@@ -48,6 +48,7 @@ signing key and Cloudflare credentials.
 | `DEBUG_UI` | whether diagnostics exist at all | Worker variable, `wrangler.jsonc` | no |
 | `INDEX_SIGNING_KEY` | signs the daily company index | `company-index` workflow | **yes** |
 | `SENTRY_DSN`, `SENTRY_DSN_US` | public client DSNs for error reporting (default/EU and US market) | build, Worker secrets | no (repository variables; public client keys) |
+| `APP_VERSION` | release string for `/api/health` | Worker secret, synced from `package.json` | no (derived) |
 | `GITHUB_TOKEN` | publish a release | `release` workflow | built in, not stored |
 
 The site's model and search keys are the user's own. They are entered in
