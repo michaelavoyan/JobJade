@@ -13,7 +13,8 @@ test("the first visit opens the guide once, then remembers it", async () => {
   expect(within(dialog).getByRole("heading", { name: "From CV to a short list" })).toBeTruthy();
   expect(within(dialog).getByText(/Add your CV\./)).toBeTruthy();
   expect(within(dialog).getByText(/stay in this browser/)).toBeTruthy();
-  expect(within(dialog).getByText(/15–20 minutes/)).toBeTruthy();
+  expect(within(dialog).getByText(/updated every night/)).toBeTruthy();
+  expect(within(dialog).queryByText(/15–20 minutes/)).toBeNull();
   expect(within(dialog).getByText(/Applied or Skipped/)).toBeTruthy();
   expect(within(dialog).getByText(/add your model key in Settings/)).toBeTruthy();
 

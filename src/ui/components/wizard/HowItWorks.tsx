@@ -24,9 +24,9 @@ export function SetupSteps({ sources }: { sources: { label: string }[] }) {
           2
         </span>
         <div>
-          <strong>{t("Build your company list once.")}</strong>
+          <strong>{t("Get your company list.")}</strong>
           <p>
-            {t("The first search checks public directories and job boards{platforms} for companies hiring for those roles — about 15–20 minutes. It does not repeat on later searches.", { platforms })}
+            {t("JobJade keeps a directory of companies hiring{platforms}, updated every night. Your first search usually starts right away; if no directory is ready yet, JobJade finds the companies first and continues automatically. Later searches reuse the saved list.", { platforms })}
           </p>
         </div>
       </li>

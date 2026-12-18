@@ -125,7 +125,7 @@ const HOW_IT_WORKS_BODY = `
     <li>
       <h3>2. Find companies</h3>
       <p>An explicit company scan searches every city in the market across the public ATS platforms the build supports, adds the plan's queries, and keeps companies that have open roles. It reads public APIs from Greenhouse, Lever, Ashby, Comeet, Workable, HiBob, Workday and SmartRecruiters, plus the RemoteOK feed and, for Israel, a public company directory. No jobs are scored during this stage.</p>
-      <p class="fineprint">The first scan takes roughly 15–20 minutes; later searches reuse the saved list and are much faster. Keep the tab open while a run is in progress.</p>
+      <p class="fineprint">JobJade starts from a company directory updated every night, so your first search usually starts right away; if no directory is ready yet, it finds the companies first and continues automatically. Later searches reuse the saved list. Keep the tab open while a run is in progress.</p>
     </li>
     <li>
       <h3>3. Fetch and score postings</h3>

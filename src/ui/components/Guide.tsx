@@ -54,7 +54,7 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
               </span>
               <div>
                 <strong>{t("Find companies.")}</strong>{" "}
-                {t("The first scan takes about 15–20 minutes and looks for companies with open roles. Keep this tab open — later searches reuse the list and are much faster.")}
+                {t("JobJade keeps a company directory updated every night, so your search usually starts right away. If no directory is ready yet, JobJade finds companies with open roles first and continues automatically. Keep this tab open while a run is in progress — later searches reuse the saved list.")}
               </div>
             </li>
             <li>
