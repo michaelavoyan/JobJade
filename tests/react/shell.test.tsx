@@ -15,8 +15,11 @@ test("the footer names the author and links out", async () => {
   expect(github.getAttribute("href")).toBe("https://github.com/michaelavoyan/JobJade");
   expect(github.querySelector("svg")).toBeTruthy();
   const linkedin = screen.getByRole("link", { name: "LinkedIn" });
-  expect(linkedin.getAttribute("href")).toBe("https://www.linkedin.com/in/michael-avoyan/");
+  expect(linkedin.getAttribute("href")).toBe("https://www.linkedin.com/company/jobjade/");
   expect(linkedin.querySelector("svg")).toBeTruthy();
+  const facebook = screen.getByRole("link", { name: "Facebook" });
+  expect(facebook.getAttribute("href")).toBe("https://www.facebook.com/profile.php?id=61597444394294");
+  expect(facebook.querySelector("svg")).toBeTruthy();
   const medium = screen.getByRole("link", { name: "Medium" });
   expect(medium.getAttribute("href")).toBe("https://medium.com/@michael.avoyan");
   expect(medium.querySelector("svg")).toBeTruthy();
