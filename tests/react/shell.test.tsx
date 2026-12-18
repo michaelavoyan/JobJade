@@ -196,7 +196,10 @@ test("the React shell renders", async () => {
   fakeServer();
   renderWithClient(<App />);
   expect(screen.getByRole("heading", { name: "JobJade" })).toBeTruthy();
-  expect(document.querySelector(".mark svg")).toBeTruthy();
+  const mark = document.querySelector(".mark svg");
+  expect(mark).toBeTruthy();
+  expect(mark?.querySelectorAll("rect").length).toBe(1);
+  expect(mark?.querySelector("rect[stroke]")).toBeNull();
   expect(await screen.findByText("CV: jane-doe.pdf")).toBeTruthy();
   expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
 });
