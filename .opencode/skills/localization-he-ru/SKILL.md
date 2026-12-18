@@ -51,9 +51,10 @@ for every Hebrew, Russian or Georgian string change.
 - Machine-generated copy is a **draft** until a native Hebrew/Russian/Georgian
   speaker reviews the actual screen. Record sign-off (or the lack of it) in
   `references/review-status.md`.
-- Keep the `/he/`, `/ru/` and `/ka/` static landing pages `noindex` drafts until
-  reviewed. Do not add them to the sitemap or mark them reviewed without native
-  sign-off.
+- The current `/he/`, `/ru/` and `/ka/` landing pages are reviewed, approved,
+  indexable and in the sitemap. Future unreviewed translations start in
+  `DRAFT_PATHS` (`noindex`, no sitemap entry) until native sign-off; do not mark
+  them reviewed without it.
 - When adding a new locale or changing system-language detection, remember the
   app uses `en`, `he` (`iw` alias), `ru`, `ka`, and falls back to English. Do not
   auto-switch mid-session.

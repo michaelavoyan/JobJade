@@ -38,6 +38,8 @@ const PAGE_ROUTES: Record<string, AssetHandler> = {
   "/assets/index-abc.js": "console.log('app')",
   "/guides/": "<h1>Job search guides</h1>",
   "/he/": '<html lang="he" dir="rtl">דף</html>',
+  "/ru/": '<html lang="ru" dir="ltr">страница</html>',
+  "/ka/": '<html lang="ka" dir="ltr">გვერდი</html>',
   "/404.html": "<h1>That page is not here</h1>",
   "/site.css": "body{}",
   "/theme.js": "/* theme */",
@@ -158,11 +160,13 @@ test("API routes stay JSON and noindex, and unknown API paths never touch assets
   assert.equal(debug.headers.get("cache-control"), "no-store");
 });
 
-test("draft landing pages carry a noindex header; static assets are served normally", async () => {
+test("translated landing pages are indexable; static assets are served normally", async () => {
   const { env } = assetEnv(PAGE_ROUTES);
-  const he = await worker.fetch(new Request("https://jobjade.com/he/"), env);
-  assert.equal(he.status, 200);
-  assert.equal(he.headers.get("x-robots-tag"), "noindex, nofollow");
+  for (const path of ["/he/", "/ru/", "/ka/"]) {
+    const response = await worker.fetch(new Request(`https://jobjade.com${path}`), env);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get("x-robots-tag"), null, `${path} is indexable`);
+  }
 
   const robots = await worker.fetch(new Request("https://jobjade.com/robots.txt"), env);
   assert.equal(robots.status, 200);

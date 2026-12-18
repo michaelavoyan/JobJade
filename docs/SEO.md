@@ -2,9 +2,10 @@
 
 `https://jobjade.com/` opens directly in the local-first app and is `noindex`:
 a text-heavy landing page confused non-technical first-time visitors, so the
-app is now the main page with a more informative welcome guide. Static docs
-pages remain at their own URLs (`/guides/` and its three guides); search engines
-get immediate HTML there without loading React, SQLite or PDF.js. The in-app
+app is now the main page with a more informative welcome guide. Static pages
+remain at their own URLs (`/guides/`, its three guides, and the translated
+landing pages `/he/`, `/ru/`, `/ka/`); search engines get immediate HTML there
+without loading React, SQLite or PDF.js. The in-app
 welcome guide is the single "how it works" explanation; About lives in Settings
 and Privacy/Terms are dialogs. The old `/how-it-works/`, `/about/`, `/privacy/`
 and `/terms/` pages are retired and redirect to `/`. The only script on those
@@ -22,7 +23,7 @@ System/Light/Dark choice before paint.
 | `/guides/ai-job-search/` | Using AI without losing judgement | Yes |
 | `/guides/private-job-search/` | Local-first privacy and verification checklist | Yes |
 | `/guides/cv-job-matching/` | CV → plan → prefilter → score → calibration | Yes |
-| `/he/`, `/ru/`, `/ka/` | Translated landing drafts | No (`noindex` until native review) |
+| `/he/`, `/ru/`, `/ka/` | Translated landing pages | Yes |
 | `/api/*`, `/debug` | Worker/API endpoints | No (`X-Robots-Tag: noindex`) |
 | `/404.html` | Static not-found page | No |
 | `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest` | Crawler and install metadata | — |
@@ -67,8 +68,9 @@ Every indexable page includes:
 
 - unique `<title>` (≤ 60 characters) and meta description (70–160 characters);
 - a self-referencing canonical URL on `https://jobjade.com`;
-- `hreflang="en"` and `hreflang="x-default"` alternates (localized alternates
-  are added only after translation review);
+- `hreflang` alternates: English pages carry `hreflang="en"` and `x-default`
+  pointing at themselves; translated landing pages cross-link `he`/`ru`/`ka`
+  and point `x-default` at the English app at `/`;
 - Open Graph (`og:*`) and Twitter `summary_large_image` tags pointing at
   `/og/jobjade-1200x630.png` (1200×630);
 - theme color `#0b0d0e`, SVG favicon, 32px PNG icon, 180px Apple touch icon
@@ -83,27 +85,30 @@ as the visible FAQ.
 
 ## Internationalization
 
-Hebrew, Russian and Georgian landing pages ship as drafts with
-`<meta name="robots" content="noindex,nofollow">`, an `X-Robots-Tag: noindex`
-header and no sitemap entry. Hebrew sets `lang="he" dir="rtl"`; Russian sets
-`lang="ru"` and Georgian sets `lang="ka"`.
+The Hebrew, Russian and Georgian UI and landing pages were reviewed and approved
+by the owner (owner confirmation 2026-12-18; reviewer names are not recorded in
+this repository). The landing pages at `/he/`, `/ru/` and `/ka/` are indexable,
+appear in the sitemap, cross-link `hreflang` `he`/`ru`/`ka`, and point
+`hreflang="x-default"` at `https://jobjade.com/`. Hebrew sets
+`lang="he" dir="rtl"`; Russian sets `lang="ru"` and Georgian sets `lang="ka"`.
 
-Before indexing a translated page:
+No unreviewed drafts remain (`DRAFT_PATHS` is empty). If a future translation
+has not been reviewed:
 
 1. Have a native speaker review and correct the copy in
    `src/shared/seo-pages.ts`.
 2. Set `indexable: true` and `reviewed: true` on that page.
 3. Move its path from `DRAFT_PATHS` to `INDEXABLE_PATHS` in
-   `src/shared/seo-routes.ts`.
+   `src/shared/seo-routes.ts`; unreviewed drafts stay `noindex` with no sitemap
+   entry.
 4. Add any localized guide pages with the same `id` as their English
    counterpart so reciprocal hreflang links are generated automatically.
 5. Run `npm test`, `npm run test:ui`, `IS_SETTINGS_ON=true npm run build:web`
    and `IS_SETTINGS_ON=true npm run test:web`.
 
-`x-default` always points at the English page. There is no IP or browser-language
-redirect; visitors switch language with a no-JavaScript `<details>` picker styled
-like the app's language menu (current flag, `EN`/`HE`/`RU`/`KA` code and caret,
-opening flags plus native names).
+There is no IP or browser-language redirect; visitors switch language with a
+no-JavaScript `<details>` picker styled like the app's language menu (current
+flag, `EN`/`HE`/`RU`/`KA` code and caret, opening flags plus native names).
 
 Every static page also carries a System/Light/Dark appearance picker in the
 header (and the 404 page has it too); the app header has no appearance picker
@@ -156,16 +161,17 @@ These items are outside the repository and were not performed by the code
 change:
 
 - Verify `jobjade.com` in Google Search Console (Domain property via DNS TXT),
-  submit `https://jobjade.com/sitemap.xml` and request indexing for `/guides/`
-  and its three guides. The app root is deliberately `noindex`.
+  submit `https://jobjade.com/sitemap.xml` and request indexing for `/guides/`,
+  its three guides, and `/he/`, `/ru/`, `/ka/`. The app root is deliberately
+  `noindex`.
 - Verify the domain in Bing Webmaster Tools and Yandex Webmaster (for Russian)
   and submit the same sitemap.
 - Run Lighthouse mobile on `/guides/` and the app root `/`; target Performance
   ≥ 90, SEO 100 on docs pages, Accessibility ≥ 95 and CLS ≤ 0.05.
 - Test a guide in Google's Rich Results Test and a social Open Graph debugger;
   static docs pages have no app JS (only `/theme.js`) and no web fonts.
-- Have native Hebrew, Russian and Georgian speakers review the draft landing
-  pages before changing their indexability.
+- Translations were reviewed and approved (owner confirmation, 2026-12-18);
+  have future copy changes re-reviewed before shipping them.
 - After launch, monitor 404s, indexed pages and non-branded queries in Search
   Console, and improve titles/snippets from real queries instead of generating
   thin city or job-title pages.
@@ -179,7 +185,8 @@ Automated checks cover:
 - every static route has a page, unique title/description, canonical,
   Open Graph/Twitter, hreflang, JSON-LD and zero old brand names;
 - the app dialogs use the shared legal copy from `src/shared/legal.ts`;
-- drafts are `noindex`, `noindex` header and excluded from the sitemap;
+- reviewed translated landing pages are indexable, cross-link `hreflang` and
+  appear in the sitemap; unreviewed drafts would remain `noindex`;
 - Worker redirects (including `/app` and `/app/*` → root paths and retired
   info pages), 404 status, root app shell headers, asset isolation and API
   noindex;
@@ -192,6 +199,8 @@ Automated checks cover:
 - robots, sitemap, redirects and headers through the local preview server,
   then the full app smoke flow at `/`.
 
-Not verified here: live Search Console/Bing/Yandex indexing, Lighthouse scores,
-social-debugger previews, and native Hebrew/Russian/Georgian review. Localized guides
-beyond the `/he/`, `/ru/` and `/ka/` home drafts are not written yet.
+Owner confirmed that all languages were reviewed and approved (2026-12-18);
+individual reviewer names are not recorded in this repository. Not verified
+here: live Search Console/Bing/Yandex indexing, Lighthouse scores and
+social-debugger previews. Localized guides beyond the `/he/`, `/ru/` and `/ka/`
+landing pages are not written yet.

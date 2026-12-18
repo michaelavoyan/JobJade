@@ -5,21 +5,23 @@
 export const CANONICAL_ORIGIN = "https://jobjade.com";
 export const APP_PATH = "/";
 
-/** Static English pages. These are indexable and appear in sitemap.xml. */
+/** Static pages that are indexable and appear in sitemap.xml. */
 export const INDEXABLE_PATHS = [
   "/guides/",
   "/guides/ai-job-search/",
   "/guides/private-job-search/",
   "/guides/cv-job-matching/",
+  "/he/",
+  "/ru/",
+  "/ka/",
 ] as const;
 
 /**
- * Translated landing pages shipped as noindex drafts until a native speaker
- * reviews the copy. Flip them into INDEXABLE_PATHS (and set reviewed: true in
- * the page data) after review; the build then adds them to the sitemap and
- * reciprocal hreflang tags automatically.
+ * Unreviewed translated pages stay noindex and outside the sitemap until a
+ * reviewer approves them. No drafts remain; reviewed translations live in
+ * INDEXABLE_PATHS with reviewed: true on the page data.
  */
-export const DRAFT_PATHS = ["/he/", "/ru/", "/ka/"] as const;
+export const DRAFT_PATHS = [] as const;
 
 export const STATIC_ROUTE_PATHS: readonly string[] = [...INDEXABLE_PATHS, ...DRAFT_PATHS];
 
