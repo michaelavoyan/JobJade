@@ -89,19 +89,23 @@ test("rendered pages can use content-versioned theme and stylesheet URLs", () =>
   assert.ok(!plain.includes("jobjade-analytics-token"), "analytics stays off unless configured");
 });
 
-test("the how-it-works page includes the visual pipeline and match-card anatomy without app JS", () => {
-  const page = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/how-it-works/")!);
-  assert.ok(page.includes('class="flow-steps"'));
-  assert.ok(page.includes('aria-label="JobJade pipeline: CV, plan, find companies, filter, score, shortlist"'));
-  assert.ok(page.includes('class="flow-step"'));
-  assert.ok(page.includes('class="anatomy-figure"'));
-  assert.ok(page.includes('aria-label="Example match card"'));
-  assert.ok(page.includes('Illustrative example only'));
-  assert.ok(!page.includes('<script src="/assets/'), "no app bundle on static pages");
+test("the dedicated how-it-works page is gone and existing links redirect to the app", () => {
+  assert.ok(!SEO_PAGES.some((page) => page.path === "/how-it-works/"));
+  assert.ok(!(INDEXABLE_PATHS as readonly string[]).includes("/how-it-works/"));
+  const sitemap = renderSitemap();
+  assert.ok(!sitemap.includes("/how-it-works/"));
+  for (const path of ["/how-it-works", "/how-it-works/", "/app/how-it-works", "/app/how-it-works/"]) {
+    assert.equal(staticPathRedirect(path), "/", path);
+  }
+  for (const page of SEO_PAGES) {
+    const html = renderSeoPage(page);
+    assert.ok(!html.includes('href="/how-it-works/"'), `${page.path}: no dead how-it-works link`);
+    assert.ok(!html.includes(">How it works<"), `${page.path}: no how-it-works nav link`);
+  }
 });
 
 test("the static language menu matches the app picker: flag, code, caret and native names", () => {
-  const page = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/how-it-works/")!);
+  const page = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/about/")!);
   assert.ok(page.includes('<details class="lang-menu">'));
   assert.ok(page.includes('class="lang-button" aria-label="Language: English"'));
   assert.ok(page.includes('<span class="lang-flag" aria-hidden="true">🇺🇸</span>'));
@@ -139,7 +143,7 @@ test("every static page offers the same System, Light and Dark theme picker as t
     assert.ok(html.includes('data-theme-choice="dark"'), `${page.path}: dark option`);
     assert.ok(html.includes('<script src="/theme.js"></script>'), `${page.path}: shared theme script`);
   }
-  const page = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/how-it-works/")!);
+  const page = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/about/")!);
   assert.ok(page.includes('class="theme-button" aria-label="Appearance: System"'));
   assert.ok(page.includes('<span class="theme-option-label">System</span>'));
   assert.ok(page.includes('<span class="theme-option-label">Light</span>'));
@@ -243,12 +247,12 @@ test("canonical redirects cover trailing slashes, index files and the app", () =
   assert.equal(staticPathRedirect("/app"), "/");
   assert.equal(staticPathRedirect("/app/"), "/");
   assert.equal(staticPathRedirect("/app/index.html"), "/");
-  assert.equal(staticPathRedirect("/app/how-it-works/"), "/how-it-works/");
-  assert.equal(staticPathRedirect("/how-it-works"), "/how-it-works/");
+  assert.equal(staticPathRedirect("/app/how-it-works/"), "/");
+  assert.equal(staticPathRedirect("/how-it-works"), "/");
   assert.equal(staticPathRedirect("/guides"), "/guides/");
   assert.equal(staticPathRedirect("/he"), "/he/");
   assert.equal(staticPathRedirect("/ka"), "/ka/");
-  assert.equal(staticPathRedirect("/how-it-works/"), null);
+  assert.equal(staticPathRedirect("/how-it-works/"), "/");
   assert.equal(staticPathRedirect("/unknown"), null);
   assert.equal(staticPathRedirect("/guides/ai-job-search/extra"), null);
 });

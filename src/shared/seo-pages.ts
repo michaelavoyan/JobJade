@@ -103,161 +103,6 @@ const CTA = `
   <a class="button button-primary" href="/">Open JobJade</a>
 </section>`;
 
-const HOW_IT_WORKS_BODY = `
-<section class="page-head">
-  <p class="eyebrow">How it works</p>
-  <h1>From CV to a scored short list</h1>
-  <p class="lede">JobJade is a fixed pipeline, not an open-ended agent. The model plans the search and judges postings; code decides the order, keeps the data local and records every filtered posting's reason.</p>
-  <div class="actions">
-    <a class="button button-primary" href="/">Open JobJade</a>
-    <a class="button button-quiet" href="/guides/">Read the guides</a>
-  </div>
-</section>
-
-<section class="section visual-section" aria-labelledby="flow-title">
-  <p class="eyebrow">At a glance</p>
-  <h2 id="flow-title">One pipeline, no black box</h2>
-  <figure class="flow-figure">
-    <ol class="flow-steps" aria-label="JobJade pipeline: CV, plan, find companies, filter, score, shortlist">
-      <li class="flow-step">
-        <span class="flow-dot" aria-hidden="true">1</span>
-        <span class="flow-label">Your CV</span>
-        <span class="flow-note">Field, level, tracks</span>
-      </li>
-      <li class="flow-step">
-        <span class="flow-dot" aria-hidden="true">2</span>
-        <span class="flow-label">Plan</span>
-        <span class="flow-note">Targets and queries</span>
-      </li>
-      <li class="flow-step">
-        <span class="flow-dot" aria-hidden="true">3</span>
-        <span class="flow-label">Find companies</span>
-        <span class="flow-note">Hiring for your roles</span>
-      </li>
-      <li class="flow-step">
-        <span class="flow-dot" aria-hidden="true">4</span>
-        <span class="flow-label">Filter</span>
-        <span class="flow-note">Clear mismatches first</span>
-      </li>
-      <li class="flow-step">
-        <span class="flow-dot" aria-hidden="true">5</span>
-        <span class="flow-label">Score</span>
-        <span class="flow-note">0–100 with reasons</span>
-      </li>
-      <li class="flow-step">
-        <span class="flow-dot" aria-hidden="true">6</span>
-        <span class="flow-label">Shortlist</span>
-        <span class="flow-note">Your matches, best first</span>
-      </li>
-    </ol>
-    <figcaption>One pass from your CV to a short list: the model plans and explains, code applies the deterministic filters and records why each posting was dropped.</figcaption>
-  </figure>
-</section>
-
-<section class="section" aria-labelledby="steps-title">
-  <p class="eyebrow">The pipeline</p>
-  <h2 id="steps-title">Four stages, one tab</h2>
-  <ol class="steps">
-    <li>
-      <h3>1. Plan the search from your CV</h3>
-      <p>The model reads your CV and derives the field, role tracks, title exclusions and search queries. There is no shipped field catalog and no keyword list in the code. The plan is reused while your CV and market are unchanged; a new CV or market asks for a new plan.</p>
-    </li>
-    <li>
-      <h3>2. Find companies</h3>
-      <p>An explicit company scan searches every city in the market across the public ATS platforms the build supports, adds the plan's queries, and keeps companies that have open roles. It reads public APIs from Greenhouse, Lever, Ashby, Comeet, Workable, HiBob, Workday and SmartRecruiters, plus the RemoteOK feed and, for Israel, a public company directory. No jobs are scored during this stage.</p>
-      <p class="fineprint">JobJade starts from a company directory updated every night, so your first search usually starts right away; if no directory is ready yet, it finds the companies first and continues automatically. Later searches reuse the saved list. Keep the tab open while a run is in progress.</p>
-    </li>
-    <li>
-      <h3>3. Fetch and score postings</h3>
-      <p>Find jobs reads the open postings from the saved companies. A deterministic prefilter drops wrong-country roles, plan exclusions, duplicates, clearance or citizenship requirements and below-floor pay, recording a reason in the rejects list. Every survivor is scored 0–100 against your CV and tracks by the model, with plain-language reasons. Zero means “not for this candidate” and is stored but never shown; everything above zero appears best first. Results stream in as batches complete.</p>
-    </li>
-    <li>
-      <h3>4. Learn from your decisions</h3>
-      <p>Applied, Skipped and later stages become calibration evidence for the next run. It starts at 5 applied and 10 skipped decisions, below which a handful of clicks is noise. Notes on a skipped posting can propose a rule, but nothing changes until you confirm it. Undo restores a hidden posting without erasing the record that the choice was made.</p>
-    </li>
-  </ol>
-</section>
-
-<section class="section visual-section" aria-labelledby="anatomy-title">
-  <p class="eyebrow">What a result looks like</p>
-  <h2 id="anatomy-title">Anatomy of a match card</h2>
-  <figure class="anatomy-figure">
-    <div class="anatomy-demo">
-      <article class="demo-card" aria-label="Example match card">
-        <div class="demo-top">
-          <span class="demo-score">87%</span>
-          <div>
-            <strong>Senior Engineering Manager</strong>
-            <span>Example role · Tel Aviv · Hybrid</span>
-          </div>
-        </div>
-        <p class="demo-reasons">Management level · Platform background · Stack overlap</p>
-        <div class="demo-actions">
-          <span class="demo-chip good">✓ Applied</span>
-          <span class="demo-chip skip">✕ Skip</span>
-        </div>
-        <p class="demo-filter"><span>Filtered out earlier</span> Head of Engineering · Berlin · on-site — outside your market</p>
-      </article>
-    </div>
-    <figcaption class="anatomy-caption">
-      <ul class="anatomy-notes">
-        <li><strong>Score</strong> Fit from 0–100; 0 is never shown.</li>
-        <li><strong>Reasons</strong> Plain-language evidence from your CV and tracks.</li>
-        <li><strong>Filters</strong> Wrong location, exclusions, duplicates and below-floor pay are dropped before scoring, with a reason.</li>
-        <li><strong>Your call</strong> Applied / Skip becomes calibration for the next run. JobJade never applies for you.</li>
-      </ul>
-      <p class="card-note">Illustrative example only; real scores and reasons depend on your CV and the posting.</p>
-    </figcaption>
-  </figure>
-</section>
-
-<section class="section split" aria-labelledby="local-title">
-  <div>
-    <h2 id="local-title">What stays in your browser</h2>
-    <p>Your CV file, parsed profile, jobs, scores, decisions, notes, settings and API keys are stored locally in SQLite over OPFS, IndexedDB and browser storage. There is no account and no server-side JobJade database. Settings can export a zip backup and clear everything.</p>
-    <p>What leaves, only when a feature needs it:</p>
-    <ul class="ticks">
-      <li>CV text, your profile and posting text go to the configured model provider.</li>
-      <li>Company search queries go to the configured search provider.</li>
-      <li>Public job boards and company directories receive requests, and the Cloudflare relay forwards allowlisted ATS calls without storing your CV or results.</li>
-      <li>When enabled, anonymous aggregate analytics events go to Cloudflare Workers Analytics Engine, and sanitized error reports go to Sentry; neither includes CV, job or profile content.</li>
-    </ul>
-  </div>
-  <aside class="callout">
-    <h2>What JobJade does not do</h2>
-    <ul class="ticks">
-      <li>It does not create an account, sell data or use advertising trackers.</li>
-      <li>It does not auto-apply or log into job boards.</li>
-      <li>It does not scrape LinkedIn or Indeed; it uses public APIs and licensed feeds.</li>
-      <li>It does not promise interviews, offers or employment.</li>
-    </ul>
-  </aside>
-</section>
-
-<section class="section" aria-labelledby="language-title">
-  <h2 id="language-title">Languages and access</h2>
-  <p>The app interface is available in English, Hebrew (right-to-left), Russian and Georgian. The public documentation site is English-first; translated landing pages are published as drafts until a native speaker reviews them. JobJade runs in a modern browser with OPFS support and asks for persistent storage, though a browser may still evict local data — export a backup before clearing site data.</p>
-</section>
-
-${CTA}
-`;
-
-const HOW_JSONLD: Record<string, unknown>[] = [
-  {
-    "@type": "WebPage",
-    name: "How JobJade works — from CV to a short list",
-    description:
-      "The JobJade pipeline: plan from the CV, find companies, fetch and score postings, and calibrate from your decisions.",
-    url: `${CANONICAL_ORIGIN}/how-it-works/`,
-    inLanguage: "en",
-    isPartOf: { "@type": "WebSite", name: "JobJade", url: `${CANONICAL_ORIGIN}/` },
-  },
-  breadcrumb([
-    ["Home", "/"],
-    ["How it works", "/how-it-works/"],
-  ]),
-];
-
 const ABOUT_BODY = `
 <section class="page-head">
   <p class="eyebrow">About</p>
@@ -408,7 +253,7 @@ const AI_GUIDE_BODY = `
 </section>
 
 <section class="related" aria-label="Related pages">
-  <a href="/how-it-works/">How JobJade works</a>
+  <a href="/guides/">Job search guides</a>
   <a href="/guides/private-job-search/">Private job search guide</a>
   <a href="/guides/cv-job-matching/">CV-to-job matching guide</a>
 </section>
@@ -459,7 +304,7 @@ const PRIVATE_GUIDE_BODY = `
 </section>
 
 <section class="related" aria-label="Related pages">
-  <a href="/how-it-works/">How JobJade works</a>
+  <a href="/guides/">Job search guides</a>
   <a href="/privacy/">Privacy notice</a>
   <a href="/guides/cv-job-matching/">CV-to-job matching guide</a>
 </section>
@@ -498,11 +343,11 @@ const CV_GUIDE_BODY = `
   <p>When you write a note while skipping — “too far”, “no more adtech” — JobJade can propose a lexical rule. The proposal dies with the decision and nothing changes until you confirm the rule. Rejected decisions stay in the history for evaluation, including old scores that are counted as stale rather than averaged.</p>
 
   <h2 id="limits-match-title">What the score cannot tell you</h2>
-  <p>A score is a suggestion from one model reading limited posting text. It can be wrong, incomplete or biased, and a posting filtered before scoring is not judged at all. Verify the company, location, requirements and pay on the original posting; JobJade never applies on your behalf and promises no interview or offer. The <a href="/how-it-works/">full workflow</a> shows where each stage runs.</p>
+  <p>A score is a suggestion from one model reading limited posting text. It can be wrong, incomplete or biased, and a posting filtered before scoring is not judged at all. Verify the company, location, requirements and pay on the original posting; JobJade never applies on your behalf and promises no interview or offer.</p>
 </section>
 
 <section class="related" aria-label="Related pages">
-  <a href="/how-it-works/">How JobJade works</a>
+  <a href="/guides/">Job search guides</a>
   <a href="/guides/ai-job-search/">AI job search guide</a>
   <a href="/guides/private-job-search/">Private job search guide</a>
 </section>
@@ -602,19 +447,6 @@ const KA_HOME_BODY = `
 `;
 
 export const SEO_PAGES: SeoPage[] = [
-  {
-    id: "how-it-works",
-    locale: "en",
-    path: "/how-it-works/",
-    title: "How JobJade works — from CV to a short list",
-    description:
-      "The JobJade pipeline: plan from your CV, find companies, prefilter and score postings with reasons, and calibrate scoring from your own decisions.",
-    indexable: true,
-    reviewed: true,
-    heading: "From CV to a scored short list",
-    body: HOW_IT_WORKS_BODY,
-    jsonLd: HOW_JSONLD,
-  },
   {
     id: "about",
     locale: "en",
@@ -791,7 +623,6 @@ interface Chrome {
   dir: "ltr" | "rtl";
   skip: string;
   home: string;
-  howItWorks: string;
   guides: string;
   about: string;
   open: string;
@@ -812,7 +643,6 @@ const CHROME: Record<SeoLocale, Chrome> = {
     dir: "ltr",
     skip: "Skip to content",
     home: "Home",
-    howItWorks: "How it works",
     guides: "Guides",
     about: "About",
     open: "Open JobJade",
@@ -831,7 +661,6 @@ const CHROME: Record<SeoLocale, Chrome> = {
     dir: "rtl",
     skip: "דלג לתוכן",
     home: "JobJade",
-    howItWorks: "איך זה עובד",
     guides: "מדריכים",
     about: "אודות",
     open: "התחל",
@@ -850,7 +679,6 @@ const CHROME: Record<SeoLocale, Chrome> = {
     dir: "ltr",
     skip: "Перейти к содержимому",
     home: "JobJade",
-    howItWorks: "Как это работает",
     guides: "Руководства",
     about: "О проекте",
     open: "Начать",
@@ -869,7 +697,6 @@ const CHROME: Record<SeoLocale, Chrome> = {
     dir: "ltr",
     skip: "გადასვლა შიგთავსზე",
     home: "JobJade",
-    howItWorks: "როგორ მუშაობს",
     guides: "გზამკვლევები",
     about: "ჩვენ შესახებ",
     open: "დაწყება",
@@ -1045,7 +872,6 @@ ${jsonLd}
       <span>JobJade</span>
     </a>
     <nav class="site-nav" aria-label="${escapeHtml(chrome.navLabel)}">
-      <a href="/how-it-works/">${escapeHtml(chrome.howItWorks)}</a>
       <a href="/guides/">${escapeHtml(chrome.guides)}</a>
       <a href="/about/">${escapeHtml(chrome.about)}</a>
       <details class="lang-menu">
@@ -1075,7 +901,6 @@ ${page.body}
   <div class="wrap foot-row">
     <p>${escapeHtml(chrome.footerNote)}</p>
     <nav aria-label="Footer">
-      <a href="/how-it-works/">${escapeHtml(chrome.howItWorks)}</a>
       <a href="/guides/">${escapeHtml(chrome.guides)}</a>
       <a href="/about/">${escapeHtml(chrome.about)}</a>
       <a href="/privacy/">${escapeHtml(chrome.privacy)}</a>

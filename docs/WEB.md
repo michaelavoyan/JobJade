@@ -262,9 +262,10 @@ This is product text, not legal review.
 The React UI is served at `/`, with `noindex` headers. A worker hosts the
 engine and answers `/api/*`, so the app code has no second server. The
 browser's `fetch` and `EventSource` are bridged to that worker in
-`src/web/bridge.ts`. The static docs pages at `/how-it-works/`, `/guides/`,
-`/about/`, `/privacy/`, `/terms/` are plain generated HTML under
-`src/shared/seo-pages.ts` and share no runtime with the app bundle.
+`src/web/bridge.ts`. The static docs pages at `/guides/`, `/about/`, `/privacy/`
+and `/terms/` are plain generated HTML under `src/shared/seo-pages.ts` and share
+no runtime with the app bundle. The in-app welcome guide is the "how it works"
+explanation; the retired `/how-it-works/` path redirects to `/`.
 
 ## Languages
 
