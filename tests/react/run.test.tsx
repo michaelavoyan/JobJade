@@ -56,10 +56,14 @@ test("before a CV the drop zone is the only action", async () => {
       stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
     },
   });
-  renderWithClient(<App />);
+  const { container } = renderWithClient(<App />);
 
   expect(await screen.findByRole("heading", { name: "What happens next" })).toBeTruthy();
-  expect(screen.getByText("Get your company list.")).toBeTruthy();
+  expect(container.querySelectorAll(".next-steps > li").length).toBe(4);
+  expect(screen.getByText("Add your CV.")).toBeTruthy();
+  expect(screen.getByText("Choose where you want to work.")).toBeTruthy();
+  expect(screen.getByText("Find companies.")).toBeTruthy();
+  expect(screen.getByText("Search, score and choose.")).toBeTruthy();
   expect(screen.getByText(/directory of companies hiring across 9 platforms.*updated every night/)).toBeTruthy();
   expect(screen.getByText(/privacy notice explains what each feature sends/)).toBeTruthy();
   expect(screen.queryByText(/Nothing leaves this browser except/)).toBeNull();
