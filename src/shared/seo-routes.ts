@@ -7,13 +7,10 @@ export const APP_PATH = "/";
 
 /** Static English pages. These are indexable and appear in sitemap.xml. */
 export const INDEXABLE_PATHS = [
-  "/about/",
   "/guides/",
   "/guides/ai-job-search/",
   "/guides/private-job-search/",
   "/guides/cv-job-matching/",
-  "/privacy/",
-  "/terms/",
 ] as const;
 
 /**
@@ -33,6 +30,12 @@ const DRAFT_ROUTES = new Set<string>(DRAFT_PATHS);
 const LEGACY_REDIRECTS: Record<string, string> = {
   "/how-it-works": "/",
   "/how-it-works/": "/",
+  "/about": "/",
+  "/about/": "/",
+  "/privacy": "/",
+  "/privacy/": "/",
+  "/terms": "/",
+  "/terms/": "/",
 };
 
 /** Trailing-slash and canonical-file redirects for static pages. */

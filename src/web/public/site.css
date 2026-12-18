@@ -170,9 +170,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 .prose { max-width: 76ch; }
 .prose h2 { margin-top: 2.2rem; }
 .prose h2:first-child { margin-top: 0; }
-.legal { max-width: 78ch; }
-.legal p { color: var(--muted); }
-.legal p:last-child { margin-bottom: 0; }
 
 .grid { display: grid; gap: 1rem; }
 .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 1.4rem; }

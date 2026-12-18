@@ -8,19 +8,12 @@ import {
   renderNotFoundPage,
   renderSeoPage,
   renderSitemap,
-  seoPages,
 } from "../src/shared/seo-pages.ts";
 import {
   DRAFT_PATHS,
   INDEXABLE_PATHS,
   staticPathRedirect,
 } from "../src/shared/seo-routes.ts";
-import {
-  PRIVACY_OWNER_PARAGRAPH,
-  PRIVACY_PARAGRAPHS,
-  TERMS_PARAGRAPHS,
-} from "../src/shared/legal.ts";
-
 const ROOT = resolve(import.meta.dirname, "..");
 const PUBLIC = join(ROOT, "src", "web", "public");
 
@@ -89,23 +82,35 @@ test("rendered pages can use content-versioned theme and stylesheet URLs", () =>
   assert.ok(!plain.includes("jobjade-analytics-token"), "analytics stays off unless configured");
 });
 
-test("the dedicated how-it-works page is gone and existing links redirect to the app", () => {
-  assert.ok(!SEO_PAGES.some((page) => page.path === "/how-it-works/"));
-  assert.ok(!(INDEXABLE_PATHS as readonly string[]).includes("/how-it-works/"));
+test("retired info pages are gone and their old URLs redirect to the app", () => {
+  const retiredPages = ["/how-it-works/", "/about/", "/privacy/", "/terms/"];
   const sitemap = renderSitemap();
-  assert.ok(!sitemap.includes("/how-it-works/"));
-  for (const path of ["/how-it-works", "/how-it-works/", "/app/how-it-works", "/app/how-it-works/"]) {
+  for (const path of retiredPages) {
+    assert.ok(!SEO_PAGES.some((page) => page.path === path), `${path} removed`);
+    assert.ok(!(INDEXABLE_PATHS as readonly string[]).includes(path), `${path} not indexable`);
+    assert.ok(!sitemap.includes(path), `${path} not in sitemap`);
+  }
+  for (const path of [
+    "/how-it-works", "/how-it-works/", "/app/how-it-works", "/app/how-it-works/",
+    "/about", "/about/", "/privacy", "/privacy/", "/terms", "/terms/",
+    "/app/about", "/app/about/", "/app/privacy/", "/app/terms/",
+  ]) {
     assert.equal(staticPathRedirect(path), "/", path);
   }
   for (const page of SEO_PAGES) {
     const html = renderSeoPage(page);
-    assert.ok(!html.includes('href="/how-it-works/"'), `${page.path}: no dead how-it-works link`);
+    for (const path of retiredPages) {
+      assert.ok(!html.includes(`href="${path}"`), `${page.path}: no dead ${path} link`);
+    }
     assert.ok(!html.includes(">How it works<"), `${page.path}: no how-it-works nav link`);
+    assert.ok(!html.includes(">About<"), `${page.path}: no About nav link`);
+    assert.ok(!html.includes(">Privacy<"), `${page.path}: no Privacy nav link`);
+    assert.ok(!html.includes(">Terms<"), `${page.path}: no Terms nav link`);
   }
 });
 
 test("the static language menu matches the app picker: flag, code, caret and native names", () => {
-  const page = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/about/")!);
+  const page = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/guides/")!);
   assert.ok(page.includes('<details class="lang-menu">'));
   assert.ok(page.includes('class="lang-button" aria-label="Language: English"'));
   assert.ok(page.includes('<span class="lang-flag" aria-hidden="true">🇺🇸</span>'));
@@ -143,7 +148,7 @@ test("every static page offers the same System, Light and Dark theme picker as t
     assert.ok(html.includes('data-theme-choice="dark"'), `${page.path}: dark option`);
     assert.ok(html.includes('<script src="/theme.js"></script>'), `${page.path}: shared theme script`);
   }
-  const page = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/about/")!);
+  const page = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/guides/")!);
   assert.ok(page.includes('class="theme-button" aria-label="Appearance: System"'));
   assert.ok(page.includes('<span class="theme-option-label">System</span>'));
   assert.ok(page.includes('<span class="theme-option-label">Light</span>'));
@@ -171,21 +176,6 @@ test("guides carry Article and BreadcrumbList structured data", () => {
     assert.ok(types.includes("BreadcrumbList"), `${page.path}: BreadcrumbList`);
     assert.ok(html.includes(`<meta property="og:type" content="article">`));
   }
-});
-
-test("privacy and terms static pages use the shared legal copy", () => {
-  const privacy = SEO_PAGES.find((page) => page.path === "/privacy/")!;
-  const terms = SEO_PAGES.find((page) => page.path === "/terms/")!;
-  for (const paragraph of PRIVACY_PARAGRAPHS) {
-    assert.ok(privacy.body.includes(paragraph), "privacy paragraph present");
-  }
-  for (const paragraph of TERMS_PARAGRAPHS) {
-    assert.ok(terms.body.includes(paragraph), "terms paragraph present");
-  }
-  assert.ok(!privacy.body.includes(PRIVACY_OWNER_PARAGRAPH), "per-user deployment hides owner mode copy");
-  const owner = seoPages({ ownerMode: true }).find((page) => page.path === "/privacy/")!;
-  assert.ok(owner.body.includes(PRIVACY_OWNER_PARAGRAPH), "owner mode adds its disclosure");
-  assert.ok(renderSeoPage(owner).includes("owner-funded"));
 });
 
 test("unreviewed translated drafts are noindex and excluded from the sitemap", () => {

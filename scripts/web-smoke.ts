@@ -106,9 +106,9 @@ try {
   // with real 404s, redirects, robots/sitemap and noindex on the app shell.
   const noJs = await browser.newContext({ javaScriptEnabled: false });
   const landing = await noJs.newPage();
-  await landing.goto(`${BASE}/about/`, { waitUntil: "domcontentloaded" });
-  assert.equal(await landing.title(), "About JobJade — built by Michael Avoyan");
-  assert.equal(await landing.locator("h1").innerText(), "About JobJade");
+  await landing.goto(`${BASE}/guides/`, { waitUntil: "domcontentloaded" });
+  assert.equal(await landing.title(), "Job search guides — JobJade");
+  assert.equal(await landing.locator("h1").innerText(), "Job search guides");
   assert.equal(await landing.locator('a[href="/"]').count() > 0, true);
   const landingScripts = await landing
     .locator("script[src]")
@@ -132,7 +132,7 @@ try {
   // Light and Dark in a no-JS-friendly menu with the tiny theme script.
   const themeContext = await browser.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: "dark" });
   const themePage = await themeContext.newPage();
-  await themePage.goto(`${BASE}/about/`, { waitUntil: "domcontentloaded" });
+  await themePage.goto(`${BASE}/guides/`, { waitUntil: "domcontentloaded" });
   assert.equal(await themePage.evaluate(() => document.documentElement.dataset.theme), "dark");
   assert.equal(await themePage.locator(".theme-label").innerText(), "System");
   await themePage.locator(".theme-menu summary").click();
@@ -165,14 +165,19 @@ try {
   const sitemap = await fetch(`${BASE}/sitemap.xml`);
   assert.equal(sitemap.status, 200);
   const sitemapText = await sitemap.text();
-  assert.match(sitemapText, /<loc>https:\/\/jobjade\.com\/about\/<\/loc>/);
-  assert.ok(!sitemapText.includes("/how-it-works/"), "the retired how-it-works page is not in the sitemap");
+  assert.match(sitemapText, /<loc>https:\/\/jobjade\.com\/guides\/<\/loc>/);
+  for (const retired of ["/how-it-works/", "/about/", "/privacy/", "/terms/"]) {
+    assert.ok(!sitemapText.includes(retired), `the retired ${retired} page is not in the sitemap`);
+  }
   assert.ok(!sitemapText.includes("<loc>https://jobjade.com/</loc>"), "the app root is noindex");
   assert.ok(!sitemapText.includes("/app/"), "the old app path must not be in the sitemap");
   assert.ok(!sitemapText.includes("/he/"), "unreviewed drafts are not in the sitemap");
   assert.ok(!sitemapText.includes("/ka/"), "unreviewed Georgian draft is not in the sitemap");
 
-  for (const retired of ["/how-it-works", "/how-it-works/"]) {
+  for (const retired of [
+    "/how-it-works", "/how-it-works/", "/about", "/about/",
+    "/privacy", "/privacy/", "/terms", "/terms/",
+  ]) {
     const legacy = await fetch(`${BASE}${retired}`, { redirect: "manual" });
     assert.equal(legacy.status, 301, retired);
     assert.equal(legacy.headers.get("location"), "/", retired);

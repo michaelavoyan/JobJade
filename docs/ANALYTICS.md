@@ -30,7 +30,7 @@ sanitized error reporting to Sentry is described below.
 - The browser respects Do Not Track and Global Privacy Control. If either is
   set, neither the Cloudflare beacon nor first-party events are sent.
 - The shared privacy notice in `src/shared/legal.ts`, its Hebrew/Russian/Georgian
-  translations and the static `/privacy/` page describe the analytics behavior.
+  translations and the in-app Privacy notice dialog describe the analytics behavior.
 
 The endpoint does not create a per-visitor profile: each accepted request is
 one aggregate `(event, locale, mode, result)` data point with a count of `1`.
