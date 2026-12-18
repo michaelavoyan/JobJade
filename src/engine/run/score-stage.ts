@@ -222,6 +222,7 @@ export async function runScore(
       } else {
         saveScores(db, scores, model, pHash);
       }
+      if (scores.length) d.events?.batch?.({ companies: 0, postings: 0, scored: scores.length });
     } : undefined,
   };
 
