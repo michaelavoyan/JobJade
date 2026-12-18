@@ -16,7 +16,8 @@ test("the first visit opens the guide once, then remembers it", async () => {
   expect(within(dialog).getByText(/updated every night/)).toBeTruthy();
   expect(within(dialog).queryByText(/15–20 minutes/)).toBeNull();
   expect(within(dialog).getByText(/Applied or Skipped/)).toBeTruthy();
-  expect(within(dialog).getByText(/add your model key in Settings/)).toBeTruthy();
+  expect(within(dialog).getByText(/Scores are suggestions, not guarantees/)).toBeTruthy();
+  expect(within(dialog).queryByText(/add your model key in Settings/)).toBeNull();
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Get started" }));
   expect(screen.queryByRole("dialog")).toBeNull();
