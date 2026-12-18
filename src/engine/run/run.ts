@@ -234,7 +234,6 @@ export async function runFollow(
     if (s.failure && !failure) failure = s.failure;
     tokens += s.tokensIn + s.tokensOut;
     costUsd += s.costUsd;
-    if (s.scored) d.events?.batch?.({ companies: 0, postings: 0, scored: s.scored });
     return s.scored;
   };
 

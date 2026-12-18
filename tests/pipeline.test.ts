@@ -229,6 +229,37 @@ test("the early search collects what exists, then each batch the sweep finds", a
   assert.equal(summary.scored, 2);
 });
 
+test("scoring batches are reported while a normal search is still running", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertBoards(db, [{ ats: "lever", ident: "known", name: "Known Co" }]);
+  const batches: { companies: number; postings: number; scored: number }[] = [];
+
+  await withConfig(dir, async () =>
+    runAll(db, {
+      options: { ...defaultOptions("search"), discover: false, companyList: false },
+      plan: async () => samplePlan,
+      provider: () => "opencode",
+      collect: async () => ({
+        jobs: [job("a", "Engineering Manager"), job("b", "Engineering Manager")],
+        errors: [],
+        perSource: { lever: 2 },
+      }),
+      scoreJobs: async (requests, _tracks, _profile, options) => {
+        const result = outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 })));
+        options?.onBatch?.(result.scores, result.model, false);
+        return result;
+      },
+      events: { batch: (value) => batches.push(value) },
+      writeDigest: () => "out/digest.md",
+      pushTelegram: async () => false,
+    }),
+  );
+
+  assert.ok(batches.some((batch) => batch.scored > 0), "per-batch scoring events reach the page");
+  assert.ok(!batches.some((batch) => batch.postings > 0), "runAll does not duplicate collection events");
+});
+
 test("the early search reads the known companies while the plan is still being prepared", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");
