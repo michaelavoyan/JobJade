@@ -317,6 +317,9 @@ try {
   // Before a CV the guide is inline with the animated pipeline; no popup opens.
   assert.equal(await page.locator(".guide-inline .guide-flow-step").count(), 4);
   assert.equal(await page.getByRole("dialog").count(), 0);
+  const guideBox = await page.locator(".guide-inline").boundingBox();
+  const mainBox = await page.locator("main").boundingBox();
+  assert.ok(guideBox && mainBox && guideBox.width > mainBox.width * 0.8, "inline guide spans the page width");
   // Per-user mode has Settings; owner mode hides it and calls the proxy.
   await page.getByRole("button", { name: "Settings" }).click();
   if (await page.locator("#provider").count()) {

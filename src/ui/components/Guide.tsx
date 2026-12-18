@@ -10,11 +10,14 @@ export function GuideContent({ titleId = "guide-title" }: { titleId?: string }) 
   const { t } = useI18n();
   return (
     <>
-      <p className="guide-kicker">{t("Welcome to JobJade")}</p>
-      <h2 id={titleId}>{t("From CV to a short list")}</h2>
-      <p className="guide-lede">
-        {t("JobJade is your friendly AI job-search helper. Add your CV and it finds companies worth watching, scores their open jobs and explains what fits — so you can spend your time on the right roles.")}
-      </p>
+      <div className="guide-intro">
+        <p className="guide-kicker">{t("Welcome to JobJade")}</p>
+        <h2 id={titleId}>{t("From CV to a short list")}</h2>
+        <p className="guide-lede">
+          {t("JobJade is your friendly AI job-search helper. Add your CV and it finds companies worth watching, scores their open jobs and explains what fits — so you can spend your time on the right roles.")}
+        </p>
+      </div>
+      <div className="guide-detail">
       <div className="guide-flow" aria-hidden="true">
         <span className="guide-flow-step">
           <span className="guide-flow-dot">1</span>
@@ -71,6 +74,7 @@ export function GuideContent({ titleId = "guide-title" }: { titleId?: string }) 
           </div>
         </li>
       </ol>
+      </div>
       <p className="guide-note">
         {t("Free, no account. Your CV, jobs and decisions stay in this browser. Scores are suggestions, not guarantees — check every posting before applying.")}
       </p>
