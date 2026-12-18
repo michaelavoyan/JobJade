@@ -89,6 +89,17 @@ test("rendered pages can use content-versioned theme and stylesheet URLs", () =>
   assert.ok(!plain.includes("jobjade-analytics-token"), "analytics stays off unless configured");
 });
 
+test("the how-it-works page includes the visual pipeline and match-card anatomy without app JS", () => {
+  const page = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/how-it-works/")!);
+  assert.ok(page.includes('class="flow-steps"'));
+  assert.ok(page.includes('aria-label="JobJade pipeline: CV, plan, find companies, filter, score, shortlist"'));
+  assert.ok(page.includes('class="flow-step"'));
+  assert.ok(page.includes('class="anatomy-figure"'));
+  assert.ok(page.includes('aria-label="Example match card"'));
+  assert.ok(page.includes('Illustrative example only'));
+  assert.ok(!page.includes('<script src="/assets/'), "no app bundle on static pages");
+});
+
 test("the static language menu matches the app picker: flag, code, caret and native names", () => {
   const page = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/how-it-works/")!);
   assert.ok(page.includes('<details class="lang-menu">'));
