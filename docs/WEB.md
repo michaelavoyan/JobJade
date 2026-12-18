@@ -93,9 +93,10 @@ the caller's address is in `DEBUG_IPS`. See [`PROXY.md`](./PROXY.md).
 ## The first run
 
 Before a CV there is one action, the drop zone, and the page says what the
-upload buys: **What happens next**, three steps — read the CV, get the company
-list across the platforms the market enables (the page counts them) from the
-nightly directory, then search and score much faster on later runs. **Where** and **Also open to** stay hidden until a CV has been
+upload buys: **What happens next**, four steps aligned with the guide popup and
+pipeline strip — add your CV, choose where to work, find companies across the
+platforms the market enables (the page counts them) from the nightly directory,
+then search, score and choose. **Where** and **Also open to** stay hidden until a CV has been
 read: before one there is nothing to decide. The field and the roles come from
 the CV; the country starts at the site's default and is the visitor's to change.
 The match pane tells a visitor that adding a CV unlocks search and filters,

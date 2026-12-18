@@ -3,7 +3,7 @@ import { api } from "../../api/client.ts";
 import { keys } from "../../state/queries.ts";
 import { useI18n } from "../../i18n/index.ts";
 
-/** The three steps before the first search; one line each, scannable. */
+/** The four pre-search steps, matching the guide popup and pipeline strip. */
 export function SetupSteps({ sources }: { sources: { label: string }[] }) {
   const { t } = useI18n();
   const count = sources.length;
@@ -15,8 +15,8 @@ export function SetupSteps({ sources }: { sources: { label: string }[] }) {
           1
         </span>
         <div>
-          <strong>{t("Read your CV.")}</strong>
-          <p>{t("JobJade takes the roles and level from it.")}</p>
+          <strong>{t("Add your CV.")}</strong>
+          <p>{t("PDF, Word or Markdown. JobJade reads your field, level and roles from it. The file stays in this browser.")}</p>
         </div>
       </li>
       <li>
@@ -24,10 +24,8 @@ export function SetupSteps({ sources }: { sources: { label: string }[] }) {
           2
         </span>
         <div>
-          <strong>{t("Get your company list.")}</strong>
-          <p>
-            {t("JobJade keeps a directory of companies hiring{platforms}, updated every night. Your first search usually starts right away; if no directory is ready yet, JobJade finds the companies first and continues automatically. Later searches reuse the saved list.", { platforms })}
-          </p>
+          <strong>{t("Choose where you want to work.")}</strong>
+          <p>{t("Pick your market and check the roles you're open to. You can change this later.")}</p>
         </div>
       </li>
       <li>
@@ -35,10 +33,19 @@ export function SetupSteps({ sources }: { sources: { label: string }[] }) {
           3
         </span>
         <div>
-          <strong>{t("Search and score.")}</strong>
+          <strong>{t("Find companies.")}</strong>
           <p>
-            {t("Every later search reuses the saved list, scores its open postings against your CV and lists the best fits first — much faster.")}
+            {t("JobJade keeps a directory of companies hiring{platforms}, updated every night. Your first search usually starts right away; if no directory is ready yet, JobJade finds the companies first and continues automatically. Later searches reuse the saved list.", { platforms })}
           </p>
+        </div>
+      </li>
+      <li>
+        <span className="next-num" aria-hidden="true">
+          4
+        </span>
+        <div>
+          <strong>{t("Search, score and choose.")}</strong>
+          <p>{t("Open jobs get a fit score with reasons. Mark jobs Applied or Skipped and JobJade learns from your choices. You always decide what to apply to.")}</p>
         </div>
       </li>
     </ol>
