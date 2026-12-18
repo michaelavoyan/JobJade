@@ -84,7 +84,7 @@ src/
       useDialogFocus.ts    dialog focus, restore and Escape
     components/
       Header.tsx           title, status, the Settings button
-      Footer.tsx           copyright, version, Privacy, GitHub/LinkedIn/Medium
+      Footer.tsx           copyright, version, Privacy, GitHub/LinkedIn/Facebook/Medium
       SettingsPanel.tsx    the key fields (autosaved) and .env import
       ResetDialog.tsx      the destructive confirmation
       Guide.tsx            inline guide content, on-demand dialog and Gate

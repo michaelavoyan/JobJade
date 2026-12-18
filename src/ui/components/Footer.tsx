@@ -29,6 +29,14 @@ function LinkedInIcon() {
   );
 }
 
+function FacebookIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.099 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.413c0-3.026 1.792-4.697 4.533-4.697 1.313 0 2.686.235 2.686.235v2.971h-1.513c-1.491 0-1.956.93-1.956 1.886v2.265h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.099 24 12.073Z" />
+    </svg>
+  );
+}
+
 export function Footer({ version, supportUrl }: { version?: string; supportUrl?: string }) {
   const openPrivacy = usePrivacyStore((store) => store.open);
   const openTerms = useTermsStore((store) => store.open);
@@ -52,13 +60,22 @@ export function Footer({ version, supportUrl }: { version?: string; supportUrl?:
           <GitHubIcon />
         </a>
         <a
-          href="https://www.linkedin.com/in/michael-avoyan/"
+          href="https://www.linkedin.com/company/jobjade/"
           target="_blank"
           rel="noreferrer noopener"
           aria-label="LinkedIn"
           title="LinkedIn"
         >
           <LinkedInIcon />
+        </a>
+        <a
+          href="https://www.facebook.com/profile.php?id=61597444394294"
+          target="_blank"
+          rel="noreferrer noopener"
+          aria-label="Facebook"
+          title="Facebook"
+        >
+          <FacebookIcon />
         </a>
         <a
           href="https://medium.com/@michael.avoyan"
