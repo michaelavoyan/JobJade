@@ -778,21 +778,6 @@ button.ghost.quiet-danger:not(:disabled):hover {
 .results.live .job { opacity: 1; }
 .job { transition: opacity .15s ease; }
 .results-head .live-note { color: var(--muted); font-weight: 400; }
-.sample-wrap { display: grid; gap: 10px; }
-.sample-match { cursor: default; }
-.sample-badge {
-  display: inline-block; font-size: 10px; font-weight: 600; line-height: 1.4;
-  padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--tag-bg); color: var(--link); vertical-align: middle;
-}
-.sample-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
-.sample-feedback { margin: 6px 0 0; font-size: 12px; color: var(--good); }
-.sample-actions button[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
-.sample-filtered {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  padding: 10px 12px; border: 1px dashed var(--border); border-radius: var(--radius);
-  font-size: 12px; color: var(--muted); background: var(--panel);
-}
 .run-progress-meter { margin: 0 0 8px; }
 .run-progress-bar {
   height: 6px; overflow: hidden; border-radius: 999px;
