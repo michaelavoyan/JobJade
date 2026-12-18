@@ -74,7 +74,7 @@ function SupportDialog({
         <h2 id="support-title">{t("Support JobJade")}</h2>
         <div className="onboarding-body">
           <p className="support-lede">
-            {t("JobJade is free and unrestricted. Running it costs real tokens: the model reads CVs and scores postings, and the company search queries cost money too.")}
+            {t("JobJade is free to use. Running it costs real money: the model reads CVs and scores postings, and the company search queries cost money too.")}
           </p>
           <ul className="support-uses">
             <li>

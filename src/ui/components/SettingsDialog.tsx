@@ -241,7 +241,7 @@ export function SettingsDialog({
           </div>
           {canDiscover ? (
             <p className="note">
-              {t("Look again for companies hiring in your field — about 15 minutes.")}
+              {t("Look again for companies hiring in your field and update the list.")}
             </p>
           ) : (
             <p className="note">{t("Add a search key above to sweep for more companies.")}</p>

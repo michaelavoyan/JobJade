@@ -58,7 +58,7 @@ export function HowItWorks() {
       <h2>{t("What happens next")}</h2>
       <SetupSteps sources={state.data?.sources ?? []} />
       <p className="note">
-        {t("The field and the roles come from your CV. The country starts at this site's default and is yours to change. Nothing leaves this browser except the text the model reads.")}
+        {t("The field and the roles come from your CV. The country starts at this site's default and you can change it. Your CV stays in this browser; the privacy notice explains what each feature sends.")}
       </p>
     </div>
   );

@@ -98,7 +98,7 @@ const CTA = `
 <section class="cta-band" aria-labelledby="cta-title">
   <div>
     <h2 id="cta-title">Put your next search to work</h2>
-    <p>Open JobJade, drop in your CV and let it find the companies worth reading first. No account, no tracking, free to use.</p>
+    <p>Open JobJade, drop in your CV and let it find the companies worth reading first. No account, local-first, free to use.</p>
   </div>
   <a class="button button-primary" href="/">Open JobJade</a>
 </section>`;
@@ -147,12 +147,13 @@ const HOW_IT_WORKS_BODY = `
       <li>CV text, your profile and posting text go to the configured model provider.</li>
       <li>Company search queries go to the configured search provider.</li>
       <li>Public job boards and company directories receive requests, and the Cloudflare relay forwards allowlisted ATS calls without storing your CV or results.</li>
+      <li>When enabled, anonymous aggregate analytics events go to Cloudflare Workers Analytics Engine, and sanitized error reports go to Sentry; neither includes CV, job or profile content.</li>
     </ul>
   </div>
   <aside class="callout">
     <h2>What JobJade does not do</h2>
     <ul class="ticks">
-      <li>It does not create an account, sell data or run analytics.</li>
+      <li>It does not create an account, sell data or use advertising trackers.</li>
       <li>It does not auto-apply or log into job boards.</li>
       <li>It does not scrape LinkedIn or Indeed; it uses public APIs and licensed feeds.</li>
       <li>It does not promise interviews, offers or employment.</li>
@@ -362,13 +363,13 @@ const PRIVATE_GUIDE_BODY = `
   <p>For JobJade, your CV file, parsed profile, jobs, scores, decisions, notes and settings are stored in the browser using SQLite in OPFS, IndexedDB and browser storage. There is no JobJade account and no server-side database of CVs or results.</p>
 
   <h2 id="leaves-title">What still leaves the browser</h2>
-  <p>“Local-first” does not mean nothing leaves. A model cannot score a posting without reading text, and a search cannot run without a query. In JobJade there are three kinds of outbound request, and only when a feature needs them:</p>
+  <p>“Local-first” does not mean nothing leaves. A model cannot score a posting without reading text, and a search cannot run without a query. In JobJade there are three kinds of feature request, and only when a feature needs them:</p>
   <ul class="ticks">
     <li><strong>Model provider.</strong> When you add a CV or score postings, the CV text, your profile and posting text go to the provider configured in Settings (or supplied by the deployment in owner mode).</li>
-    <li><strong>Search provider.</strong> When you search for companies with a search key, the query goes to the search provider.</li>
+    <li><strong>Search provider.</strong> When you search for companies, the query goes to the search provider configured in Settings, or supplied by the deployment in owner mode.</li>
     <li><strong>Public job sources.</strong> Searching for jobs or refreshing companies requests public job boards and company directories. Those sites receive the request and your IP address, but not your CV or keys. Boards that block browser requests go through a Cloudflare relay with an allowlist.</li>
   </ul>
-  <p>The page also asks Cloudflare for request metadata and may set a security cookie during a bot challenge. There are no advertising cookies, no analytics scripts and no sale of personal data. Local storage holds theme, guide and support-prompt flags.</p>
+  <p>The page also asks Cloudflare for request metadata and may set a security cookie during a bot challenge. There are no advertising cookies and no sale of personal data. When enabled by the site operator, Cloudflare Web Analytics and a first-party endpoint count page views and anonymous aggregate events, and sanitized error reports are sent to Sentry. Local storage holds theme, guide and support-prompt flags.</p>
 
   <h2 id="check-title">A checklist for any job-search tool</h2>
   <ol class="steps">

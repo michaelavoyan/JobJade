@@ -61,6 +61,8 @@ test("before a CV the drop zone is the only action", async () => {
   expect(await screen.findByRole("heading", { name: "What happens next" })).toBeTruthy();
   expect(screen.getByText("Get your company list.")).toBeTruthy();
   expect(screen.getByText(/directory of companies hiring across 9 platforms.*updated every night/)).toBeTruthy();
+  expect(screen.getByText(/privacy notice explains what each feature sends/)).toBeTruthy();
+  expect(screen.queryByText(/Nothing leaves this browser except/)).toBeNull();
   expect(screen.queryByText(/15–20 minutes/)).toBeNull();
   // The platform names and directory internals are not shown in the setup steps.
   expect(screen.queryByText(/Checked:/)).toBeNull();
