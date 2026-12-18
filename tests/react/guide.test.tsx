@@ -24,6 +24,22 @@ test("the first visit opens the guide once, then remembers it", async () => {
   expect(localStorage.getItem("jobjade.guide.v1")).toBe("1");
 });
 
+test("the guide shows the animated pipeline strip", async () => {
+  localStorage.removeItem("jobjade.guide.v1");
+  fakeServer();
+  renderWithClient(<App />);
+  const dialog = await screen.findByRole("dialog");
+  const flow = dialog.querySelector(".guide-flow");
+  expect(flow).toBeTruthy();
+  expect(flow?.getAttribute("aria-hidden")).toBe("true");
+  expect(flow?.querySelectorAll(".guide-flow-step").length).toBe(4);
+  expect(flow?.querySelectorAll(".guide-flow-dot").length).toBe(4);
+  expect(flow?.textContent).toContain("CV");
+  expect(flow?.textContent).toContain("Country");
+  expect(flow?.textContent).toContain("Companies");
+  expect(flow?.textContent).toContain("Matches");
+});
+
 test("Escape dismisses the guide", async () => {
   localStorage.removeItem("jobjade.guide.v1");
   fakeServer();

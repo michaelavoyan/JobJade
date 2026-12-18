@@ -29,6 +29,24 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
           <p className="guide-lede">
             {t("JobJade is your friendly AI job-search helper. Add your CV and it finds companies worth watching, scores their open jobs and explains what fits — so you can spend your time on the right roles.")}
           </p>
+          <div className="guide-flow" aria-hidden="true">
+            <span className="guide-flow-step">
+              <span className="guide-flow-dot">1</span>
+              <span className="guide-flow-label">{t("CV")}</span>
+            </span>
+            <span className="guide-flow-step">
+              <span className="guide-flow-dot">2</span>
+              <span className="guide-flow-label">{t("Country")}</span>
+            </span>
+            <span className="guide-flow-step">
+              <span className="guide-flow-dot">3</span>
+              <span className="guide-flow-label">{t("Companies")}</span>
+            </span>
+            <span className="guide-flow-step">
+              <span className="guide-flow-dot">4</span>
+              <span className="guide-flow-label">{t("Matches")}</span>
+            </span>
+          </div>
           <ol className="guide-steps">
             <li>
               <span className="guide-num" aria-hidden="true">

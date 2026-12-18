@@ -22,6 +22,7 @@ export const ka: Record<string, string> = {
   "Before the first search": "პირველ ძიებამდე",
   "Best fit": "საუკეთესო შესაბამისობა",
   "Building…": "ვაწყობთ…",
+  "CV": "რეზიუმე",
   "CV analyzed · {years} years, {mgmt} in management": "რეზიუმე გაანალიზდა · {years} წელი გამოცდილება, {mgmt} მართვაში",
   "CV loaded": "რეზიუმე ჩატვირთულია",
   "CV ready": "რეზიუმე მზადაა",
