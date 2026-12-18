@@ -62,8 +62,8 @@ export function ProgressPanel({
     : 0;
 
   return (
-    <aside className="run-progress" role="complementary" aria-live="polite">
-      <h3>
+    <aside className="run-progress" role="complementary">
+      <h3 aria-live="polite" aria-atomic="true">
         <span className="spinner" /> {title}
       </h3>
       <ol>

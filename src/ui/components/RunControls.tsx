@@ -188,7 +188,11 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
           }
         : null,
     );
-    return () => setEarlySearchHandler(null);
+    useRunStore.getState().setEarlySearch(canSearchEarly);
+    return () => {
+      setEarlySearchHandler(null);
+      useRunStore.getState().setEarlySearch(false);
+    };
   }, [canSearchEarly, cancel]);
 
   const start = async () => {

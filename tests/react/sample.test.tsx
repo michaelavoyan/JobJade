@@ -18,12 +18,14 @@ test("before a CV the sample match demonstrates value without calling the API", 
   expect(screen.getByText("87%")).toBeTruthy();
   expect(screen.getByText("Filtered out before scoring")).toBeTruthy();
 
+  const callsBefore = server.calls.length;
   const applied = screen.getByRole("button", { name: /Applied/ });
   fireEvent.click(applied);
   expect(applied.getAttribute("aria-pressed")).toBe("true");
   expect(
     await screen.findByText("Sample: JobJade would learn from this choice."),
   ).toBeTruthy();
+  expect(server.calls.length).toBe(callsBefore);
   expect(server.calls.some((call) => call.url.includes("/api/feedback"))).toBe(false);
 });
 

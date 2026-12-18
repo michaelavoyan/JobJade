@@ -766,8 +766,8 @@ button.ghost.quiet-danger:not(:disabled):hover {
 }
 .run-progress h3 { margin: 0 0 10px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
 .run-progress ol { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
-.run-progress li { font-size: 12.5px; color: var(--muted); padding-left: 18px; position: relative; }
-.run-progress li::before { content: "○"; position: absolute; left: 0; }
+.run-progress li { font-size: 12.5px; color: var(--muted); padding-inline-start: 18px; position: relative; }
+.run-progress li::before { content: "○"; position: absolute; inset-inline-start: 0; }
 .run-progress li.done { color: var(--text); }
 .run-progress li.done::before { content: "✓"; }
 .run-progress li.active { color: var(--text); }
@@ -799,6 +799,9 @@ button.ghost.quiet-danger:not(:disabled):hover {
   background: var(--border);
 }
 .run-progress-bar > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+@media (prefers-reduced-motion: reduce) {
+  .job { transition: none; }
+}
 .run-companies { overflow-wrap: anywhere; }
 .run-progress-action { margin-top: 8px; }
 .run-progress-action .early-search { width: 100%; padding: 8px 12px; font-size: 13px; }

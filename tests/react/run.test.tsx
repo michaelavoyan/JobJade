@@ -382,6 +382,11 @@ test("a scan started from Settings survives the dialog closing", async () => {
 
   // Progress and Stop are page-level, so a run with no CV still has them.
   expect(await screen.findByText("Finding companies")).toBeTruthy();
+  // A Settings scan has no chained search owner, so it must not show a dead
+  // early-search button even when companies have been found.
+  scan.emit("progress", { stage: "directory", done: 30, total: 100, found: 25 });
+  await screen.findByText(/Finding companies — 30 of 100 names checked/);
+  expect(screen.queryByRole("button", { name: /Search the 25 companies found so far/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Stop" }));
   expect(scan.stopped).toBe(true);
 
