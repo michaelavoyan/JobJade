@@ -114,6 +114,46 @@ const HOW_IT_WORKS_BODY = `
   </div>
 </section>
 
+<section class="section visual-section" aria-labelledby="flow-title">
+  <p class="eyebrow">At a glance</p>
+  <h2 id="flow-title">One pipeline, no black box</h2>
+  <figure class="flow-figure">
+    <ol class="flow-steps" aria-label="JobJade pipeline: CV, plan, find companies, filter, score, shortlist">
+      <li class="flow-step">
+        <span class="flow-dot" aria-hidden="true">1</span>
+        <span class="flow-label">Your CV</span>
+        <span class="flow-note">Field, level, tracks</span>
+      </li>
+      <li class="flow-step">
+        <span class="flow-dot" aria-hidden="true">2</span>
+        <span class="flow-label">Plan</span>
+        <span class="flow-note">Targets and queries</span>
+      </li>
+      <li class="flow-step">
+        <span class="flow-dot" aria-hidden="true">3</span>
+        <span class="flow-label">Find companies</span>
+        <span class="flow-note">Hiring for your roles</span>
+      </li>
+      <li class="flow-step">
+        <span class="flow-dot" aria-hidden="true">4</span>
+        <span class="flow-label">Filter</span>
+        <span class="flow-note">Clear mismatches first</span>
+      </li>
+      <li class="flow-step">
+        <span class="flow-dot" aria-hidden="true">5</span>
+        <span class="flow-label">Score</span>
+        <span class="flow-note">0–100 with reasons</span>
+      </li>
+      <li class="flow-step">
+        <span class="flow-dot" aria-hidden="true">6</span>
+        <span class="flow-label">Shortlist</span>
+        <span class="flow-note">Your matches, best first</span>
+      </li>
+    </ol>
+    <figcaption>One pass from your CV to a short list: the model plans and explains, code applies the deterministic filters and records why each posting was dropped.</figcaption>
+  </figure>
+</section>
+
 <section class="section" aria-labelledby="steps-title">
   <p class="eyebrow">The pipeline</p>
   <h2 id="steps-title">Four stages, one tab</h2>
@@ -136,6 +176,39 @@ const HOW_IT_WORKS_BODY = `
       <p>Applied, Skipped and later stages become calibration evidence for the next run. It starts at 5 applied and 10 skipped decisions, below which a handful of clicks is noise. Notes on a skipped posting can propose a rule, but nothing changes until you confirm it. Undo restores a hidden posting without erasing the record that the choice was made.</p>
     </li>
   </ol>
+</section>
+
+<section class="section visual-section" aria-labelledby="anatomy-title">
+  <p class="eyebrow">What a result looks like</p>
+  <h2 id="anatomy-title">Anatomy of a match card</h2>
+  <figure class="anatomy-figure">
+    <div class="anatomy-demo">
+      <article class="demo-card" aria-label="Example match card">
+        <div class="demo-top">
+          <span class="demo-score">87%</span>
+          <div>
+            <strong>Senior Engineering Manager</strong>
+            <span>Example role · Tel Aviv · Hybrid</span>
+          </div>
+        </div>
+        <p class="demo-reasons">Management level · Platform background · Stack overlap</p>
+        <div class="demo-actions">
+          <span class="demo-chip good">✓ Applied</span>
+          <span class="demo-chip skip">✕ Skip</span>
+        </div>
+        <p class="demo-filter"><span>Filtered out earlier</span> Head of Engineering · Berlin · on-site — outside your market</p>
+      </article>
+    </div>
+    <figcaption class="anatomy-caption">
+      <ul class="anatomy-notes">
+        <li><strong>Score</strong> Fit from 0–100; 0 is never shown.</li>
+        <li><strong>Reasons</strong> Plain-language evidence from your CV and tracks.</li>
+        <li><strong>Filters</strong> Wrong location, exclusions, duplicates and below-floor pay are dropped before scoring, with a reason.</li>
+        <li><strong>Your call</strong> Applied / Skip becomes calibration for the next run. JobJade never applies for you.</li>
+      </ul>
+      <p class="card-note">Illustrative example only; real scores and reasons depend on your CV and the posting.</p>
+    </figcaption>
+  </figure>
 </section>
 
 <section class="section split" aria-labelledby="local-title">
