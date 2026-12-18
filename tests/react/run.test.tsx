@@ -413,14 +413,14 @@ test("a fresh install gets a first-run screen", async () => {
   renderWithClient(<App />);
   await screen.findByText(/CV: jane-doe.pdf/);
 
-  expect(await screen.findByRole("heading", { name: "Find companies, then jobs" })).toBeTruthy();
-  expect(
-    screen.getByText(/directory of companies hiring across 9 platforms.*usually starts right away/),
-  ).toBeTruthy();
+  expect(screen.queryByText("Before the first search")).toBeNull();
+  expect(screen.queryByText("Find companies, then jobs")).toBeNull();
+  expect(screen.queryByText(/directory of companies hiring/)).toBeNull();
   expect(screen.queryByText(/15–20 minutes/)).toBeNull();
   expect(screen.queryByText(/Checked:/)).toBeNull();
   expect(screen.queryByText(/Ashby, Comeet, Greenhouse/)).toBeNull();
   expect(screen.getByRole("button", { name: "Start setup and search" })).toBeTruthy();
+  expect(screen.getByText(/Keep this tab open/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Find jobs" })).toBeNull();
 });
 
@@ -435,7 +435,7 @@ test("postings without a directory are not a first run", async () => {
   renderWithClient(<App />);
   await screen.findByText(/CV: jane-doe.pdf/);
 
-  expect(screen.queryByRole("heading", { name: "Find companies, then jobs" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Start setup and search" })).toBeNull();
   const search = screen.getByRole("button", { name: "Find jobs" }) as HTMLButtonElement;
   expect(search.disabled).toBe(false);
   expect(
@@ -455,7 +455,7 @@ test("a built company list shows the search, not the setup screen", async () => 
   await screen.findByText(/CV: jane-doe.pdf/);
 
   expect(screen.getByRole("button", { name: "Find jobs" })).toBeTruthy();
-  expect(screen.queryByRole("heading", { name: "Find companies, then jobs" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Start setup and search" })).toBeNull();
   expect(screen.getByText(/221 companies/)).toBeTruthy();
 });
 
@@ -472,7 +472,7 @@ test("a profile file without a CV is still the pre-CV state", async () => {
 
   expect(await screen.findByRole("heading", { name: "From CV to a short list" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Find jobs/ })).toBeNull();
-  expect(screen.queryByRole("heading", { name: "Find companies, then jobs" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Start setup and search" })).toBeNull();
 });
 
 test("a run that ends with an error says so instead of showing success", async () => {

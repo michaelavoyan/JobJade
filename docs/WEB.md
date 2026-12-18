@@ -104,18 +104,16 @@ pane tells a visitor that adding a CV unlocks search and filters, and promises
 matches rather than a button that cannot be pressed; the drop zone is the only
 action before a CV.
 
-On a fresh install with a CV and no directory the page shows a **first-run
-screen**: “Find companies, then jobs”, one sentence explaining the nightly
-company directory across the platforms the market reads and the automatic
-fallback when no directory is ready yet, a start button, and the
-keep-tab-open/owner-cost note. The steps are not repeated here; they were
-already shown before the CV. **Start setup and search** runs the scan, then the
-search.
+On a fresh install with a CV and no directory the page shows a compact
+**first-run screen** with the **Start setup and search** button and the
+keep-tab-open/owner-cost note. The explanatory paragraph is not repeated there;
+the pre-CV guide already explained the nightly directory and automatic fallback.
+**Start setup and search** runs the scan, then the search.
 
 The action first checks the signed company index (`GET /api/companies?market=IL|US`), verifies its Ed25519 signature and age, and imports it when present, so a later visitor can skip the scan; importing it also replaces the first-run screen with the normal search. Otherwise it finds companies that hire for the candidate's kind
 of role — reading the CV, checking the public directory against the platforms
 the market enables, no postings and no scoring — then searches their open
-positions and scores them. The page says this before it starts, including that
+positions and scores them. In owner mode the note on the first-run screen adds that
 owner-funded access uses a large share of the daily limit.
 
 While the scan finishes, the result stays on screen for two seconds and the
