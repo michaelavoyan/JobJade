@@ -4,8 +4,9 @@
 This is the whole algorithm, in order, with no framework detail. The code is the
 authority; this page is for reading.
 
-On the site, step 3 runs as a separate **SCAN** action; `FIND JOBS` sets
-`SKIP_COMPANY_LIST=1` and `SKIP_DISCOVERY=1`, so a search never scans.
+On the site, the first search imports the signed nightly index when available
+and otherwise runs a separate **SCAN** action; `FIND JOBS` disables directory
+growth and discovery, so a search itself never scans.
 
 ```text
 RUN(db):
@@ -87,7 +88,7 @@ RUN(db):
       DELETE scores, rejects                 # no reuse: this run's judgement only
       jobs = every active posting
 
-      for batches of 20 jobs, 4 batches in flight:
+      for batches of 40 jobs, 4 batches in flight:
           prompt = rubric + contract + profile + tracks + learning + jobs
           reply  = MODEL(prompt)
           for each job × track:

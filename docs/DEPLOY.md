@@ -19,9 +19,9 @@ version PR merged → tag vX.Y.Z on main → deploy workflow
 
 The tag must be on `main`, and the release workflow must accept it; the deploy
 workflow checks ancestry again rather than trusting the tag. `npm run build:web`
-emits the app to `dist/web/app` and the static public pages, sitemap, robots,
-manifest and 404 page to `dist/web`; see [`SEO.md`](./SEO.md). The app is
-`dist/web/index.html` at `/`, and the static docs pages sit beside it in
+emits the app at `dist/web/index.html` plus the static public pages, sitemap,
+robots, manifest and 404 page under `dist/web`; see [`SEO.md`](./SEO.md). The
+app is `/`, and the static docs pages sit beside it in
 `dist/web/<page>/index.html`.
 
 ## One-time setup

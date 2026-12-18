@@ -257,7 +257,7 @@ passed down; presentational components receive data and callbacks.
 | Layer | Runner | Notes |
 |---|---|---|
 | engine, server, storage | `node:test` | offline; the Node suite |
-| components and hooks | Vitest + Testing Library | jsdom; fetch stubbed at `api/client.ts`; 111 tests in 13 files |
+| components and hooks | Vitest + Testing Library | jsdom; fetch stubbed at `api/client.ts` |
 
 The legacy suite was a parity checklist: every one of its 40 assertions was
 replaced before `tests/ui.test.ts` was deleted. `npm test` builds the page,
@@ -273,7 +273,7 @@ type-checks and runs the Node suite; `npm run test:ui` runs the page's tests.
 - Required CI job: `npm ci && npm run build:ui && npm run build:web && npm test
   && npm run test:ui`; a browser job runs `npm run test:web`.
 - Releases are source releases; the install builds. `dist/` is not committed.
-- The size job ignores `dist/`.
+- The `size` workflow measures the PR diff (excluding tests, docs and lockfiles), not bundle size.
 
 Bundle budget: **300 KB** uncompressed target. The current app bundle is over 500 KB uncompressed including the engine and UI (and the worker loads separately), so it exceeds the target; the budget remains a target rather than a hard gate.
 

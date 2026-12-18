@@ -1,7 +1,8 @@
 # The local-first site
 
-The app is a static site at `/`. There is no server, no account and no
-database outside the browser. Everything the product knows lives in the
+The app is a static site at `/`. There is no JobJade application server, no
+account and no database outside the browser; owner mode uses a Cloudflare
+Worker proxy for model and search calls. Everything the product knows lives in the
 browser profile that opened it. The site opens directly in the app; static docs
 pages (how it works, guides, about, privacy, terms) remain at their own paths
 with no app bundle, and only a tiny `/theme.js` applies the shared theme before
@@ -62,7 +63,7 @@ fade on white read as a broken page rather than as stale results. The light
 surfaces follow the graphite palette: body `#eff2f1`, header, footer and panels
 `#ffffff`, border `#ccd8e4`.
 
-The icon (`favicon-mirror.svg`, `docs/icon.svg`) is the chosen graphite tile with the mirrored jade J pair; the header mark uses the same vector mark. The mobile browser chrome (`theme-color`) follows the page surface. The script size job still enforces the 300 KB uncompressed budget.
+The icon (`favicon-mirror.svg`, `docs/icon.svg`) is the chosen graphite tile with the mirrored jade J pair; the header mark uses the same vector mark. The mobile browser chrome (`theme-color`) follows the page surface. Bundle size is a documented target, not a CI gate.
 
 ## First open
 
