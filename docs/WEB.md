@@ -66,7 +66,7 @@ The icon (`favicon-mirror.svg`, `docs/icon.svg`) is the chosen graphite tile wit
 
 ## First open
 
-A first-visit guide opens once, remembered in `localStorage` (`jobjade.guide.v1`). It covers four plain-language steps — add your CV, choose where to work, find companies once (about 15–20 minutes, keep the tab open), then search, score and choose — plus what stays in the browser and where to add a model key if the site does not supply AI access. **Get started**, Escape or the backdrop dismisses it. It reopens from the footer **How it works** button or **Settings → About → How it works**. The page also explains itself where the visitor is: the CV step with **What happens next** underneath (one-time company list build, then much faster searches), the first-run panel when a CV exists but no directory does, and the live status line while a run is in flight.
+A first-visit guide opens once, remembered in `localStorage` (`jobjade.guide.v1`). It covers four plain-language steps — add your CV, choose where to work, use the nightly company directory (keep the tab open while a run is in progress), then search, score and choose — plus what stays in the browser and where to add a model key if the site does not supply AI access. **Get started**, Escape or the backdrop dismisses it. It reopens from the footer **How it works** button or **Settings → About → How it works**. The page also explains itself where the visitor is: the CV step with **What happens next** underneath (one-time company list build, then much faster searches), the first-run panel when a CV exists but no directory does, and the live status line while a run is in flight.
 
 The **What** step is read-only: the target and its tracks come from the run
 plan, which the model derives from the CV. There is no selector and no shipped
@@ -92,7 +92,7 @@ the caller's address is in `DEBUG_IPS`. See [`PROXY.md`](./PROXY.md).
 Before a CV there is one action, the drop zone, and the page says what the
 upload buys: **What happens next**, three steps — read the CV, build the company
 list once across the platforms the market enables (the page counts them; the
-names live in Settings) in about 15–20 minutes, then search and score much
+names live in Settings) from the nightly directory, then search and score much
 faster on later runs. **Where** and **Also open to** stay hidden until a CV has been
 read: before one there is nothing to decide. The field and the roles come from
 the CV; the country starts at the site's default and is the visitor's to change.
@@ -113,8 +113,7 @@ Cloudflare location for a day) and imports it when present, so a later visitor
 can skip the scan; importing it also replaces the first-run screen with the
 normal search. Otherwise it finds companies that hire for the candidate's kind
 of role — reading the CV, checking the public directory against the platforms
-the market enables,
-about 15–20 minutes, no postings, no scoring — then searches their open
+the market enables, no postings and no scoring — then searches their open
 positions and scores them. The page says this before it starts, including that
 owner-funded access uses a large share of the daily limit.
 

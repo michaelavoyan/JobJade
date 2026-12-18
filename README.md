@@ -105,7 +105,7 @@ Then, on the page:
 2. Add your model key in **Settings** (owner-mode deployments supply it).
 3. Drop your CV — PDF, Word or Markdown.
 4. Choose your country.
-5. Press **Start setup and search** — the first time it scans for companies that hire for your kind of role (15–20 minutes); once ten are found, **Search the N companies found so far** starts the search and keeps the sweep going. Results stream in while the run is still working.
+5. Press **Start setup and search** — it uses the nightly company directory when available and otherwise finds companies that hire for your kind of role first; once companies are found, **Search the N companies found so far** starts the search and keeps the sweep going. Results stream in while the run is still working.
 
 Support is voluntary and changes nothing: the full product stays free. See
 [Support](#support); the site shows the link only when `SUPPORT_URL` is set at
