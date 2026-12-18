@@ -22,6 +22,7 @@ export const he: Record<string, string> = {
   "Before the first search": "לפני החיפוש הראשון",
   "Best fit": "ההתאמה הטובה ביותר",
   "Building…": "בונה…",
+  "CV": "קורות חיים",
   "CV analyzed · {years} years, {mgmt} in management": "קורות החיים נותחו · {years} שנות ניסיון, {mgmt} בניהול",
   "CV loaded": "קורות החיים נטענו",
   "CV ready": "קורות החיים מוכנים",

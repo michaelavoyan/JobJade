@@ -22,6 +22,7 @@ export const ru: Record<string, string> = {
   "Before the first search": "До первого поиска",
   "Best fit": "Лучшее совпадение",
   "Building…": "Формируем…",
+  "CV": "Резюме",
   "CV analyzed · {years} years, {mgmt} in management": "Резюме проанализировано · {years} лет опыта, {mgmt} лет в управлении",
   "CV loaded": "Резюме загружено",
   "CV ready": "Резюме готово",
