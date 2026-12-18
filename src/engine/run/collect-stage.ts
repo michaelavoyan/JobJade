@@ -130,6 +130,9 @@ export async function runCollect(
     },
   );
   const { inserted, updated, rescored } = upsertJobs(db, jobs);
+  if (jobs.length || companies.length) {
+    d.events?.batch?.({ companies: companies.length, postings: jobs.length, scored: 0 });
+  }
 
   log(`collected ${jobs.length} postings from ${Object.keys(perSource).length} source(s)`);
   for (const [name, count] of Object.entries(perSource)) {

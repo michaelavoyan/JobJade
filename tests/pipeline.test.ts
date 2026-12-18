@@ -256,8 +256,11 @@ test("scoring batches are reported while a normal search is still running", asyn
     }),
   );
 
+  assert.ok(
+    batches.some((batch) => batch.postings > 0 && batch.scored === 0),
+    "the collection batch reports postings read",
+  );
   assert.ok(batches.some((batch) => batch.scored > 0), "per-batch scoring events reach the page");
-  assert.ok(!batches.some((batch) => batch.postings > 0), "runAll does not duplicate collection events");
 });
 
 test("the early search reads the known companies while the plan is still being prepared", async () => {
