@@ -66,7 +66,7 @@ The icon (`favicon-mirror.svg`, `docs/icon.svg`) is the chosen graphite tile wit
 
 ## First open
 
-A first-visit guide opens once, remembered in `localStorage` (`jobjade.guide.v1`). It covers four plain-language steps — add your CV, choose where to work, use the nightly company directory (keep the tab open while a run is in progress), then search, score and choose — plus what stays in the browser and where to add a model key if the site does not supply AI access. **Get started**, Escape or the backdrop dismisses it. It reopens from the footer **How it works** button or **Settings → About → How it works**. The page also explains itself where the visitor is: the CV step with **What happens next** underneath (one-time company list build, then much faster searches), the first-run panel when a CV exists but no directory does, and the live status line while a run is in flight.
+A first-visit guide opens once, remembered in `localStorage` (`jobjade.guide.v1`). It covers four plain-language steps — add your CV, choose where to work, use the nightly company directory (keep the tab open while a run is in progress), then search, score and choose — plus a plain note that data stays in the browser and scores are suggestions. **Get started**, Escape or the backdrop dismisses it. It reopens from the footer **How it works** button or **Settings → About → How it works**. The page also explains itself where the visitor is: the CV step with **What happens next** underneath (read the CV, get the company list from the nightly directory, then search and score), the first-run panel when a CV exists but no directory does, the static sample match card before a CV, and the live progress panel while a run is in flight.
 
 The **What** step is read-only: the target and its tracks come from the run
 plan, which the model derives from the CV. There is no selector and no shipped
@@ -75,8 +75,10 @@ planned at the start of a run, so a fresh CV has no plan until the first run. A
 new CV rewrites the profile, so the scored cards are marked **outdated** until
 the next run replaces them.
 
-While a run is in flight the cards dim and the heading says **updating**; the
-new answer replaces them when it ends, and a failed run leaves the old ones.
+While a run is in flight existing cards stay visible and update as scoring
+batches arrive; the heading says **updating** and Apply/Skip stay locked until
+the run ends, while open-posting links remain usable. A failed run leaves the
+previous cards in place.
 
 ## Diagnostics
 
@@ -90,10 +92,9 @@ the caller's address is in `DEBUG_IPS`. See [`PROXY.md`](./PROXY.md).
 ## The first run
 
 Before a CV there is one action, the drop zone, and the page says what the
-upload buys: **What happens next**, three steps — read the CV, build the company
-list once across the platforms the market enables (the page counts them; the
-names live in Settings) from the nightly directory, then search and score much
-faster on later runs. **Where** and **Also open to** stay hidden until a CV has been
+upload buys: **What happens next**, three steps — read the CV, get the company
+list across the platforms the market enables (the page counts them) from the
+nightly directory, then search and score much faster on later runs. **Where** and **Also open to** stay hidden until a CV has been
 read: before one there is nothing to decide. The field and the roles come from
 the CV; the country starts at the site's default and is the visitor's to change.
 The match pane tells a visitor that adding a CV unlocks search and filters,
@@ -111,10 +112,7 @@ keep-tab-open/owner-cost note. The steps are not repeated here; they were
 already shown before the CV. **Start setup and search** runs the scan, then the
 search.
 
-The action first checks a shared snapshot of the public company list (cached per
-Cloudflare location for a day) and imports it when present, so a later visitor
-can skip the scan; importing it also replaces the first-run screen with the
-normal search. Otherwise it finds companies that hire for the candidate's kind
+The action first checks the signed company index (`GET /api/companies?market=IL|US`), verifies its Ed25519 signature and age, and imports it when present, so a later visitor can skip the scan; importing it also replaces the first-run screen with the normal search. Otherwise it finds companies that hire for the candidate's kind
 of role — reading the CV, checking the public directory against the platforms
 the market enables, no postings and no scoring — then searches their open
 positions and scores them. The page says this before it starts, including that
@@ -140,16 +138,17 @@ page. If a run's tab is hidden, the page says a suspended tab can pause it.
 
 **Partial results.** With one model sample (the default), each scoring batch is saved as it completes and its `batch` event invalidates the job query (coalesced by a short timer), so matches stay visible and update as they are scored while the run continues. Apply/Skip stay locked until the run ends; open-posting links remain usable. With `SCORE_SAMPLES` above one, the saved batch is a single sample rather than the combined score, so nothing is saved per batch and the list appears at the end.
 
-## US market (owner-debug rollout)
+## US market (coming soon; owner-debug enabled)
 
 `templates/market.us.yaml` defines the US market with USD/year salaries, US
 clearance/citizenship filters, full US state names, expanded major-city aliases
 and a bounded `discovery_cities` list of ~23 tech metros for search discovery;
 the prefilter enforces those patterns when the profile requires authorization,
 normalizes annual pay floors to monthly, and drops remote roles restricted to
-denied regions. **United States** is hidden in production for normal visitors:
-`MarketStep` offers it only when the owner diagnostics flag from `GET /debug` is
-active (`DEBUG_UI=true` and the caller is in `DEBUG_IPS`). Selecting it uses the
+denied regions. **United States (coming soon)** is shown disabled in production
+for normal visitors: `MarketStep` enables it only when the owner diagnostics
+flag from `GET /debug` is active (`DEBUG_UI=true` and the caller is in
+`DEBUG_IPS`). Selecting it uses the
 same collector/scoring pipeline as Israel. The daily signed index carries
 separate `companies/il/current.json` and `companies/us/current.json` objects;
 for the US the directory seed comes from public Wikipedia technology and
@@ -160,21 +159,23 @@ configuration exists.
 
 ## Companies
 
-The page has no company management, and it does not need one. **A scan, not a
-search, builds the directory**: it asks the configured search provider for
-company career pages on the eight ATS domains, probes each board and keeps the
-ones that have open roles. Every city in the market is searched against every
-ATS domain, plus up to eight queries from the plan — about 632 searches per
-scan. `Find jobs` then collects from the stored boards and skips discovery; it
-runs the scan automatically only when no boards exist. There is no separate
-scan button: the prerequisite is part of the first search.
+The page has no company management, and it does not need one. The signed
+nightly index supplies the directory when available; otherwise **a scan builds
+it**: it asks the configured search provider for company career pages on the
+eight ATS domains, probes each board and keeps the ones that have open roles,
+and also probes the public company lists. Every city in the market is searched
+against every ATS domain, plus up to eight queries from the plan — about 632
+searches per scan. `Find jobs` then collects from the stored boards and skips
+discovery; the first-run setup imports the signed index and scans only when no
+boards exist. There is no separate scan button: the prerequisite is part of
+the first search.
 
 A run is owned by the page, not by the component that starts it. The progress
 panel and **Stop** live above the wizard, so a scan started from Settings keeps
 running after that dialog closes, and a scan started before a CV still shows its
 progress. **Stop** aborts the request in flight, not only the next stage.
 
-**Settings → Your data** holds **Refresh company list**, which runs the same market sweep on demand. The directory count and platform list are no longer shown in Settings; one plain note says "Look again for companies hiring in your field — about 15 minutes." It reports companies added and roles found, and the run panel shows progress.
+**Settings → Your data** holds **Refresh company list**, which runs the same market sweep on demand. The directory count and platform list are no longer shown in Settings; one plain note says "Look again for companies hiring in your field and update the list." It reports companies added and roles found, and the run panel shows progress.
 
 For Israel the run also reads a public company directory
 ([israelhightech.com/directory](https://www.israelhightech.com/directory/));
@@ -182,8 +183,8 @@ for the US it reads public Wikipedia technology/software company categories.
 Both skip names already in the directory and probe the rest against every
 platform that can be addressed by a slug. The Israeli site's public anon key is
 read from its own bundle on each run; no key is stored in this repository. The
-list is read in full every run, so expect several minutes before collection
-starts.
+list is read in full during a scan, so expect several minutes before
+collection starts.
 
 Owner mode always has a search key. A per-user install without one falls back to
 the global RemoteOK feed; the CLI can still build a directory
@@ -222,10 +223,12 @@ nobody reads. Two places carry it:
   request metadata and may set a security cookie during a bot challenge, that
   there are no advertising or tracking cookies, that optional cookieless
   analytics counts page views and anonymous aggregate funnel events without
-  CV/job content or user identifiers, provider retention, the user rights, that
-  clearing site data deletes everything, and — in owner mode — that the site
-  supplies the keys through a proxy and pays for the requests. The optional
-  analytics build flags and free Cloudflare tooling are documented in
+  CV/job content or user identifiers, that sanitized application errors send
+  error details, release, route and market to Sentry without CV/job/profile
+  content or API keys, provider retention, the user rights, that clearing site
+  data deletes everything, and — in owner mode — that the site supplies the
+  keys through a proxy and pays for the requests. The optional analytics build
+  flags and free Cloudflare tooling are documented in
   [`ANALYTICS.md`](./ANALYTICS.md).
 
 The dialog lives in `src/ui/components/Privacy.tsx`; the owner-mode sentence is
@@ -366,5 +369,6 @@ again.
 - browser quota and eviction vary; keep an export
 - API keys are readable by any script on the origin; when analytics is enabled
   the only third-party script is Cloudflare's cookieless Web Analytics beacon,
-  but an XSS would still expose keys
+  and sanitized error reports are sent to Sentry's HTTP endpoint, but an XSS
+  would still expose keys
 - no cross-device sync

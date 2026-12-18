@@ -11,7 +11,8 @@ The implementation has two layers:
    plan: 100,000 data points written/day and 10,000 read queries/day).
 
 Both are **off by default in source, dev, tests and pull-request builds** and
-are enabled only by repository variables read by the deploy workflow.
+are enabled only by repository variables read by the deploy workflow. Separate
+sanitized error reporting to Sentry is described below.
 
 ## Privacy contract
 
