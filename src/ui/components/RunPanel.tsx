@@ -1,4 +1,5 @@
 import { useRunStream } from "../hooks/useRunStream.ts";
+import { requestEarlySearch } from "../run/session.ts";
 import { useRunStore } from "../state/run.ts";
 import { ProgressPanel } from "./ProgressPanel.tsx";
 import { progressLine, stageLine } from "./progressText.ts";
@@ -7,33 +8,27 @@ import { useElapsed } from "../hooks/useElapsed.ts";
 import { useI18n } from "../i18n/index.ts";
 
 const RUN_STEPS = [
-  "Plan the search",
-  "Collect postings",
-  "Score every posting",
-  "Write the digest",
+  "Reading your CV and planning the search",
+  "Reading the open roles",
+  "Scoring matches against your CV",
+  "Preparing your matches",
 ];
 
-const SCAN_STEPS = ["Plan the search", "Check the company list", "Search the market"];
+const SCAN_STEPS = ["Finding companies hiring for your roles"];
 
 /** The early search does the sweep and the scoring in one run. */
 const FOLLOW_STEPS = [
-  "Search the companies found",
-  "Keep finding companies",
-  "Prepare scoring",
-  "Score the new postings",
+  "Reading companies already found",
+  "Finding more companies hiring for your roles",
+  "Scoring matches against your CV",
+  "Preparing your matches",
 ];
 
-/** The engine names its stage; the panel maps the name to a step. */
-const STAGE_INDEX: Record<string, number> = {
-  plan: 0,
-  existing: 0,
-  directory: 1,
-  sweep: 1,
-  collect: 1,
-  discovery: 1,
-  prepare: 2,
-  score: 3,
-  digest: 3,
+/** The engine names its stage; the panel maps the name to a step per phase. */
+const STAGE_INDEX: Record<"scan" | "search" | "follow", Record<string, number>> = {
+  scan: { plan: 0, directory: 0, discovery: 0, sweep: 0 },
+  search: { plan: 0, existing: 0, collect: 1, discovery: 1, prepare: 2, score: 2, digest: 3 },
+  follow: { existing: 0, directory: 1, sweep: 1, discovery: 1, collect: 1, prepare: 2, score: 2, digest: 3 },
 };
 
 /**
@@ -50,6 +45,7 @@ export function RunPanel() {
   const startedAt = useRunStore((store) => store.startedAt);
   const elapsedText = useElapsed(running, startedAt);
   const progress = useRunStore((store) => store.progress);
+  const foundCompanies = useRunStore((store) => store.foundCompanies);
   const debug = useDebugStore((store) => store.debug);
   const { cancel } = useRunStream();
   const { t } = useI18n();
@@ -61,24 +57,39 @@ export function RunPanel() {
     : (debug ? label : stageLine(stage)) || t("starting");
   const note = running && elapsedText ? `${base} · ${elapsedText}` : base;
   const detail = progressLine(progress) ?? undefined;
-  const steps = (following ? FOLLOW_STEPS : scanning ? SCAN_STEPS : RUN_STEPS).map((step) => t(step));
+  const phaseKey = following ? "follow" : scanning ? "scan" : "search";
+  const steps = (phaseKey === "follow" ? FOLLOW_STEPS : phaseKey === "scan" ? SCAN_STEPS : RUN_STEPS).map((step) => t(step));
+  const title = following
+    ? t("Searching and finding companies")
+    : scanning
+      ? t("Finding companies")
+      : t("AI is working");
+  const bar = progress && progress.total > 0
+    ? { label: progressLine(progress) ?? title, done: progress.done, total: progress.total }
+    : null;
+  const earlyCount = progress?.found ?? 0;
+  const canSearchEarly =
+    running && scanning && progress?.stage === "directory" && earlyCount >= 10;
 
   return (
     <ProgressPanel
       open={running}
-      title={
-        following
-          ? t("Searching and finding companies")
-          : scanning
-            ? t("Finding companies")
-            : t("AI is working")
-      }
+      title={title}
       steps={steps}
       detail={detail}
-      activeStep={stage ? (STAGE_INDEX[stage] ?? 0) : 0}
+      activeStep={stage ? (STAGE_INDEX[phaseKey][stage] ?? 0) : 0}
       note={note}
       foot={t("Keep this tab open; the run stops when it closes.")}
       onStop={cancel}
+      progress={bar}
+      companies={foundCompanies}
+      action={
+        canSearchEarly ? (
+          <button type="button" className="primary early-search" onClick={requestEarlySearch}>
+            {t("Search the {count} companies found so far", { count: earlyCount })}
+          </button>
+        ) : null
+      }
     />
   );
 }

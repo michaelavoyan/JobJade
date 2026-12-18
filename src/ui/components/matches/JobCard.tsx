@@ -26,7 +26,15 @@ function Highlight({ text, query }: { text: string; query: string }) {
   );
 }
 
-export function JobCard({ job, query = "" }: { job: ScoredJob; query?: string }) {
+export function JobCard({
+  job,
+  query = "",
+  locked = false,
+}: {
+  job: ScoredJob;
+  query?: string;
+  locked?: boolean;
+}) {
   const feedback = useFeedback();
   const { t } = useI18n();
 
@@ -73,6 +81,7 @@ export function JobCard({ job, query = "" }: { job: ScoredJob; query?: string })
         <button
           type="button"
           className="ghost applied"
+          disabled={locked}
           onClick={() => feedback.mutate({ job, label: "applied" })}
         >
           {t("✓ Applied")}
@@ -80,6 +89,7 @@ export function JobCard({ job, query = "" }: { job: ScoredJob; query?: string })
         <button
           type="button"
           className="ghost skipped"
+          disabled={locked}
           onClick={() => feedback.mutate({ job, label: "skipped" })}
         >
           {t("✕ Skip")}

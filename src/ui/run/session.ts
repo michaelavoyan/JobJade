@@ -19,6 +19,25 @@ let client: QueryClient | null = null;
 let stopping = false;
 /** Runs that chain stages clear their timers here before the stream stops. */
 let onCancel: (() => void) | null = null;
+/** A component that owns an early-search action registers it for the panel. */
+let earlySearchHandler: (() => void) | null = null;
+let jobsTimer: ReturnType<typeof setTimeout> | null = null;
+
+const JOB_REFRESH_MS = 250;
+
+function refreshJobs(): void {
+  if (!client || jobsTimer) return;
+  jobsTimer = setTimeout(() => {
+    jobsTimer = null;
+    if (client) void client.invalidateQueries({ queryKey: ["jobs"] });
+  }, JOB_REFRESH_MS);
+}
+
+function clearJobsTimer(): void {
+  if (!jobsTimer) return;
+  clearTimeout(jobsTimer);
+  jobsTimer = null;
+}
 
 /** The query client is needed once per finished run, to refresh the reads. */
 export function setRunClient(value: QueryClient): void {
@@ -30,6 +49,15 @@ export function setCancelHook(value: (() => void) | null): void {
   onCancel = value;
 }
 
+/** Lets the page-level progress panel trigger the scan's early search. */
+export function setEarlySearchHandler(value: (() => void) | null): void {
+  earlySearchHandler = value;
+}
+
+export function requestEarlySearch(): void {
+  earlySearchHandler?.();
+}
+
 export function startRun(
   url: string,
   label: string,
@@ -37,6 +65,7 @@ export function startRun(
 ): void {
   // A second run is refused by the server; do not open a stream for it.
   if (useRunStore.getState().status === "running") return;
+  clearJobsTimer();
   const store = useRunStore.getState();
   store.start(label);
   store.setPhase(
@@ -81,12 +110,20 @@ export function startRun(
       scored: number;
     };
     useRunStore.getState().addBatch(value);
-    // A batch is a reason to read the list, not a reason to poll it.
-    if (client) void client.invalidateQueries({ queryKey: ["jobs"] });
+    // A batch is a reason to read the list, not a reason to poll it. Coalesce
+    // back-to-back collection/scoring batches so cards do not flicker.
+    refreshJobs();
+  });
+
+  source.addEventListener("companies", (event) => {
+    const value = JSON.parse((event as MessageEvent).data) as { names?: unknown };
+    if (!Array.isArray(value.names)) return;
+    useRunStore.getState().addCompanies(value.names as string[]);
   });
 
   source.addEventListener("done", (event) => {
     finished = true;
+    clearJobsTimer();
     source.close();
     active = null;
     const done = JSON.parse((event as MessageEvent).data) as RunDone;
@@ -107,6 +144,7 @@ export function startRun(
 
   source.onerror = () => {
     if (finished) return;
+    clearJobsTimer();
     source.close();
     active = null;
     stopping = false;

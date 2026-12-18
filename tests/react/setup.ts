@@ -28,6 +28,7 @@ afterEach(() => {
     progress: null,
     phase: null,
     stage: null,
+    foundCompanies: [],
     counters: { companies: 0, postings: 0, scored: 0 },
   });
   localStorage.clear();

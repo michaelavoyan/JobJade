@@ -5,7 +5,7 @@ import { api } from "../api/client.ts";
 import { useRunStream } from "../hooks/useRunStream.ts";
 import { keys } from "../state/queries.ts";
 import { useDebugStore } from "../state/debug.ts";
-import { setCancelHook } from "../run/session.ts";
+import { setCancelHook, setEarlySearchHandler } from "../run/session.ts";
 import { useRunStore } from "../state/run.ts";
 import { progressLine, stageLine } from "./progressText.ts";
 import { tGlobal } from "../i18n/index.ts";
@@ -174,6 +174,23 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
     return () => setCancelHook(null);
   }, []);
 
+  // The page-level progress panel asks the scan to stop and chain the follow
+  // search; the handler lives here because this component owns that handover.
+  const earlyCount = progress?.found ?? 0;
+  const canSearchEarly =
+    running && scanning && progress?.stage === "directory" && earlyCount >= 10;
+  useEffect(() => {
+    setEarlySearchHandler(
+      canSearchEarly
+        ? () => {
+            stopForSearch.current = true;
+            cancel();
+          }
+        : null,
+    );
+    return () => setEarlySearchHandler(null);
+  }, [canSearchEarly, cancel]);
+
   const start = async () => {
     if (hasBoards) {
       startSearch();
@@ -305,18 +322,6 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
                   ? ""
                   : t("JobJade will find companies first.")}
       </p>
-      {running && scanning && progress?.stage === "directory" && (progress.found ?? 0) >= 10 ? (
-        <button
-          type="button"
-          className="ghost"
-          onClick={() => {
-            stopForSearch.current = true;
-            cancel();
-          }}
-        >
-          {t("Search the {count} companies found so far", { count: progress.found ?? 0 })}
-        </button>
-      ) : null}
       {running && hidden ? (
         <p className="note bad">
           {t("This tab is in the background. Keep it visible: a suspended tab can pause the run.")}

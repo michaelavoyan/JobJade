@@ -884,11 +884,15 @@ test("a scan saves each company as it is found and reports the count", async () 
   const dir = quietConfigDir();
   const db = open(":memory:");
   const seen: number[][] = [];
+  const companyBatches: string[][] = [];
 
   await withConfig(dir, async () => {
       await runScan(db, {
         companyList: async () => [{ name: "Early Co" }],
-        events: { progress: (value) => seen.push([value.done, value.total, value.found]) },
+        events: {
+          progress: (value) => seen.push([value.done, value.total, value.found]),
+          companies: (value) => companyBatches.push(value.names),
+        },
         discoverFromList: async (options) => {
           const hits = Array.from({ length: 10 }, (_, i) => ({
             name: `Early Co ${i}`,
@@ -912,6 +916,7 @@ test("a scan saves each company as it is found and reports the count", async () 
 
   assert.deepEqual(seen, [[10, 10, 10]]);
   assert.equal(listBoards(db).length, 10);
+  assert.deepEqual(companyBatches.flat().sort(), Array.from({ length: 10 }, (_, i) => `Early Co ${i}`).sort());
 });
 
 test("a run can grow the directory before collecting", async () => {

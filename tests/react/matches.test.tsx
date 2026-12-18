@@ -198,7 +198,7 @@ test("a skip takes an optional note and sends it with the decision", async () =>
   });
 });
 
-test("a run marks the previous cards as stale instead of emptying the list", async () => {
+test("a run shows live cards without emptying the list and locks decisions", async () => {
   fakeServer();
   useRunStore.setState({ status: "running", label: "Collecting postings…" });
   try {
@@ -206,8 +206,32 @@ test("a run marks the previous cards as stale instead of emptying the list", asy
     await screen.findByText("84%");
     const section = container.querySelector(".results") as HTMLElement;
     expect(section.getAttribute("aria-busy")).toBe("true");
+    expect(section.classList.contains("live")).toBe(true);
+    expect(section.classList.contains("stale")).toBe(false);
     expect(screen.getByText("updating")).toBeTruthy();
+    expect(screen.getByText(/showing matches so far/)).toBeTruthy();
     expect(screen.getByText("84%")).toBeTruthy();
+    expect((screen.getByRole("button", { name: /Applied/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /Skip/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("link", { name: /Open posting/ })).toBeTruthy();
+  } finally {
+    useRunStore.setState({ status: "idle", label: "" });
+  }
+});
+
+test("a live run with no scored matches yet explains what is happening", async () => {
+  fakeServer({
+    jobs: [],
+    boards: 0,
+    state: { stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 } },
+  });
+  useRunStore.setState({ status: "running", label: "Collecting postings…" });
+  try {
+    renderWithClient(<App />);
+    expect(
+      await screen.findByText("Looking for matches — they will appear here as they are scored."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/No posting scored above zero/)).toBeNull();
   } finally {
     useRunStore.setState({ status: "idle", label: "" });
   }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/index.ts";
 
 type Props = {
@@ -15,6 +15,12 @@ type Props = {
   activeStep?: number;
   /** A labelled stop, never a bare close: it ends the work, not the panel. */
   onStop?: () => void;
+  /** Real progress when the engine can report done/total. */
+  progress?: { label: string; done: number; total: number } | null;
+  /** A short live list of names found during the sweep. */
+  companies?: string[];
+  /** An optional action, such as searching the companies found so far. */
+  action?: ReactNode;
 };
 
 /**
@@ -32,6 +38,9 @@ export function ProgressPanel({
   intervalMs = 4_000,
   activeStep,
   onStop,
+  progress,
+  companies,
+  action,
 }: Props) {
   const { t } = useI18n();
   const [step, setStep] = useState(0);
@@ -48,6 +57,9 @@ export function ProgressPanel({
 
   if (!open) return null;
   const current = Math.min(steps.length - 1, Math.max(0, activeStep ?? step));
+  const pct = progress
+    ? Math.max(0, Math.min(100, Math.round((progress.done / progress.total) * 100)))
+    : 0;
 
   return (
     <aside className="run-progress" role="complementary" aria-live="polite">
@@ -61,7 +73,25 @@ export function ProgressPanel({
           </li>
         ))}
       </ol>
+      {progress ? (
+        <div className="run-progress-meter">
+          <div
+            className="run-progress-bar"
+            role="progressbar"
+            aria-label={progress.label}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={pct}
+          >
+            <span style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+      ) : null}
+      {companies?.length ? (
+        <p className="note run-companies">{t("Found so far: {companies}", { companies: companies.join(" · ") })}</p>
+      ) : null}
       {detail ? <p className="note detail">{detail}</p> : null}
+      {action ? <div className="run-progress-action">{action}</div> : null}
       {note ? <p className="note">{t("Working on: {note}", { note })}</p> : null}
       {foot ? <p className="note">{foot}</p> : null}
       {onStop ? (
