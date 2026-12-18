@@ -32,6 +32,8 @@ interface RunStore {
   stage: string | null;
   /** Newest company names found in the directory sweep, capped for display. */
   foundCompanies: string[];
+  /** True only when the current scan has a registered early-search handler. */
+  earlySearch: boolean;
   counters: RunCounters;
   /** The start label, then the last log line, then the outcome. */
   label: string;
@@ -44,6 +46,7 @@ interface RunStore {
   setStage: (value: string | null) => void;
   addBatch: (value: { companies: number; postings: number; scored: number }) => void;
   addCompanies: (names: string[]) => void;
+  setEarlySearch: (value: boolean) => void;
   log: (line: string) => void;
   finish: (message: string, summary: RunSummary | null, bad?: boolean) => void;
   fail: (message: string) => void;
@@ -60,6 +63,7 @@ export const useRunStore = create<RunStore>((set) => ({
   phase: null,
   stage: null,
   foundCompanies: [],
+  earlySearch: false,
   counters: { companies: 0, postings: 0, scored: 0 },
   label: "",
   summary: null,
@@ -73,6 +77,7 @@ export const useRunStore = create<RunStore>((set) => ({
       progress: null,
       stage: null,
       foundCompanies: [],
+      earlySearch: false,
       startedAt: Date.now(),
       counters: { companies: 0, postings: 0, scored: 0 },
     }),
@@ -87,6 +92,7 @@ export const useRunStore = create<RunStore>((set) => ({
         scored: state.counters.scored + value.scored,
       },
     })),
+  setEarlySearch: (value) => set({ earlySearch: value }),
   addCompanies: (names) =>
     set((state) => {
       const clean = names
@@ -107,6 +113,7 @@ export const useRunStore = create<RunStore>((set) => ({
       progress: null,
       phase: null,
       stage: null,
+      earlySearch: false,
     }),
   fail: (message) =>
     set({
@@ -117,5 +124,6 @@ export const useRunStore = create<RunStore>((set) => ({
       progress: null,
       phase: null,
       stage: null,
+      earlySearch: false,
     }),
 }));

@@ -46,6 +46,7 @@ export function RunPanel() {
   const elapsedText = useElapsed(running, startedAt);
   const progress = useRunStore((store) => store.progress);
   const foundCompanies = useRunStore((store) => store.foundCompanies);
+  const earlySearch = useRunStore((store) => store.earlySearch);
   const debug = useDebugStore((store) => store.debug);
   const { cancel } = useRunStream();
   const { t } = useI18n();
@@ -69,7 +70,7 @@ export function RunPanel() {
     : null;
   const earlyCount = progress?.found ?? 0;
   const canSearchEarly =
-    running && scanning && progress?.stage === "directory" && earlyCount >= 10;
+    running && scanning && earlySearch && progress?.stage === "directory" && earlyCount >= 10;
 
   return (
     <ProgressPanel
