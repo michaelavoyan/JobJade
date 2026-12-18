@@ -67,7 +67,7 @@ The icon (`favicon-mirror.svg`, `docs/icon.svg`) is the chosen graphite tile wit
 
 ## First open
 
-A first-visit guide opens once, remembered in `localStorage` (`jobjade.guide.v1`). It covers four plain-language steps — add your CV, choose where to work, use the nightly company directory (keep the tab open while a run is in progress), then search, score and choose — plus a plain note that data stays in the browser and scores are suggestions. **Get started**, Escape or the backdrop dismisses it. It reopens from the footer **How it works** button or **Settings → About → How it works**. The page also explains itself where the visitor is: the CV step with **What happens next** underneath (read the CV, get the company list from the nightly directory, then search and score), the first-run panel when a CV exists but no directory does, the static sample match card before a CV, and the live progress panel while a run is in flight.
+A first-visit guide opens once, remembered in `localStorage` (`jobjade.guide.v1`). It covers four plain-language steps — add your CV, choose where to work, use the nightly company directory (keep the tab open while a run is in progress), then search, score and choose — plus a plain note that data stays in the browser and scores are suggestions. **Get started**, Escape or the backdrop dismisses it. It reopens from the footer **How it works** button or **Settings → About → How it works**. The page also explains itself where the visitor is: the CV step with **What happens next** underneath (read the CV, get the company list from the nightly directory, then search and score), the first-run panel when a CV exists but no directory does, and the live progress panel while a run is in flight.
 
 The **What** step is read-only: the target and its tracks come from the run
 plan, which the model derives from the CV. There is no selector and no shipped
@@ -100,10 +100,7 @@ read: before one there is nothing to decide. The field and the roles come from
 the CV; the country starts at the site's default and is the visitor's to change.
 The match pane tells a visitor that adding a CV unlocks search and filters,
 and promises matches rather than a button that cannot be pressed; the drop
-zone is the only action before a CV. Below the hint it shows a clearly labelled
-static **Sample match** card (score, reasons, sample Applied/Skip actions and one
-filtered-out example) with a pointer to upload a CV; it makes no network request
-and disappears once a CV exists.
+zone is the only action before a CV.
 
 On a fresh install with a CV and no directory the page shows a **first-run
 screen**: “Find companies, then jobs”, one sentence explaining the nightly

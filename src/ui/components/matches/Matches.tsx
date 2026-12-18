@@ -7,7 +7,6 @@ import { useRunStore } from "../../state/run.ts";
 import { HiddenPanel } from "../hidden/HiddenPanel.tsx";
 import { LearningPanel } from "../learning/LearningPanel.tsx";
 import { JobCard } from "./JobCard.tsx";
-import { SampleMatch } from "./SampleMatch.tsx";
 import { useI18n } from "../../i18n/index.ts";
 import { JobSkeletonCards, LoadingBar, ResultsLoading } from "../Loading.tsx";
 
@@ -172,13 +171,7 @@ export function Matches() {
       </p>
       </div>
 
-      {noCv ? (
-        uploading ? null : (
-          <div id="jobs" className="sample-jobs">
-            <SampleMatch />
-          </div>
-        )
-      ) : jobs.isPending ? (
+      {noCv ? null : jobs.isPending ? (
         <div id="jobs" aria-hidden="true">
           <JobSkeletonCards />
         </div>

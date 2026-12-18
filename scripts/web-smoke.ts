@@ -310,9 +310,6 @@ try {
   const guide = page.getByRole("button", { name: "Get started" });
   await guide.waitFor({ state: "visible", timeout: 5_000 }).catch(() => {});
   if (await guide.isVisible().catch(() => false)) await guide.click();
-  // Before a CV the entry screen shows a static sample match.
-  await page.waitForSelector(".sample-match", { timeout: 10_000 });
-  assert.match(await page.locator(".sample-match").innerText(), /Sample match/);
   // Per-user mode has Settings; owner mode hides it and calls the proxy.
   await page.getByRole("button", { name: "Settings" }).click();
   if (await page.locator("#provider").count()) {
@@ -336,7 +333,6 @@ try {
     () => document.querySelector("#subtitle")?.textContent?.includes("jane.md"),
     { timeout: 30_000 },
   );
-  assert.equal(await page.locator(".sample-match").count(), 0, "the sample is gone once a CV exists");
 
   // The site now requires a company list before Find jobs. Seed one board the
   // way the old import did, then reload so the state sees it.
