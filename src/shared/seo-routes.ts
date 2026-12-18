@@ -7,7 +7,6 @@ export const APP_PATH = "/";
 
 /** Static English pages. These are indexable and appear in sitemap.xml. */
 export const INDEXABLE_PATHS = [
-  "/how-it-works/",
   "/about/",
   "/guides/",
   "/guides/ai-job-search/",
@@ -30,11 +29,22 @@ export const STATIC_ROUTE_PATHS: readonly string[] = [...INDEXABLE_PATHS, ...DRA
 const STATIC_ROUTES = new Set(STATIC_ROUTE_PATHS);
 const DRAFT_ROUTES = new Set<string>(DRAFT_PATHS);
 
+/** Retired pages redirect to the app so old links and search results still land. */
+const LEGACY_REDIRECTS: Record<string, string> = {
+  "/how-it-works": "/",
+  "/how-it-works/": "/",
+};
+
 /** Trailing-slash and canonical-file redirects for static pages. */
 export function staticPathRedirect(pathname: string): string | null {
   if (pathname === "/index.html") return "/";
   if (pathname === "/app" || pathname === "/app/" || pathname === "/app/index.html") return "/";
-  if (pathname.startsWith("/app/")) return pathname.slice("/app".length) || "/";
+  if (pathname.startsWith("/app/")) {
+    const stripped = pathname.slice("/app".length) || "/";
+    return LEGACY_REDIRECTS[stripped] ?? stripped;
+  }
+  const legacy = LEGACY_REDIRECTS[pathname];
+  if (legacy) return legacy;
   if (STATIC_ROUTES.has(pathname)) return null;
   if (pathname.endsWith("/")) return null;
   const dashed = `${pathname}/`;

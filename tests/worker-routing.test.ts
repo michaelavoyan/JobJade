@@ -36,7 +36,7 @@ const PAGE_ROUTES: Record<string, AssetHandler> = {
     }),
   "/index.html": '<div id="root">app index</div>',
   "/assets/index-abc.js": "console.log('app')",
-  "/how-it-works/": "<h1>How it works</h1>",
+  "/about/": "<h1>About JobJade</h1>",
   "/he/": '<html lang="he" dir="rtl">דף</html>',
   "/404.html": "<h1>That page is not here</h1>",
   "/site.css": "body{}",
@@ -48,9 +48,9 @@ const PAGE_ROUTES: Record<string, AssetHandler> = {
 
 test("static docs pages are served with canonical cache headers and are indexable", async () => {
   const { env } = assetEnv(PAGE_ROUTES);
-  const response = await worker.fetch(new Request("https://jobjade.com/how-it-works/"), env);
+  const response = await worker.fetch(new Request("https://jobjade.com/about/"), env);
   assert.equal(response.status, 200);
-  assert.equal(await response.text(), "<h1>How it works</h1>");
+  assert.equal(await response.text(), "<h1>About JobJade</h1>");
   assert.equal(response.headers.get("cache-control"), "public, max-age=0, must-revalidate");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
@@ -61,15 +61,16 @@ test("static docs pages are served with canonical cache headers and are indexabl
 test("missing trailing slashes redirect permanently and keep the query", async () => {
   const { env, seen } = assetEnv(PAGE_ROUTES);
   for (const [input, expected] of [
-    ["https://jobjade.com/how-it-works", "/how-it-works/"],
-    ["https://jobjade.com/how-it-works?ref=docs", "/how-it-works/?ref=docs"],
+    ["https://jobjade.com/how-it-works", "/"],
+    ["https://jobjade.com/how-it-works/", "/"],
+    ["https://jobjade.com/how-it-works?ref=docs", "/?ref=docs"],
     ["https://jobjade.com/he", "/he/"],
     ["https://jobjade.com/index.html", "/"],
     ["https://jobjade.com/app", "/"],
     ["https://jobjade.com/app/", "/"],
     ["https://jobjade.com/app/index.html", "/"],
     ["https://jobjade.com/app/?q=dev", "/?q=dev"],
-    ["https://jobjade.com/app/how-it-works/", "/how-it-works/"],
+    ["https://jobjade.com/app/how-it-works/", "/"],
   ] as const) {
     const response = await worker.fetch(new Request(input), env);
     assert.equal(response.status, 301, input);
@@ -176,9 +177,9 @@ test("unversioned static CSS and theme.js revalidate; versioned URLs are immutab
 
 test("plain HTTP on a production host redirects to HTTPS", async () => {
   const { env } = assetEnv(PAGE_ROUTES);
-  const response = await worker.fetch(new Request("http://jobjade.com/how-it-works/"), env);
+  const response = await worker.fetch(new Request("http://jobjade.com/about/"), env);
   assert.equal(response.status, 301);
-  assert.equal(response.headers.get("location"), "https://jobjade.com/how-it-works/");
+  assert.equal(response.headers.get("location"), "https://jobjade.com/about/");
 });
 
 test("the company index is served per market with a legacy IL fallback", async () => {
