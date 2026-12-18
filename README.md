@@ -163,6 +163,8 @@ with the rules in [`AGENTS.md`](AGENTS.md), enforced by `npm test`.
 | [`docs/WEB.md`](docs/WEB.md) | the local-first site |
 | [`docs/SEO.md`](docs/SEO.md) | static public pages, metadata, drafts and launch checks |
 | [`docs/ANALYTICS.md`](docs/ANALYTICS.md) | free, cookieless analytics flags, events and queries |
+| [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md) | SLIs, SLOs, logs, alerts, dashboards and privacy guardrails |
+| [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | production incident and alert procedures |
 | [`docs/PROXY.md`](docs/PROXY.md) | owner mode and the diagnostics flag |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | why it is built this way |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | the plan for the run architecture, scoring, UI events and the company index |

@@ -97,6 +97,19 @@ jobs:
           sync OWNER_SEARCH_PROVIDER "$OWNER_SEARCH_PROVIDER"
           sync OWNER_SEARCH_KEY "$OWNER_SEARCH_KEY"
 
+      - name: Sync release version to the Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning title=Release version skipped::Cloudflare credentials are missing."
+            exit 0
+          fi
+          version="$(node -p "require('./package.json').version")"
+          printf '%s' "$version" | npx --yes wrangler@4.170.0 secret put APP_VERSION
+
       - name: Sync Sentry DSNs to the Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -120,3 +133,16 @@ jobs:
           }
           sync_dsn SENTRY_DSN "$SENTRY_DSN"
           sync_dsn SENTRY_DSN_US "$SENTRY_DSN_US"
+      - name: Verify deployment
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning title=Deployment check skipped::Cloudflare credentials are missing."
+            exit 0
+          fi
+          HEALTH_URL="https://jobjade.com" \
+          EXPECTED_RELEASE="$(node -p "require('./package.json').version")" \
+          MAX_INDEX_AGE_HOURS=720 \
+          node scripts/health-check.ts

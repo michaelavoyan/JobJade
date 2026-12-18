@@ -14,6 +14,9 @@ export const ANALYTICS_EVENTS = [
   "first_scan_completed",
   "search_started",
   "search_completed",
+  "first_match_ready",
+  "early_search_clicked",
+  "worker_boot_failed",
 ] as const;
 
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];

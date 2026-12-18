@@ -4,6 +4,7 @@ import { afterRun } from "../state/queries.ts";
 import { useResultsStore } from "../state/results.ts";
 import { useRunStore } from "../state/run.ts";
 import { tGlobal } from "../i18n/index.ts";
+import { trackEvent } from "../analytics.ts";
 
 /**
  * One run stream for the whole page.
@@ -22,6 +23,7 @@ let onCancel: (() => void) | null = null;
 /** A component that owns an early-search action registers it for the panel. */
 let earlySearchHandler: (() => void) | null = null;
 let jobsTimer: ReturnType<typeof setTimeout> | null = null;
+let firstMatchTracked = false;
 
 const JOB_REFRESH_MS = 250;
 
@@ -55,7 +57,9 @@ export function setEarlySearchHandler(value: (() => void) | null): void {
 }
 
 export function requestEarlySearch(): void {
-  earlySearchHandler?.();
+  if (!earlySearchHandler) return;
+  trackEvent("early_search_clicked");
+  earlySearchHandler();
 }
 
 export function startRun(
@@ -66,6 +70,7 @@ export function startRun(
   // A second run is refused by the server; do not open a stream for it.
   if (useRunStore.getState().status === "running") return;
   clearJobsTimer();
+  firstMatchTracked = false;
   const store = useRunStore.getState();
   store.start(label);
   store.setPhase(
@@ -110,6 +115,10 @@ export function startRun(
       scored: number;
     };
     useRunStore.getState().addBatch(value);
+    if (value.scored > 0 && !firstMatchTracked) {
+      firstMatchTracked = true;
+      trackEvent("first_match_ready");
+    }
     // A batch is a reason to read the list, not a reason to poll it. Coalesce
     // back-to-back collection/scoring batches so cards do not flicker.
     refreshJobs();

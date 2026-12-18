@@ -56,10 +56,40 @@ export interface Env {
   SENTRY_DSN?: string;
   /** Optional public Sentry DSN for US-market Worker errors. */
   SENTRY_DSN_US?: string;
+  /** Release version injected by the deploy workflow for /api/health. */
+  APP_VERSION?: string;
 }
 
 export interface AnalyticsDataset {
   writeDataPoint(point: { blobs?: string[]; doubles?: number[]; indexes?: string[] }): void;
+}
+
+const LOG_FIELDS = new Set([
+  "route",
+  "operation",
+  "provider",
+  "status",
+  "upstreamStatus",
+  "durationMs",
+  "market",
+  "reason",
+  "kind",
+]);
+
+/**
+ * One sanitized JSON line for Cloudflare Workers Logs. Only fixed, coarse
+ * fields are allowed; request bodies, headers, IPs, prompts, queries and keys
+ * can never reach the log stream through this helper.
+ */
+export function logEvent(event: string, fields: Record<string, unknown> = {}): void {
+  const clean: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (!LOG_FIELDS.has(key)) continue;
+    if (typeof value === "string") clean[key] = value.replace(/[\r\n]+/g, " ").slice(0, 120);
+    else if (typeof value === "number" && Number.isFinite(value)) clean[key] = Math.round(value);
+    else if (typeof value === "boolean") clean[key] = value;
+  }
+  console.log(JSON.stringify({ event, ts: new Date().toISOString(), ...clean }));
 }
 
 /** An address as a number, or null when it is not one. */
@@ -145,6 +175,7 @@ function json(body: unknown, status = 200): Response {
 }
 
 function missing(name: string): Response {
+  logEvent("worker_misconfigured", { status: 503, reason: name });
   return json({ error: `owner mode is not configured: ${name} is missing` }, 503);
 }
 
@@ -167,12 +198,20 @@ async function dailyLimit(
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
   const stub = env.RUN_LIMIT.get(env.RUN_LIMIT.idFromName(ip));
   const res = await stub.fetch(`https://rate-limit/?kind=${kind}&limit=${limit}`);
+  if (!res.ok) {
+    logEvent("daily_limit", {
+      route: kind === "llm" ? "/api/llm" : "/api/search",
+      operation: kind,
+      status: res.status,
+    });
+  }
   return res.ok ? null : res;
 }
 
 /** Forward the status a retry can act on; other upstream failures stay 502. */
 function upstreamFailure(label: string, res: Response, body: string): Response {
   const status = res.status === 429 || (res.status >= 500 && res.status < 600) ? res.status : 502;
+  logEvent("upstream_error", { operation: label, status, upstreamStatus: res.status });
   const headers = new Headers({ "content-type": "application/json" });
   const retryAfter = res.headers.get("retry-after");
   if (retryAfter) headers.set("retry-after", retryAfter);
@@ -194,6 +233,7 @@ function sentryInit(request: Request, env: Env) {
 }
 
 async function llm(request: Request, env: Env): Promise<Response> {
+  const started = Date.now();
   const provider = env.OWNER_LLM_PROVIDER;
   const model = env.OWNER_LLM_MODEL;
   const key = env.OWNER_LLM_KEY;
@@ -302,11 +342,19 @@ async function llm(request: Request, env: Env): Promise<Response> {
       error,
       { source: "cloudflare-worker", operation: "llm", ...(provider ? { phase: provider } : {}) },
     );
+    logEvent("worker_error", {
+      route: "/api/llm",
+      operation: "llm",
+      ...(provider ? { provider } : {}),
+      status: 502,
+      durationMs: Date.now() - started,
+    });
     return json({ error: (error as Error).message }, 502);
   }
 }
 
 async function search(request: Request, env: Env): Promise<Response> {
+  const started = Date.now();
   const provider = env.OWNER_SEARCH_PROVIDER;
   const key = env.OWNER_SEARCH_KEY;
   if (!provider) return missing("OWNER_SEARCH_PROVIDER");
@@ -357,6 +405,13 @@ async function search(request: Request, env: Env): Promise<Response> {
       error,
       { source: "cloudflare-worker", operation: "search", ...(provider ? { phase: provider } : {}) },
     );
+    logEvent("worker_error", {
+      route: "/api/search",
+      operation: "search",
+      ...(provider ? { provider } : {}),
+      status: 502,
+      durationMs: Date.now() - started,
+    });
     return json({ error: (error as Error).message }, 502);
   }
 }
@@ -388,6 +443,7 @@ async function companies(request: Request, env: Env, url: URL): Promise<Response
       },
     });
   } catch {
+    logEvent("index_unavailable", { route: "/api/companies", market, status: 503 });
     return json({ error: "the company index is unavailable" }, 503);
   }
 }
@@ -408,6 +464,7 @@ function atsAllowed(hostname: string): boolean {
 
 /** A narrow proxy for ATS hosts that send no CORS headers or need a header. */
 async function ats(request: Request, env: Env): Promise<Response> {
+  const started = Date.now();
   const target = new URL(request.url).searchParams.get("url") ?? "";
   let url: URL;
   try {
@@ -448,6 +505,12 @@ async function ats(request: Request, env: Env): Promise<Response> {
       error,
       { source: "cloudflare-worker", operation: "ats" },
     );
+    logEvent("worker_error", {
+      route: "/api/ats",
+      operation: "ats",
+      status: 502,
+      durationMs: Date.now() - started,
+    });
     return json({ error: (error as Error).message }, 502);
   }
 }
@@ -491,7 +554,10 @@ async function analyticsEvent(request: Request, env: Env, url: URL): Promise<Res
     return json({ error: "body must be JSON" }, 400);
   }
   const payload = parseAnalyticsPayload(value);
-  if (!payload) return json({ error: "invalid event" }, 400);
+  if (!payload) {
+    logEvent("analytics_rejected", { route: "/api/analytics", status: 400, reason: "invalid_event" });
+    return json({ error: "invalid event" }, 400);
+  }
   env.ANALYTICS?.writeDataPoint({
     blobs: [payload.event, payload.locale ?? "", payload.mode ?? "", payload.result ?? ""],
     doubles: [1],
@@ -616,6 +682,16 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
       return Response.redirect(`${url.origin}${redirectPath}${url.search}`, 301);
     }
 
+    if (url.pathname === "/api/health") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return apiResponse(json({ error: "method not allowed" }, 405));
+      }
+      return apiResponse(
+        withHeaders(json({ ok: true, ...(env.APP_VERSION ? { release: env.APP_VERSION } : {}) }), {
+          "Cache-Control": "no-store",
+        }),
+      );
+    }
     if (url.pathname === "/api/analytics") {
       return apiResponse(await analyticsEvent(request, env, url));
     }
@@ -682,16 +758,40 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
     });
 }
 
+let sampledRequests = 0;
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const started = Date.now();
+    const pathname = new URL(request.url).pathname;
     try {
-      return await handleFetch(request, env);
+      const response = await handleFetch(request, env);
+      if (response.status >= 400) {
+        logEvent("request_error", {
+          route: pathname,
+          status: response.status,
+          durationMs: Date.now() - started,
+        });
+      } else if (++sampledRequests % 50 === 0) {
+        logEvent("request_ok", {
+          route: pathname,
+          status: response.status,
+          durationMs: Date.now() - started,
+        });
+      }
+      return response;
     } catch (error) {
       await captureSentryError(
         sentryInit(request, env),
         error,
-        { source: "cloudflare-worker", operation: "fetch", route: new URL(request.url).pathname },
+        { source: "cloudflare-worker", operation: "fetch", route: pathname },
       );
+      logEvent("worker_error", {
+        route: pathname,
+        operation: "fetch",
+        status: 500,
+        durationMs: Date.now() - started,
+      });
       return apiResponse(json({ error: "internal error" }, 500));
     }
   },

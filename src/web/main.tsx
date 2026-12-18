@@ -4,7 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import App from "../ui/App.tsx";
 import { useDebugStore } from "../ui/state/debug.ts";
 import { initTheme } from "../ui/theme.ts";
-import { initAnalytics } from "../ui/analytics.ts";
+import { initAnalytics, trackEvent } from "../ui/analytics.ts";
 import { createQueryClient } from "../ui/state/queries.ts";
 import { APP_VERSION, SENTRY_DSN, SENTRY_DSN_US, SETTINGS_ON, SUPPORT_URL, TIP_URL } from "./build.ts";
 import { installBridge } from "./bridge.ts";
@@ -16,6 +16,12 @@ const container = document.getElementById("root");
 if (!container) throw new Error("#root is missing");
 
 const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+let workerBootFailed = false;
+worker.addEventListener("error", () => {
+  if (workerBootFailed) return;
+  workerBootFailed = true;
+  trackEvent("worker_boot_failed", { result: "error" });
+});
 installBridge(worker);
 installSentryErrorHandlers({
   dsn: SENTRY_DSN,

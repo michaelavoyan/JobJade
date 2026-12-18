@@ -39,6 +39,10 @@ function post(body: unknown, headers: Record<string, string> = {}): Request {
 
 test("the analytics allowlist accepts only known events and coarse dimensions", () => {
   assert.ok(ANALYTICS_EVENTS.includes("app_open"));
+  for (const event of ["first_match_ready", "early_search_clicked", "worker_boot_failed"]) {
+    assert.ok(ANALYTICS_EVENTS.includes(event as (typeof ANALYTICS_EVENTS)[number]), event);
+    assert.equal(isAnalyticsEvent(event), true, event);
+  }
   assert.equal(isAnalyticsEvent("app_open"), true);
   assert.equal(isAnalyticsEvent("cv_text"), false);
   assert.deepEqual(parseAnalyticsPayload({ event: "search_started", locale: "he", mode: "owner", result: "ok" }), {

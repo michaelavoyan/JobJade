@@ -1,0 +1,83 @@
+# Runbook
+
+Short procedures for alerts and production incidents.
+
+## Site down or bad headers
+
+1. Check the monitor workflow and `curl -sI https://jobjade.com/`.
+2. Verify `/` returns 200 with `X-Robots-Tag: noindex, nofollow`,
+   `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy:
+   require-corp`.
+3. Check the latest `deploy` workflow run and Cloudflare Worker deployment.
+4. Roll back:
+   ```bash
+   npx wrangler rollback
+   ```
+   or Worker → Deployments → Rollback in Cloudflare.
+5. Re-run the synthetic check:
+   ```bash
+   HEALTH_URL=https://jobjade.com node scripts/health-check.ts
+   ```
+
+## Worker 5xx spike
+
+1. Open Cloudflare Worker metrics and filter by route.
+2. Check Sentry for the same release/time window.
+3. Check Worker logs for `worker_error`, `upstream_error`, `daily_limit` and
+   `worker_misconfigured` events. Logs contain only coarse fields; never copy
+   request bodies or keys into issues.
+4. If an owner provider returns 401/403, rotate the repository secret and
+   redeploy so the Worker secret sync updates.
+5. If caused by a deployment, roll back and open a fix PR.
+
+## Search or scan failures
+
+1. Query `jobjade_events`: `search_completed` / `first_scan_completed` grouped by
+   `result`, `locale`, `mode`.
+2. Check Sentry for `run:*` / worker errors.
+3. Verify provider/board endpoints and owner daily limits.
+4. Confirm the failure is surfaced to the user (not an empty success).
+
+## Company index missing, stale or rejected
+
+1. Run the `company-index` workflow manually.
+2. Confirm R2 has `companies/il/current.json` and optionally
+   `companies/us/current.json`; check `INDEX_SIGNING_KEY` is present.
+3. Verify `GET /api/companies?market=IL` returns payload + signature; the
+   synthetic check validates market, board count and age.
+4. Signature failures in browser/Sentry point to an `INDEX_PUBLIC_KEY` /
+   `INDEX_SIGNING_KEY` mismatch; rotate both and redeploy, then rebuild.
+
+## Analytics contract rejection spike
+
+1. Check `analytics_rejected` Worker logs and recent deploy release.
+2. Verify client/shared event allowlists match the Worker contract.
+3. If unexpected, disable `ANALYTICS_ON` and redeploy, then fix.
+
+## Suspected PII in telemetry
+
+1. Stop ingestion: unset `SENTRY_DSN`, `SENTRY_DSN_US` and/or `ANALYTICS_ON` in
+   repository variables and redeploy.
+2. Inspect affected logs/events without copying personal data into issues.
+3. Rotate any exposed keys/secrets (Cloudflare, owner provider, Sentry).
+4. Add a regression test to `tests/sentry.test.ts`, `tests/worker.test.ts` or
+   `tests/analytics.test.ts` before re-enabling.
+5. Record what happened and the fix in `docs/releases/` / `docs/DECISIONS.md`.
+
+## Post-deploy canary failure
+
+1. `Verify deployment` runs `scripts/health-check.ts` with
+   `EXPECTED_RELEASE`; a release mismatch means the Worker secret/version did
+   not sync.
+2. Confirm `Sync release version to the Worker` succeeded.
+3. Re-run the check or redeploy; if `/api/health` 404s, confirm the Worker
+   bundle actually updated.
+
+## Monitor failure
+
+- `.github/workflows/monitor.yml` is read-only and secret-free. Re-run it
+  manually from Actions or locally:
+  ```bash
+  HEALTH_URL=https://jobjade.com node scripts/health-check.ts
+  ```
+- A failed scheduled run is the alert; use the checks above.

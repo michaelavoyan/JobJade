@@ -38,6 +38,8 @@ test("deployment is a version tag, not every merge", () => {
   assert.match(runs, /test:ui/);
   assert.match(runs, /build:web/, "the site is built");
   assert.match(runs, /wrangler@4\.\d+\.\d+ deploy/, "a pinned Wrangler deploys");
+  assert.match(runs, /health-check\.ts/, "the deploy verifies production");
+  assert.match(runs, /APP_VERSION/, "the release version is synced to the Worker");
 
   const env = JSON.stringify(steps);
   assert.match(env, /secrets\.CLOUDFLARE_API_TOKEN/);
@@ -46,6 +48,15 @@ test("deployment is a version tag, not every merge", () => {
   assert.match(env, /secrets\.SERPER_API_KEY/, "owner search key is synced from GitHub");
   assert.match(runs, /secret put/, "the Worker secrets are updated by the deploy");
   assert.doesNotMatch(JSON.stringify(wf), /pull_request/, "a fork must never reach the token");
+});
+
+test("production monitoring is scheduled, read-only and secret-free", () => {
+  const wf = read(".github/workflows/monitor.yml");
+  assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"]);
+  assert.deepEqual(wf.permissions, { contents: "read" });
+  const text = JSON.stringify(wf);
+  assert.doesNotMatch(text, /secrets\./, "the monitor never reads a secret");
+  assert.match(text, /health-check\.ts/);
 });
 
 test("a large pull request is reported, never blocked", () => {
