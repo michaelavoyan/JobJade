@@ -326,9 +326,6 @@ const HE_HOME_BODY = `
   <p class="fineprint">קורות החיים, המשרות וההחלטות שלך נשארים בדפדפן הזה. רק הטקסט שהמודל קורא והשאילתות שלך נשלחים לספק שתבחר.</p>
 </section>
 
-<section class="section" aria-label="Legal">
-  <p class="fineprint">This Hebrew landing page is a draft awaiting native review. <a href="/">English home</a></p>
-</section>
 `;
 
 const RU_HOME_BODY = `
@@ -352,9 +349,6 @@ const RU_HOME_BODY = `
   <p class="fineprint">Ваше резюме, вакансии и решения остаются в этом браузере. Провайдеру, которого вы выберете, отправляются только текст, который читает модель, и ваши поисковые запросы.</p>
 </section>
 
-<section class="section" aria-label="Legal">
-  <p class="fineprint">This Russian landing page is a draft awaiting native review. <a href="/">English home</a></p>
-</section>
 `;
 
 const KA_HOME_BODY = `
@@ -378,9 +372,6 @@ const KA_HOME_BODY = `
   <p class="fineprint">თქვენი რეზიუმე, ვაკანსიები და გადაწყვეტილებები ამ ბრაუზერში რჩება. მხოლოდ ტექსტი, რომელსაც მოდელი კითხულობს, და თქვენი საძიებო მოთხოვნები მიდის თქვენ მიერ არჩეულ პროვაიდერთან.</p>
 </section>
 
-<section class="section" aria-label="Legal">
-  <p class="fineprint">This Georgian landing page is a draft awaiting native review. <a href="/">English home</a></p>
-</section>
 `;
 
 export const SEO_PAGES: SeoPage[] = [
@@ -460,8 +451,8 @@ export const SEO_PAGES: SeoPage[] = [
     path: "/he/",
     title: "JobJade — חיפוש עבודה חכם",
     description: "JobJade קורא את קורות החיים שלך, מוצא חברות מתאימות ומנקד משרות פתוחות — בלי חשבון, עם הנתונים בדפדפן.",
-    indexable: false,
-    reviewed: false,
+    indexable: true,
+    reviewed: true,
     heading: "מקורות חיים ועד רשימה קצרה",
     body: HE_HOME_BODY,
     jsonLd: [],
@@ -472,8 +463,8 @@ export const SEO_PAGES: SeoPage[] = [
     path: "/ru/",
     title: "JobJade — умный поиск работы",
     description: "JobJade читает ваше резюме, находит подходящие компании и оценивает открытые вакансии — без аккаунта, данные остаются в браузере.",
-    indexable: false,
-    reviewed: false,
+    indexable: true,
+    reviewed: true,
     heading: "От резюме до короткого списка",
     body: RU_HOME_BODY,
     jsonLd: [],
@@ -484,8 +475,8 @@ export const SEO_PAGES: SeoPage[] = [
     path: "/ka/",
     title: "JobJade — ჭკვიანი ვაკანსიების ძიება",
     description: "JobJade კითხულობს თქვენს რეზიუმეს, პოულობს შესაბამის კომპანიებს და აფასებს ღია ვაკანსიებს — ანგარიშის გარეშე, მონაცემები ბრაუზერში რჩება.",
-    indexable: false,
-    reviewed: false,
+    indexable: true,
+    reviewed: true,
     heading: "რეზიუმედან მოკლე სიამდე",
     body: KA_HOME_BODY,
     jsonLd: [],
@@ -642,6 +633,7 @@ export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS)
   const alternates = alternatesFor(page);
   const indexable = page.indexable && page.reviewed;
   const robots = indexable ? "index,follow,max-image-preview:large" : "noindex,nofollow";
+  const englishAlternate = alternates.find((alt) => alt.locale === "en");
   const alternateLinks = indexable
     ? [
         ...alternates.map(
@@ -650,7 +642,7 @@ export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS)
         ),
         alternates.length > 0
           ? `<link rel="alternate" hreflang="x-default" href="${escapeHtml(
-              absolute(alternates.find((alt) => alt.locale === "en")?.path ?? page.path),
+              absolute(englishAlternate?.path ?? "/"),
             )}">`
           : "",
       ]

@@ -163,7 +163,7 @@ with the rules in [`AGENTS.md`](AGENTS.md), enforced by `npm test`.
 | [`docs/FIELDS.md`](docs/FIELDS.md) | the run plan: target, tracks, limits |
 | [`docs/LEARNING.md`](docs/LEARNING.md) | decisions → calibration → measurement |
 | [`docs/WEB.md`](docs/WEB.md) | the local-first site |
-| [`docs/SEO.md`](docs/SEO.md) | static public pages, metadata, drafts and launch checks |
+| [`docs/SEO.md`](docs/SEO.md) | static public pages, metadata, translations and launch checks |
 | [`docs/ANALYTICS.md`](docs/ANALYTICS.md) | free, cookieless analytics flags, events and queries |
 | [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md) | SLIs, SLOs, logs, alerts, dashboards and privacy guardrails |
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | production incident and alert procedures |

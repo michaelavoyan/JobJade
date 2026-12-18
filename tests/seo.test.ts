@@ -178,28 +178,34 @@ test("guides carry Article and BreadcrumbList structured data", () => {
   }
 });
 
-test("unreviewed translated drafts are noindex and excluded from the sitemap", () => {
-  const drafts = SEO_PAGES.filter((page) => !page.reviewed);
-  assert.deepEqual(
-    drafts.map((page) => page.path).sort(),
-    [...DRAFT_PATHS].sort(),
-  );
-  for (const page of drafts) {
-    assert.equal(page.indexable, false);
-    const html = renderSeoPage(page);
-    assert.ok(html.includes(`<meta name="robots" content="noindex,nofollow">`));
-    assert.ok(!html.includes(`<link rel="alternate" hreflang=`), "no hreflang for an unreviewed draft");
-    assert.ok(html.includes(`<link rel="canonical" href="https://jobjade.com${page.path}">`));
-  }
-  const he = renderSeoPage(drafts.find((page) => page.locale === "he")!);
-  assert.match(he, /<html lang="he" dir="rtl">/);
-  const ru = renderSeoPage(drafts.find((page) => page.locale === "ru")!);
-  assert.match(ru, /<html lang="ru" dir="ltr">/);
-  const ka = renderSeoPage(drafts.find((page) => page.locale === "ka")!);
-  assert.match(ka, /<html lang="ka" dir="ltr">/);
-
+test("reviewed translated landing pages are indexable and in the sitemap", () => {
+  assert.equal(DRAFT_PATHS.length, 0);
+  const localizedPaths = ["/he/", "/ru/", "/ka/"];
+  const localized = localizedPaths.map((path) => {
+    const page = SEO_PAGES.find((entry) => entry.path === path);
+    assert.ok(page, `missing page ${path}`);
+    assert.equal(page.indexable, true, `${path}: indexable`);
+    assert.equal(page.reviewed, true, `${path}: reviewed`);
+    return page;
+  });
   const sitemap = renderSitemap();
-  for (const page of drafts) assert.ok(!sitemap.includes(page.path), `${page.path} not in sitemap`);
+  for (const page of localized) {
+    const html = renderSeoPage(page);
+    assert.ok(html.includes(`<meta name="robots" content="index,follow,max-image-preview:large">`), `${page.path}: indexable robots meta`);
+    assert.ok(!html.includes("noindex"), `${page.path}: no noindex`);
+    assert.ok(!/draft awaiting native review/i.test(html), `${page.path}: no draft notice`);
+    assert.ok(html.includes(`<link rel="canonical" href="https://jobjade.com${page.path}">`));
+    for (const alt of localizedPaths) {
+      const lang = alt.replaceAll("/", "");
+      assert.ok(html.includes(`<link rel="alternate" hreflang="${lang}" href="https://jobjade.com${alt}">`), `${page.path}: hreflang ${lang}`);
+    }
+    assert.ok(html.includes('<link rel="alternate" hreflang="x-default" href="https://jobjade.com/">'), `${page.path}: x-default`);
+    assert.ok(sitemap.includes(`<loc>https://jobjade.com${page.path}</loc>`), `${page.path} in sitemap`);
+  }
+  assert.match(renderSeoPage(localized[0]), /<html lang="he" dir="rtl">/);
+  assert.match(renderSeoPage(localized[1]), /<html lang="ru" dir="ltr">/);
+  assert.match(renderSeoPage(localized[2]), /<html lang="ka" dir="ltr">/);
+
   for (const path of INDEXABLE_PATHS) {
     assert.ok(sitemap.includes(`<loc>https://jobjade.com${path}</loc>`), `${path} in sitemap`);
   }

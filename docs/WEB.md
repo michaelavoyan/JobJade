@@ -4,10 +4,10 @@ The app is a static site at `/`. There is no JobJade application server, no
 account and no database outside the browser; owner mode uses a Cloudflare
 Worker proxy for model and search calls. Everything the product knows lives in the
 browser profile that opened it. The site opens directly in the app; static docs
-pages (`/guides/` and its three guides) remain at their own paths with no app
-bundle, and only a tiny `/theme.js` applies the shared theme before paint. The
-how-it-works guide, About, privacy notice and terms live in the app. See
-[`SEO.md`](./SEO.md).
+pages (`/guides/`, its three guides and the translated landing pages `/he/`,
+`/ru/`, `/ka/`) remain at their own paths with no app bundle, and only a tiny
+`/theme.js` applies the shared theme before paint. The how-it-works guide,
+About, privacy notice and terms live in the app. See [`SEO.md`](./SEO.md).
 
 ## Run it
 
@@ -39,7 +39,7 @@ overwriting the app's `index.html`. The Worker serves the app at `/` with
 `X-Robots-Tag: noindex, nofollow`, redirects old `/app` and `/app/*` links to
 their root paths, redirects missing trailing slashes on static pages, returns a
 real 404 status and keeps `/api/*` JSON and noindex. See [`SEO.md`](./SEO.md)
-for the URL map, metadata, drafts and launch checklist.
+for the URL map, metadata, translations and launch checklist.
 
 ## Themes
 
@@ -281,14 +281,14 @@ English, Hebrew, Russian and Georgian. Hebrew switches `<html>` to
 `dir="rtl" lang="he"`; Russian uses `lang="ru"` and Georgian uses `lang="ka"`
 (both LTR). Translations live in `src/ui/i18n/` with placeholders preserved;
 raw postings, company names and model reasons stay in their source language.
-Hebrew, Russian and Georgian UI copy is still draft copy pending native-speaker
-review; use the project-local `.opencode/skills/localization-he-ru` skill and
-its glossary/QA checklist before editing translations, and update its
-`review-status.md` after a review. The public site's `/he/`, `/ru/` and `/ka/`
-landing drafts are `noindex` until a native speaker reviews them; the site
-switches language with a no-JavaScript `<details>` menu of links styled like the
-app picker, not an automatic redirect. Its header also has the shared
-System/Light/Dark theme picker.
+All four languages were reviewed and approved (owner confirmation, 2026-12-18;
+reviewer names are not recorded in this repository); use the project-local
+`.opencode/skills/localization-he-ru` skill and its glossary/QA checklist before
+editing translations, and update its `review-status.md` after a review. The
+public site's `/he/`, `/ru/` and `/ka/` landing pages are indexable and included
+in the sitemap; the site switches language with a no-JavaScript `<details>` menu
+of links styled like the app picker, not an automatic redirect. Its header also
+has the shared System/Light/Dark theme picker.
 
 ## Appearance
 

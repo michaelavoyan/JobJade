@@ -171,8 +171,9 @@ try {
   }
   assert.ok(!sitemapText.includes("<loc>https://jobjade.com/</loc>"), "the app root is noindex");
   assert.ok(!sitemapText.includes("/app/"), "the old app path must not be in the sitemap");
-  assert.ok(!sitemapText.includes("/he/"), "unreviewed drafts are not in the sitemap");
-  assert.ok(!sitemapText.includes("/ka/"), "unreviewed Georgian draft is not in the sitemap");
+  for (const localized of ["/he/", "/ru/", "/ka/"]) {
+    assert.ok(sitemapText.includes(`<loc>https://jobjade.com${localized}</loc>`), `${localized} is in the sitemap`);
+  }
 
   for (const retired of [
     "/how-it-works", "/how-it-works/", "/about", "/about/",
@@ -207,12 +208,17 @@ try {
   assert.equal(he.status, 200);
   const heHtml = await he.text();
   assert.match(heHtml, /<html lang="he" dir="rtl">/);
-  assert.match(heHtml, /<meta name="robots" content="noindex,nofollow">/);
+  assert.match(heHtml, /<meta name="robots" content="index,follow,max-image-preview:large">/);
+  const ru = await fetch(`${BASE}/ru/`);
+  assert.equal(ru.status, 200);
+  const ruHtml = await ru.text();
+  assert.match(ruHtml, /<html lang="ru" dir="ltr">/);
+  assert.match(ruHtml, /<meta name="robots" content="index,follow,max-image-preview:large">/);
   const ka = await fetch(`${BASE}/ka/`);
   assert.equal(ka.status, 200);
   const kaHtml = await ka.text();
   assert.match(kaHtml, /<html lang="ka" dir="ltr">/);
-  assert.match(kaHtml, /<meta name="robots" content="noindex,nofollow">/);
+  assert.match(kaHtml, /<meta name="robots" content="index,follow,max-image-preview:large">/);
 
   const PLAN = {
     field: {
