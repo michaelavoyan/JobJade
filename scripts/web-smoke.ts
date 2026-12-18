@@ -314,10 +314,9 @@ try {
 
   await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#search, #drop", { state: "attached" });
-  // First visit: the guide opens once; dismiss it before using the page.
-  const guide = page.getByRole("button", { name: "Get started" });
-  await guide.waitFor({ state: "visible", timeout: 5_000 }).catch(() => {});
-  if (await guide.isVisible().catch(() => false)) await guide.click();
+  // Before a CV the guide is inline with the animated pipeline; no popup opens.
+  assert.equal(await page.locator(".guide-inline .guide-flow-step").count(), 4);
+  assert.equal(await page.getByRole("dialog").count(), 0);
   // Per-user mode has Settings; owner mode hides it and calls the proxy.
   await page.getByRole("button", { name: "Settings" }).click();
   if (await page.locator("#provider").count()) {
@@ -475,9 +474,6 @@ try {
   mobilePage.on("pageerror", (error) => mobileErrors.push(String(error)));
   await mobilePage.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
   await mobilePage.waitForSelector("#search, #drop", { state: "attached" });
-  const mobileGuide = mobilePage.getByRole("button", { name: "Get started" });
-  await mobileGuide.waitFor({ state: "visible", timeout: 3_000 }).catch(() => {});
-  if (await mobileGuide.isVisible().catch(() => false)) await mobileGuide.click();
   await mobilePage.getByRole("button", { name: "Settings" }).click();
   await mobilePage.waitForSelector(".settings-dialog");
   await assertDialogActionsFillWidth(mobilePage);

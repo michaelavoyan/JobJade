@@ -67,7 +67,7 @@ src/
       results.ts           whether the scored cards predate the current CV
       debug.ts             diagnostics: on only for the owner's address
       theme.ts             appearance: system, light or dark
-      guide.ts             first-visit guide flag
+      guide.ts             How it works popup open state
       results.ts           whether scores predate the current CV
       privacy.ts           whether the privacy notice is open
       terms.ts             terms dialog
@@ -87,7 +87,7 @@ src/
       Footer.tsx           copyright, version, Privacy, GitHub/LinkedIn/Medium
       SettingsPanel.tsx    the key fields (autosaved) and .env import
       ResetDialog.tsx      the destructive confirmation
-      Guide.tsx            first-visit guide dialog and Gate
+      Guide.tsx            inline guide content, on-demand dialog and Gate
       progressText.ts      plain progress and stage sentences
       platforms.ts         adapter labels for the page
       Privacy.tsx          your-data notice, opened from the CV step and footer
@@ -186,7 +186,7 @@ that is rarely exercised.
 { toast: { message, undo?, note?, kind? } | null, show(toast), dismiss() }
 
 // guide.ts
-{ show, open(), close() }   // close() stores jobjade.guide.v1
+{ show, open(), close() }
 ```
 
 Selectors keep an SSE log line from re-rendering the job list. Context was
@@ -236,7 +236,7 @@ App
 │     └─ LearningPanel → ConstraintRow[]
 ├─ Footer                 copyright, How it works, Privacy, Terms, License
 ├─ RunPanel               page-level progress and Stop
-├─ GuideGate              first-visit guide + reopen
+├─ GuideGate              on-demand guide dialog + reopen
 ├─ PrivacyGate, TermsGate, SupportGate, SupportPrompt
 └─ Toast
 ```

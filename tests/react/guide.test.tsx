@@ -4,32 +4,33 @@ import App from "../../src/ui/App.tsx";
 import { renderWithClient } from "./helpers.tsx";
 import { fakeServer } from "./server.ts";
 
-test("the first visit opens the guide once, then remembers it", async () => {
-  localStorage.removeItem("jobjade.guide.v1");
-  fakeServer();
+function preCvState() {
+  return {
+    profile: null,
+    profileError: "no profile yet",
+    boards: 0,
+    lastScan: null,
+    stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+  };
+}
+
+test("opening before a CV shows the guide inline with animation, not a popup", async () => {
+  fakeServer({ state: preCvState() });
   renderWithClient(<App />);
 
-  const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByRole("heading", { name: "From CV to a short list" })).toBeTruthy();
-  expect(within(dialog).getByText(/Add your CV\./)).toBeTruthy();
-  expect(within(dialog).getByText(/stay in this browser/)).toBeTruthy();
-  expect(within(dialog).getByText(/updated every night/)).toBeTruthy();
-  expect(within(dialog).queryByText(/15–20 minutes/)).toBeNull();
-  expect(within(dialog).getByText(/Applied or Skipped/)).toBeTruthy();
-  expect(within(dialog).getByText(/Scores are suggestions, not guarantees/)).toBeTruthy();
-  expect(within(dialog).queryByText(/add your model key in Settings/)).toBeNull();
-
-  fireEvent.click(within(dialog).getByRole("button", { name: "Get started" }));
+  expect(await screen.findByRole("heading", { name: "From CV to a short list" })).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(localStorage.getItem("jobjade.guide.v1")).toBe("1");
-});
+  expect(screen.getByText(/Add your CV\./)).toBeTruthy();
+  expect(screen.getByText(/stay in this browser/)).toBeTruthy();
+  expect(screen.getByText(/updated every night/)).toBeTruthy();
+  expect(screen.queryByText(/15–20 minutes/)).toBeNull();
+  expect(screen.getByText(/Applied or Skipped/)).toBeTruthy();
+  expect(screen.getByText(/Scores are suggestions, not guarantees/)).toBeTruthy();
+  expect(screen.queryByText(/add your model key in Settings/)).toBeNull();
 
-test("the guide shows the animated pipeline strip", async () => {
-  localStorage.removeItem("jobjade.guide.v1");
-  fakeServer();
-  renderWithClient(<App />);
-  const dialog = await screen.findByRole("dialog");
-  const flow = dialog.querySelector(".guide-flow");
+  const inline = document.querySelector(".guide-inline");
+  expect(inline).toBeTruthy();
+  const flow = inline?.querySelector(".guide-flow");
   expect(flow).toBeTruthy();
   expect(flow?.getAttribute("aria-hidden")).toBe("true");
   expect(flow?.querySelectorAll(".guide-flow-step").length).toBe(4);
@@ -40,10 +41,23 @@ test("the guide shows the animated pipeline strip", async () => {
   expect(flow?.textContent).toContain("Matches");
 });
 
-test("Escape dismisses the guide", async () => {
-  localStorage.removeItem("jobjade.guide.v1");
+test("the popup remains available on demand and carries the same animation", async () => {
   fakeServer();
   renderWithClient(<App />);
+  await screen.findByText(/CV: jane-doe.pdf/);
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  fireEvent.click(within(screen.getByRole("contentinfo")).getByRole("button", { name: "How it works" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("heading", { name: "From CV to a short list" })).toBeTruthy();
+  expect(dialog.querySelectorAll(".guide-flow-step").length).toBe(4);
+});
+
+test("Escape dismisses the guide", async () => {
+  fakeServer();
+  renderWithClient(<App />);
+  await screen.findByText(/CV: jane-doe.pdf/);
+  fireEvent.click(within(screen.getByRole("contentinfo")).getByRole("button", { name: "How it works" }));
   expect(await screen.findByRole("heading", { name: "From CV to a short list" })).toBeTruthy();
 
   fireEvent.keyDown(window, { key: "Escape" });

@@ -7,8 +7,6 @@ import { useGuideStore } from "../../src/ui/state/guide.ts";
 import { useLocaleStore } from "../../src/ui/i18n/index.ts";
 
 beforeEach(() => {
-  // Returning visitor by default; the guide tests clear this flag themselves.
-  localStorage.setItem("jobjade.guide.v1", "1");
   useGuideStore.setState({ show: false });
   useLocaleStore.getState().setLocale("en");
 });
