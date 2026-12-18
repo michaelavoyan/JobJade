@@ -7,11 +7,11 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
+  SEO_PAGES,
   outputPathForPage,
   renderNotFoundPage,
   renderSeoPage,
   renderSitemap,
-  seoPages,
 } from "../src/shared/seo-pages.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -29,10 +29,6 @@ function envValue(name: string): string {
   } catch {
     return "";
   }
-}
-
-function ownerModeFromEnv(): boolean {
-  return envValue("IS_SETTINGS_ON").trim().toLowerCase() === "false";
 }
 
 function analyticsTokenFromEnv(): string {
@@ -64,7 +60,7 @@ const assets = {
   theme: `/theme.js?v=${assetVersion("theme.js")}`,
   ...(analyticsToken ? { analytics: analyticsToken } : {}),
 };
-const pages = seoPages({ ownerMode: ownerModeFromEnv(), lastModified });
+const pages = SEO_PAGES;
 for (const page of pages) {
   write(
     outputPathForPage(page.path),

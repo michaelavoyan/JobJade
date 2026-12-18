@@ -167,6 +167,7 @@ The database is in each visitor’s browser, so a rollback changes only the code
 curl -sI https://jobjade.com/ | grep -iE 'x-robots-tag|cross-origin|cache-control'
 curl -sI https://jobjade.com/guides | grep -iE 'HTTP/|location'
 curl -sI https://jobjade.com/how-it-works/ | grep -iE 'HTTP/|location'
+curl -sI https://jobjade.com/privacy/ | grep -iE 'HTTP/|location'
 curl -sI https://jobjade.com/app | grep -iE 'HTTP/|location'
 curl -sI https://jobjade.com/not-a-real-page | grep -i 'HTTP/'
 curl -s https://jobjade.com/robots.txt
@@ -177,7 +178,8 @@ Expected: `/` is the app shell, carrying `X-Robots-Tag: noindex, nofollow`,
 `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp` (SQLite in OPFS and its module
 worker need that isolation, or the app will not start); `/app` redirects 301 to
-`/`; retired `/how-it-works/` paths redirect 301 to `/`; static docs pages end
-in a slash and serve generated HTML without the app bundle; unknown URLs return
-HTTP 404; `/he/`, `/ru/` and `/ka/` are `noindex` until native review; the
-sitemap lists only indexable docs pages and excludes `/`.
+`/`; retired `/how-it-works/`, `/about/`, `/privacy/` and `/terms/` paths
+redirect 301 to `/`; static docs pages end in a slash and serve generated HTML
+without the app bundle; unknown URLs return HTTP 404; `/he/`, `/ru/` and
+`/ka/` are `noindex` until native review; the sitemap lists only indexable docs
+pages and excludes `/`.

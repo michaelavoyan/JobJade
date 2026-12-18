@@ -230,9 +230,9 @@ nobody reads. Two places carry it:
   [`ANALYTICS.md`](./ANALYTICS.md).
 
 The dialog lives in `src/ui/components/Privacy.tsx`; the owner-mode sentence is
-rendered only when `settingsOn` is false. The static `/privacy/` and `/terms/`
-pages render the same paragraphs from `src/shared/legal.ts`, so the dialog and
-the crawlable page cannot drift.
+rendered only when `settingsOn` is false. The terms dialog reads the same shared
+paragraphs from `src/shared/legal.ts`. The old static `/privacy/`, `/terms/` and
+`/about/` pages are retired and redirect to `/`.
 
 ## Support
 
@@ -262,10 +262,11 @@ This is product text, not legal review.
 The React UI is served at `/`, with `noindex` headers. A worker hosts the
 engine and answers `/api/*`, so the app code has no second server. The
 browser's `fetch` and `EventSource` are bridged to that worker in
-`src/web/bridge.ts`. The static docs pages at `/guides/`, `/about/`, `/privacy/`
-and `/terms/` are plain generated HTML under `src/shared/seo-pages.ts` and share
-no runtime with the app bundle. The in-app welcome guide is the "how it works"
-explanation; the retired `/how-it-works/` path redirects to `/`.
+`src/web/bridge.ts`. The static docs pages at `/guides/` and its three guides are
+plain generated HTML under `src/shared/seo-pages.ts` and share no runtime with
+the app bundle. The in-app welcome guide is the "how it works" explanation;
+About lives in Settings, while Privacy and Terms are dialogs. Retired
+`/how-it-works/`, `/about/`, `/privacy/` and `/terms/` paths redirect to `/`.
 
 ## Languages
 

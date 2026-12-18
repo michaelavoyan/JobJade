@@ -6,12 +6,6 @@
  * Keep every claim here backed by the product or the docs. No invented review
  * counts, job counts, employers or salary figures.
  */
-import {
-  PRIVACY_OWNER_INDEX,
-  PRIVACY_OWNER_PARAGRAPH,
-  PRIVACY_PARAGRAPHS,
-  TERMS_PARAGRAPHS,
-} from "./legal.ts";
 import { CANONICAL_ORIGIN, INDEXABLE_PATHS } from "./seo-routes.ts";
 
 export type SeoLocale = "en" | "he" | "ru" | "ka";
@@ -30,11 +24,6 @@ export interface SeoPage {
   jsonLd: Record<string, unknown>[];
 }
 
-export interface SeoOptions {
-  ownerMode?: boolean;
-  lastModified?: string;
-}
-
 /** Versioned public asset URLs; build-seo passes content hashes. */
 export interface SeoAssets {
   css: string;
@@ -50,12 +39,11 @@ const REPO = "https://github.com/michaelavoyan/JobJade";
 const GITHUB = "https://github.com/michaelavoyan";
 const OG_IMAGE = "/og/jobjade-1200x630.png";
 const ICON_512 = "/icons/icon-512.png";
-const SUPPORT = "https://github.com/sponsors/michaelavoyan";
 
 const AUTHOR = {
   "@type": "Person",
   name: "Michael Avoyan",
-  url: `${CANONICAL_ORIGIN}/about/`,
+  url: GITHUB,
   sameAs: [GITHUB],
 };
 
@@ -102,51 +90,6 @@ const CTA = `
   </div>
   <a class="button button-primary" href="/">Open JobJade</a>
 </section>`;
-
-const ABOUT_BODY = `
-<section class="page-head">
-  <p class="eyebrow">About</p>
-  <h1>About JobJade</h1>
-  <p class="lede">JobJade is an AI-driven job search that reads your CV, finds companies worth watching and scores their open postings against your profile — while keeping your data in your browser.</p>
-</section>
-
-<section class="section prose" aria-labelledby="mission-title">
-  <h2 id="mission-title">Why it exists</h2>
-  <p>Job hunting is a search problem with too much noise. Most postings are the wrong level, place or field, and job-board filters rarely explain why a role fits or does not. JobJade started as a personal tool for a hi-tech job search in Israel: read the CV, work out what to look for, find the companies that hire for it, and produce a short list you can question.</p>
-  <p>The name comes from <strong>jade</strong>, the gemstone long associated with clarity, luck and renewal — a calm, valuable find for your next move. It is an early prototype; the interface and scoring will change, and coverage outside Israel is still in progress.</p>
-
-  <h2 id="who-title">Who builds it</h2>
-  <p>JobJade is built and maintained by <strong>Michael Avoyan</strong>. Questions, bug reports and corrections are welcome through the <a href="${REPO}/issues">GitHub repository issues</a>. You can also find the code and release notes in <a href="${REPO}">github.com/michaelavoyan/JobJade</a>.</p>
-
-  <h2 id="transparency-title">Transparency and licensing</h2>
-  <ul class="ticks">
-    <li>The source is public under FSL-1.1-MIT, converting to MIT on each release's second anniversary. Personal and internal use are granted; offering a competing hosted or managed service is not permitted under that license.</li>
-    <li>Product behaviour and architecture decisions are documented in the repository's <code>docs/</code> folder, including the algorithm, privacy and deployment notes.</li>
-    <li>No fake reviews, ratings, employer claims or job counts appear on this site.</li>
-    <li>Support is voluntary and changes nothing about access. The <a href="${SUPPORT}">GitHub Sponsors</a> page or the one-time <a href="https://ko-fi.com/michaelavoyan">Ko-fi tip</a> are optional ways to cover model and search costs.</li>
-  </ul>
-
-  <h2 id="contact-title">Contact</h2>
-  <p>Open an issue at <a href="${REPO}/issues">github.com/michaelavoyan/JobJade/issues</a> for product questions, privacy requests related to the proxy, or correction requests. For legal text, see the <a href="/privacy/">privacy notice</a> and <a href="/terms/">terms of use</a>; they are product copy, not legal advice.</p>
-</section>
-
-${CTA}
-`;
-
-const ABOUT_JSONLD: Record<string, unknown>[] = [
-  {
-    "@type": "Person",
-    name: "Michael Avoyan",
-    url: `${CANONICAL_ORIGIN}/about/`,
-    mainEntityOfPage: `${CANONICAL_ORIGIN}/about/`,
-    sameAs: [GITHUB],
-    knowsAbout: ["Job search software", "AI-assisted job matching", "Local-first web applications"],
-  },
-  breadcrumb([
-    ["Home", "/"],
-    ["About", "/about/"],
-  ]),
-];
 
 const GUIDES = [
   {
@@ -299,13 +242,13 @@ const PRIVATE_GUIDE_BODY = `
   </ol>
 
   <h2 id="jobjade-privacy-title">How JobJade fits</h2>
-  <p>JobJade is free, has no account and no tracking cookies, and clears its database, config and cached settings from Settings → Clear data after a confirmation dialog. Export produces a zip backup that deliberately excludes API keys. The full wording is in the <a href="/privacy/">privacy notice</a>.</p>
+  <p>JobJade is free, has no account and no tracking cookies, and clears its database, config and cached settings from Settings → Clear data after a confirmation dialog. Export produces a zip backup that deliberately excludes API keys. The full wording is in the Privacy notice dialog in the app.</p>
   <p>Next: <a href="/guides/ai-job-search/">using AI without losing judgement</a> or <a href="/guides/cv-job-matching/">how CV-to-job matching works</a>.</p>
 </section>
 
 <section class="related" aria-label="Related pages">
   <a href="/guides/">Job search guides</a>
-  <a href="/privacy/">Privacy notice</a>
+  <a href="/guides/ai-job-search/">AI job search guide</a>
   <a href="/guides/cv-job-matching/">CV-to-job matching guide</a>
 </section>
 
@@ -362,12 +305,6 @@ const CV_GUIDE_PAGE = {
   path: "/guides/cv-job-matching/",
 };
 
-function legalBody(paragraphs: string[]): string {
-  return `<article class="legal">
-  ${paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("\n  ")}
-</article>`;
-}
-
 const HE_HOME_BODY = `
 <section class="page-head">
   <p class="eyebrow">JobJade</p>
@@ -390,7 +327,7 @@ const HE_HOME_BODY = `
 </section>
 
 <section class="section" aria-label="Legal">
-  <p class="fineprint">This Hebrew landing page is a draft awaiting native review. <a href="/">English home</a> · <a href="/privacy/">Privacy notice</a> · <a href="/terms/">Terms of use</a></p>
+  <p class="fineprint">This Hebrew landing page is a draft awaiting native review. <a href="/">English home</a></p>
 </section>
 `;
 
@@ -416,7 +353,7 @@ const RU_HOME_BODY = `
 </section>
 
 <section class="section" aria-label="Legal">
-  <p class="fineprint">This Russian landing page is a draft awaiting native review. <a href="/">English home</a> · <a href="/privacy/">Privacy notice</a> · <a href="/terms/">Terms of use</a></p>
+  <p class="fineprint">This Russian landing page is a draft awaiting native review. <a href="/">English home</a></p>
 </section>
 `;
 
@@ -442,24 +379,11 @@ const KA_HOME_BODY = `
 </section>
 
 <section class="section" aria-label="Legal">
-  <p class="fineprint">This Georgian landing page is a draft awaiting native review. <a href="/">English home</a> · <a href="/privacy/">Privacy notice</a> · <a href="/terms/">Terms of use</a></p>
+  <p class="fineprint">This Georgian landing page is a draft awaiting native review. <a href="/">English home</a></p>
 </section>
 `;
 
 export const SEO_PAGES: SeoPage[] = [
-  {
-    id: "about",
-    locale: "en",
-    path: "/about/",
-    title: "About JobJade — built by Michael Avoyan",
-    description:
-      "Why JobJade exists, who builds it, and how the open-source local-first job search keeps your CV in the browser. Contact and transparency details.",
-    indexable: true,
-    reviewed: true,
-    heading: "About JobJade",
-    body: ABOUT_BODY,
-    jsonLd: ABOUT_JSONLD,
-  },
   {
     id: "guides",
     locale: "en",
@@ -531,54 +455,6 @@ export const SEO_PAGES: SeoPage[] = [
     ],
   },
   {
-    id: "privacy",
-    locale: "en",
-    path: "/privacy/",
-    title: "Privacy notice — JobJade",
-    description:
-      "JobJade's privacy notice: data stays in your browser, what leaves for model and search providers, how Cloudflare is used and how to clear your data.",
-    indexable: true,
-    reviewed: true,
-    heading: "Privacy notice",
-    body: `<section class="page-head"><p class="eyebrow">Legal</p><h1>Privacy notice</h1></section><section class="section">${legalBody(PRIVACY_PARAGRAPHS)}</section>`,
-    jsonLd: [
-      {
-        "@type": "WebPage",
-        name: "Privacy notice",
-        url: `${CANONICAL_ORIGIN}/privacy/`,
-        inLanguage: "en",
-      },
-      breadcrumb([
-        ["Home", "/"],
-        ["Privacy", "/privacy/"],
-      ]),
-    ],
-  },
-  {
-    id: "terms",
-    locale: "en",
-    path: "/terms/",
-    title: "Terms of use — JobJade",
-    description:
-      "JobJade's terms of use: what the service is, eligibility, acceptable use, your data, third-party postings, licensing, disclaimers and governing law.",
-    indexable: true,
-    reviewed: true,
-    heading: "Terms of use",
-    body: `<section class="page-head"><p class="eyebrow">Legal</p><h1>Terms of use</h1></section><section class="section">${legalBody(TERMS_PARAGRAPHS)}</section>`,
-    jsonLd: [
-      {
-        "@type": "WebPage",
-        name: "Terms of use",
-        url: `${CANONICAL_ORIGIN}/terms/`,
-        inLanguage: "en",
-      },
-      breadcrumb([
-        ["Home", "/"],
-        ["Terms", "/terms/"],
-      ]),
-    ],
-  },
-  {
     id: "home",
     locale: "he",
     path: "/he/",
@@ -624,10 +500,7 @@ interface Chrome {
   skip: string;
   home: string;
   guides: string;
-  about: string;
   open: string;
-  privacy: string;
-  terms: string;
   navLabel: string;
   footerNote: string;
   languagesLabel: string;
@@ -644,10 +517,7 @@ const CHROME: Record<SeoLocale, Chrome> = {
     skip: "Skip to content",
     home: "Home",
     guides: "Guides",
-    about: "About",
     open: "Open JobJade",
-    privacy: "Privacy",
-    terms: "Terms",
     navLabel: "Primary",
     footerNote: "Local-first AI job search. Your CV and decisions stay in your browser.",
     languagesLabel: "Language",
@@ -662,10 +532,7 @@ const CHROME: Record<SeoLocale, Chrome> = {
     skip: "דלג לתוכן",
     home: "JobJade",
     guides: "מדריכים",
-    about: "אודות",
     open: "התחל",
-    privacy: "פרטיות",
-    terms: "תנאים",
     navLabel: "ניווט ראשי",
     footerNote: "חיפוש עבודה מקומי. קורות החיים וההחלטות שלך נשארים בדפדפן.",
     languagesLabel: "שפה",
@@ -680,10 +547,7 @@ const CHROME: Record<SeoLocale, Chrome> = {
     skip: "Перейти к содержимому",
     home: "JobJade",
     guides: "Руководства",
-    about: "О проекте",
     open: "Начать",
-    privacy: "Конфиденциальность",
-    terms: "Условия",
     navLabel: "Основная навигация",
     footerNote: "Локальный поиск работы. Ваше резюме и решения остаются в браузере.",
     languagesLabel: "Язык",
@@ -698,10 +562,7 @@ const CHROME: Record<SeoLocale, Chrome> = {
     skip: "გადასვლა შიგთავსზე",
     home: "JobJade",
     guides: "გზამკვლევები",
-    about: "ჩვენ შესახებ",
     open: "დაწყება",
-    privacy: "კონფიდენციალურობა",
-    terms: "პირობები",
     navLabel: "მთავარი ნავიგაცია",
     footerNote: "ლოკალური AI ვაკანსიების ძიება. თქვენი რეზიუმე და გადაწყვეტილებები ბრაუზერში რჩება.",
     languagesLabel: "ენა",
@@ -766,23 +627,6 @@ function alternatesFor(page: SeoPage): SeoPage[] {
   if (!page.indexable) return [];
   return SEO_PAGES.filter(
     (candidate) => candidate.id === page.id && candidate.indexable && candidate.reviewed,
-  );
-}
-
-/** Injects the optional owner-mode legal paragraph into the privacy page. */
-export function seoPages(options: SeoOptions = {}): SeoPage[] {
-  if (!options.ownerMode) return SEO_PAGES;
-  const privacy = SEO_PAGES.find((page) => page.path === "/privacy/");
-  if (!privacy) return SEO_PAGES;
-  const paragraphs = [...PRIVACY_PARAGRAPHS];
-  paragraphs.splice(PRIVACY_OWNER_INDEX, 0, PRIVACY_OWNER_PARAGRAPH);
-  return SEO_PAGES.map((page) =>
-    page.path === "/privacy/"
-      ? {
-          ...page,
-          body: `<section class="page-head"><p class="eyebrow">Legal</p><h1>Privacy notice</h1></section><section class="section">${legalBody(paragraphs)}</section>`,
-        }
-      : page,
   );
 }
 
@@ -873,7 +717,6 @@ ${jsonLd}
     </a>
     <nav class="site-nav" aria-label="${escapeHtml(chrome.navLabel)}">
       <a href="/guides/">${escapeHtml(chrome.guides)}</a>
-      <a href="/about/">${escapeHtml(chrome.about)}</a>
       <details class="lang-menu">
         <summary class="lang-button" aria-label="${escapeHtml(chrome.languagesLabel)}: ${escapeHtml(currentLang.label)}">
           <span class="lang-flag" aria-hidden="true">${currentLang.flag}</span>
@@ -902,9 +745,6 @@ ${page.body}
     <p>${escapeHtml(chrome.footerNote)}</p>
     <nav aria-label="Footer">
       <a href="/guides/">${escapeHtml(chrome.guides)}</a>
-      <a href="/about/">${escapeHtml(chrome.about)}</a>
-      <a href="/privacy/">${escapeHtml(chrome.privacy)}</a>
-      <a href="/terms/">${escapeHtml(chrome.terms)}</a>
       <a href="${REPO}">GitHub</a>
     </nav>
   </div>

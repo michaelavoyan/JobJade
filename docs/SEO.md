@@ -3,10 +3,11 @@
 `https://jobjade.com/` opens directly in the local-first app and is `noindex`:
 a text-heavy landing page confused non-technical first-time visitors, so the
 app is now the main page with a more informative welcome guide. Static docs
-pages remain at their own URLs (`/guides/`, `/about/`, `/privacy/`, `/terms/`);
-search engines get immediate HTML there without loading React, SQLite or PDF.js.
-The in-app welcome guide is the single "how it works" explanation; the old
-`/how-it-works/` page is retired and redirects to `/`. The only script on those
+pages remain at their own URLs (`/guides/` and its three guides); search engines
+get immediate HTML there without loading React, SQLite or PDF.js. The in-app
+welcome guide is the single "how it works" explanation; About lives in Settings
+and Privacy/Terms are dialogs. The old `/how-it-works/`, `/about/`, `/privacy/`
+and `/terms/` pages are retired and redirect to `/`. The only script on those
 static pages is the tiny `/theme.js` bootstrap that applies the shared
 System/Light/Dark choice before paint.
 
@@ -16,14 +17,11 @@ System/Light/Dark choice before paint.
 |---|---|---|
 | `/` | The local-first application (main page) | No (`X-Robots-Tag: noindex, nofollow`) |
 | `/app/`, `/app/*` | Legacy app path; 301 redirects to `/` (or the matching root path) | No |
-| `/how-it-works/`, `/how-it-works` | Retired page; 301 redirects to `/` | No |
-| `/about/` | Who builds it, transparency, contact | Yes |
+| `/how-it-works/`, `/about/`, `/privacy/`, `/terms/` | Retired pages; 301 redirect to `/` | No |
 | `/guides/` | Guide hub | Yes |
 | `/guides/ai-job-search/` | Using AI without losing judgement | Yes |
 | `/guides/private-job-search/` | Local-first privacy and verification checklist | Yes |
 | `/guides/cv-job-matching/` | CV → plan → prefilter → score → calibration | Yes |
-| `/privacy/` | Privacy notice, same copy as the dialog | Yes |
-| `/terms/` | Terms of use, same copy as the dialog | Yes |
 | `/he/`, `/ru/`, `/ka/` | Translated landing drafts | No (`noindex` until native review) |
 | `/api/*`, `/debug` | Worker/API endpoints | No (`X-Robots-Tag: noindex`) |
 | `/404.html` | Static not-found page | No |
@@ -32,9 +30,10 @@ System/Light/Dark choice before paint.
 Trailing-slash paths are canonical. `/guides`, `/he`, `/index.html` and the old
 `/app`, `/app/`, `/app/index.html` and `/app/*` paths redirect permanently to
 their canonical root paths (`/app/?q=dev` → `/?q=dev`). The retired
-`/how-it-works`, `/how-it-works/` and `/app/how-it-works/` paths redirect
-permanently to `/`. Unknown paths return the 404 page with HTTP 404 instead of
-the app shell (`wrangler.jsonc` uses `not_found_handling: "none"`).
+`/how-it-works/`, `/about/`, `/privacy/` and `/terms/` paths — with or without a
+trailing slash or `/app` prefix — redirect permanently to `/`. Unknown paths
+return the 404 page with HTTP 404 instead of the app shell (`wrangler.jsonc`
+uses `not_found_handling: "none"`).
 Legacy-domain redirects are handled outside this repository by the redirect
 Worker.
 
@@ -157,16 +156,14 @@ These items are outside the repository and were not performed by the code
 change:
 
 - Verify `jobjade.com` in Google Search Console (Domain property via DNS TXT),
-  submit `https://jobjade.com/sitemap.xml` and request indexing for
-  `/about/`, `/guides/` and the legal pages. The app root is deliberately
-  `noindex`.
+  submit `https://jobjade.com/sitemap.xml` and request indexing for `/guides/`
+  and its three guides. The app root is deliberately `noindex`.
 - Verify the domain in Bing Webmaster Tools and Yandex Webmaster (for Russian)
   and submit the same sitemap.
-- Run Lighthouse mobile on `/about/`, `/guides/` and the app root `/`; target
-  Performance ≥ 90, SEO 100 on docs pages, Accessibility ≥ 95 and CLS ≤ 0.05.
-- Test `/about/` and a guide in Google's Rich Results Test and a social Open
-  Graph debugger; static docs pages have no app JS (only `/theme.js`) and no web
-  fonts.
+- Run Lighthouse mobile on `/guides/` and the app root `/`; target Performance
+  ≥ 90, SEO 100 on docs pages, Accessibility ≥ 95 and CLS ≤ 0.05.
+- Test a guide in Google's Rich Results Test and a social Open Graph debugger;
+  static docs pages have no app JS (only `/theme.js`) and no web fonts.
 - Have native Hebrew, Russian and Georgian speakers review the draft landing
   pages before changing their indexability.
 - After launch, monitor 404s, indexed pages and non-branded queries in Search
@@ -181,12 +178,14 @@ Automated checks cover:
 
 - every static route has a page, unique title/description, canonical,
   Open Graph/Twitter, hreflang, JSON-LD and zero old brand names;
-- legal pages use the shared dialog copy and owner-mode paragraph;
+- the app dialogs use the shared legal copy from `src/shared/legal.ts`;
 - drafts are `noindex`, `noindex` header and excluded from the sitemap;
-- Worker redirects (including `/app` and `/app/*` → root paths), 404 status,
-  root app shell headers, asset isolation and API noindex;
-- static docs page `/about/` works in a browser with JavaScript disabled, and
-  the retired `/how-it-works/` routes redirect to `/`;
+- Worker redirects (including `/app` and `/app/*` → root paths and retired
+  info pages), 404 status, root app shell headers, asset isolation and API
+  noindex;
+- static docs page `/guides/` works in a browser with JavaScript disabled, and
+  the retired `/how-it-works/`, `/about/`, `/privacy/` and `/terms/` routes
+  redirect to `/`;
 - every static page and the 404 page offer System/Light/Dark via the shared
   `/theme.js` key, and the choice persists across reload and matches the app;
 - the app header has no appearance picker; Settings Appearance remains;

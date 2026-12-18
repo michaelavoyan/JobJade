@@ -88,9 +88,10 @@ page proposes a rule. Nothing changes until you confirm it.
 The product's app is a static site at `https://jobjade.com/` that keeps
 everything in your browser: SQLite in OPFS, settings in IndexedDB. No account,
 no JobJade server. It opens directly in the app, with an informative welcome
-guide on first visit; guides, about and legal pages remain generated static
-HTML at their own paths. The interface is available in English,
-Hebrew (RTL), Russian and Georgian from the language picker in the header.
+guide on first visit; the guides remain generated static HTML at their own
+paths, while About, the privacy notice and terms live in the app. The interface
+is available in English, Hebrew (RTL), Russian and Georgian from the language
+picker in the header.
 
 ```bash
 git clone https://github.com/michaelavoyan/JobJade.git
