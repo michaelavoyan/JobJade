@@ -7,6 +7,7 @@ import { useRunStore } from "../../state/run.ts";
 import { HiddenPanel } from "../hidden/HiddenPanel.tsx";
 import { LearningPanel } from "../learning/LearningPanel.tsx";
 import { JobCard } from "./JobCard.tsx";
+import { SampleMatch } from "./SampleMatch.tsx";
 import { useI18n } from "../../i18n/index.ts";
 import { JobSkeletonCards, LoadingBar, ResultsLoading } from "../Loading.tsx";
 
@@ -32,7 +33,6 @@ export function Matches() {
   const running = useRunStore((state) => state.status === "running");
   const uploading = useIsMutating({ mutationKey: ["profile"] }) > 0;
   const outdated = useResultsStore((state) => state.outdated);
-  const stale = running || uploading || outdated;
   const locked = running || uploading;
 
   const initial = fromUrl();
@@ -74,7 +74,10 @@ export function Matches() {
   const collected = state.data?.stats.jobs ?? 0;
   // Before a CV there is nothing to filter, and every posting is unscored.
   const noCv = !state.data?.profile?.cvFile;
+  const live = running && Boolean(jobs.data?.jobs.length) && !uploading;
+  const stale = uploading || outdated || (running && !live);
   const loadingJobs = !noCv && jobs.isPending;
+  const liveEmpty = running && !uploading && !query && band <= 1 && !remote;
   let hint = "";
   if (jobs.isError) {
     // A dead server must not look like "no matches": say what happened.
@@ -83,6 +86,8 @@ export function Matches() {
     const shown = jobs.data.total;
     if (noCv) {
       hint = t("Add your CV to unlock search and filters. Your matches appear here after the first search — title, company, fit score and why it fits.");
+    } else if (running && liveEmpty && shown === 0) {
+      hint = t("Looking for matches — they will appear here as they are scored.");
     } else if (collected === 0) {
       hint = t("Nothing collected yet — press Find jobs to read the directory.");
     } else if (shown) {
@@ -103,14 +108,18 @@ export function Matches() {
   }
 
   return (
-    <section className={"results" + (stale ? " stale" : "")} aria-busy={running || uploading}>
+    <section
+      className={"results" + (live ? " live" : "") + (stale ? " stale" : "")}
+      aria-busy={running || uploading}
+    >
       <div className="results-top">
       <div className="results-head">
         <h2>
           {t("Matches")}
           {running || uploading ? (
             <span className="updating">
-              <span className="spinner" /> {t("updating")}
+              <span className="spinner" /> <span>{t("updating")}</span>
+              {live ? <span className="live-note"> · {t("showing matches so far")}</span> : null}
             </span>
           ) : outdated ? (
             <span className="updating">{t("outdated — run again")}</span>
@@ -163,14 +172,20 @@ export function Matches() {
       </p>
       </div>
 
-      {noCv ? null : jobs.isPending ? (
+      {noCv ? (
+        uploading ? null : (
+          <div id="jobs" className="sample-jobs">
+            <SampleMatch />
+          </div>
+        )
+      ) : jobs.isPending ? (
         <div id="jobs" aria-hidden="true">
           <JobSkeletonCards />
         </div>
       ) : (
         <div id="jobs">
           {jobs.data?.jobs.map((job) => (
-            <JobCard key={job.id} job={job} query={query} />
+            <JobCard key={job.id} job={job} query={query} locked={running} />
           ))}
         </div>
       )}

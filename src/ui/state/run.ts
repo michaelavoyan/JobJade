@@ -30,6 +30,8 @@ interface RunStore {
   phase: RunPhase | null;
   /** The engine's current stage, by name. */
   stage: string | null;
+  /** Newest company names found in the directory sweep, capped for display. */
+  foundCompanies: string[];
   counters: RunCounters;
   /** The start label, then the last log line, then the outcome. */
   label: string;
@@ -41,6 +43,7 @@ interface RunStore {
   setPhase: (value: RunPhase | null) => void;
   setStage: (value: string | null) => void;
   addBatch: (value: { companies: number; postings: number; scored: number }) => void;
+  addCompanies: (names: string[]) => void;
   log: (line: string) => void;
   finish: (message: string, summary: RunSummary | null, bad?: boolean) => void;
   fail: (message: string) => void;
@@ -56,6 +59,7 @@ export const useRunStore = create<RunStore>((set) => ({
   progress: null,
   phase: null,
   stage: null,
+  foundCompanies: [],
   counters: { companies: 0, postings: 0, scored: 0 },
   label: "",
   summary: null,
@@ -68,6 +72,7 @@ export const useRunStore = create<RunStore>((set) => ({
       kind: null,
       progress: null,
       stage: null,
+      foundCompanies: [],
       startedAt: Date.now(),
       counters: { companies: 0, postings: 0, scored: 0 },
     }),
@@ -82,6 +87,16 @@ export const useRunStore = create<RunStore>((set) => ({
         scored: state.counters.scored + value.scored,
       },
     })),
+  addCompanies: (names) =>
+    set((state) => {
+      const clean = names
+        .map((name) => String(name).trim().slice(0, 80))
+        .filter(Boolean);
+      if (!clean.length) return state;
+      return {
+        foundCompanies: Array.from(new Set([...state.foundCompanies, ...clean])).slice(-8),
+      };
+    }),
   log: (line) => set({ label: line }),
   finish: (message, summary, bad = false) =>
     set({

@@ -218,6 +218,7 @@ export async function growCompanyDirectory(
         const batch = pending.splice(0);
         upsertBoards(db, batch);
         d.onBoards?.(batch);
+        d.events?.companies?.({ names: batch.map((board) => board.name) });
       };
       // Attempts are stored as names are checked, so a stopped sweep resumes
       // where it stopped instead of probing the failures again.

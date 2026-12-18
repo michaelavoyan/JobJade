@@ -189,10 +189,12 @@ test("a run shows a plain progress sentence for the scoring stage", async () => 
   );
   expect(document.querySelector(".run-progress .note")?.textContent).toMatch(/· \d+s/);
 
+  expect(screen.getByText("Scoring matches against your CV")).toBeTruthy();
   source.emit("progress", { stage: "score", done: 800, total: 3163 });
   expect(
     (await screen.findAllByText("Scoring postings — 800 of 3,163 checked")).length,
   ).toBeGreaterThan(0);
+  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("25");
   expect(document.querySelector("#searchStatus")?.textContent).toBe(
     "Scoring postings — 800 of 3,163 checked",
   );
@@ -251,6 +253,11 @@ test("the sweep shows its count and hands over to the search early", async () =>
   expect(
     await screen.findByText(/Finding companies — 120 of 909 names checked, 23 with open roles/),
   ).toBeTruthy();
+  expect(screen.getByText("Finding companies hiring for your roles")).toBeTruthy();
+  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("13");
+
+  scan.emit("companies", { names: ["Alpha", "Beta"] });
+  expect(await screen.findByText("Found so far: Alpha · Beta")).toBeTruthy();
 
   fireEvent.click(
     screen.getByRole("button", { name: "Search the 23 companies found so far" }),

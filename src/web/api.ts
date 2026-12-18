@@ -358,7 +358,7 @@ export class Backend {
 
   async run(
     url: string,
-    emit: (event: "log" | "done" | "progress" | "stage" | "batch", data: unknown) => void,
+    emit: (event: "log" | "done" | "progress" | "stage" | "batch" | "companies", data: unknown) => void,
   ): Promise<void> {
     if (this.running) {
       emit("done", { code: 1, summary: null, error: "a run is already in progress" });
@@ -383,6 +383,7 @@ export class Backend {
           events: {
             progress: (value) => emit("progress", value),
             stage: (name) => emit("stage", { name }),
+            companies: (value) => emit("companies", value),
           },
         });
         emit("done", {
@@ -419,6 +420,7 @@ export class Backend {
             progress: (value) => emit("progress", value),
             stage: (name) => emit("stage", { name }),
             batch: (value) => emit("batch", value),
+            companies: (value) => emit("companies", value),
           },
         });
         const failure =
@@ -466,6 +468,7 @@ export class Backend {
             progress: (value) => emit("progress", value),
             stage: (name) => emit("stage", { name }),
             batch: (value) => emit("batch", value),
+            companies: (value) => emit("companies", value),
           },
         });
         const failure =

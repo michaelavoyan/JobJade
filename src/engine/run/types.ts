@@ -79,4 +79,6 @@ export interface RunEvents {
   stage?(name: string): void;
   progress?(value: RunProgress): void;
   batch?(value: { companies: number; postings: number; scored: number }): void;
+  /** New company names stored during the directory sweep, for the live panel. */
+  companies?(value: { names: string[] }): void;
 }

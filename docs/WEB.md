@@ -98,7 +98,10 @@ read: before one there is nothing to decide. The field and the roles come from
 the CV; the country starts at the site's default and is the visitor's to change.
 The match pane tells a visitor that adding a CV unlocks search and filters,
 and promises matches rather than a button that cannot be pressed; the drop
-zone is the only action before a CV.
+zone is the only action before a CV. Below the hint it shows a clearly labelled
+static **Sample match** card (score, reasons, sample Applied/Skip actions and one
+filtered-out example) with a pointer to upload a CV; it makes no network request
+and disappears once a CV exists.
 
 On a fresh install with a CV and no directory the page shows a **first-run
 screen**: “Find companies, then jobs”, one sentence explaining the nightly
@@ -120,7 +123,13 @@ owner-funded access uses a large share of the daily limit.
 While the scan finishes, the result stays on screen for two seconds and the
 button is disabled, so a second start cannot overlap the chained search.
 
-The page renders structured progress, not log lines: `Finding companies — 142 of 909 names checked, 37 with open roles`, then `Reading job boards — 4 of 9 platforms, 1,210 postings so far`, then `Scoring postings — 800 of 3,163 checked`. The elapsed timer lives only in the run panel. Once ten companies exist, a second action appears — **Search the 37 companies found so far**.
+The page renders structured progress, not log lines: outcome-based steps, a real
+progress bar driven by `done / total`, and live detail such as `Finding companies —
+142 of 909 names checked, 37 with open roles`, `Reading job boards — 4 of 9
+platforms, 1,210 postings so far`, and `Scoring postings — 800 of 3,163 checked`.
+Newly found company names are streamed through a `companies` event and capped in
+the panel. The elapsed timer lives only in the run panel. Once ten companies
+exist, the progress panel offers **Search the 37 companies found so far**.
 
 That action runs one interleaved search (`action=follow`): the companies already found are collected while the scoring plan is generated in parallel, then scored and shown while the directory sweep continues. If collection finishes first the status says `Preparing scoring for the companies found…`. Three workers then run at once — the sweep probes names, one collector fetches each batch of ten boards it finds, and one scoring worker consumes postings as they arrive. Only new postings are scored (`SCORE_NEW_ONLY`). The market sweep is left to **Refresh company list**. Stopping stops all workers.
 
@@ -129,7 +138,7 @@ Your data → Refresh company list** runs the same scan on demand. A non-empty d
 an import also enables search; the list is not required to be built by this
 page. If a run's tab is hidden, the page says a suspended tab can pause it.
 
-**Partial results.** With one model sample (the default), each scoring batch is saved as it completes and its `batch` event invalidates the job query, so matches appear before the run ends without polling. With `SCORE_SAMPLES` above one, the saved batch is a single sample rather than the combined score, so nothing is saved per batch and the list appears at the end.
+**Partial results.** With one model sample (the default), each scoring batch is saved as it completes and its `batch` event invalidates the job query (coalesced by a short timer), so matches stay visible and update as they are scored while the run continues. Apply/Skip stay locked until the run ends; open-posting links remain usable. With `SCORE_SAMPLES` above one, the saved batch is a single sample rather than the combined score, so nothing is saved per batch and the list appears at the end.
 
 ## US market (owner-debug rollout)
 
