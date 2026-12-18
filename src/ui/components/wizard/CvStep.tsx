@@ -132,7 +132,7 @@ export function CvStep() {
         title={t("AI is analyzing your CV")}
         steps={CV_STEPS.map((step) => t(step))}
         note={upload.variables?.name}
-        foot={t("This usually takes less than a minute. Stop leaves your current CV in place.")}
+        foot={t("You can stop at any time; your current CV stays in place.")}
         intervalMs={9_000}
         onStop={cancel}
       />
