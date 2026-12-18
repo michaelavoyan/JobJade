@@ -7,7 +7,6 @@ import { PrivacyGate } from "./components/Privacy.tsx";
 import { TermsGate } from "./components/Terms.tsx";
 import { SupportGate, SupportPrompt } from "./components/Support.tsx";
 import { GuideGate } from "./components/Guide.tsx";
-import { guideSeen, useGuideStore } from "./state/guide.ts";
 import { useSupportStore } from "./state/support.ts";
 import { Toast } from "./components/Toast.tsx";
 import { Wizard } from "./components/wizard/Wizard.tsx";
@@ -28,10 +27,6 @@ export default function App({
   const setSupport = useSupportStore((store) => store.setEnabled);
   const supportEnabled = Boolean(supportUrl || tipUrl);
   useEffect(() => setSupport(supportEnabled), [setSupport, supportEnabled]);
-  // First visit: show the guide once; dismissing it remembers the visitor.
-  useEffect(() => {
-    if (!guideSeen()) useGuideStore.getState().open();
-  }, []);
   const board = useRef<HTMLElement | null>(null);
   useMasonry(board);
   useScrollRestoration();

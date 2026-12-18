@@ -4,9 +4,10 @@ The app is a static site at `/`. There is no JobJade application server, no
 account and no database outside the browser; owner mode uses a Cloudflare
 Worker proxy for model and search calls. Everything the product knows lives in the
 browser profile that opened it. The site opens directly in the app; static docs
-pages (how it works, guides, about, privacy, terms) remain at their own paths
-with no app bundle, and only a tiny `/theme.js` applies the shared theme before
-paint. See [`SEO.md`](./SEO.md).
+pages (`/guides/` and its three guides) remain at their own paths with no app
+bundle, and only a tiny `/theme.js` applies the shared theme before paint. The
+how-it-works guide, About, privacy notice and terms live in the app. See
+[`SEO.md`](./SEO.md).
 
 ## Run it
 
@@ -67,7 +68,7 @@ The icon (`favicon-mirror.svg`, `docs/icon.svg`) is the chosen graphite tile wit
 
 ## First open
 
-A first-visit guide opens once, remembered in `localStorage` (`jobjade.guide.v1`). It opens with a compact CSS-only pipeline animation (CV → Country → Companies → Matches, reduced-motion aware), then covers four plain-language steps — add your CV, choose where to work, use the nightly company directory (keep the tab open while a run is in progress), then search, score and choose — plus a plain note that data stays in the browser and scores are suggestions. **Get started**, Escape or the backdrop dismisses it. It reopens from the footer **How it works** button or **Settings → About → How it works**. The page also explains itself where the visitor is: the CV step with **What happens next** underneath (read the CV, get the company list from the nightly directory, then search and score), the first-run panel when a CV exists but no directory does, and the live progress panel while a run is in flight.
+Before a CV, the page shows the **How it works** guide inline (instead of a separate “What happens next” block): a compact CSS-only pipeline animation (CV → Country → Companies → Matches, reduced-motion aware), four plain-language steps — add your CV, choose where to work, use the nightly company directory (keep the tab open while a run is in progress), then search, score and choose — and a plain note that data stays in the browser and scores are suggestions. The popup does not open automatically; the same content remains available on demand from the footer **How it works** button or **Settings → About → How it works**, where **Get started**, Escape or the backdrop dismisses it. The page also explains itself where the visitor is: the first-run panel when a CV exists but no directory does, and the live progress panel while a run is in flight.
 
 The **What** step is read-only: the target and its tracks come from the run
 plan, which the model derives from the CV. There is no selector and no shipped
@@ -92,16 +93,16 @@ the caller's address is in `DEBUG_IPS`. See [`PROXY.md`](./PROXY.md).
 
 ## The first run
 
-Before a CV there is one action, the drop zone, and the page says what the
-upload buys: **What happens next**, four steps aligned with the guide popup and
-pipeline strip — add your CV, choose where to work, find companies across the
-platforms the market enables (the page counts them) from the nightly directory,
-then search, score and choose. **Where** and **Also open to** stay hidden until a CV has been
-read: before one there is nothing to decide. The field and the roles come from
-the CV; the country starts at the site's default and is the visitor's to change.
-The match pane tells a visitor that adding a CV unlocks search and filters,
-and promises matches rather than a button that cannot be pressed; the drop
-zone is the only action before a CV.
+Before a CV there is one action, the drop zone, and the inline **How it works**
+guide immediately below it explains the upload: four steps with the animated
+CV → Country → Companies → Matches pipeline — add your CV, choose where to
+work, find companies from the nightly directory, then search, score and choose.
+**Where** and **Also open to** stay hidden until a CV has been read: before one
+there is nothing to decide. The field and the roles come from the CV; the
+country starts at the site's default and is the visitor's to change. The match
+pane tells a visitor that adding a CV unlocks search and filters, and promises
+matches rather than a button that cannot be pressed; the drop zone is the only
+action before a CV.
 
 On a fresh install with a CV and no directory the page shows a **first-run
 screen**: “Find companies, then jobs”, one sentence explaining the nightly
@@ -265,9 +266,10 @@ engine and answers `/api/*`, so the app code has no second server. The
 browser's `fetch` and `EventSource` are bridged to that worker in
 `src/web/bridge.ts`. The static docs pages at `/guides/` and its three guides are
 plain generated HTML under `src/shared/seo-pages.ts` and share no runtime with
-the app bundle. The in-app welcome guide is the "how it works" explanation;
-About lives in Settings, while Privacy and Terms are dialogs. Retired
-`/how-it-works/`, `/about/`, `/privacy/` and `/terms/` paths redirect to `/`.
+the app bundle. The "how it works" explanation is inline before a CV and
+reopenable as a popup; About lives in Settings, while Privacy and Terms are
+dialogs. Retired `/how-it-works/`, `/about/`, `/privacy/` and `/terms/` paths
+redirect to `/`.
 
 ## Languages
 

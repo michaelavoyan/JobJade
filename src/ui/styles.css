@@ -773,6 +773,13 @@ button.ghost.quiet-danger:not(:disabled):hover {
   margin: 0 0 8px; padding-top: 14px; border-top: 1px solid var(--border);
   font-size: 12.5px; line-height: 1.5; color: var(--muted);
 }
+.guide-inline {
+  margin-bottom: 22px; padding: 20px;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--card-shadow);
+}
+.guide-inline h2 { margin: 0 0 10px; font-size: 22px; line-height: 1.2; font-weight: 650; }
+.guide-inline .guide-note { margin-bottom: 0; }
 .onboarding-actions.guide-actions {
   flex: none; margin-top: 0; padding: 14px 28px;
   border-top: 1px solid var(--border); background: var(--panel);
@@ -787,6 +794,7 @@ button.ghost.quiet-danger:not(:disabled):hover {
   .guide-body { padding: 20px 18px 8px; }
   .onboarding.guide h2 { font-size: 21px; }
   .onboarding-actions.guide-actions { padding: 12px 18px; }
+  .guide-inline { padding: 18px 16px; }
 }
 @media (max-width: 440px) {
   .guide-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1021,31 +1029,5 @@ button.ghost.support-not-now:not(:disabled):hover {
   color: var(--muted);
 }
 .first-run-screen h2 { margin: 0 0 12px; font-size: 20px; }
-.what-next h2 { margin-bottom: 10px; }
-.next-steps {
-  list-style: none;
-  margin: 0 0 14px;
-  padding: 0;
-  display: grid;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel);
-  box-shadow: var(--card-shadow);
-  overflow: hidden;
-}
-.next-steps li {
-  display: flex; align-items: flex-start; gap: 12px;
-  padding: 12px 14px;
-  border-top: 1px solid var(--border);
-}
-.next-steps li:first-child { border-top: 0; }
-.next-num {
-  flex: none; width: 22px; height: 22px; margin-top: 1px;
-  border-radius: 999px; display: grid; place-items: center;
-  font-size: 11px; font-weight: 700; line-height: 1;
-  color: var(--link); background: var(--tag-bg); border: 1px solid var(--border);
-}
-.next-steps strong { display: block; margin-bottom: 2px; font-size: 13.5px; font-weight: 600; color: var(--text); }
-.next-steps p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 .first-run-screen .note { margin-top: 8px; }
 

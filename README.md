@@ -87,11 +87,12 @@ page proposes a rule. Nothing changes until you confirm it.
 
 The product's app is a static site at `https://jobjade.com/` that keeps
 everything in your browser: SQLite in OPFS, settings in IndexedDB. No account,
-no JobJade server. It opens directly in the app, with an informative welcome
-guide on first visit; the guides remain generated static HTML at their own
-paths, while About, the privacy notice and terms live in the app. The interface
-is available in English, Hebrew (RTL), Russian and Georgian from the language
-picker in the header.
+no JobJade server. It opens directly in the app; before a CV, the **How it works**
+guide is shown inline with the animated pipeline, then stays available as a
+popup from the footer or **Settings → About**. The guides remain generated
+static HTML at their own paths, while About, the privacy notice and terms live
+in the app. The interface is available in English, Hebrew (RTL), Russian and
+Georgian from the language picker in the header.
 
 ```bash
 git clone https://github.com/michaelavoyan/JobJade.git
@@ -102,7 +103,7 @@ npm run dev:web      # app only, http://127.0.0.1:5174/
 
 Then, on the page:
 
-1. Read the one-time **How it works** guide (reopen it from the footer or **Settings → About**).
+1. Read the **How it works** guide shown on the page; it stays available as a popup from the footer or **Settings → About**.
 2. Add your model key in **Settings** (owner-mode deployments supply it).
 3. Drop your CV — PDF, Word or Markdown.
 4. Choose your country.
