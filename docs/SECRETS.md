@@ -2,9 +2,10 @@
 
 How credentials are stored, injected, rotated, and kept away from forks.
 
-The short version: **a secret exists only when a workflow consumes it.** Three
-do today: `integration` reads the provider keys, `deploy` reads the Cloudflare
-token, and `deploy` syncs the owner keys to the Worker.
+The short version: **a secret exists only when a workflow consumes it.**
+`integration` reads the provider keys, `deploy` reads the Cloudflare token and
+syncs owner keys and Sentry DSNs to the Worker, and `company-index` reads the
+signing key and Cloudflare credentials.
 
 ---
 
@@ -45,6 +46,7 @@ token, and `deploy` syncs the owner keys to the Worker.
 | `OWNER_SEARCH_KEY` | owner-mode search key | Worker secret | Cloudflare |
 | `DEBUG_IPS` | addresses allowed to see diagnostics | Worker secret | Cloudflare |
 | `DEBUG_UI` | whether diagnostics exist at all | Worker variable, `wrangler.jsonc` | no |
+| `INDEX_SIGNING_KEY` | signs the daily company index | `company-index` workflow | **yes** |
 | `SENTRY_DSN`, `SENTRY_DSN_US` | public client DSNs for error reporting (default/EU and US market) | build, Worker secrets | no (repository variables; public client keys) |
 | `GITHUB_TOKEN` | publish a release | `release` workflow | built in, not stored |
 
@@ -63,10 +65,10 @@ to read them.
 ## 3. Current state
 
 - Repository secrets: **`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
-  `IS_SETTINGS_ON`, `OPENCODE_API_KEY`, `SERPER_API_KEY`**
+  `IS_SETTINGS_ON`, `OPENCODE_API_KEY`, `SERPER_API_KEY`, `INDEX_SIGNING_KEY`**
 - Repository variables: **`LLM_MODEL`, `OWNER_LLM_PROVIDER`,
-  `OWNER_SEARCH_PROVIDER`, optional `SUPPORT_URL`, `TIP_URL`, `ANALYTICS_ON`,
-  `ANALYTICS_TOKEN`, `SENTRY_DSN` and `SENTRY_DSN_US`** (configuration,
+  `OWNER_SEARCH_PROVIDER`, `INDEX_PUBLIC_KEY`, optional `SUPPORT_URL`, `TIP_URL`,
+  `ANALYTICS_ON`, `ANALYTICS_TOKEN`, `SENTRY_DSN` and `SENTRY_DSN_US`** (configuration,
   readable; `SUPPORT_URL` is the GitHub Sponsors page, `TIP_URL` the Ko-fi
   one-time tip page, the analytics flags enable free cookieless Cloudflare
   analytics, and the Sentry DSNs route sanitized errors by market — see

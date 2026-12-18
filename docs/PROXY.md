@@ -39,19 +39,21 @@ failures stay 502.
 
 ## Shared company index
 
-The public company list is built once in CI, signed, and served. A browser
-verifies it before importing anything, so it cannot be poisoned and no visitor
-repeats the sweep.
+The public company list is built daily in CI (and on manual dispatch), signed,
+and served per market. A browser verifies it before importing anything, so it
+cannot be poisoned and no visitor repeats the sweep.
 
 - **Build:** `.github/workflows/index.yml` runs `npm run build:index` daily. It
-  scans into a throwaway config and database, writes `{payload, signature}` to
-  `dist/index.json`, and uploads it to R2 as `companies/current.json`.
+  scans into a throwaway config and database, signs each market payload, and
+  uploads R2 objects `companies/il/current.json` and `companies/us/current.json`
+  (plus a legacy root `companies/current.json` for IL during rollout).
 - **Sign:** Ed25519. The private key is the `INDEX_SIGNING_KEY` secret; the raw
   public key is the `INDEX_PUBLIC_KEY` repository variable, compiled into the
   page (`vite.web.config.ts`). A response carrying a different key proves
   nothing, which is why the key is not fetched at runtime.
-- **Serve:** the Worker reads the object from the `COMPANIES` R2 binding and
-  returns it. There is no write route: `POST /api/companies` answers 405.
+- **Serve:** the Worker reads the market object from the `COMPANIES` R2 binding
+  and returns it (falling back to the legacy root key for IL). There is no write
+  route: `POST /api/companies` answers 405.
 - **Verify:** the page fetches the index, checks the signature over the
   canonical bytes, validates the schema (version, market, platform names,
   size), requires the index market to match the browser's selected market, and
@@ -81,7 +83,8 @@ Add the binding to `wrangler.jsonc`:
 
 The bucket is internal infrastructure and is not part of the visible brand.
 
-The signed index ships dark until this setup is done. Cloudflare must have R2
+The signed index requires this setup; without the R2 binding and keys the
+route answers `{payload:null}` and the page falls back to a scan. Cloudflare must have R2
 enabled on the account before `wrangler r2 bucket create` works; the dashboard
 prompts for that one-time activation. Then set `INDEX_SIGNING_KEY` (the PEM,
 repository secret), `INDEX_PUBLIC_KEY` (the raw 32-byte public key, base64,

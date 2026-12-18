@@ -199,6 +199,7 @@ test("refreshing companies starts a scan and closes the panel", async () => {
   expect(dialog.queryByText(/JobJade checks/)).toBeNull();
   expect(dialog.queryByRole("heading", { name: "Companies" })).toBeNull();
   expect(dialog.getByText(/Look again for companies hiring in your field/)).toBeTruthy();
+  expect(dialog.queryByText(/15 minutes/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Refresh company list" }));
 
   const stream = FakeStream.last as unknown as FakeStream;
@@ -213,7 +214,7 @@ test("a sweep reports companies, not postings", () => {
       summary: { added: 3, matchedRoles: 40 } as never,
     }),
   ).toBe("3 new companies · 40 roles in your field");
-  expect(describeDiscovery({ code: 1, summary: null })).toBe("Discovery failed — see the log.");
+  expect(describeDiscovery({ code: 1, summary: null })).toBe("Discovery failed — try again.");
   expect(describeDiscovery({ code: 1, summary: null, error: "Could not build the company list: directory down" })).toBe(
     "Discovery failed: Could not build the company list: directory down",
   );

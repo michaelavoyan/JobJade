@@ -89,7 +89,7 @@ export function Matches() {
     } else if (running && liveEmpty && shown === 0) {
       hint = t("Looking for matches — they will appear here as they are scored.");
     } else if (collected === 0) {
-      hint = t("Nothing collected yet — press Find jobs to read the directory.");
+      hint = t("Nothing collected yet — press Find jobs to fetch postings.");
     } else if (shown) {
       const parts = [t(shown === 1 ? "{count} posting" : "{count} postings", { count: shown.toLocaleString() })];
       if (query) parts.push(t("for “{query}”", { query }));

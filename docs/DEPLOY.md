@@ -19,9 +19,9 @@ version PR merged → tag vX.Y.Z on main → deploy workflow
 
 The tag must be on `main`, and the release workflow must accept it; the deploy
 workflow checks ancestry again rather than trusting the tag. `npm run build:web`
-emits the app to `dist/web/app` and the static public pages, sitemap, robots,
-manifest and 404 page to `dist/web`; see [`SEO.md`](./SEO.md). The app is
-`dist/web/index.html` at `/`, and the static docs pages sit beside it in
+emits the app at `dist/web/index.html` plus the static public pages, sitemap,
+robots, manifest and 404 page under `dist/web`; see [`SEO.md`](./SEO.md). The
+app is `/`, and the static docs pages sit beside it in
 `dist/web/<page>/index.html`.
 
 ## One-time setup
@@ -83,6 +83,12 @@ the manual beacon loader; set `ANALYTICS_TOKEN` only if using the manual
 Cloudflare Web Analytics snippet (see [`ANALYTICS.md`](./ANALYTICS.md)). The
 Worker's `ANALYTICS` Analytics Engine binding is declared in `wrangler.jsonc`
 and its dataset is created on the first write.
+
+`SENTRY_DSN` and `SENTRY_DSN_US` are optional public client DSNs read by the
+build and synced to the Worker as secrets by the deploy workflow. `SENTRY_DSN`
+handles Israel/default errors (EU project) and `SENTRY_DSN_US` handles
+US-market errors (US project), falling back to `SENTRY_DSN` when unset. Leave
+both unset to disable error reporting. See [`ANALYTICS.md`](./ANALYTICS.md).
 
 `SUPPORT_URL` and optional `TIP_URL` are repository **variables**, read by the
 deploy build. Set `SUPPORT_URL` to

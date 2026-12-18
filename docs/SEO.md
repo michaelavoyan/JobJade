@@ -143,9 +143,11 @@ The Worker mirrors the important rules from `src/web/public/_headers`:
 
 Analytics uses only free, cookieless Cloudflare Web Analytics and a first-party
 aggregate event endpoint; there are no advertising pixels and no tracking
-cookies. The shared privacy notice describes this behavior, and the build stays
-off unless the deploy workflow's `ANALYTICS_ON` variable is set. Details and
-privacy limits are in [`ANALYTICS.md`](./ANALYTICS.md).
+cookies. Sanitized error reports are sent to Sentry (EU for Israel/default, US
+for the US market) without CV, job, profile or API-key content. The shared
+privacy notice describes both behaviors, and analytics stays off unless the
+deploy workflow's `ANALYTICS_ON` variable is set. Details and privacy limits
+are in [`ANALYTICS.md`](./ANALYTICS.md).
 
 ## Manual launch checklist
 

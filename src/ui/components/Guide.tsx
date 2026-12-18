@@ -68,10 +68,7 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
             </li>
           </ol>
           <p className="guide-note">
-            {t("Free, no account. Your CV, jobs and decisions stay in this browser. Only the text the model reads and your search queries go to the provider you choose.")}
-          </p>
-          <p className="guide-note">
-            {t("If this site doesn't supply AI access, add your model key in Settings. Scores are suggestions, not guarantees — check every posting before applying.")}
+            {t("Free, no account. Your CV, jobs and decisions stay in this browser. Scores are suggestions, not guarantees — check every posting before applying.")}
           </p>
         </div>
         <div className="onboarding-actions guide-actions">

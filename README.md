@@ -29,7 +29,7 @@ and explained. No keyword lists to maintain, no filters to tune.
 | | Step | What happens |
 |---|---|---|
 | 1 | **Plan** | The model reads the CV and decides the field, the tracks, the roles to exclude and the queries. The plan is reused until the CV or the market changes. |
-| 2 | **Find companies** | One explicit scan searches every city in the market against eight ATS platforms, plus the public company lists for Israel and the United States. No jobs are fetched or scored. It runs again only when you refresh it. |
+| 2 | **Find companies** | JobJade starts from a signed company directory rebuilt nightly. If no directory is available yet, one explicit scan searches every city in the market against the ATS platforms plus the public company lists for Israel and the United States; no jobs are fetched or scored. You can refresh the directory whenever you want. |
 | 3 | **Fetch** | **Find jobs** reads every company in the list, whatever its current titles. Nothing is dropped by a title rule. |
 | 4 | **Score** | A deterministic prefilter drops wrong-country, excluded-title, clearance/citizenship-required, duplicate and below-floor postings first (each with a recorded reason). Every survivor goes to the model, 0–100 against your profile, with reasons in plain words. A score of 0 means "not for this candidate": stored, never shown. Everything above 0 is listed, best first. Cards flow in three columns on desktop, under the form once it ends; search, min fit and Remote only stay in the address bar. |
 | 5 | **Learn** | Your **Applied** and **Skip** decisions become calibration: the next run is scored against your own choices. |
@@ -59,7 +59,7 @@ Company career pages, read from their public APIs — never scraped:
 | 🔎 | **Jooble** | a licensed aggregated feed |
 | 🌍 | **RemoteOK** | a global remote-jobs feed |
 
-A full sweep searches those eight ATS domains in every city of the market (about 632 queries in Israel) plus the plan's extra queries. `Start setup and search` and **Settings → Your data → Refresh company list** run it; an early search continues the directory sweep it started. LinkedIn
+A full sweep searches those eight ATS domains in every city of the market (about 632 queries in Israel) plus the plan's extra queries. **Start setup and search** imports the signed nightly index when available and only scans if none is ready; **Settings → Your data → Refresh company list** runs a fresh sweep, and an early search continues the sweep it started. LinkedIn
 and Indeed are out of scope by design: neither offers a public search API, and
 scraping breaches their terms. Aggregated reach comes from licensed feeds
 (Adzuna, Jooble), not a scraper.
@@ -127,12 +127,16 @@ engine's tests: [`docs/SERVER.md`](docs/SERVER.md).
 
 ## 🔒 Private by default
 
-Your CV, jobs and decisions stay in the browser that opened the site. Two things
-leave, because you asked for them: CV and job text sent to the model provider,
-and discovery queries sent to the search provider. In owner mode a Cloudflare
-Worker proxies those calls so the key stays in a secret.
+Your CV, jobs and decisions stay in the browser that opened the site. What
+leaves is limited to what a feature needs: CV, profile and posting text go to
+the model provider; company search queries go to the search provider; public
+job boards and company directories receive requests. In owner mode a Cloudflare
+Worker proxies model and search calls so the key stays in a secret. When
+enabled, anonymous aggregate analytics and sanitized error reports also go to
+Cloudflare and Sentry without CV, job or profile content; the privacy notice
+lists the full details.
 
-**Settings** in the header holds the keys (with Show/Hide), the directory, appearance, data and the guide: export a copy, import one with confirmation, open the privacy notice or terms, or clear everything in this browser. Clear data also resets the address filters (min fit, search, Remote only); import does the same.
+**Settings** in the header holds the keys (with Show/Hide), appearance, data and the guide: export a copy, import one with confirmation, open the privacy notice or terms, or clear everything in this browser. Clear data also resets the address filters (min fit, search, Remote only); import does the same.
 
 ## 👋 After you decide
 
@@ -181,7 +185,7 @@ npm run test:web  # the site in a real browser
 
 <a href="https://github.com/sponsors/michaelavoyan"><img src="docs/support-button.svg" width="178" height="44" alt="Support JobJade on GitHub Sponsors" /></a>
 
-JobJade stays free and unrestricted. If it saves you time, you can support
+JobJade is free to use. If it saves you time, you can support
 development through [GitHub Sponsors](https://github.com/sponsors/michaelavoyan),
 or send a one-time tip without a GitHub account via
 [Ko-fi](https://ko-fi.com/michaelavoyan).

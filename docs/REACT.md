@@ -176,9 +176,10 @@ that is rarely exercised.
 
 ```ts
 // run.ts
-{ status, startedAt, progress, phase, stage, counters, label, summary, kind,
-  start(label), setProgress(value), setPhase(value), setStage(name),
-  addBatch(value), log(line), finish(message, summary, bad), fail(message) }
+{ status, startedAt, progress, phase, stage, counters, foundCompanies, earlySearch,
+  label, summary, kind, start(label), setProgress(value), setPhase(value),
+  setStage(name), addBatch(value), addCompanies(names), setEarlySearch(value),
+  log(line), finish(message, summary, bad), fail(message) }
 // progress = { stage: "directory" | "collect" | "score", done, total, found?, postings? }
 
 // toast.ts
@@ -198,15 +199,16 @@ The stream lives outside React in `src/ui/run/session.ts` (one per page, survive
 
 ```
 run(url, label, describe) → EventSource
-  stage    → setStage(name), clear stale progress
-  progress → structured {stage, done, total, found?, postings?}
-  batch    → add counters + invalidate ["jobs"]
-  log      → label (shown only in debug view)
-  done     → close, describe(done), invalidate afterRun
-  error    → close, "Connection lost — try again."
+  stage     → setStage(name), clear stale progress
+  progress  → structured {stage, done, total, found?, postings?}
+  batch     → add counters + coalesced invalidate ["jobs"]
+  companies → append newly found company names (capped in the panel)
+  log       → label (shown only in debug view)
+  done      → close, describe(done), invalidate afterRun
+  error     → close, "Connection lost — try again."
 ```
 
-Visitor status renders `progressLine ?? stageLine`; the elapsed timer lives in the run panel, not the inline status. The store is reset to idle in test setup between cases.
+Visitor status renders `progressLine ?? stageLine`; the run panel adds outcome steps, a real `done/total` progress bar, found company names and the early-search action. The elapsed timer lives in the run panel, not the inline status. The store is reset to idle in test setup between cases.
 
 ### 5.5 Dependencies
 
@@ -255,7 +257,7 @@ passed down; presentational components receive data and callbacks.
 | Layer | Runner | Notes |
 |---|---|---|
 | engine, server, storage | `node:test` | offline; the Node suite |
-| components and hooks | Vitest + Testing Library | jsdom; fetch stubbed at `api/client.ts`; 111 tests in 13 files |
+| components and hooks | Vitest + Testing Library | jsdom; fetch stubbed at `api/client.ts` |
 
 The legacy suite was a parity checklist: every one of its 40 assertions was
 replaced before `tests/ui.test.ts` was deleted. `npm test` builds the page,
@@ -271,9 +273,9 @@ type-checks and runs the Node suite; `npm run test:ui` runs the page's tests.
 - Required CI job: `npm ci && npm run build:ui && npm run build:web && npm test
   && npm run test:ui`; a browser job runs `npm run test:web`.
 - Releases are source releases; the install builds. `dist/` is not committed.
-- The size job ignores `dist/`.
+- The `size` workflow measures the PR diff (excluding tests, docs and lockfiles), not bundle size.
 
-Bundle budget: **300 KB** uncompressed; the current build is about 319 KB, above the original estimate. The budget is still a target; the growth is application code (layout, guide, dialogs), not new dependencies.
+Bundle budget: **300 KB** uncompressed target. The current app bundle is over 500 KB uncompressed including the engine and UI (and the worker loads separately), so it exceeds the target; the budget remains a target rather than a hard gate.
 
 ---
 
