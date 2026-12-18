@@ -226,7 +226,7 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
           <p className="kicker">{t("Before the first search")}</p>
           <h2 id="setup-title">{t("Find companies, then jobs")}</h2>
           <p>
-            {t("Companies come first: the public directory{platforms} — 15–20 minutes, no postings. Then their open positions are searched and scored against your CV.", { platforms: sourceCount ? t(" across {count} platforms", { count: sourceCount }) : "" })}
+            {t("JobJade keeps a directory of companies hiring{platforms}, updated every night. Your first search uses it to find open roles and score them against your CV, so it usually starts right away. If no directory is ready yet, JobJade finds the companies first and continues automatically.", { platforms: sourceCount ? t(" across {count} platforms", { count: sourceCount }) : "" })}
           </p>
 
           <button

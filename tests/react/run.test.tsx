@@ -391,6 +391,10 @@ test("a fresh install gets a first-run screen", async () => {
   await screen.findByText(/CV: jane-doe.pdf/);
 
   expect(await screen.findByRole("heading", { name: "Find companies, then jobs" })).toBeTruthy();
+  expect(
+    screen.getByText(/directory of companies hiring across 9 platforms.*usually starts right away/),
+  ).toBeTruthy();
+  expect(screen.queryByText(/15–20 minutes/)).toBeNull();
   expect(screen.queryByText(/Checked:/)).toBeNull();
   expect(screen.queryByText(/Ashby, Comeet, Greenhouse/)).toBeNull();
   expect(screen.getByRole("button", { name: "Start setup and search" })).toBeTruthy();

@@ -101,8 +101,9 @@ and promises matches rather than a button that cannot be pressed; the drop
 zone is the only action before a CV.
 
 On a fresh install with a CV and no directory the page shows a **first-run
-screen**: “Find companies, then jobs”, one sentence stating the wait and the
-platforms the market reads — 15–20 minutes, no postings — a start button, and the
+screen**: “Find companies, then jobs”, one sentence explaining the nightly
+company directory across the platforms the market reads and the automatic
+fallback when no directory is ready yet, a start button, and the
 keep-tab-open/owner-cost note. The steps are not repeated here; they were
 already shown before the CV. **Start setup and search** runs the scan, then the
 search.
