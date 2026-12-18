@@ -22,7 +22,6 @@ export function BrandMark() {
         </linearGradient>
       </defs>
       <rect width="512" height="512" rx="112" fill="url(#jj-bg)" />
-      <rect x="20" y="20" width="472" height="472" rx="92" fill="none" stroke="#2c3538" strokeWidth="5" />
       <g transform="translate(332 274) scale(-.76 .76) translate(-232 -258)">
         <path
           d="M 332 126 V 284 C 332 350 290 390 232 390 C 176 390 138 356 132 304"
