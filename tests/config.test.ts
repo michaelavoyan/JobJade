@@ -111,6 +111,41 @@ test("marketHeader reports the active market for proxied requests", () => {
   }
 });
 
+test("an older market.yaml without location_regions inherits the template areas", () => {
+  const before = configDir();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-old-market-"));
+  try {
+    writeFileSync(
+      join(dir, "market.yaml"),
+      [
+        "country: IL",
+        "currency: ILS",
+        "comp_period: month",
+        "country_names: [Israel]",
+        "currency_markers: { ILS: ['₪'] }",
+        "sources: {}",
+        "clearance_patterns: []",
+        "exclude_title_patterns: []",
+        "city_aliases: { \"Tel Aviv\": \"Tel Aviv\" }",
+        "remote_deny_regions: []",
+      ].join("\n"),
+      "utf8",
+    );
+    setConfigDir(dir);
+    const market = loadMarket();
+    assert.deepEqual(Object.keys(market.location_regions ?? {}), [
+      "center",
+      "north",
+      "south",
+      "jerusalem",
+    ]);
+    assert.ok(market.location_regions?.center.includes("Tel Aviv"));
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the active market config is valid", { skip: hasConfig ? false : "no config directory yet" }, () => {
   const market = loadMarket();
   assert.ok(market.country);
