@@ -227,6 +227,15 @@ button.ghost.lang-button {
 .market-button:not(:disabled):hover { background: var(--bg); border-color: var(--accent); }
 .market-button:not(:disabled):active { transform: none; box-shadow: none; }
 .market-button:disabled { background: var(--disabled-bg); color: var(--disabled-text); cursor: not-allowed; }
+.region-picker { margin-top: 12px; }
+.region-picker h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.region-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.region-chip {
+  padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--panel); color: var(--muted); font-size: 12px; font-weight: 600;
+}
+.region-chip:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
+.region-chip.active { background: var(--tag-bg); border-color: var(--accent); color: var(--link); }
 .market-caret { font-size: 10px; color: var(--muted); margin-top: -2px; flex: none; }
 .market-list {
   position: absolute; inset-inline: 0; top: calc(100% + 6px); z-index: 70;

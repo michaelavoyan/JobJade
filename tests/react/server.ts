@@ -36,6 +36,7 @@ interface Options {
   decisions?: Decision[];
   boards?: number;
   interests?: string[];
+  regions?: string[];
   learning?: LearningResponse;
   state?: Partial<StateResponse>;
   failJobs?: boolean;
@@ -83,6 +84,7 @@ export function fakeServer(options: Options = {}) {
       ...stateFixture,
       boards: options.boards ?? stateFixture.boards,
       interests: options.interests ?? stateFixture.interests,
+      regions: options.regions ?? stateFixture.regions,
       ...options.state,
     } as StateResponse,
     learning: options.learning ?? emptyLearning,
@@ -211,9 +213,16 @@ export function fakeServer(options: Options = {}) {
             country: market.toUpperCase(),
             currency,
             period: market === "us" ? "year" : "month",
+            regions: market === "il" ? ["center", "north", "south", "jerusalem"] : [],
           },
         };
         return json({ market: server.state.market });
+      }
+
+      if (url.includes("/api/regions")) {
+        const regions = (bodyOf(init).regions ?? []) as string[];
+        server.state = { ...server.state, regions };
+        return json({ regions });
       }
 
       if (url.includes("/api/interests")) {

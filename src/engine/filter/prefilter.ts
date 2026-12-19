@@ -1,7 +1,7 @@
 import type { Market, Profile, Track } from "../config.ts";
 import type { RunPlan } from "../plan.ts";
 import type { Comp, Job, Period } from "../types.ts";
-import { jobAllowedInMarket } from "./location.ts";
+import { jobAllowedInMarket, jobMatchesRegions, selectedRegions } from "./location.ts";
 
 export interface PrefilterContext {
   plan: RunPlan | null;
@@ -18,6 +18,7 @@ export interface PrefilterResult {
 /** A deterministic reason a posting never reaches the model. */
 export type RejectReason =
   | "other-country"
+  | "outside-region"
   | "excluded-title"
   | "authorization"
   | "duplicate"
@@ -61,6 +62,7 @@ function monthlyAmount(comp: Comp | null | undefined, defaultPeriod?: Period): n
  */
 export function prefilterJobs(jobs: Job[], context: PrefilterContext): PrefilterResult {
   const { plan, profile, market, tracks } = context;
+  const regions = selectedRegions(profile, market);
   const excludedTitles = [
     ...(plan?.field.excludeTitles ?? []),
     ...market.exclude_title_patterns,
@@ -80,6 +82,13 @@ export function prefilterJobs(jobs: Job[], context: PrefilterContext): Prefilter
     // Only postings in the selected country, or with remote available, pass.
     if (!jobAllowedInMarket(job, market)) {
       rejected.push({ job, reason: "other-country" });
+      continue;
+    }
+
+    // Selected area filter runs before any model call; remote and unknown
+    // locations are always kept.
+    if (!jobMatchesRegions(job, regions, market)) {
+      rejected.push({ job, reason: "outside-region" });
       continue;
     }
 

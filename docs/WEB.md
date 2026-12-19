@@ -99,10 +99,14 @@ CV → Country → Companies → Matches pipeline — add your CV, choose where 
 work, find companies from the nightly directory, then search, score and choose.
 **Where** and **Also open to** stay hidden until a CV has been read: before one
 there is nothing to decide. The field and the roles come from the CV; the
-country starts at the site's default and is the visitor's to change. The match
-pane tells a visitor that adding a CV unlocks search and filters, and promises
-matches rather than a button that cannot be pressed; the drop zone is the only
-action before a CV.
+country starts at the site's default and is the visitor's to change. Where a
+market defines `location_regions` (Israel: Center, North, South, Jerusalem),
+**Where** also shows multi-select **Area** chips. Empty means everywhere;
+remote postings and postings with unknown locations are always included, while
+known postings outside the selected areas are dropped before the model
+(`outside-region`) to save tokens. The match pane tells a visitor that adding a
+CV unlocks search and filters, and promises matches rather than a button that
+cannot be pressed; the drop zone is the only action before a CV.
 
 On a fresh install with a CV and no directory the page shows a compact
 **first-run screen** with the **Start setup and search** button and the

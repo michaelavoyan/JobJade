@@ -42,6 +42,8 @@ export interface MarketSummary {
   country: string;
   currency: string;
   period: string;
+  /** Configured area keys for the optional location filter, in display order. */
+  regions: string[];
 }
 
 export interface Stats {
@@ -69,6 +71,8 @@ export interface StateResponse {
   profileError: string | null;
   configError: string | null;
   market: MarketSummary | null;
+  /** Saved region keys from profile.locations.regions. */
+  regions: string[];
   interests: string[];
   stats: Stats;
   rejects: RejectCount[];
@@ -267,6 +271,10 @@ export interface MarketResponse {
 
 export interface InterestsResponse {
   interests: string[];
+}
+
+export interface RegionsResponse {
+  regions: string[];
 }
 
 export interface DiscoverResponse {

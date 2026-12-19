@@ -229,3 +229,65 @@ test("US state names and expanded cities are recognized without matching foreign
   assert.deepEqual(keep.map((entry) => entry.id).sort(), ["houston", "lubbock"]);
   assert.equal(rejected[0].reason, "other-country");
 });
+
+test("selected areas drop known locations outside them before the model, keeping remote and unknown", () => {
+  const regionMarket = {
+    ...market,
+    country_names: ["Israel"],
+    city_aliases: {
+      "Tel Aviv": "Tel Aviv",
+      "Haifa": "Haifa",
+      "Beersheba": "Beersheba",
+      "Mystery Town": "Mystery Town",
+    },
+    location_regions: {
+      center: ["Tel Aviv"],
+      north: ["Haifa"],
+      south: ["Beersheba"],
+      jerusalem: ["Jerusalem"],
+    },
+  } as unknown as Market;
+  const withAreas = {
+    ...profile,
+    locations: { allowed: [], regions: ["center"], remote_ok: true, hybrid_ok: true, onsite_only_ok: false },
+  } as unknown as Profile;
+  const regionContext = { ...context, market: regionMarket, profile: withAreas };
+  const jobs = [
+    job({ id: "center", title: "Role Center", locations: ["Tel Aviv"] }),
+    job({ id: "north", title: "Role North", locations: ["Haifa"] }),
+    job({ id: "south", title: "Role South", locations: ["Beersheba"] }),
+    job({ id: "remote", title: "Role Remote", locations: ["Haifa"], remote: true }),
+    job({ id: "israel", title: "Role Israel", locations: ["Israel"] }),
+    job({ id: "unknown-city", title: "Role Unknown", locations: ["Mystery Town"] }),
+    job({ id: "multi", title: "Role Multi", locations: ["Haifa", "Tel Aviv"] }),
+  ];
+  const { keep, rejected } = prefilterJobs(jobs, regionContext);
+  assert.deepEqual(keep.map((entry) => entry.id).sort(), ["center", "israel", "multi", "remote", "unknown-city"]);
+  assert.deepEqual(rejected.map((entry) => [entry.job.id, entry.reason]).sort(), [
+    ["north", "outside-region"],
+    ["south", "outside-region"],
+  ]);
+});
+
+test("no selected areas or a city outside the configured regions keeps postings", () => {
+  const regionMarket = {
+    ...market,
+    country_names: ["Israel"],
+    city_aliases: { "Tel Aviv": "Tel Aviv", "Haifa": "Haifa" },
+    location_regions: { center: ["Tel Aviv"], north: ["Haifa"] },
+  } as unknown as Market;
+  const jobs = [
+    job({ id: "ta", title: "Role Center", locations: ["Tel Aviv"] }),
+    job({ id: "haifa", title: "Role North", locations: ["Haifa"] }),
+  ];
+  const empty = prefilterJobs(jobs, { ...context, market: regionMarket });
+  assert.deepEqual(empty.keep.map((entry) => entry.id).sort(), ["haifa", "ta"]);
+  assert.equal(empty.rejected.length, 0);
+
+  const both = {
+    ...profile,
+    locations: { allowed: [], regions: ["center", "north"], remote_ok: true, hybrid_ok: true, onsite_only_ok: false },
+  } as unknown as Profile;
+  const selected = prefilterJobs(jobs, { ...context, market: regionMarket, profile: both });
+  assert.deepEqual(selected.keep.map((entry) => entry.id).sort(), ["haifa", "ta"]);
+});

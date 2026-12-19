@@ -166,8 +166,17 @@ remote, freshness) so the first scoring batch is the best one.
 ### Location
 
 Location is filtered by market and country during collection: the plan's
-`locationPolicy` and `market.yaml` decide which country's boards are read. There
-is no commute-radius filter, and the profile's `locations.allowed`/`regions`
-only feed the scoring prompt (when a CLI install fills them); they never remove a
-posting. The engine no longer warns about a missing radius.
+`locationPolicy` and `market.yaml` decide which country's boards are read.
+
+Markets may also define optional broad areas in `location_regions` (Israel:
+`center`, `north`, `south`, `jerusalem`, each listing canonical cities from
+`city_aliases`). The **Area** chips in the Where step save selected keys in
+`profile.locations.regions` via `/api/regions`. When at least one area is
+selected, a deterministic prefilter drops postings whose recognised cities are
+all outside the selected areas before any model call, with reject reason
+`outside-region`. **Remote postings and postings with unknown/unmapped locations
+are always kept.** The same region predicate filters the Matches query and
+digest so existing scores for excluded areas are hidden immediately. The legacy
+`locations.allowed` commute radius still only feeds the scoring prompt when a
+CLI install fills it.
 

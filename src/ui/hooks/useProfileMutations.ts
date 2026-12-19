@@ -44,3 +44,16 @@ export function useMarketChange() {
 export function useInterestsSave() {
   return useProfileMutation((interests: string[]) => api.setInterests(interests));
 }
+
+export function useRegionsSave() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: ["profile"],
+    mutationFn: (regions: string[]) => api.setRegions(regions),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.state });
+      // The job list is filtered by the selected areas on the backend.
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+    },
+  });
+}

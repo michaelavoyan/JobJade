@@ -96,6 +96,9 @@ export interface Market {
   /** Regions that mean "remote, but not for candidates in this market".
    *  A remote posting whose location names one of these is dropped. */
   remote_deny_regions: string[];
+  /** Optional broad areas (e.g. Israel Center/North/South/Jerusalem): region
+   *  key -> canonical city names from city_aliases. */
+  location_regions?: Record<string, string[]>;
 }
 
 export interface Company {
@@ -300,6 +303,12 @@ export function loadMarket(): Market {
   m.remote_deny_regions = m.remote_deny_regions ?? [];
   m.country_names = m.country_names ?? [];
   m.region_names = m.region_names ?? [];
+  m.location_regions = Object.fromEntries(
+    Object.entries(m.location_regions ?? {}).map(([key, cities]) => [
+      key,
+      Array.isArray(cities) ? cities.map(String) : [],
+    ]),
+  );
   if (!Array.isArray(m.discovery_cities)) m.discovery_cities = undefined;
   return m;
 }

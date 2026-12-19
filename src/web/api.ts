@@ -170,6 +170,7 @@ export class Backend {
     if (path === "/api/field" && method === "POST") return this.field(body);
     if (path === "/api/market" && method === "POST") return this.market(body);
     if (path === "/api/interests" && method === "POST") return this.interests(body);
+    if (path === "/api/regions" && method === "POST") return this.regions(body);
     if (path === "/api/discover" && method === "POST") return this.discover(body);
     // The shared snapshot lives in the Worker's cache; the local-first site has
     // no other visitor to share with, so it answers empty and accepts a no-op.
@@ -636,7 +637,12 @@ export class Backend {
     try {
       const m = loadMarket();
       setActiveMarket(m.country);
-      market = { country: m.country, currency: m.currency, period: m.comp_period };
+      market = {
+        country: m.country,
+        currency: m.currency,
+        period: m.comp_period,
+        regions: Object.keys(m.location_regions ?? {}),
+      };
     } catch (error) {
       noteConfigError(error);
       market = null;
@@ -649,6 +655,13 @@ export class Backend {
       profileError,
       configError,
       market,
+      regions: (() => {
+        try {
+          return loadProfile().locations.regions ?? [];
+        } catch {
+          return [];
+        }
+      })(),
       interests: (() => {
         try {
           return loadProfile().interests ?? [];
@@ -885,6 +898,30 @@ export class Backend {
       status: 200,
       body: { market: { country: market.country, currency: market.currency, period: market.comp_period } },
     };
+  }
+
+  private regions(body: Body): ApiResponse {
+    if (this.running) return { status: 409, body: { error: "a run is in progress" } };
+    let allowed: string[];
+    try {
+      allowed = Object.keys(loadMarket().location_regions ?? {});
+    } catch {
+      return { status: 400, body: { error: "market config is unavailable" } };
+    }
+    const wanted = new Set(
+      (Array.isArray(body.regions) ? body.regions : []).map((value) => String(value)),
+    );
+    const regions = allowed.filter((key) => wanted.has(key));
+    const target = profilePath();
+    if (!existsSync(target)) return { status: 400, body: { error: "add your CV first" } };
+    const current = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
+    const rawLocations =
+      current.locations && typeof current.locations === "object"
+        ? (current.locations as Record<string, unknown>)
+        : {};
+    current.locations = { ...rawLocations, regions };
+    writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
+    return { status: 200, body: { regions } };
   }
 
   private interests(body: Body): ApiResponse {

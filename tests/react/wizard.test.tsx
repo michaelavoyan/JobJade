@@ -267,3 +267,29 @@ test("a finished upload says CV ready when diagnostics are off", async () => {
 
   expect(await screen.findByText("CV ready")).toBeTruthy();
 });
+
+test("the Where step lets the user pick areas and saves them", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  await screen.findByLabelText("Country");
+
+  const areaGroup = screen.getByRole("group", { name: "Area" });
+  expect(within(areaGroup).getAllByRole("button").map((b) => b.textContent)).toEqual([
+    "Center",
+    "North",
+    "South",
+    "Jerusalem",
+  ]);
+  const center = within(areaGroup).getByRole("button", { name: "Center" });
+  expect(center.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(center);
+  await waitFor(() =>
+    expect(server.calls.some((call) => call.url.includes("/api/regions") && call.body?.includes('"center"'))).toBe(true),
+  );
+  expect(center.getAttribute("aria-pressed")).toBe("true");
+  expect(server.state.regions).toEqual(["center"]);
+
+  fireEvent.click(center);
+  await waitFor(() => expect(server.state.regions).toEqual([]));
+  expect(center.getAttribute("aria-pressed")).toBe("false");
+});

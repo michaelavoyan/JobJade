@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client.ts";
 import { useBusy } from "../../hooks/useBusy.ts";
-import { useMarketChange } from "../../hooks/useProfileMutations.ts";
+import { useMarketChange, useRegionsSave } from "../../hooks/useProfileMutations.ts";
 import { keys } from "../../state/queries.ts";
 import { useI18n } from "../../i18n/index.ts";
 import { useDebugStore } from "../../state/debug.ts";
@@ -13,9 +13,17 @@ function label(code: string): string {
   return code.toUpperCase();
 }
 
+const REGION_LABELS: Record<string, string> = {
+  center: "Center",
+  north: "North",
+  south: "South",
+  jerusalem: "Jerusalem",
+};
+
 export function MarketStep() {
   const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
   const change = useMarketChange();
+  const saveRegions = useRegionsSave();
   const { t } = useI18n();
   const busy = useBusy();
   const debug = useDebugStore((store) => store.debug);
@@ -28,6 +36,23 @@ export function MarketStep() {
   const current = (market?.country ?? "").toLowerCase();
   const [value, setValue] = useState(current);
   useEffect(() => setValue(current), [current]);
+  const serverRegions = state.data?.regions;
+  const [areas, setAreas] = useState<string[]>(serverRegions ?? []);
+  useEffect(() => {
+    if (serverRegions) setAreas(serverRegions);
+  }, [serverRegions]);
+  const regionKeys = market?.regions ?? [];
+  const saveAreas = (next: string[]) => {
+    const previous = areas;
+    setAreas(next);
+    saveRegions.mutate(next, { onError: () => setAreas(previous) });
+  };
+  const toggleArea = (key: string) => {
+    const wanted = new Set(areas);
+    if (wanted.has(key)) wanted.delete(key);
+    else wanted.add(key);
+    saveAreas(regionKeys.filter((entry) => wanted.has(entry)));
+  };
 
   useEffect(() => {
     if (busy) setOpen(false);
@@ -173,6 +198,34 @@ export function MarketStep() {
       <p id="marketStatus" className={"note" + (change.isError ? " bad" : "")}>
         {note}
       </p>
+      {regionKeys.length ? (
+        <div className="region-picker">
+          <h3>{t("Area")}</h3>
+          <div className="region-chips" role="group" aria-label={t("Area")}>
+            {regionKeys.map((key) => {
+              const active = areas.includes(key);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={"region-chip" + (active ? " active" : "")}
+                  aria-pressed={active}
+                  disabled={busy}
+                  onClick={() => toggleArea(key)}
+                >
+                  {t(REGION_LABELS[key] ?? key)}
+                </button>
+              );
+            })}
+          </div>
+          <p className="note">
+            {t("No area selected means everywhere. Remote and unknown locations are always included.")}
+          </p>
+          {saveRegions.isError ? (
+            <p className="note bad">{(saveRegions.error as Error).message || t("could not save regions")}</p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
