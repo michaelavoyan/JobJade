@@ -76,6 +76,7 @@ test("renderProfileYaml produces a parseable config with the required header", (
   const locations = parsed.locations as Record<string, unknown>;
   assert.deepEqual(locations.allowed, []);
   assert.equal(locations.remote_ok, true);
+  assert.equal(locations.remote_abroad_ok, false);
 });
 
 test("markdown is accepted, plain text is not", async () => {

@@ -78,6 +78,8 @@ export interface StateResponse {
   market: MarketSummary | null;
   /** Saved area keys from profile.locations.regions, expanded and validated. */
   regions: string[];
+  /** Include remote roles outside the selected country and areas. */
+  remoteAbroad: boolean;
   interests: string[];
   stats: Stats;
   rejects: RejectCount[];
@@ -280,6 +282,10 @@ export interface InterestsResponse {
 
 export interface RegionsResponse {
   regions: string[];
+}
+
+export interface RemoteAbroadResponse {
+  remoteAbroad: boolean;
 }
 
 export interface DiscoverResponse {

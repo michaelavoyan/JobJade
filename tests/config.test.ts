@@ -11,6 +11,7 @@ import {
   fieldsForProfile,
   invalidFieldSelection,
   loadMarket,
+  loadProfile,
   loadTracks,
   marketHeader,
   profileHash,
@@ -223,6 +224,37 @@ test("a custom US state area config keeps its keys and inherits filtered groups"
     assert.ok(market.location_ambiguous?.includes("Portland"));
     assert.equal(market.location_labels?.ca, "California");
     assert.equal(market.location_labels?.tx, "Texas");
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("profile locations default remote_abroad_ok to false and preserve true", () => {
+  const before = configDir();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-remote-abroad-"));
+  const baseProfile = [
+    "name: Test Candidate",
+    "field: it",
+    "experience: { total_years: 12, management_years: 4 }",
+    "domains: [mobile]",
+    "stack: [Kotlin]",
+  ];
+  try {
+    writeFileSync(
+      join(dir, "profile.yaml"),
+      [...baseProfile, "locations: { allowed: [], regions: [] }"].join("\n"),
+      "utf8",
+    );
+    setConfigDir(dir);
+    assert.equal(loadProfile().locations.remote_abroad_ok, false);
+
+    writeFileSync(
+      join(dir, "profile.yaml"),
+      [...baseProfile, "locations: { allowed: [], regions: [], remote_abroad_ok: true }"].join("\n"),
+      "utf8",
+    );
+    assert.equal(loadProfile().locations.remote_abroad_ok, true);
   } finally {
     setConfigDir(before);
     rmSync(dir, { recursive: true, force: true });

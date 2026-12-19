@@ -182,10 +182,15 @@ control saves selected keys in `profile.locations.regions` via `/api/regions`;
 a legacy saved group key (`northeast`) expands to its area keys on read and
 write. When at least one area is selected, a deterministic prefilter drops
 postings whose recognised cities are all outside the selected areas before any
-model call, with reject reason `outside-region`. **Remote postings and postings
-with unknown/unmapped locations are always kept.** The same region predicate
-filters the Matches query and digest so existing scores for excluded areas are
-hidden immediately.
+model call, with reject reason `outside-region`. Postings with unknown/unmapped
+locations are always kept. Remote roles tied to another country or to a known
+area outside the selection are dropped (`other-country` or `outside-region`)
+unless `profile.locations.remote_abroad_ok` is true; that preference defaults
+to false, is saved by the Where-step checkbox, and also lifts
+`remote_deny_regions` when enabled. Remote roles with no location or marked
+Worldwide/Anywhere are always kept. The same predicate filters the Matches
+query and digest so existing scores for excluded areas and remote preferences
+are hidden immediately.
 
 Region matching uses whole-word terms and priority rules rather than raw
 substrings: longer phrases win over contained shorter ones (`Washington, DC`

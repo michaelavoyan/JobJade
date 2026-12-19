@@ -2,7 +2,11 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client.ts";
 import { useBusy } from "../../hooks/useBusy.ts";
-import { useMarketChange, useRegionsSave } from "../../hooks/useProfileMutations.ts";
+import {
+  useMarketChange,
+  useRegionsSave,
+  useRemoteAbroadSave,
+} from "../../hooks/useProfileMutations.ts";
 import { keys } from "../../state/queries.ts";
 import { useI18n } from "../../i18n/index.ts";
 import { useDebugStore } from "../../state/debug.ts";
@@ -18,6 +22,7 @@ export function MarketStep() {
   const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
   const change = useMarketChange();
   const saveRegions = useRegionsSave();
+  const saveRemoteAbroad = useRemoteAbroadSave();
   const { t } = useI18n();
   const busy = useBusy();
   const debug = useDebugStore((store) => store.debug);
@@ -40,6 +45,11 @@ export function MarketStep() {
   useEffect(() => {
     if (serverRegions) setAreas(serverRegions);
   }, [serverRegions]);
+  const serverRemoteAbroad = state.data?.remoteAbroad;
+  const [remoteAbroad, setRemoteAbroad] = useState(Boolean(serverRemoteAbroad));
+  useEffect(() => {
+    if (typeof serverRemoteAbroad === "boolean") setRemoteAbroad(serverRemoteAbroad);
+  }, [serverRemoteAbroad]);
   const regionKeys = market?.regions ?? [];
   const areaLabels = market?.labels ?? {};
   const groupEntries = Object.entries(market?.groups ?? {})
@@ -64,6 +74,11 @@ export function MarketStep() {
     if (wanted.has(key)) wanted.delete(key);
     else wanted.add(key);
     saveAreas(regionKeys.filter((entry) => wanted.has(entry)));
+  };
+  const toggleRemoteAbroad = (next: boolean) => {
+    const previous = remoteAbroad;
+    setRemoteAbroad(next);
+    saveRemoteAbroad.mutate(next, { onError: () => setRemoteAbroad(previous) });
   };
   const toggleGroup = (keys: string[]) => {
     const wanted = new Set(areas);
@@ -416,13 +431,30 @@ export function MarketStep() {
             </div>
           )}
           <p className="note">
-            {t("No area selected means everywhere. Remote and unknown locations are always included.")}
+            {t("No area selected means everywhere. Unknown locations are always included.")}
           </p>
           {saveRegions.isError ? (
             <p className="note bad">{(saveRegions.error as Error).message || t("could not save regions")}</p>
           ) : null}
         </div>
       ) : null}
+      <div className="region-remote">
+        <label className="region-check">
+          <input
+            id="remote-abroad"
+            type="checkbox"
+            checked={remoteAbroad}
+            disabled={busy}
+            onChange={(event) => toggleRemoteAbroad(event.target.checked)}
+          />
+          <span>{t("Include remote roles outside my country and areas")}</span>
+        </label>
+        {saveRemoteAbroad.isError ? (
+          <p className="note bad">
+            {(saveRemoteAbroad.error as Error).message || t("could not save remote preference")}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -381,6 +381,41 @@ try {
     { timeout: 30_000 },
   );
 
+  // Remote-abroad is an unchecked opt-in saved in the profile; verify it
+  // survives a reload and can be turned back off through the web-worker route.
+  const remoteAbroad = page.locator("#remote-abroad");
+  await remoteAbroad.waitFor({ state: "visible", timeout: 20_000 });
+  assert.equal(await remoteAbroad.isChecked(), false, "remote abroad is off by default");
+  await remoteAbroad.click();
+  await page.waitForFunction(
+    async () => {
+      const state = await fetch("/api/state").then((response) => response.json());
+      return state.remoteAbroad === true;
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const remoteAbroadAfterReload = page.locator("#remote-abroad");
+  await remoteAbroadAfterReload.waitFor({ state: "visible", timeout: 20_000 });
+  await page.waitForFunction(
+    () => (document.querySelector("#remote-abroad") as HTMLInputElement | null)?.checked === true,
+    null,
+    { timeout: 15_000 },
+  );
+  await remoteAbroadAfterReload.click();
+  await page.waitForFunction(
+    async () => {
+      const state = await fetch("/api/state").then((response) => response.json());
+      return state.remoteAbroad === false;
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  await page.waitForFunction(() => !(document.querySelector("#remote-abroad") as HTMLInputElement | null)?.disabled, null, {
+    timeout: 15_000,
+  });
+
   // Area chips go through the real web-worker /api/regions route; verify they
   // save, survive a reload, and clear again.
   const centerChip = page.getByRole("button", { name: "Center" });

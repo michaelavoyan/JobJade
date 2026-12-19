@@ -46,6 +46,7 @@ export const stateFixture: StateResponse = {
     labels: IL_LABELS,
   },
   regions: [],
+  remoteAbroad: false,
   interests: [],
   stats: { jobs: 1619, active: 1619, scored: 65, decisions: 2, rejects: 4810 },
   rejects: [],

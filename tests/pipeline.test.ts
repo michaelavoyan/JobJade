@@ -394,7 +394,7 @@ test("an area filter drops known postings before the model and keeps remote and 
   writeFileSync(
     profilePath,
     readFileSync(profilePath, "utf8") +
-      "locations:\n  allowed: []\n  regions: [center]\n  remote_ok: true\n",
+      "locations:\n  allowed: []\n  regions: [center]\n  remote_ok: true\n  remote_abroad_ok: true\n",
     "utf8",
   );
   const db = open(":memory:");
@@ -468,6 +468,47 @@ test("the digest renders the matches and does not push when Telegram is off", as
   assert.match(written, /Acme/);
   assert.match(written, /Engineering Manager/);
   assert.match(written, /82/);
+});
+
+test("the digest respects the remote-abroad preference", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertJobs(db, [
+    job("local", "Engineering Manager"),
+    { ...job("foreign", "Foreign Engineering Manager"), locations: ["New York, NY"], remote: true },
+  ]);
+  saveScores(
+    db,
+    [
+      { jobId: "local", track: "b", score: 82, reasons: ["fits"], flags: [] },
+      { jobId: "foreign", track: "b", score: 82, reasons: ["fits"], flags: [] },
+    ],
+    "stub",
+    "hash",
+  );
+
+  const closed = await withConfig(dir, async () =>
+    runDigest(db, {
+      writeDigest: () => "out/digest.md",
+      pushTelegram: async () => false,
+    }),
+  );
+  assert.equal(closed.matches, 1, "foreign remote is excluded by default");
+
+  const profile = join(dir, "profile.yaml");
+  writeFileSync(
+    profile,
+    readFileSync(profile, "utf8") +
+      "\nlocations:\n  allowed: []\n  regions: []\n  remote_abroad_ok: true\n",
+    "utf8",
+  );
+  const opened = await withConfig(dir, async () =>
+    runDigest(db, {
+      writeDigest: () => "out/digest.md",
+      pushTelegram: async () => false,
+    }),
+  );
+  assert.equal(opened.matches, 2, "opting in includes foreign remote");
 });
 
 test("a full run collects, scores and digests in order", async () => {

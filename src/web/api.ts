@@ -175,6 +175,7 @@ export class Backend {
     if (path === "/api/market" && method === "POST") return this.market(body);
     if (path === "/api/interests" && method === "POST") return this.interests(body);
     if (path === "/api/regions" && method === "POST") return this.regions(body);
+    if (path === "/api/remote-abroad" && method === "POST") return this.remoteAbroad(body);
     if (path === "/api/discover" && method === "POST") return this.discover(body);
     // The shared snapshot lives in the Worker's cache; the local-first site has
     // no other visitor to share with, so it answers empty and accepts a no-op.
@@ -639,6 +640,7 @@ export class Backend {
 
     let market: MarketSummary | null = null;
     let regions: string[] = [];
+    let remoteAbroad = false;
     try {
       const m = loadMarket();
       setActiveMarket(m.country);
@@ -651,17 +653,23 @@ export class Backend {
         labels: m.location_labels ?? {},
       };
       try {
-        regions = selectedRegions(loadProfile(), m);
+        const profileLocations = loadProfile();
+        regions = selectedRegions(profileLocations, m);
+        remoteAbroad = Boolean(profileLocations.locations.remote_abroad_ok);
       } catch {
         regions = [];
+        remoteAbroad = false;
       }
     } catch (error) {
       noteConfigError(error);
       market = null;
       try {
-        regions = loadProfile().locations.regions ?? [];
+        const profileLocations = loadProfile();
+        regions = profileLocations.locations.regions ?? [];
+        remoteAbroad = Boolean(profileLocations.locations.remote_abroad_ok);
       } catch {
         regions = [];
+        remoteAbroad = false;
       }
     }
 
@@ -673,6 +681,7 @@ export class Backend {
       configError,
       market,
       regions,
+      remoteAbroad,
       interests: (() => {
         try {
           return loadProfile().interests ?? [];
@@ -932,6 +941,23 @@ export class Backend {
     current.locations = { ...rawLocations, regions };
     writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
     return { status: 200, body: { regions } };
+  }
+
+  private remoteAbroad(body: Body): ApiResponse {
+    if (this.running) return { status: 409, body: { error: "a run is in progress" } };
+    if (typeof body.remoteAbroad !== "boolean") {
+      return { status: 400, body: { error: "remoteAbroad must be a boolean" } };
+    }
+    const target = profilePath();
+    if (!existsSync(target)) return { status: 400, body: { error: "add your CV first" } };
+    const current = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
+    const rawLocations =
+      current.locations && typeof current.locations === "object"
+        ? (current.locations as Record<string, unknown>)
+        : {};
+    current.locations = { ...rawLocations, remote_abroad_ok: body.remoteAbroad };
+    writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
+    return { status: 200, body: { remoteAbroad: body.remoteAbroad } };
   }
 
   private interests(body: Body): ApiResponse {
