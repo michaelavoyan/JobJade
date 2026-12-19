@@ -45,6 +45,8 @@ locations:
   remote_ok: true
   hybrid_ok: true
   onsite_only_ok: false
+  # Include remote roles tied to other countries or outside selected areas.
+  remote_abroad_ok: false
 
 # Drop postings requiring security clearance or citizenship.
 authorization_must_pass: true

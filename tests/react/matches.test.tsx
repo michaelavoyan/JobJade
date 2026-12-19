@@ -256,6 +256,11 @@ test("a run shows live cards without emptying the list and locks decisions", asy
     expect(screen.getByText("84%")).toBeTruthy();
     expect((screen.getByRole("button", { name: /Applied/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: /Skip/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Search jobs") as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByLabelText("min fit") as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Remote only" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
     expect(screen.getByRole("link", { name: /Open posting/ })).toBeTruthy();
   } finally {
     useRunStore.setState({ status: "idle", label: "" });
@@ -274,6 +279,11 @@ test("a live run with no scored matches yet explains what is happening", async (
     expect(
       await screen.findByText("Looking for matches — they will appear here as they are scored."),
     ).toBeTruthy();
+    expect((screen.getByLabelText("Search jobs") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("min fit") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Remote only" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
     expect(screen.queryByText(/No posting scored above zero/)).toBeNull();
   } finally {
     useRunStore.setState({ status: "idle", label: "" });

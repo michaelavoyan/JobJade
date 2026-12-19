@@ -133,15 +133,15 @@ export function Matches() {
         </h2>
       </div>
 
-      {/* The controls keep their place, disabled until jobs are found:
-          nothing jumps when the search unlocks them. */}
+      {/* Filters stay usable while an existing answer is on screen during a
+          rerun; they lock only for a profile write or before jobs exist. */}
       <div className="controls">
           <input
             type="search"
             aria-label={t("Search jobs")}
             placeholder={t("Search title or company")}
             value={draft}
-            disabled={locked || !hasJobs}
+            disabled={uploading || !hasJobs}
             onChange={(event) => setDraft(event.target.value)}
           />
           <input
@@ -152,7 +152,7 @@ export function Matches() {
             className="tiny"
             placeholder={t("min fit %")}
             value={band > 1 ? String(band) : ""}
-            disabled={locked || !hasJobs}
+            disabled={uploading || !hasJobs}
             onChange={(event) => {
               const next = Number(event.target.value);
               setBand(
@@ -166,7 +166,7 @@ export function Matches() {
             type="button"
             className="ghost"
             aria-pressed={remote}
-            disabled={locked || !hasJobs}
+            disabled={uploading || !hasJobs}
             onClick={() => setRemote((value) => !value)}
           >
             {t("Remote only")}

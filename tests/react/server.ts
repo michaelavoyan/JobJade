@@ -56,6 +56,7 @@ interface Options {
   failFeedback?: boolean;
   failCv?: boolean;
   failRegions?: boolean;
+  failRemoteAbroad?: boolean;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -106,6 +107,7 @@ export function fakeServer(options: Options = {}) {
     failFeedback: options.failFeedback ?? false,
     failCv: options.failCv ?? false,
     failRegions: options.failRegions ?? false,
+    failRemoteAbroad: options.failRemoteAbroad ?? false,
     cvGate: null as Promise<void> | null,
     sharedBoards: options.sharedBoards ?? [],
     calls: [] as Call[],
@@ -239,6 +241,15 @@ export function fakeServer(options: Options = {}) {
           },
         };
         return json({ market: server.state.market });
+      }
+
+      if (url.includes("/api/remote-abroad")) {
+        if (server.failRemoteAbroad) {
+          return json({ error: "could not save remote preference" }, 500);
+        }
+        const remoteAbroad = Boolean(bodyOf(init).remoteAbroad);
+        server.state = { ...server.state, remoteAbroad };
+        return json({ remoteAbroad });
       }
 
       if (url.includes("/api/regions")) {

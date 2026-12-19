@@ -186,18 +186,25 @@ export function selectedRegions(
   return selectedRegionKeys(profile?.locations?.regions ?? [], market);
 }
 
+export interface LocationFilterOptions {
+  /** Include remote roles outside the selected country/areas. */
+  includeRemoteAbroad?: boolean;
+}
+
 /**
- * True when a posting passes the optional region filter. Remote postings and
- * postings with no recognised location ("unknown", including a bare ambiguous
- * city) always pass. A known posting must match at least one selected region.
+ * True when a posting passes the optional region filter. Postings with no
+ * recognised location ("unknown", including a bare ambiguous city) always
+ * pass, as do remote postings in a selected area. Remote postings tied to a
+ * known area outside the selection pass only when remote-abroad is enabled.
  */
 export function jobMatchesRegions(
   job: Pick<Job, "remote" | "locations">,
   regions: string[],
   market: Market,
+  options: LocationFilterOptions = {},
 ): boolean {
   if (!regions.length) return true;
-  if (job.remote) return true;
+  if (job.remote && options.includeRemoteAbroad) return true;
   const places = job.locations.map(norm).filter(Boolean);
   if (!places.length) return true;
   const matcher = compileRegionMatcher(market);
@@ -224,8 +231,46 @@ function remoteRegionDenied(locations: string[], market: Market): boolean {
   );
 }
 
-export function jobAllowedInMarket(job: Job, market: Market): boolean {
-  if (job.remote) return !remoteRegionDenied(job.locations, market);
+/** Remote-only mentions with no place attached ("Remote", "Worldwide", ...). */
+function remoteGlobalOrGeneric(locations: string[]): boolean {
+  const places = locations.map(norm).filter(Boolean);
+  if (!places.length) return true;
+  return places.every((place) => {
+    if (/\b(?:worldwide|anywhere|global)\b/.test(place)) return true;
+    const rest = place
+      .replace(/\bwork from home\b/g, " ")
+      .replace(/\bwork remotely\b/g, " ")
+      .replace(/\bwork remote\b/g, " ")
+      .replace(/\bremote work\b/g, " ")
+      .replace(/\bremote\b/g, " ")
+      .replace(/\bhybrid\b/g, " ")
+      .replace(/\bhome office\b/g, " ")
+      .replace(/\btelecommut(?:e|ing)\b/g, " ")
+      .replace(/\bvirtual\b/g, " ")
+      .replace(/\bwork\b/g, " ")
+      .replace(/\bfrom home\b/g, " ")
+      .replace(/\bhome\b/g, " ")
+      .replace(/\bonly\b/g, " ")
+      .replace(/\b100\s*%\b/g, " ")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+    return rest === "";
+  });
+}
+
+export function jobAllowedInMarket(
+  job: Job,
+  market: Market,
+  options: LocationFilterOptions = {},
+): boolean {
+  if (job.remote) {
+    // Opting into remote roles outside the market/areas also lifts the
+    // market's remote-deny region list.
+    if (options.includeRemoteAbroad) return true;
+    if (remoteGlobalOrGeneric(job.locations)) return true;
+    if (!locationsInMarket(job.locations, market)) return false;
+    return !remoteRegionDenied(job.locations, market);
+  }
   if (
     job.country &&
     market.country &&
@@ -240,14 +285,18 @@ export function jobAllowedInMarket(job: Job, market: Market): boolean {
 export function marketEligibility(): ((job: Job) => boolean) | undefined {
   try {
     const market = loadMarket();
-    let regions: string[] = [];
+    let profile: Profile | undefined;
     try {
-      regions = selectedRegions(loadProfile(), market);
+      profile = loadProfile();
     } catch {
-      regions = [];
+      profile = undefined;
     }
+    const regions = selectedRegions(profile, market);
+    const includeRemoteAbroad = Boolean(profile?.locations?.remote_abroad_ok);
+    const options = { includeRemoteAbroad };
     return (job) =>
-      jobAllowedInMarket(job, market) && jobMatchesRegions(job, regions, market);
+      jobAllowedInMarket(job, market, options) &&
+      jobMatchesRegions(job, regions, market, options);
   } catch {
     return undefined;
   }

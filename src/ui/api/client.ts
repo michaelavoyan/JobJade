@@ -7,6 +7,7 @@ import type {
   LearningResponse,
   MarketResponse,
   RegionsResponse,
+  RemoteAbroadResponse,
   SettingsView,
   Stage,
   StateResponse,
@@ -109,6 +110,9 @@ export const api = {
 
   setRegions: (regions: string[]): Promise<RegionsResponse> =>
     postJson("/api/regions", { regions }),
+
+  setRemoteAbroad: (remoteAbroad: boolean): Promise<RemoteAbroadResponse> =>
+    postJson("/api/remote-abroad", { remoteAbroad }),
 
   setConstraint: (id: string, status: "confirmed" | "rejected") =>
     postJson("/api/learning/constraint", { id, status }),

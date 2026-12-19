@@ -109,15 +109,22 @@ control is a flat chip row (Israel); with groups it is a searchable popover of
 config-labelled checkbox rows grouped by region, with per-group **Select all** /
 **Clear** actions and a global **Clear areas** action. Selected areas appear as
 removable full-name chips while the popover is closed; saved areas are area
-keys (US postal codes), and an older saved group key expands to its areas. Empty means everywhere;
-remote postings and postings with unknown locations are always included, while
-known postings outside the selected areas are dropped before the model
-(`outside-region`) to save tokens. An ambiguous city named without a state
+keys (US postal codes), and an older saved group key expands to its areas.
+Below the area picker, **Include remote roles outside my country and areas** is
+an unchecked opt-in saved in `profile.locations.remote_abroad_ok` via
+`/api/remote-abroad`; unchecked remote roles tied to another country or outside
+selected areas are hidden, checked they are included (including remote-deny
+regions). Remote roles with no location or marked Worldwide/Anywhere are always
+kept. Empty means everywhere; postings with unknown locations are always
+included, while known postings outside the selected areas (and remote roles
+outside the country/areas when the remote-abroad checkbox is unchecked) are
+dropped before the model (`outside-region` / `other-country`) to save tokens. An ambiguous city named without a state
 (for example `Portland` or `Aurora`) counts as unknown and is always kept. The
 US market and its state area picker remain owner-debug only. The match pane tells
 a visitor that adding a CV unlocks search, and that filters unlock once jobs
 are found; it promises matches rather than a button that cannot be pressed; the
-drop zone is the only action before a CV.
+drop zone is the only action before a CV. While a rerun replaces existing
+results, the filters stay usable and only the decision buttons lock.
 
 On a fresh install with a CV and no directory the page shows a compact
 **first-run screen** with the **Start setup and search** button and the

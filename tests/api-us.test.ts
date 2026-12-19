@@ -28,6 +28,7 @@ writeFileSync(
     "  allowed: []",
     "  regions: [northeast]",
     "  remote_ok: true",
+    "  remote_abroad_ok: false",
   ].join("\n"),
   "utf8",
 );
@@ -70,10 +71,11 @@ upsertJobs(db, [
   job("austin", "Platform Lead", { locations: ["Austin"] }),
   job("remote", "Remote Lead", { locations: ["Austin"], remote: true }),
   job("unknown", "US Lead", { locations: ["United States"] }),
+  job("emea", "EMEA Lead", { locations: ["Remote - EMEA"], remote: true }),
 ]);
 saveScores(
   db,
-  ["ny", "austin", "remote", "unknown"].map((jobId) => ({
+  ["ny", "austin", "remote", "unknown", "emea"].map((jobId) => ({
     jobId,
     track: "b",
     score: 80,
@@ -108,8 +110,10 @@ const json = (body: unknown) => ({
 test("US state regions validate, expand groups, filter jobs, and clear again", async () => {
   const initial = (await (await fetch(`${base}/api/state`)).json()) as {
     regions: string[];
+    remoteAbroad: boolean;
     market: { regions: string[]; groups: Record<string, string[]>; labels: Record<string, string> };
   };
+  assert.equal(initial.remoteAbroad, false, "remote abroad is off by default");
   assert.deepEqual(initial.regions, groupKeys("northeast"), "legacy region key expands");
   assert.deepEqual(initial.market.regions, regionKeys);
   assert.deepEqual(initial.market.groups, template.location_groups);
@@ -133,8 +137,8 @@ test("US state regions validate, expand groups, filter jobs, and clear again", a
     jobs: { id: string }[];
     total: number;
   };
-  assert.deepEqual(west.jobs.map((entry) => entry.id).sort(), ["remote", "unknown"]);
-  assert.equal(west.total, 2);
+  assert.deepEqual(west.jobs.map((entry) => entry.id).sort(), ["unknown"]);
+  assert.equal(west.total, 1);
 
   const south = await fetch(`${base}/api/regions`, json({ regions: ["south"] }));
   assert.deepEqual(await south.json(), { regions: groupKeys("south") });
@@ -155,5 +159,43 @@ test("US state regions validate, expand groups, filter jobs, and clear again", a
   const cleared = await fetch(`${base}/api/regions`, json({ regions: [] }));
   assert.deepEqual(await cleared.json(), { regions: [] });
   const all = (await (await fetch(`${base}/api/jobs?min=0`)).json()) as { total: number };
-  assert.equal(all.total, 4);
+  assert.equal(all.total, 4, "foreign remote stays hidden while remote-abroad is off");
+
+  const invalid = await fetch(`${base}/api/remote-abroad`, json({ remoteAbroad: "yes" }));
+  assert.equal(invalid.status, 400);
+  const enabled = await fetch(`${base}/api/remote-abroad`, json({ remoteAbroad: true }));
+  assert.equal(enabled.status, 200);
+  assert.deepEqual(await enabled.json(), { remoteAbroad: true });
+  const profileAfter = parse(readFileSync(join(dir, "profile.yaml"), "utf8")) as {
+    locations: { remote_abroad_ok: boolean };
+  };
+  assert.equal(profileAfter.locations.remote_abroad_ok, true);
+  const stateAfter = (await (await fetch(`${base}/api/state`)).json()) as {
+    remoteAbroad: boolean;
+  };
+  assert.equal(stateAfter.remoteAbroad, true);
+  const opened = (await (await fetch(`${base}/api/jobs?min=0`)).json()) as {
+    jobs: { id: string }[];
+    total: number;
+  };
+  assert.deepEqual(opened.jobs.map((entry) => entry.id).sort(), [
+    "austin",
+    "emea",
+    "ny",
+    "remote",
+    "unknown",
+  ]);
+  assert.equal(opened.total, 5);
+
+  await fetch(`${base}/api/regions`, json({ regions: ["west"] }));
+  const westOpen = (await (await fetch(`${base}/api/jobs?min=0`)).json()) as {
+    jobs: { id: string }[];
+  };
+  assert.deepEqual(westOpen.jobs.map((entry) => entry.id).sort(), ["emea", "remote", "unknown"]);
+
+  const disabled = await fetch(`${base}/api/remote-abroad`, json({ remoteAbroad: false }));
+  assert.deepEqual(await disabled.json(), { remoteAbroad: false });
+  await fetch(`${base}/api/regions`, json({ regions: [] }));
+  const closedAgain = (await (await fetch(`${base}/api/jobs?min=0`)).json()) as { total: number };
+  assert.equal(closedAgain.total, 4);
 });

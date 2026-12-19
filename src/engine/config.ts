@@ -37,6 +37,8 @@ export interface ProfileLocations {
   remote_ok: boolean;
   hybrid_ok: boolean;
   onsite_only_ok: boolean;
+  /** Include remote roles outside the selected country/areas (default off). */
+  remote_abroad_ok: boolean;
 }
 
 export interface Profile {
@@ -151,6 +153,8 @@ function normaliseLocations(raw: Partial<ProfileLocations> | undefined): Profile
     remote_ok: typeof raw?.remote_ok === "boolean" ? raw.remote_ok : true,
     hybrid_ok: typeof raw?.hybrid_ok === "boolean" ? raw.hybrid_ok : true,
     onsite_only_ok: typeof raw?.onsite_only_ok === "boolean" ? raw.onsite_only_ok : false,
+    remote_abroad_ok:
+      typeof raw?.remote_abroad_ok === "boolean" ? raw.remote_abroad_ok : false,
   };
 }
 

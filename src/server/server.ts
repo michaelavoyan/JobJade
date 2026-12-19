@@ -294,6 +294,7 @@ export function startServer(options: ServerOptions = {}) {
 
         let market: MarketSummary | null = null;
         let regions: string[] = [];
+        let remoteAbroad = false;
         let sources: { name: string; label: string }[] = [];
         try {
           const m = loadMarket();
@@ -306,18 +307,24 @@ export function startServer(options: ServerOptions = {}) {
             labels: m.location_labels ?? {},
           };
           try {
-            regions = selectedRegions(loadProfile(), m);
+            const profileLocations = loadProfile();
+            regions = selectedRegions(profileLocations, m);
+            remoteAbroad = Boolean(profileLocations.locations.remote_abroad_ok);
           } catch {
             regions = [];
+            remoteAbroad = false;
           }
           sources = enabledSources(m);
         } catch (error) {
           if (!configError) configError = (error as Error).message || String(error);
           market = null;
           try {
-            regions = loadProfile().locations.regions ?? [];
+            const profileLocations = loadProfile();
+            regions = profileLocations.locations.regions ?? [];
+            remoteAbroad = Boolean(profileLocations.locations.remote_abroad_ok);
           } catch {
             regions = [];
+            remoteAbroad = false;
           }
         }
 
@@ -329,6 +336,7 @@ export function startServer(options: ServerOptions = {}) {
           configError,
           market,
           regions,
+          remoteAbroad,
           interests: (() => {
             try {
               return loadProfile().interests ?? [];
@@ -524,6 +532,32 @@ export function startServer(options: ServerOptions = {}) {
         current.locations = { ...rawLocations, regions };
         writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
         json(res, 200, { regions });
+        return;
+      }
+
+      if (pathname === "/api/remote-abroad" && req.method === "POST") {
+        if (running) {
+          json(res, 409, { error: "a run is in progress" });
+          return;
+        }
+        const body = await readJsonBody(req);
+        if (typeof body.remoteAbroad !== "boolean") {
+          json(res, 400, { error: "remoteAbroad must be a boolean" });
+          return;
+        }
+        const target = profilePath();
+        if (!existsSync(target)) {
+          json(res, 400, { error: "add your CV first" });
+          return;
+        }
+        const current = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
+        const rawLocations =
+          current.locations && typeof current.locations === "object"
+            ? (current.locations as Record<string, unknown>)
+            : {};
+        current.locations = { ...rawLocations, remote_abroad_ok: body.remoteAbroad };
+        writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
+        json(res, 200, { remoteAbroad: body.remoteAbroad });
         return;
       }
 

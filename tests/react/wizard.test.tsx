@@ -292,6 +292,50 @@ test("a saved area is initially selected and areas hide when the market has none
   expect(center.getAttribute("aria-pressed")).toBe("true");
 });
 
+test("remote-abroad preference is an unchecked opt-in saved for the profile", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  const checkbox = (await screen.findByRole("checkbox", {
+    name: "Include remote roles outside my country and areas",
+  })) as HTMLInputElement;
+  expect(checkbox.checked).toBe(false);
+
+  fireEvent.click(checkbox);
+  await waitFor(() => expect(server.state.remoteAbroad).toBe(true));
+  expect(checkbox.checked).toBe(true);
+  expect(
+    server.calls.some(
+      (call) =>
+        call.url.includes("/api/remote-abroad") && call.body?.includes('"remoteAbroad":true'),
+    ),
+  ).toBe(true);
+
+  fireEvent.click(checkbox);
+  await waitFor(() => expect(server.state.remoteAbroad).toBe(false));
+  expect(checkbox.checked).toBe(false);
+});
+
+test("a saved remote-abroad preference loads checked", async () => {
+  fakeServer({ state: { remoteAbroad: true } });
+  renderWithClient(<App />);
+  const checkbox = (await screen.findByRole("checkbox", {
+    name: "Include remote roles outside my country and areas",
+  })) as HTMLInputElement;
+  expect(checkbox.checked).toBe(true);
+});
+
+test("a failed remote-abroad save rolls back and reports the error", async () => {
+  const server = fakeServer({ failRemoteAbroad: true });
+  renderWithClient(<App />);
+  const checkbox = (await screen.findByRole("checkbox", {
+    name: "Include remote roles outside my country and areas",
+  })) as HTMLInputElement;
+  fireEvent.click(checkbox);
+  expect(await screen.findByText("could not save remote preference")).toBeTruthy();
+  await waitFor(() => expect(checkbox.checked).toBe(false));
+  expect(server.state.remoteAbroad).toBe(false);
+});
+
 test("the US market shows a searchable grouped state picker", async () => {
   fakeServer({
     state: {
