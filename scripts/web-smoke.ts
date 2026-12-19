@@ -392,6 +392,15 @@ try {
     null,
     { timeout: 15_000 },
   );
+  // Wait for the worker to persist the selection before reloading.
+  await page.waitForFunction(
+    async () => {
+      const state = await fetch("/api/state").then((response) => response.json());
+      return state.regions?.includes("center");
+    },
+    null,
+    { timeout: 15_000 },
+  );
   await page.reload({ waitUntil: "domcontentloaded" });
   const centerAfterReload = page.getByRole("button", { name: "Center" });
   await centerAfterReload.waitFor({ state: "visible", timeout: 20_000 });
@@ -406,6 +415,121 @@ try {
     null,
     { timeout: 15_000 },
   );
+  await page.waitForFunction(
+    async () => {
+      const state = await fetch("/api/state").then((response) => response.json());
+      return Array.isArray(state.regions) && state.regions.length === 0;
+    },
+    null,
+    { timeout: 15_000 },
+  );
+
+  // US is owner-debug only; in the owner/Debug smoke build the searchable
+  // grouped state picker saves through the web-worker route and survives reload.
+  await page.locator("#market").click();
+  await page.getByRole("option", { name: /United States/ }).click();
+  await page.waitForFunction(
+    () => document.querySelector("#marketStatus")?.textContent?.includes("USD"),
+    null,
+    { timeout: 15_000 },
+  );
+  const regionTrigger = page.locator("#region-trigger");
+  await regionTrigger.waitFor({ state: "visible", timeout: 20_000 });
+  assert.match((await regionTrigger.textContent()) ?? "", /All areas/);
+  await regionTrigger.click();
+  const regionMenu = page.getByRole("dialog", { name: "Area" });
+  await regionMenu.waitFor({ state: "visible", timeout: 15_000 });
+  assert.equal(await regionMenu.getByRole("checkbox").count(), 51);
+  const regionSearch = regionMenu.getByRole("searchbox", { name: "Search areas" });
+  await regionSearch.fill("cal");
+  await page.waitForFunction(
+    () => document.querySelectorAll('#region-menu input[type="checkbox"]').length === 1,
+    null,
+    { timeout: 15_000 },
+  );
+  assert.equal(await regionMenu.getByRole("checkbox", { name: "California", exact: true }).count(), 1);
+  await regionSearch.fill("");
+  await page.waitForFunction(
+    () => document.querySelectorAll('#region-menu input[type="checkbox"]').length === 51,
+    null,
+    { timeout: 15_000 },
+  );
+  await regionMenu.getByRole("checkbox", { name: "California", exact: true }).click();
+  await page.waitForFunction(
+    async () => {
+      const state = await fetch("/api/state").then((response) => response.json());
+      return state.regions?.length === 1 && state.regions[0] === "ca";
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  await page.getByRole("button", { name: "Remove California", exact: true }).waitFor({
+    state: "visible",
+    timeout: 15_000,
+  });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.querySelector("#region-menu") === null, null, {
+    timeout: 15_000,
+  });
+  assert.match((await regionTrigger.textContent()) ?? "", /1 area selected/);
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll(".region-selected-chip")].some((chip) =>
+        chip.textContent?.includes("California"),
+      ),
+    null,
+    { timeout: 15_000 },
+  );
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const triggerAfterReload = page.locator("#region-trigger");
+  await triggerAfterReload.waitFor({ state: "visible", timeout: 20_000 });
+  await page.waitForFunction(
+    () =>
+      document.querySelector("#region-trigger")?.textContent?.includes("1 area selected") &&
+      [...document.querySelectorAll(".region-selected-chip")].some((chip) =>
+        chip.textContent?.includes("California"),
+      ),
+    null,
+    { timeout: 15_000 },
+  );
+  await triggerAfterReload.click();
+  const menuAfterReload = page.getByRole("dialog", { name: "Area" });
+  await menuAfterReload.waitFor({ state: "visible", timeout: 15_000 });
+  await menuAfterReload.getByRole("button", { name: "Select all West", exact: true }).click();
+  await page.waitForFunction(
+    async () => {
+      const state = await fetch("/api/state").then((response) => response.json());
+      return state.regions?.length === 13 && state.regions.includes("ca") && state.regions.includes("wy");
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  await menuAfterReload.getByRole("button", { name: "Clear West", exact: true }).click();
+  await page.waitForFunction(
+    async () => {
+      const state = await fetch("/api/state").then((response) => response.json());
+      return Array.isArray(state.regions) && state.regions.length === 0;
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  await page.waitForFunction(() => document.querySelectorAll(".region-selected-chip").length === 0, null, {
+    timeout: 15_000,
+  });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.querySelector("#region-menu") === null, null, {
+    timeout: 15_000,
+  });
+
+  // Switch back to Israel for the scoring flow below.
+  await page.locator("#market").click();
+  await page.getByRole("option", { name: /^Israel/ }).click();
+  await page.waitForFunction(
+    () => document.querySelector("#marketStatus")?.textContent?.includes("ILS"),
+    null,
+    { timeout: 15_000 },
+  );
+  await page.getByRole("group", { name: "Area" }).waitFor({ state: "visible", timeout: 20_000 });
 
   // The site now requires a company list before Find jobs. Seed one board the
   // way the old import did, then reload so the state sees it.
@@ -563,7 +687,7 @@ try {
   await mobileContext.close();
 
   if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);
-  console.log("web: settings, CV, field, run, stop, decision, reload and reset are green");
+  console.log("web: settings, CV, area filter, field, run, stop, decision, reload and reset are green");
 } finally {
   await browser.close();
   server.kill("SIGTERM");

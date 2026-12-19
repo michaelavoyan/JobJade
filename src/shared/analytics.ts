@@ -17,6 +17,7 @@ export const ANALYTICS_EVENTS = [
   "first_match_ready",
   "early_search_clicked",
   "worker_boot_failed",
+  "area_filter_used",
 ] as const;
 
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
@@ -27,7 +28,7 @@ export type AnalyticsLocale = (typeof ANALYTICS_LOCALES)[number];
 export const ANALYTICS_MODES = ["owner", "byok"] as const;
 export type AnalyticsMode = (typeof ANALYTICS_MODES)[number];
 
-export const ANALYTICS_RESULTS = ["ok", "error", "cancelled"] as const;
+export const ANALYTICS_RESULTS = ["ok", "error", "cancelled", "selected", "cleared"] as const;
 export type AnalyticsResult = (typeof ANALYTICS_RESULTS)[number];
 
 export interface AnalyticsPayload {

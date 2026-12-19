@@ -1,10 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "yaml";
 import {
   jobMatchesRegions,
   marketRegionKeys,
   selectedRegions,
 } from "../src/engine/filter/location.ts";
+import { templatesDir } from "../src/engine/util.ts";
 import type { Market, Profile } from "../src/engine/config.ts";
 
 const market = {
@@ -15,8 +19,19 @@ const market = {
   },
 } as unknown as Market;
 
+const usMarket = parse(
+  readFileSync(join(templatesDir(), "market.us.yaml"), "utf8"),
+) as unknown as Market;
+const ilMarket = parse(
+  readFileSync(join(templatesDir(), "market.il.yaml"), "utf8"),
+) as unknown as Market;
+
 const profile = (regions: string[]) =>
   ({ locations: { allowed: [], regions, remote_ok: true, hybrid_ok: true, onsite_only_ok: false } }) as unknown as Profile;
+
+const job = (locations: string[], remote = false) => ({ locations, remote });
+const matches = (active: Market, locations: string[], regions: string[]) =>
+  jobMatchesRegions(job(locations), regions, active);
 
 test("region keys and selected regions drop unknown selections", () => {
   assert.deepEqual(marketRegionKeys(market), ["center", "north", "south"]);
@@ -29,14 +44,72 @@ test("region keys and selected regions drop unknown selections", () => {
 });
 
 test("jobMatchesRegions keeps remote and unknown locations and drops known outside areas", () => {
-  const job = (locations: string[], remote = false) => ({ locations, remote });
-  assert.equal(jobMatchesRegions(job(["Haifa"]), [], market), true);
-  assert.equal(jobMatchesRegions(job(["Haifa"]), ["center"], market), false);
-  assert.equal(jobMatchesRegions(job(["Haifa"]), ["north"], market), true);
-  assert.equal(jobMatchesRegions(job(["Tel Aviv-Yafo, Israel"]), ["center"], market), true);
+  assert.equal(matches(market, ["Haifa"], []), true);
+  assert.equal(matches(market, ["Haifa"], ["center"]), false);
+  assert.equal(matches(market, ["Haifa"], ["north"]), true);
+  assert.equal(matches(market, ["Tel Aviv-Yafo, Israel"], ["center"]), true);
   assert.equal(jobMatchesRegions(job(["Haifa"], true), ["center"], market), true);
-  assert.equal(jobMatchesRegions(job([]), ["center"], market), true);
-  assert.equal(jobMatchesRegions(job(["Israel"]), ["center"], market), true);
-  assert.equal(jobMatchesRegions(job(["Unknown Town"]), ["center"], market), true);
-  assert.equal(jobMatchesRegions(job(["Haifa", "Tel Aviv"]), ["center"], market), true);
+  assert.equal(matches(market, [], ["center"]), true);
+  assert.equal(matches(market, ["Israel"], ["center"]), true);
+  assert.equal(matches(market, ["Unknown Town"], ["center"]), true);
+  assert.equal(matches(market, ["Haifa", "Tel Aviv"], ["center"]), true);
+});
+
+test("region matching uses whole words and longer phrases, not substrings", () => {
+  assert.equal(matches(ilMarket, ["Tirat Carmel"], ["center"]), false);
+  assert.equal(matches(ilMarket, ["Tirat Carmel"], ["north"]), true);
+  assert.equal(matches(usMarket, ["Little Rock, Arkansas"], ["ks"]), false);
+  assert.equal(matches(usMarket, ["Little Rock, Arkansas"], ["ar"]), true);
+  assert.equal(matches(usMarket, ["Washington, DC"], ["wa"]), false);
+  assert.equal(matches(usMarket, ["Washington, DC"], ["dc"]), true);
+  assert.equal(matches(usMarket, ["Washington DC"], ["wa"]), false);
+  assert.equal(matches(usMarket, ["Washington DC"], ["dc"]), true);
+});
+
+test("an explicit state resolves an ambiguous city; a bare ambiguous city is unknown", () => {
+  assert.equal(matches(usMarket, ["Portland, Maine"], ["or"]), false);
+  assert.equal(matches(usMarket, ["Portland, Maine"], ["me"]), true);
+  assert.equal(matches(usMarket, ["Columbus, Georgia"], ["oh"]), false);
+  assert.equal(matches(usMarket, ["Columbus, Georgia"], ["ga"]), true);
+  assert.equal(matches(usMarket, ["Aurora, Illinois"], ["co"]), false);
+  assert.equal(matches(usMarket, ["Aurora, Illinois"], ["il"]), true);
+  assert.equal(matches(usMarket, ["Kansas City, Kansas"], ["ks"]), true);
+  assert.equal(matches(usMarket, ["Kansas City, Kansas"], ["mo"]), false);
+  assert.equal(matches(usMarket, ["Kansas City, Missouri"], ["mo"]), true);
+  assert.equal(matches(usMarket, ["Kansas City, Missouri"], ["ks"]), false);
+  for (const city of ["Portland", "Aurora", "Columbus", "Rochester", "Kansas City"]) {
+    for (const state of ["ca", "il", "ny", "tx"]) {
+      assert.equal(matches(usMarket, [city], [state]), true, `${city} stays unknown for ${state}`);
+    }
+  }
+});
+
+test("city aliases resolve into their canonical city area", () => {
+  assert.equal(matches(usMarket, ["NYC"], ["ny"]), true);
+  assert.equal(matches(usMarket, ["NYC"], ["ca"]), false);
+  assert.equal(matches(usMarket, ["Raleigh, NC"], ["nc"]), true);
+  assert.equal(matches(usMarket, ["Raleigh, NC"], ["il"]), false);
+  assert.equal(matches(usMarket, ["SF Bay Area"], ["ca"]), true);
+  assert.equal(matches(usMarket, ["SF Bay Area"], ["tx"]), false);
+  assert.equal(matches(usMarket, ["Austin, TX"], ["ny"]), false);
+  assert.equal(matches(usMarket, ["Austin, TX"], ["tx"]), true);
+});
+
+test("saved Census group keys expand to their state keys", () => {
+  const grouped = {
+    location_regions: {
+      ca: ["California"],
+      ny: ["New York"],
+      tx: ["Texas"],
+    },
+    location_groups: {
+      west: ["ca"],
+      northeast: ["ny"],
+      south: ["tx"],
+    },
+  } as unknown as Market;
+  assert.deepEqual(selectedRegions(profile(["west"]), grouped), ["ca"]);
+  assert.deepEqual(selectedRegions(profile(["west", "tx", "west"]), grouped), ["ca", "tx"]);
+  assert.deepEqual(selectedRegions(profile(["northeast", "ca"]), grouped), ["ny", "ca"]);
+  assert.deepEqual(selectedRegions(profile(["bogus"]), grouped), []);
 });

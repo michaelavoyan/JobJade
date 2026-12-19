@@ -243,6 +243,12 @@ location_regions:
     - "Beit Shemesh"
     - "Modi'in-Maccabim-Re'ut"
 
+location_labels:
+  center: "Center"
+  north: "North"
+  south: "South"
+  jerusalem: "Jerusalem"
+
 # A remote posting restricted to one of these regions is not remote for a
 # candidate in this market. "Worldwide" / "anywhere" overrides the list.
 remote_deny_regions:

@@ -100,7 +100,14 @@ function sourceHasLiteral(source: string, key: string): boolean {
 }
 
 test("dictionary keys are all used in the UI and literal t() keys are all translated", () => {
-  const source = sourceFiles(join(ROOT, "src")).map((file) => readFileSync(file, "utf8")).join("\n");
+  const source = [
+    ...sourceFiles(join(ROOT, "src")),
+    ...readdirSync(join(ROOT, "templates"))
+      .filter((file) => file.endsWith(".yaml"))
+      .map((file) => join(ROOT, "templates", file)),
+  ]
+    .map((file) => readFileSync(file, "utf8"))
+    .join("\n");
   for (const [lang, dictionary] of DICTIONARIES) {
     for (const key of Object.keys(dictionary)) {
       assert.ok(sourceHasLiteral(source, key), `${lang} dictionary has unused key: ${JSON.stringify(key)}`);
@@ -135,7 +142,19 @@ test("dynamic labels and legal copy are translated in every supported language",
     "Finding more companies hiring for your roles",
     "month", "year", "hour", "day",
     "Area", "Center", "North", "South", "Jerusalem",
-    "Northeast", "Midwest", "West", "could not save regions",
+    "Northeast", "Midwest", "West", "Select all", "Clear",
+    "Select all {group}", "Clear {group}", "All areas",
+    "{count} area selected", "{count} areas selected", "Search areas",
+    "No matching areas", "Clear areas", "Remove {area}", "could not save regions",
+    "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado",
+    "Connecticut", "Delaware", "District of Columbia", "Florida", "Georgia",
+    "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky",
+    "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota",
+    "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada", "New Hampshire",
+    "New Jersey", "New Mexico", "New York", "North Carolina", "North Dakota",
+    "Ohio", "Oklahoma", "Oregon", "Pennsylvania", "Rhode Island",
+    "South Carolina", "South Dakota", "Tennessee", "Texas", "Utah", "Vermont",
+    "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming",
     "No area selected means everywhere. Remote and unknown locations are always included.",
     "{count} posting", "{count} postings",
     "{count} company in the directory", "{count} companies in the directory",

@@ -67,6 +67,7 @@ control.
   - `first_match_ready` — first scored batch arrives during a run
   - `early_search_clicked` — user chooses to search discovered companies early
   - `worker_boot_failed` — local web worker emits an error
+  - `area_filter_used` — area chips are saved (`selected`) or cleared (`cleared`); no area value is sent
 - Cloudflare Web Analytics can provide cookieless Core Web Vitals/RUM when
   `ANALYTICS_TOKEN` is configured; no separate RUM SDK is used.
 

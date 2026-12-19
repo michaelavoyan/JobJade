@@ -6,7 +6,20 @@ import type {
   Stage,
   StateResponse,
 } from "../../src/shared/api.ts";
-import { stateFixture } from "./helpers.tsx";
+import { IL_LABELS, stateFixture, US_LABELS } from "./helpers.tsx";
+
+export const US_GROUPS: Record<string, string[]> = {
+  northeast: ["ct", "me", "ma", "nh", "nj", "ny", "pa", "ri", "vt"],
+  midwest: ["il", "in", "ia", "ks", "mi", "mn", "mo", "ne", "nd", "oh", "sd", "wi"],
+  south: ["al", "ar", "de", "dc", "fl", "ga", "ky", "la", "md", "ms", "nc", "ok", "sc", "tn", "tx", "va", "wv"],
+  west: ["ak", "az", "ca", "co", "hi", "id", "mt", "nv", "nm", "or", "ut", "wa", "wy"],
+};
+export const US_REGIONS = [
+  "al", "ak", "az", "ar", "ca", "co", "ct", "de", "dc", "fl", "ga", "hi", "id",
+  "il", "in", "ia", "ks", "ky", "la", "me", "md", "ma", "mi", "mn", "ms", "mo",
+  "mt", "ne", "nv", "nh", "nj", "nm", "ny", "nc", "nd", "oh", "ok", "or", "pa",
+  "ri", "sc", "sd", "tn", "tx", "ut", "vt", "va", "wa", "wv", "wi", "wy",
+];
 
 export const jobFixture: ScoredJob = {
   id: "abc123",
@@ -42,6 +55,7 @@ interface Options {
   failJobs?: boolean;
   failFeedback?: boolean;
   failCv?: boolean;
+  failRegions?: boolean;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -91,6 +105,7 @@ export function fakeServer(options: Options = {}) {
     failJobs: options.failJobs ?? false,
     failFeedback: options.failFeedback ?? false,
     failCv: options.failCv ?? false,
+    failRegions: options.failRegions ?? false,
     cvGate: null as Promise<void> | null,
     sharedBoards: options.sharedBoards ?? [],
     calls: [] as Call[],
@@ -213,14 +228,33 @@ export function fakeServer(options: Options = {}) {
             country: market.toUpperCase(),
             currency,
             period: market === "us" ? "year" : "month",
-            regions: market === "il" ? ["center", "north", "south", "jerusalem"] : [],
+            regions:
+              market === "il"
+                ? ["center", "north", "south", "jerusalem"]
+                : market === "us"
+                  ? US_REGIONS
+                  : [],
+            groups: market === "us" ? US_GROUPS : {},
+            labels: market === "il" ? IL_LABELS : market === "us" ? US_LABELS : {},
           },
         };
         return json({ market: server.state.market });
       }
 
       if (url.includes("/api/regions")) {
-        const regions = (bodyOf(init).regions ?? []) as string[];
+        if (server.failRegions) return json({ error: "could not save regions" }, 500);
+        const allowed = new Set(server.state.market?.regions ?? []);
+        const groups = server.state.market?.groups ?? {};
+        const wanted = (bodyOf(init).regions ?? []) as string[];
+        const regions: string[] = [];
+        for (const key of wanted) {
+          if (allowed.has(key) && !regions.includes(key)) regions.push(key);
+          else if (!allowed.has(key)) {
+            for (const child of groups[key] ?? []) {
+              if (allowed.has(child) && !regions.includes(child)) regions.push(child);
+            }
+          }
+        }
         server.state = { ...server.state, regions };
         return json({ regions });
       }

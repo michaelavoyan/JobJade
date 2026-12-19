@@ -40,7 +40,11 @@ import {
 } from "../engine/config.ts";
 import { loadPlan, plannedProfile } from "../engine/plan.ts";
 import { enabledSources } from "../engine/ingest/index.ts";
-import { marketEligibility } from "../engine/filter/location.ts";
+import {
+  marketEligibility,
+  selectedRegionKeys,
+  selectedRegions,
+} from "../engine/filter/location.ts";
 import type {
   JobsResponse,
   MarketSummary,
@@ -289,6 +293,7 @@ export function startServer(options: ServerOptions = {}) {
         }
 
         let market: MarketSummary | null = null;
+        let regions: string[] = [];
         let sources: { name: string; label: string }[] = [];
         try {
           const m = loadMarket();
@@ -297,11 +302,23 @@ export function startServer(options: ServerOptions = {}) {
             currency: m.currency,
             period: m.comp_period,
             regions: Object.keys(m.location_regions ?? {}),
+            groups: m.location_groups ?? {},
+            labels: m.location_labels ?? {},
           };
+          try {
+            regions = selectedRegions(loadProfile(), m);
+          } catch {
+            regions = [];
+          }
           sources = enabledSources(m);
         } catch (error) {
           if (!configError) configError = (error as Error).message || String(error);
           market = null;
+          try {
+            regions = loadProfile().locations.regions ?? [];
+          } catch {
+            regions = [];
+          }
         }
 
         const payload = {
@@ -311,13 +328,7 @@ export function startServer(options: ServerOptions = {}) {
           profileError,
           configError,
           market,
-          regions: (() => {
-            try {
-              return loadProfile().locations.regions ?? [];
-            } catch {
-              return [];
-            }
-          })(),
+          regions,
           interests: (() => {
             try {
               return loadProfile().interests ?? [];
@@ -496,11 +507,10 @@ export function startServer(options: ServerOptions = {}) {
           return;
         }
         const body = await readJsonBody(req);
-        const allowed = Object.keys(loadMarket().location_regions ?? {});
-        const wanted = new Set(
-          (Array.isArray(body.regions) ? body.regions : []).map((value) => String(value)),
+        const regions = selectedRegionKeys(
+          Array.isArray(body.regions) ? body.regions : [],
+          loadMarket(),
         );
-        const regions = allowed.filter((key) => wanted.has(key));
         const target = profilePath();
         if (!existsSync(target)) {
           json(res, 400, { error: "add your CV first" });

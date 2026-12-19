@@ -139,7 +139,90 @@ test("an older market.yaml without location_regions inherits the template areas"
       "south",
       "jerusalem",
     ]);
+    assert.deepEqual(market.location_groups, {});
     assert.ok(market.location_regions?.center.includes("Tel Aviv"));
+    assert.deepEqual(market.location_labels, {
+      center: "Center",
+      north: "North",
+      south: "South",
+      jerusalem: "Jerusalem",
+    });
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an older US market.yaml with Census region keys migrates to state areas", () => {
+  const before = configDir();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-old-us-market-"));
+  try {
+    writeFileSync(
+      join(dir, "market.yaml"),
+      [
+        "country: US",
+        "currency: USD",
+        "comp_period: year",
+        "country_names: [United States]",
+        "currency_markers: { USD: ['$'] }",
+        "sources: {}",
+        "clearance_patterns: []",
+        "exclude_title_patterns: []",
+        "city_aliases: { \"Portland\": \"Portland\" }",
+        "location_regions: { northeast: [\"Maine\"], midwest: [\"Kansas\"], south: [\"Texas\"], west: [\"Oregon\"] }",
+        "remote_deny_regions: []",
+      ].join("\n"),
+      "utf8",
+    );
+    setConfigDir(dir);
+    const market = loadMarket();
+    assert.deepEqual(Object.keys(market.location_groups ?? {}), [
+      "northeast",
+      "midwest",
+      "south",
+      "west",
+    ]);
+    assert.equal(Object.keys(market.location_regions ?? {}).length, 51);
+    assert.ok(market.location_regions?.ca.includes("California"));
+    assert.ok(market.location_groups?.northeast.includes("me"));
+    assert.ok(market.location_ambiguous?.includes("Portland"));
+    assert.ok(market.location_ambiguous?.includes("Kansas City"));
+    assert.equal(market.location_labels?.ca, "California");
+    assert.equal(market.location_labels?.northeast, "Northeast");
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a custom US state area config keeps its keys and inherits filtered groups", () => {
+  const before = configDir();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-custom-us-market-"));
+  try {
+    writeFileSync(
+      join(dir, "market.yaml"),
+      [
+        "country: US",
+        "currency: USD",
+        "comp_period: year",
+        "country_names: [United States]",
+        "currency_markers: { USD: ['$'] }",
+        "sources: {}",
+        "clearance_patterns: []",
+        "exclude_title_patterns: []",
+        "city_aliases: { \"Austin\": \"Austin\" }",
+        "location_regions: { ca: [\"California\"], tx: [\"Austin\"] }",
+        "remote_deny_regions: []",
+      ].join("\n"),
+      "utf8",
+    );
+    setConfigDir(dir);
+    const market = loadMarket();
+    assert.deepEqual(market.location_regions, { ca: ["California"], tx: ["Austin"] });
+    assert.deepEqual(market.location_groups, { south: ["tx"], west: ["ca"] });
+    assert.ok(market.location_ambiguous?.includes("Portland"));
+    assert.equal(market.location_labels?.ca, "California");
+    assert.equal(market.location_labels?.tx, "Texas");
   } finally {
     setConfigDir(before);
     rmSync(dir, { recursive: true, force: true });
@@ -349,8 +432,10 @@ test("the Israel market maps every city alias into a configured area", () => {
   const il = template("market.il.yaml") as {
     city_aliases: Record<string, string>;
     location_regions: Record<string, string[]>;
+    location_labels: Record<string, string>;
   };
   assert.deepEqual(Object.keys(il.location_regions), ["center", "north", "south", "jerusalem"]);
+  assert.deepEqual(Object.keys(il.location_labels).sort(), Object.keys(il.location_regions).sort());
   const cities = new Set(Object.values(il.city_aliases));
   const assigned = Object.values(il.location_regions).flat();
   assert.equal(new Set(assigned).size, assigned.length, "no city is in two areas");
@@ -358,34 +443,60 @@ test("the Israel market maps every city alias into a configured area", () => {
   for (const city of assigned) assert.ok(cities.has(city), `${city} is a configured city alias`);
 });
 
-test("the US market maps every state and city alias into a Census area", () => {
+test("the US market maps every state and city alias into a state under a Census group", () => {
   const us = template("market.us.yaml") as {
     region_names: string[];
     city_aliases: Record<string, string>;
     location_regions: Record<string, string[]>;
+    location_groups: Record<string, string[]>;
+    location_labels: Record<string, string>;
+    location_ambiguous: string[];
   };
-  assert.deepEqual(Object.keys(us.location_regions), [
+  assert.deepEqual(Object.keys(us.location_groups), [
     "northeast",
     "midwest",
     "south",
     "west",
   ]);
+  const stateKeys = Object.keys(us.location_regions);
+  const labelled = [...stateKeys, ...Object.keys(us.location_groups)].sort();
+  assert.deepEqual(Object.keys(us.location_labels).sort(), labelled);
+  assert.equal(us.location_labels.ca, "California");
+  assert.equal(us.location_labels.west, "West");
+  assert.equal(stateKeys.length, 51, "50 states and DC are area keys");
+  const grouped = Object.values(us.location_groups).flat();
+  assert.equal(grouped.length, stateKeys.length);
+  assert.deepEqual([...grouped].sort(), [...stateKeys].sort());
+  for (const group of Object.values(us.location_groups)) assert.equal(new Set(group).size, group.length);
+
   const assigned = Object.values(us.location_regions).flat();
   const counts = new Map<string, number>();
   for (const place of assigned) counts.set(place, (counts.get(place) ?? 0) + 1);
-  for (const [place, count] of counts) assert.equal(count, 1, `${place} appears in one area`);
   assert.equal(us.region_names.length, 51, "50 states and DC are configured");
   for (const state of us.region_names) {
-    assert.ok(counts.has(state), `${state} is assigned to a region`);
+    assert.equal(counts.get(state), 1, `${state} is assigned to one state area`);
   }
   const cities = new Set(Object.values(us.city_aliases));
   cities.delete("Remote");
   cities.delete("Hybrid");
-  for (const city of cities) assert.ok(counts.has(city), `${city} is assigned to a region`);
+  for (const city of cities) {
+    if (city === "New York") continue; // the state name and city canonical share one term
+    assert.equal(counts.get(city), 1, `${city} is assigned to one state area`);
+  }
+  assert.equal(counts.get("New York"), 1);
   for (const place of assigned) {
     assert.ok(
       us.region_names.includes(place) || cities.has(place),
       `${place} is a configured state or city`,
     );
   }
+  for (const code of stateKeys) {
+    assert.match(code, /^[a-z]{2}$/, `${code} is a postal-code state key`);
+  }
+  assert.ok(us.location_ambiguous.includes("Portland"), "ambiguous cities are declared");
+  assert.ok(us.location_ambiguous.includes("Kansas City"), "Kansas City is declared ambiguous");
+  for (const place of us.location_ambiguous) {
+    assert.ok(counts.has(place), `${place} is a mapped state or city`);
+  }
+  assert.deepEqual(Object.keys(template("market.il.yaml")).includes("location_ambiguous"), false);
 });

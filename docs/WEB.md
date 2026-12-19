@@ -101,11 +101,20 @@ work, find companies from the nightly directory, then search, score and choose.
 there is nothing to decide. The field and the roles come from the CV; the
 country starts at the site's default and is the visitor's to change. Where a
 market defines `location_regions` (Israel: Center, North, South, Jerusalem;
-US: Northeast, Midwest, South, West), **Where** also shows multi-select **Area**
-chips. Empty means everywhere;
+US: 50 states and DC grouped by Census region into Northeast, Midwest, South
+and West), **Where** also shows multi-select **Area** controls. Labels and
+groupings come from the market config (`location_labels`, `location_groups`),
+so any country reuses the same UI without code changes. Without groups the
+control is a flat chip row (Israel); with groups it is a searchable popover of
+config-labelled checkbox rows grouped by region, with per-group **Select all** /
+**Clear** actions and a global **Clear areas** action. Selected areas appear as
+removable full-name chips while the popover is closed; saved areas are area
+keys (US postal codes), and an older saved group key expands to its areas. Empty means everywhere;
 remote postings and postings with unknown locations are always included, while
 known postings outside the selected areas are dropped before the model
-(`outside-region`) to save tokens. The match pane tells a visitor that adding a
+(`outside-region`) to save tokens. An ambiguous city named without a state
+(for example `Portland` or `Aurora`) counts as unknown and is always kept. The
+US market and its state area picker remain owner-debug only. The match pane tells a visitor that adding a
 CV unlocks search and filters, and promises matches rather than a button that
 cannot be pressed; the drop zone is the only action before a CV.
 

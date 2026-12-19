@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import App from "../../src/ui/App.tsx";
-import { renderWithClient } from "./helpers.tsx";
-import { fakeServer } from "./server.ts";
+import { renderWithClient, US_LABELS } from "./helpers.tsx";
+import { fakeServer, US_GROUPS, US_REGIONS } from "./server.ts";
 import { useRunStore } from "../../src/ui/state/run.ts";
 
 test("the CV panel greets the person by name and shows the CV file name", async () => {
@@ -292,31 +292,195 @@ test("a saved area is initially selected and areas hide when the market has none
   expect(center.getAttribute("aria-pressed")).toBe("true");
 });
 
-test("the US market shows Census area chips", async () => {
+test("the US market shows a searchable grouped state picker", async () => {
   fakeServer({
     state: {
       market: {
         country: "US",
         currency: "USD",
         period: "year",
-        regions: ["northeast", "midwest", "south", "west"],
+        regions: US_REGIONS,
+        groups: US_GROUPS,
+        labels: US_LABELS,
       },
     },
   });
   renderWithClient(<App />);
-  const group = await screen.findByRole("group", { name: "Area" });
-  expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual([
+  const trigger = await screen.findByRole("button", { name: /All areas/ });
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("dialog", { name: "Area" })).toBeNull();
+  fireEvent.click(trigger);
+  const dialog = await screen.findByRole("dialog", { name: "Area" });
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  const search = within(dialog).getByRole("searchbox", { name: "Search areas" });
+  expect(document.activeElement).toBe(search);
+  expect(within(dialog).getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual([
     "Northeast",
     "Midwest",
     "South",
     "West",
   ]);
+  expect(within(dialog).getAllByRole("checkbox")).toHaveLength(51);
+  expect(within(dialog).getByRole("checkbox", { name: "California" })).toBeTruthy();
+  expect(within(dialog).getByRole("checkbox", { name: "District of Columbia" })).toBeTruthy();
+  expect(within(dialog).getByRole("checkbox", { name: "Wyoming" })).toBeTruthy();
+  expect(within(dialog).getByText("CA", { selector: ".region-option-code" })).toBeTruthy();
+  expect(within(dialog).queryByRole("button", { name: "Clear areas" })).toBeNull();
+
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Area" })).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+});
+
+test("search filters states by name or code and confines group actions to matches", async () => {
+  const server = fakeServer({
+    state: {
+      market: {
+        country: "US",
+        currency: "USD",
+        period: "year",
+        regions: US_REGIONS,
+        groups: US_GROUPS,
+        labels: US_LABELS,
+      },
+    },
+  });
+  renderWithClient(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /All areas/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Area" });
+  const search = within(dialog).getByRole("searchbox", { name: "Search areas" });
+
+  fireEvent.change(search, { target: { value: "cal" } });
+  expect(within(dialog).getAllByRole("checkbox")).toHaveLength(1);
+  expect(within(dialog).getByRole("checkbox", { name: "California" })).toBeTruthy();
+  expect(within(dialog).getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual([
+    "West",
+  ]);
+
+  fireEvent.change(search, { target: { value: "tx" } });
+  expect(within(dialog).getAllByRole("checkbox")).toHaveLength(1);
+  expect(within(dialog).getByRole("checkbox", { name: "Texas" })).toBeTruthy();
+
+  fireEvent.change(search, { target: { value: "zzz" } });
+  expect(within(dialog).queryAllByRole("checkbox")).toHaveLength(0);
+  expect(within(dialog).getByText("No matching areas")).toBeTruthy();
+
+  fireEvent.change(search, { target: { value: "cal" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Select all West" }));
+  await waitFor(() => expect(server.state.regions).toEqual(["ca"]));
+  fireEvent.change(search, { target: { value: "" } });
+  expect(within(dialog).getAllByRole("checkbox")).toHaveLength(51);
+});
+
+test("checkbox, group actions and Clear areas update state keys and chips", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  fireEvent.click(await screen.findByLabelText("Country"));
+  fireEvent.click(screen.getByRole("option", { name: /United States/ }));
+  await waitFor(() => expect(screen.getByText("USD · salaries per year")).toBeTruthy());
+  const trigger = await screen.findByRole("button", { name: /All areas/ });
+  fireEvent.click(trigger);
+  const dialog = await screen.findByRole("dialog", { name: "Area" });
+
+  const california = within(dialog).getByRole("checkbox", { name: "California" });
+  fireEvent.click(california);
+  await waitFor(() => expect(server.state.regions).toEqual(["ca"]));
+  expect((california as HTMLInputElement).checked).toBe(true);
+  expect(screen.getByRole("button", { name: "Remove California" })).toBeTruthy();
+  expect(within(dialog).getByRole("button", { name: "Clear areas" })).toBeTruthy();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Select all West" }));
+  await waitFor(() => expect(server.state.regions).toHaveLength(13));
+  expect((within(dialog).getByRole("checkbox", { name: "Wyoming" }) as HTMLInputElement).checked).toBe(
+    true,
+  );
+  expect(within(dialog).getByRole("button", { name: "Clear West" })).toBeTruthy();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Clear West" }));
+  await waitFor(() => expect(server.state.regions).toEqual([]));
+  expect(screen.queryByRole("button", { name: "Remove California" })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Clear areas" })).toBeNull();
+
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Texas" }));
+  await waitFor(() => expect(server.state.regions).toEqual(["tx"]));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Clear areas" }));
+  await waitFor(() => expect(server.state.regions).toEqual([]));
+  expect(screen.queryByRole("button", { name: "Remove Texas" })).toBeNull();
+});
+
+test("saved states show full-name summary and removable chips while closed", async () => {
+  const server = fakeServer({
+    state: {
+      market: {
+        country: "US",
+        currency: "USD",
+        period: "year",
+        regions: US_REGIONS,
+        groups: US_GROUPS,
+        labels: US_LABELS,
+      },
+      regions: ["ca"],
+    },
+  });
+  renderWithClient(<App />);
+  const trigger = await screen.findByRole("button", { name: /1 area selected/ });
+  expect(screen.queryByRole("dialog", { name: "Area" })).toBeNull();
+  expect(screen.getByText("California", { selector: ".region-selected-chip span" })).toBeTruthy();
+  const remove = screen.getByRole("button", { name: "Remove California" });
+  expect(remove.getAttribute("title")).toBe("Remove");
+  fireEvent.click(remove);
+  await waitFor(() => expect(server.state.regions).toEqual([]));
+  expect(screen.queryByRole("button", { name: "Remove California" })).toBeNull();
+  expect(screen.getByRole("button", { name: /All areas/ })).toBeTruthy();
+});
+
+test("a new country reuses the grouped area picker from config labels alone", async () => {
+  const server = fakeServer({
+    state: {
+      market: {
+        country: "CA",
+        currency: "CAD",
+        period: "year",
+        regions: ["on", "qc", "bc"],
+        groups: { east: ["on", "qc"], west: ["bc"] },
+        labels: {
+          east: "Eastern provinces",
+          west: "Western provinces",
+          on: "Ontario",
+          qc: "Quebec",
+          bc: "British Columbia",
+        },
+      },
+      regions: [],
+    },
+  });
+  renderWithClient(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /All areas/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Area" });
+  expect(within(dialog).getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual([
+    "Eastern provinces",
+    "Western provinces",
+  ]);
+  expect(within(dialog).getAllByRole("checkbox")).toHaveLength(3);
+  expect(within(dialog).getByRole("checkbox", { name: "Ontario" })).toBeTruthy();
+  fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search areas" }), {
+    target: { value: "brit" },
+  });
+  expect(within(dialog).getAllByRole("checkbox")).toHaveLength(1);
+  expect(within(dialog).getByRole("checkbox", { name: "British Columbia" })).toBeTruthy();
+  fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search areas" }), {
+    target: { value: "" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Select all Eastern provinces" }));
+  await waitFor(() => expect(server.state.regions).toEqual(["on", "qc"]));
+  expect(screen.getByRole("button", { name: "Remove Ontario" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Remove Quebec" })).toBeTruthy();
 });
 
 test("the Where step hides area chips for markets without configured regions", async () => {
   fakeServer({
     state: {
-      market: { country: "US", currency: "USD", period: "year", regions: [] },
+      market: { country: "US", currency: "USD", period: "year", regions: [], groups: {}, labels: {} },
       regions: [],
     },
   });
