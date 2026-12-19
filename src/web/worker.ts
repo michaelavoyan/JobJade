@@ -7,7 +7,8 @@ import { APP_VERSION, SENTRY_DSN, SENTRY_DSN_US, SETTINGS_ON } from "./build.ts"
 import { getActiveMarket } from "../shared/market.ts";
 import { captureSentryError, installSentryErrorHandlers } from "../shared/sentry.ts";
 import { applySettings, loadSettings } from "./settings.ts";
-import type { Backend } from "./api.ts";
+import { envObject } from "../engine/util.ts";
+import { Backend } from "./api.ts";
 
 type Incoming =
   | { type: "request"; id: number; url: string; method: string; body?: Record<string, unknown> }
@@ -46,29 +47,38 @@ function backend(): Promise<Backend> {
       await hydrateFs();
       // Allowlisted ATS hosts are fetched through the Worker route; some send
       // no CORS headers and one needs a per-tenant header.
-      {
-        const { envObject } = await import("../engine/util.ts");
-        envObject().ATS_PROXY = "1";
-        // Each run reads the public Israeli company list as an extra source of
-        // names. It is IL-only and skipped for other markets in the pipeline.
-      }
+      envObject().ATS_PROXY = "1";
+      // Each run reads the public Israeli company list as an extra source of
+      // names. It is IL-only and skipped for other markets in the pipeline.
+
       seedTemplates();
       applySettings(loadSettings());
 
       // Owner mode: the engine calls the Worker proxy and never sees a key.
       if (!SETTINGS_ON) {
-        const { envObject } = await import("../engine/util.ts");
         const owner = envObject();
         owner.LLM_PROXY = "1";
         owner.SEARCH_PROXY = "1";
       }
 
-      // Engine modules read the shimmed filesystem and sqlite at import time.
-      const { Backend } = await import("./api.ts");
       return new Backend();
-    })();
+    })().catch((error) => {
+      // A failed startup (e.g. storage unavailable) must not poison every
+      // later request; the next request can retry.
+      ready = null;
+      throw error;
+    });
   }
   return ready;
+}
+
+/** Pathname for coarse error context; never throws on malformed input. */
+function requestRoute(url: unknown): string | undefined {
+  try {
+    return new URL(String(url), "https://jobjade.com").pathname;
+  } catch {
+    return undefined;
+  }
 }
 
 self.onmessage = async (event: MessageEvent<Incoming>) => {
@@ -126,9 +136,11 @@ self.onmessage = async (event: MessageEvent<Incoming>) => {
       uploads.get(data.id)?.abort();
     }
   } catch (error) {
-    await captureSentryError(SENTRY, error, {
+    // Reporting must not delay or block the UI response.
+    void captureSentryError(SENTRY, error, {
       source: "web-worker",
       operation: data.type,
+      ...(data.type === "request" ? { route: requestRoute(data.url) } : {}),
       market: getActiveMarket(),
     });
     const message = (error as Error).message;

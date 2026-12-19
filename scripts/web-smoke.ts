@@ -326,6 +326,37 @@ try {
   const guideBox = await page.locator(".guide-inline").boundingBox();
   const mainBox = await page.locator("main").boundingBox();
   assert.ok(guideBox && mainBox && guideBox.width > mainBox.width * 0.8, "inline guide spans the page width");
+
+  // Some browsers host module workers from blob: URLs. SQLite asset URLs and
+  // worker startup must not resolve relative to import.meta.url.
+  const workerPath = await page.evaluate(() =>
+    performance.getEntriesByType("resource").map((entry) => entry.name).find((url) => /\/assets\/worker-[^/]+\.js$/.test(url)),
+  );
+  assert.ok(workerPath, "worker asset was requested");
+  const blobState = await page.evaluate(async (path) => {
+    const code = await fetch(path).then((response) => response.text());
+    const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    try {
+      return await new Promise<{ ok: boolean; status?: number; message?: string }>((resolve) => {
+        const worker = new Worker(url, { type: "module" });
+        worker.onmessage = (event) => {
+          if (event.data.type === "response") {
+            worker.terminate();
+            resolve({ ok: true, status: event.data.status });
+          } else if (event.data.type === "failed") {
+            worker.terminate();
+            resolve({ ok: false, message: event.data.message });
+          }
+        };
+        worker.onerror = () => resolve({ ok: false, message: "worker error" });
+        worker.postMessage({ type: "request", id: 1, url: "/api/state", method: "GET" });
+        setTimeout(() => resolve({ ok: false, message: "timeout" }), 15000);
+      });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }, workerPath);
+  assert.equal(blobState.ok, true, `blob worker failed: ${blobState.message ?? blobState.status}`);
   // Per-user mode has Settings; owner mode hides it and calls the proxy.
   await page.getByRole("button", { name: "Settings" }).click();
   if (await page.locator("#provider").count()) {
