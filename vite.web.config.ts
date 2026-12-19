@@ -13,6 +13,29 @@ import react from "@vitejs/plugin-react";
  * there is no Worker, so the dev and preview servers answer true: the page a
  * developer runs shows diagnostics, the deployed page does not.
  */
+/**
+ * SQLite's wasm and OPFS proxy URLs are emitted as new URL("/assets/...", import.meta.url).
+ * If the module worker runs from a blob: URL, resolving an absolute path against
+ * it throws "Invalid URL". Pin them to the page origin instead.
+ */
+function sqliteAssetUrls(): Plugin {
+  return {
+    name: "jobjade-sqlite-asset-urls",
+    apply: "build",
+    enforce: "post",
+    generateBundle(_options, bundle) {
+      for (const item of Object.values(bundle)) {
+        if (item.type !== "chunk") continue;
+        const next = item.code.replace(
+          /new URL\((`\/assets\/sqlite3-[^`]+`|"\/assets\/sqlite3-[^"]+"|'\/assets\/sqlite3-[^']+'),\s*(?:``|""|'')?\s*\+\s*import\.meta\.url\)/g,
+          "new URL($1, globalThis.location.origin)",
+        );
+        if (next !== item.code) item.code = next;
+      }
+    },
+  };
+}
+
 function debugRoute(): Plugin {
   const install = (server: {
     middlewares: {
@@ -51,7 +74,7 @@ export default defineConfig(({ mode }) => {
   // images are written to dist/web by scripts/build-seo.ts.
   base: "/",
   publicDir: false,
-  plugins: [react(), debugRoute()],
+  plugins: [react(), debugRoute(), sqliteAssetUrls()],
   define: {
     __SETTINGS_ON__: JSON.stringify(value === "true"),
     __APP_VERSION__: JSON.stringify(pkg.version),
@@ -80,7 +103,7 @@ export default defineConfig(({ mode }) => {
     sourcemap: true,
     target: "es2022",
   },
-  worker: { format: "es" },
+  worker: { format: "es", plugins: () => [sqliteAssetUrls()] },
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
   server: {
     port: 5174,

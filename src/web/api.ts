@@ -131,7 +131,12 @@ export class Backend {
   }
 
   async request(url: string, method: string, body: Body = {}): Promise<ApiResponse> {
-    const parsed = new URL(url, "http://local");
+    let parsed: URL;
+    try {
+      parsed = new URL(url, "http://local");
+    } catch {
+      return { status: 400, body: { error: "invalid request URL" } };
+    }
     const path = parsed.pathname;
 
     if (path === "/api/state" && method === "GET") return this.state();
