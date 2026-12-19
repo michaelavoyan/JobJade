@@ -96,6 +96,10 @@ suite.
 - `config/`, `.env`, `runs/` and `out/` are gitignored. Nothing personal ships.
 - Every post starts at the directory in the database, never a file in the repo.
 - Tests are offline by default: no network, no model calls.
+- Every new implementation ships with full test coverage: config/data
+  validation, unit logic, boundary/API routes, UI states and interactions, and
+  a real-browser smoke path where practical. Do not report an implementation as
+  finished with an untested path.
 
 ## Public content
 

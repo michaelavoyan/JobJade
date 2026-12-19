@@ -32,7 +32,7 @@ import {
 import { collect, enabledSourceNames, SOURCES } from "../ingest/index.ts";
 import { loadPlan, planInputKey, planRun, savePlan } from "../plan.ts";
 import { prefilterJobs } from "../filter/prefilter.ts";
-import { jobAllowedInMarket } from "../filter/location.ts";
+import { jobAllowedInMarket, jobMatchesRegions, selectedRegions } from "../filter/location.ts";
 import { discoverBeforeRun } from "../auto-discover.ts";
 import { boardToCompany } from "../discovery.ts";
 import { combineScoreOutcomes } from "../score/merge.ts";
@@ -391,10 +391,11 @@ export async function runDigest(db: Db, deps: Partial<PipelineDeps> = {}): Promi
   const maxRows = digestTuning.maxDigestRows;
 
   const market = loadMarket();
+  const regions = selectedRegions(profile, market);
   const jobs = topScored(db, {
     minScore,
     limit: 200,
-    eligible: (job) => jobAllowedInMarket(job, market),
+    eligible: (job) => jobAllowedInMarket(job, market) && jobMatchesRegions(job, regions, market),
   });
   const markdown = d.renderDigest(jobs, tracks, { minScore, maxRows });
   const path = d.writeDigest(markdown);

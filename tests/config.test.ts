@@ -309,3 +309,16 @@ test("the US market is bounded for discovery and starts without keyed feeds", ()
   assert.ok(us.region_names.includes("Texas"), "full US state names are configured");
   assert.ok(us.city_aliases.houston === "Houston", "major US cities beyond the original metros are configured");
 });
+
+test("the Israel market maps every city alias into a configured area", () => {
+  const il = template("market.il.yaml") as {
+    city_aliases: Record<string, string>;
+    location_regions: Record<string, string[]>;
+  };
+  assert.deepEqual(Object.keys(il.location_regions), ["center", "north", "south", "jerusalem"]);
+  const cities = new Set(Object.values(il.city_aliases));
+  const assigned = Object.values(il.location_regions).flat();
+  assert.equal(new Set(assigned).size, assigned.length, "no city is in two areas");
+  for (const city of cities) assert.ok(assigned.includes(city), `${city} is assigned to an area`);
+  for (const city of assigned) assert.ok(cities.has(city), `${city} is a configured city alias`);
+});

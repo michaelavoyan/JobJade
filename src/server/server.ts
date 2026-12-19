@@ -292,7 +292,12 @@ export function startServer(options: ServerOptions = {}) {
         let sources: { name: string; label: string }[] = [];
         try {
           const m = loadMarket();
-          market = { country: m.country, currency: m.currency, period: m.comp_period };
+          market = {
+            country: m.country,
+            currency: m.currency,
+            period: m.comp_period,
+            regions: Object.keys(m.location_regions ?? {}),
+          };
           sources = enabledSources(m);
         } catch (error) {
           if (!configError) configError = (error as Error).message || String(error);
@@ -306,6 +311,13 @@ export function startServer(options: ServerOptions = {}) {
           profileError,
           configError,
           market,
+          regions: (() => {
+            try {
+              return loadProfile().locations.regions ?? [];
+            } catch {
+              return [];
+            }
+          })(),
           interests: (() => {
             try {
               return loadProfile().interests ?? [];
@@ -475,6 +487,33 @@ export function startServer(options: ServerOptions = {}) {
         else delete current.also_fields;
         writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
         json(res, 200, { field, also });
+        return;
+      }
+
+      if (pathname === "/api/regions" && req.method === "POST") {
+        if (running) {
+          json(res, 409, { error: "a run is in progress" });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const allowed = Object.keys(loadMarket().location_regions ?? {});
+        const wanted = new Set(
+          (Array.isArray(body.regions) ? body.regions : []).map((value) => String(value)),
+        );
+        const regions = allowed.filter((key) => wanted.has(key));
+        const target = profilePath();
+        if (!existsSync(target)) {
+          json(res, 400, { error: "add your CV first" });
+          return;
+        }
+        const current = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
+        const rawLocations =
+          current.locations && typeof current.locations === "object"
+            ? (current.locations as Record<string, unknown>)
+            : {};
+        current.locations = { ...rawLocations, regions };
+        writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
+        json(res, 200, { regions });
         return;
       }
 

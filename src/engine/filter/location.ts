@@ -1,4 +1,4 @@
-import { loadMarket, type Market } from "../config.ts";
+import { loadMarket, loadProfile, type Market, type Profile } from "../config.ts";
 import type { Job } from "../types.ts";
 
 const norm = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
@@ -42,6 +42,51 @@ export function locationsInMarket(locations: string[], market: Market): boolean 
  * locations decide. An explicit foreign country on an imported/external job
  * still excludes it.
  */
+/** Configured region keys for a market, in config order. */
+export function marketRegionKeys(market: Market): string[] {
+  return Object.keys(market.location_regions ?? {});
+}
+
+/** Selected region keys that exist in the current market config. */
+export function selectedRegions(
+  profile: Pick<Profile, "locations"> | null | undefined,
+  market: Market,
+): string[] {
+  const allowed = new Set(marketRegionKeys(market));
+  const raw = profile?.locations?.regions ?? [];
+  return [...new Set(raw.map(String))].filter((key) => allowed.has(key));
+}
+
+/**
+ * True when a posting passes the optional region filter. Remote postings and
+ * postings with no recognised city ("unknown") always pass. A known posting
+ * must match at least one selected region.
+ */
+export function jobMatchesRegions(
+  job: Pick<Job, "remote" | "locations">,
+  regions: string[],
+  market: Market,
+): boolean {
+  if (!regions.length) return true;
+  if (job.remote) return true;
+  const places = job.locations.map(norm).filter(Boolean);
+  if (!places.length) return true;
+  const regionMap = market.location_regions ?? {};
+  const selected = new Set(regions);
+  let known = false;
+  let matched = false;
+  for (const [region, cities] of Object.entries(regionMap)) {
+    const cityKeys = cities.map(norm).filter(Boolean);
+    for (const place of places) {
+      if (cityKeys.some((city) => place.includes(city))) {
+        known = true;
+        if (selected.has(region)) matched = true;
+      }
+    }
+  }
+  return !known || matched;
+}
+
 function remoteRegionDenied(locations: string[], market: Market): boolean {
   const text = locations.map(norm).join(" ");
   if (!text) return false;
@@ -68,7 +113,14 @@ export function jobAllowedInMarket(job: Job, market: Market): boolean {
 export function marketEligibility(): ((job: Job) => boolean) | undefined {
   try {
     const market = loadMarket();
-    return (job) => jobAllowedInMarket(job, market);
+    let regions: string[] = [];
+    try {
+      regions = selectedRegions(loadProfile(), market);
+    } catch {
+      regions = [];
+    }
+    return (job) =>
+      jobAllowedInMarket(job, market) && jobMatchesRegions(job, regions, market);
   } catch {
     return undefined;
   }

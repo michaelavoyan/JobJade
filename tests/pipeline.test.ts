@@ -378,6 +378,50 @@ test("a posting the plan excludes never reaches the model", async () => {
   assert.equal(rejects.n, 1, "the dropped posting is recorded with its reason");
 });
 
+test("an area filter drops known postings before the model and keeps remote and unknown", async () => {
+  const dir = quietConfigDir();
+  const marketPath = join(dir, "market.yaml");
+  writeFileSync(
+    marketPath,
+    readFileSync(marketPath, "utf8")
+      .replace(
+        'city_aliases: { "Tel Aviv": "Tel Aviv" }',
+        'city_aliases: { "Tel Aviv": "Tel Aviv", "Haifa": "Haifa" }',
+      ) + "\nlocation_regions:\n  center: [\"Tel Aviv\"]\n  north: [\"Haifa\"]\n",
+    "utf8",
+  );
+  const profilePath = join(dir, "profile.yaml");
+  writeFileSync(
+    profilePath,
+    readFileSync(profilePath, "utf8") +
+      "locations:\n  allowed: []\n  regions: [center]\n  remote_ok: true\n",
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertJobs(db, [
+    { ...job("a", "Center Manager"), remote: false, locations: ["Tel Aviv"] },
+    { ...job("b", "North Manager"), remote: false, locations: ["Haifa"] },
+    { ...job("c", "Remote Manager"), remote: true, locations: ["Haifa"] },
+    { ...job("d", "Unknown Manager"), remote: false, locations: ["Israel"] },
+  ]);
+
+  const asked: string[] = [];
+  const summary = await withConfig(dir, async () =>
+    runScore(db, {
+      provider: () => "opencode",
+      scoreJobs: async (requests) => {
+        asked.push(...requests.map((r) => r.job.title));
+        return outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 })));
+      },
+    }),
+  );
+
+  assert.deepEqual(asked.sort(), ["Center Manager", "Remote Manager", "Unknown Manager"]);
+  assert.equal(summary.rejectReasons["outside-region"], 1);
+  const rejects = db.prepare("SELECT reason FROM rejects").all() as { reason: string }[];
+  assert.deepEqual(rejects.map((r) => r.reason), ["outside-region"]);
+});
+
 test("a failed model call writes no score rather than a zero", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");

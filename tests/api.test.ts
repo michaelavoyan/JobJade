@@ -26,7 +26,8 @@ writeFileSync(
     "sources: {}",
     "clearance_patterns: []",
     "exclude_title_patterns: []",
-    "city_aliases: { \"Tel Aviv\": \"Tel Aviv\" }",
+    "city_aliases: { \"Tel Aviv\": \"Tel Aviv\", \"Haifa\": \"Haifa\" }",
+    "location_regions: { center: [\"Tel Aviv\"], north: [\"Haifa\"] }",
     "remote_deny_regions: []",
   ].join("\n"),
   "utf8",
@@ -143,6 +144,40 @@ test("jobs returns matches, a total and a posting count", async () => {
   assert.equal(body.jobs.length, 2);
   assert.equal(body.total, 2);
   assert.equal(body.postings, 2);
+});
+
+test("regions are validated, saved, filter jobs, and can be cleared", async () => {
+  const saved = await fetch(
+    `${base}/api/regions`,
+    json({ regions: ["north", "bogus", "north"] }),
+  );
+  assert.equal(saved.status, 200);
+  assert.deepEqual(await saved.json(), { regions: ["north"] });
+  assert.match(readFileSync(join(dir, "profile.yaml"), "utf8"), /north/);
+
+  const state = (await (await fetch(`${base}/api/state`)).json()) as {
+    regions: string[];
+    market: { regions: string[] };
+  };
+  assert.deepEqual(state.regions, ["north"]);
+  assert.deepEqual(state.market.regions, ["center", "north"]);
+
+  const north = (await (await fetch(`${base}/api/jobs?min=0`)).json()) as {
+    jobs: { id: string }[];
+    total: number;
+  };
+  assert.deepEqual(north.jobs, [], "Tel Aviv postings are outside North");
+  assert.equal(north.total, 0);
+
+  const center = await fetch(`${base}/api/regions`, json({ regions: ["center"] }));
+  assert.deepEqual(await center.json(), { regions: ["center"] });
+  const centralJobs = (await (await fetch(`${base}/api/jobs?min=0`)).json()) as { total: number };
+  assert.equal(centralJobs.total, 2);
+
+  const cleared = await fetch(`${base}/api/regions`, json({ regions: [] }));
+  assert.deepEqual(await cleared.json(), { regions: [] });
+  const all = (await (await fetch(`${base}/api/jobs?min=0`)).json()) as { total: number };
+  assert.equal(all.total, 2);
 });
 
 test("api responses are never cached", async () => {

@@ -6,6 +6,7 @@ import type {
   JobsResponse,
   LearningResponse,
   MarketResponse,
+  RegionsResponse,
   SettingsView,
   Stage,
   StateResponse,
@@ -105,6 +106,9 @@ export const api = {
 
   setInterests: (interests: string[]): Promise<InterestsResponse> =>
     postJson("/api/interests", { interests }),
+
+  setRegions: (regions: string[]): Promise<RegionsResponse> =>
+    postJson("/api/regions", { regions }),
 
   setConstraint: (id: string, status: "confirmed" | "rejected") =>
     postJson("/api/learning/constraint", { id, status }),
