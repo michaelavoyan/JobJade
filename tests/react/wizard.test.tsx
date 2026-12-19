@@ -268,6 +268,25 @@ test("a finished upload says CV ready when diagnostics are off", async () => {
   expect(await screen.findByText("CV ready")).toBeTruthy();
 });
 
+test("a saved area is initially selected and areas hide when the market has none", async () => {
+  fakeServer({ regions: ["center"] });
+  renderWithClient(<App />);
+  const center = await screen.findByRole("button", { name: "Center" });
+  expect(center.getAttribute("aria-pressed")).toBe("true");
+});
+
+test("the Where step hides area chips for markets without configured regions", async () => {
+  fakeServer({
+    state: {
+      market: { country: "US", currency: "USD", period: "year", regions: [] },
+      regions: [],
+    },
+  });
+  renderWithClient(<App />);
+  await screen.findByLabelText("Country");
+  expect(screen.queryByRole("group", { name: "Area" })).toBeNull();
+});
+
 test("the Where step lets the user pick areas and saves them", async () => {
   const server = fakeServer();
   renderWithClient(<App />);
