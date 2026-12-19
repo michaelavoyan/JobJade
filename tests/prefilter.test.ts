@@ -292,11 +292,11 @@ test("no selected areas or a city outside the configured regions keeps postings"
   assert.deepEqual(selected.keep.map((entry) => entry.id).sort(), ["haifa", "ta"]);
 });
 
-test("US Census areas filter known US postings while keeping remote and unknown", () => {
+test("US state areas filter known US postings while keeping remote and unknown", () => {
   const us = parse(readFileSync(join(templatesDir(), "market.us.yaml"), "utf8")) as unknown as Market;
   const withNortheast = {
     ...profile,
-    locations: { allowed: [], regions: ["northeast"], remote_ok: true, hybrid_ok: true, onsite_only_ok: false },
+    locations: { allowed: [], regions: ["ny", "ma"], remote_ok: true, hybrid_ok: true, onsite_only_ok: false },
   } as unknown as Profile;
   const usContext = { ...context, market: us, profile: withNortheast };
   const { keep, rejected } = prefilterJobs(

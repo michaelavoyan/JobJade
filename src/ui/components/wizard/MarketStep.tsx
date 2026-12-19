@@ -24,6 +24,60 @@ const REGION_LABELS: Record<string, string> = {
   west: "West",
 };
 
+const US_STATE_LABELS: Record<string, string> = {
+  al: "Alabama",
+  ak: "Alaska",
+  az: "Arizona",
+  ar: "Arkansas",
+  ca: "California",
+  co: "Colorado",
+  ct: "Connecticut",
+  de: "Delaware",
+  dc: "District of Columbia",
+  fl: "Florida",
+  ga: "Georgia",
+  hi: "Hawaii",
+  id: "Idaho",
+  il: "Illinois",
+  in: "Indiana",
+  ia: "Iowa",
+  ks: "Kansas",
+  ky: "Kentucky",
+  la: "Louisiana",
+  me: "Maine",
+  md: "Maryland",
+  ma: "Massachusetts",
+  mi: "Michigan",
+  mn: "Minnesota",
+  ms: "Mississippi",
+  mo: "Missouri",
+  mt: "Montana",
+  ne: "Nebraska",
+  nv: "Nevada",
+  nh: "New Hampshire",
+  nj: "New Jersey",
+  nm: "New Mexico",
+  ny: "New York",
+  nc: "North Carolina",
+  nd: "North Dakota",
+  oh: "Ohio",
+  ok: "Oklahoma",
+  or: "Oregon",
+  pa: "Pennsylvania",
+  ri: "Rhode Island",
+  sc: "South Carolina",
+  sd: "South Dakota",
+  tn: "Tennessee",
+  tx: "Texas",
+  ut: "Utah",
+  vt: "Vermont",
+  va: "Virginia",
+  wa: "Washington",
+  wv: "West Virginia",
+  wi: "Wisconsin",
+  wy: "Wyoming",
+};
+
 export function MarketStep() {
   const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
   const change = useMarketChange();
@@ -46,6 +100,12 @@ export function MarketStep() {
     if (serverRegions) setAreas(serverRegions);
   }, [serverRegions]);
   const regionKeys = market?.regions ?? [];
+  const groupEntries = Object.entries(market?.groups ?? {})
+    .map(([key, keys]) => ({
+      key,
+      keys: keys.filter((child) => regionKeys.includes(child)),
+    }))
+    .filter((group) => group.keys.length > 0);
   const saveAreas = (next: string[]) => {
     const previous = areas;
     setAreas(next);
@@ -63,6 +123,17 @@ export function MarketStep() {
     else wanted.add(key);
     saveAreas(regionKeys.filter((entry) => wanted.has(entry)));
   };
+  const toggleGroup = (keys: string[]) => {
+    const wanted = new Set(areas);
+    const all = keys.length > 0 && keys.every((key) => wanted.has(key));
+    for (const key of keys) {
+      if (all) wanted.delete(key);
+      else wanted.add(key);
+    }
+    saveAreas(regionKeys.filter((entry) => wanted.has(entry)));
+  };
+  const areaLabel = (key: string) =>
+    t(US_STATE_LABELS[key] ?? REGION_LABELS[key] ?? key);
 
   useEffect(() => {
     if (busy) setOpen(false);
@@ -211,23 +282,67 @@ export function MarketStep() {
       {regionKeys.length ? (
         <div className="region-picker">
           <h3>{t("Area")}</h3>
-          <div className="region-chips" role="group" aria-label={t("Area")}>
-            {regionKeys.map((key) => {
-              const active = areas.includes(key);
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  className={"region-chip" + (active ? " active" : "")}
-                  aria-pressed={active}
-                  disabled={busy}
-                  onClick={() => toggleArea(key)}
-                >
-                  {t(REGION_LABELS[key] ?? key)}
-                </button>
-              );
-            })}
-          </div>
+          {groupEntries.length ? (
+            <div className="region-groups" role="group" aria-label={t("Area")}>
+              {groupEntries.map(({ key: groupKey, keys }) => {
+                const selectedCount = keys.filter((key) => areas.includes(key)).length;
+                const allSelected = selectedCount === keys.length;
+                const partial = selectedCount > 0 && !allSelected;
+                const groupLabel = t(REGION_LABELS[groupKey] ?? groupKey);
+                return (
+                  <div className="region-group" key={groupKey}>
+                    <button
+                      type="button"
+                      className={
+                        "region-chip region-group-toggle" + (allSelected ? " active" : "")
+                      }
+                      aria-pressed={allSelected}
+                      data-partial={partial ? "true" : undefined}
+                      disabled={busy}
+                      onClick={() => toggleGroup(keys)}
+                    >
+                      {groupLabel}
+                    </button>
+                    <div className="region-chips">
+                      {keys.map((key) => {
+                        const active = areas.includes(key);
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            className={"region-chip" + (active ? " active" : "")}
+                            aria-pressed={active}
+                            disabled={busy}
+                            onClick={() => toggleArea(key)}
+                          >
+                            {areaLabel(key)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="region-chips" role="group" aria-label={t("Area")}>
+              {regionKeys.map((key) => {
+                const active = areas.includes(key);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={"region-chip" + (active ? " active" : "")}
+                    aria-pressed={active}
+                    disabled={busy}
+                    onClick={() => toggleArea(key)}
+                  >
+                    {areaLabel(key)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <p className="note">
             {t("No area selected means everywhere. Remote and unknown locations are always included.")}
           </p>

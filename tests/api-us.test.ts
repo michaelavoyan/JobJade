@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
+import { parse } from "yaml";
 import { setConfigDir, templatesDir } from "../src/engine/util.ts";
 import { open, saveScores, upsertJobs } from "../src/storage/db.ts";
 import type { Job } from "../src/engine/types.ts";
@@ -23,9 +24,22 @@ writeFileSync(
     "experience: { total_years: 12, management_years: 4 }",
     "domains: [mobile]",
     "stack: [Kotlin]",
+    "locations:",
+    "  allowed: []",
+    "  regions: [northeast]",
+    "  remote_ok: true",
   ].join("\n"),
   "utf8",
 );
+const template = parse(
+  readFileSync(join(templatesDir(), "market.us.yaml"), "utf8"),
+) as {
+  location_regions: Record<string, string[]>;
+  location_groups: Record<string, string[]>;
+};
+const regionKeys = Object.keys(template.location_regions);
+const groupKeys = (group: string) =>
+  regionKeys.filter((key) => template.location_groups[group].includes(key));
 writeFileSync(
   join(dir, "tracks.yaml"),
   "tracks:\n  b:\n    label: Senior EM\n    brief: leads a team\n    title_include: [manager]\n",
@@ -90,21 +104,28 @@ const json = (body: unknown) => ({
   body: JSON.stringify(body),
 });
 
-test("US regions are validated, saved, filter jobs, and clear again", async () => {
+test("US state regions validate, expand groups, filter jobs, and clear again", async () => {
+  const initial = (await (await fetch(`${base}/api/state`)).json()) as {
+    regions: string[];
+    market: { regions: string[]; groups: Record<string, string[]> };
+  };
+  assert.deepEqual(initial.regions, groupKeys("northeast"), "legacy region key expands");
+  assert.deepEqual(initial.market.regions, regionKeys);
+  assert.deepEqual(initial.market.groups, template.location_groups);
+
   const saved = await fetch(
     `${base}/api/regions`,
     json({ regions: ["west", "bogus", "west"] }),
   );
   assert.equal(saved.status, 200);
-  assert.deepEqual(await saved.json(), { regions: ["west"] });
-  assert.match(readFileSync(join(dir, "profile.yaml"), "utf8"), /west/);
-
-  const state = (await (await fetch(`${base}/api/state`)).json()) as {
-    regions: string[];
-    market: { regions: string[] };
+  assert.deepEqual(await saved.json(), { regions: groupKeys("west") });
+  const savedProfile = parse(readFileSync(join(dir, "profile.yaml"), "utf8")) as {
+    locations: { regions: string[] };
   };
-  assert.deepEqual(state.regions, ["west"]);
-  assert.deepEqual(state.market.regions, ["northeast", "midwest", "south", "west"]);
+  assert.deepEqual(savedProfile.locations.regions, groupKeys("west"));
+
+  const state = (await (await fetch(`${base}/api/state`)).json()) as { regions: string[] };
+  assert.deepEqual(state.regions, groupKeys("west"));
 
   const west = (await (await fetch(`${base}/api/jobs?min=0`)).json()) as {
     jobs: { id: string }[];
@@ -114,13 +135,20 @@ test("US regions are validated, saved, filter jobs, and clear again", async () =
   assert.equal(west.total, 2);
 
   const south = await fetch(`${base}/api/regions`, json({ regions: ["south"] }));
-  assert.deepEqual(await south.json(), { regions: ["south"] });
+  assert.deepEqual(await south.json(), { regions: groupKeys("south") });
   const southern = (await (await fetch(`${base}/api/jobs?min=0`)).json()) as {
     jobs: { id: string }[];
     total: number;
   };
   assert.deepEqual(southern.jobs.map((entry) => entry.id).sort(), ["austin", "remote", "unknown"]);
   assert.equal(southern.total, 3);
+
+  const texas = await fetch(`${base}/api/regions`, json({ regions: ["tx"] }));
+  assert.deepEqual(await texas.json(), { regions: ["tx"] });
+  const texan = (await (await fetch(`${base}/api/jobs?min=0`)).json()) as {
+    jobs: { id: string }[];
+  };
+  assert.deepEqual(texan.jobs.map((entry) => entry.id).sort(), ["austin", "remote", "unknown"]);
 
   const cleared = await fetch(`${base}/api/regions`, json({ regions: [] }));
   assert.deepEqual(await cleared.json(), { regions: [] });

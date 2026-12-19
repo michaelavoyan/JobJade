@@ -392,6 +392,15 @@ try {
     null,
     { timeout: 15_000 },
   );
+  // Wait for the worker to persist the selection before reloading.
+  await page.waitForFunction(
+    async () => {
+      const state = await fetch("/api/state").then((response) => response.json());
+      return state.regions?.includes("center");
+    },
+    null,
+    { timeout: 15_000 },
+  );
   await page.reload({ waitUntil: "domcontentloaded" });
   const centerAfterReload = page.getByRole("button", { name: "Center" });
   await centerAfterReload.waitFor({ state: "visible", timeout: 20_000 });
@@ -406,9 +415,17 @@ try {
     null,
     { timeout: 15_000 },
   );
+  await page.waitForFunction(
+    async () => {
+      const state = await fetch("/api/state").then((response) => response.json());
+      return Array.isArray(state.regions) && state.regions.length === 0;
+    },
+    null,
+    { timeout: 15_000 },
+  );
 
-  // US is owner-debug only; in the owner/Debug smoke build the Census area
-  // chips also save through the web-worker route and survive a reload.
+  // US is owner-debug only; in the owner/Debug smoke build the Census groups
+  // with state chips also save through the web-worker route and survive a reload.
   await page.locator("#market").click();
   await page.getByRole("option", { name: /United States/ }).click();
   await page.waitForFunction(
@@ -418,26 +435,59 @@ try {
   );
   const usGroup = page.getByRole("group", { name: "Area" });
   await usGroup.waitFor({ state: "visible", timeout: 20_000 });
-  const usChips = await usGroup.getByRole("button").allTextContents();
-  assert.deepEqual(usChips, ["Northeast", "Midwest", "South", "West"]);
-  const northeastChip = usGroup.getByRole("button", { name: "Northeast" });
-  await northeastChip.click();
+  const usGroupLabels = await usGroup.locator(".region-group-toggle").allTextContents();
+  assert.deepEqual(usGroupLabels, ["Northeast", "Midwest", "South", "West"]);
+  assert.equal(
+    await usGroup.locator(".region-chip:not(.region-group-toggle)").count(),
+    51,
+    "all 50 states and DC are selectable",
+  );
+  await usGroup.getByRole("button", { name: "California", exact: true }).click();
   await page.waitForFunction(
-    () => document.querySelector('.region-chip[aria-pressed="true"]')?.textContent?.trim() === "Northeast",
+    () =>
+      document.querySelector('.region-chip[aria-pressed="true"]:not(.region-group-toggle)')?.textContent?.trim() ===
+      "California",
+    null,
+    { timeout: 15_000 },
+  );
+  await page.waitForFunction(
+    async () => {
+      const state = await fetch("/api/state").then((response) => response.json());
+      return state.regions?.length === 1 && state.regions[0] === "ca";
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  const westGroup = usGroup.getByRole("button", { name: "West", exact: true });
+  assert.equal(await westGroup.getAttribute("data-partial"), "true");
+  await westGroup.click();
+  const thirteenWestStates = () =>
+    document.querySelectorAll('.region-chip[aria-pressed="true"]:not(.region-group-toggle)').length === 13 &&
+    document.querySelector('.region-group-toggle[aria-pressed="true"]')?.textContent?.trim() === "West";
+  await page.waitForFunction(thirteenWestStates, null, { timeout: 15_000 });
+  await page.waitForFunction(
+    async () => {
+      const state = await fetch("/api/state").then((response) => response.json());
+      return state.regions?.length === 13 && state.regions.includes("ca") && state.regions.includes("wy");
+    },
     null,
     { timeout: 15_000 },
   );
   await page.reload({ waitUntil: "domcontentloaded" });
   const usGroupAfterReload = page.getByRole("group", { name: "Area" });
   await usGroupAfterReload.waitFor({ state: "visible", timeout: 20_000 });
+  await page.waitForFunction(thirteenWestStates, null, { timeout: 15_000 });
+  await usGroupAfterReload.getByRole("button", { name: "West", exact: true }).click();
   await page.waitForFunction(
-    () => document.querySelector('.region-chip[aria-pressed="true"]')?.textContent?.trim() === "Northeast",
+    () => document.querySelectorAll('.region-chip[aria-pressed="true"]').length === 0,
     null,
     { timeout: 15_000 },
   );
-  await usGroupAfterReload.getByRole("button", { name: "Northeast" }).click();
   await page.waitForFunction(
-    () => document.querySelector('.region-chip[aria-pressed="true"]') === null,
+    async () => {
+      const state = await fetch("/api/state").then((response) => response.json());
+      return Array.isArray(state.regions) && state.regions.length === 0;
+    },
     null,
     { timeout: 15_000 },
   );

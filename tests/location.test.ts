@@ -58,35 +58,58 @@ test("jobMatchesRegions keeps remote and unknown locations and drops known outsi
 test("region matching uses whole words and longer phrases, not substrings", () => {
   assert.equal(matches(ilMarket, ["Tirat Carmel"], ["center"]), false);
   assert.equal(matches(ilMarket, ["Tirat Carmel"], ["north"]), true);
-  assert.equal(matches(usMarket, ["Little Rock, Arkansas"], ["midwest"]), false);
-  assert.equal(matches(usMarket, ["Little Rock, Arkansas"], ["south"]), true);
-  assert.equal(matches(usMarket, ["Washington, DC"], ["west"]), false);
-  assert.equal(matches(usMarket, ["Washington, DC"], ["south"]), true);
-  assert.equal(matches(usMarket, ["Washington DC"], ["west"]), false);
-  assert.equal(matches(usMarket, ["Washington DC"], ["south"]), true);
+  assert.equal(matches(usMarket, ["Little Rock, Arkansas"], ["ks"]), false);
+  assert.equal(matches(usMarket, ["Little Rock, Arkansas"], ["ar"]), true);
+  assert.equal(matches(usMarket, ["Washington, DC"], ["wa"]), false);
+  assert.equal(matches(usMarket, ["Washington, DC"], ["dc"]), true);
+  assert.equal(matches(usMarket, ["Washington DC"], ["wa"]), false);
+  assert.equal(matches(usMarket, ["Washington DC"], ["dc"]), true);
 });
 
 test("an explicit state resolves an ambiguous city; a bare ambiguous city is unknown", () => {
-  assert.equal(matches(usMarket, ["Portland, Maine"], ["west"]), false);
-  assert.equal(matches(usMarket, ["Portland, Maine"], ["northeast"]), true);
-  assert.equal(matches(usMarket, ["Columbus, Georgia"], ["midwest"]), false);
-  assert.equal(matches(usMarket, ["Columbus, Georgia"], ["south"]), true);
-  assert.equal(matches(usMarket, ["Aurora, Illinois"], ["west"]), false);
-  assert.equal(matches(usMarket, ["Aurora, Illinois"], ["midwest"]), true);
-  for (const city of ["Portland", "Aurora", "Columbus", "Rochester"]) {
-    for (const region of ["northeast", "midwest", "south", "west"]) {
-      assert.equal(matches(usMarket, [city], [region]), true, `${city} stays unknown for ${region}`);
+  assert.equal(matches(usMarket, ["Portland, Maine"], ["or"]), false);
+  assert.equal(matches(usMarket, ["Portland, Maine"], ["me"]), true);
+  assert.equal(matches(usMarket, ["Columbus, Georgia"], ["oh"]), false);
+  assert.equal(matches(usMarket, ["Columbus, Georgia"], ["ga"]), true);
+  assert.equal(matches(usMarket, ["Aurora, Illinois"], ["co"]), false);
+  assert.equal(matches(usMarket, ["Aurora, Illinois"], ["il"]), true);
+  assert.equal(matches(usMarket, ["Kansas City, Kansas"], ["ks"]), true);
+  assert.equal(matches(usMarket, ["Kansas City, Kansas"], ["mo"]), false);
+  assert.equal(matches(usMarket, ["Kansas City, Missouri"], ["mo"]), true);
+  assert.equal(matches(usMarket, ["Kansas City, Missouri"], ["ks"]), false);
+  for (const city of ["Portland", "Aurora", "Columbus", "Rochester", "Kansas City"]) {
+    for (const state of ["ca", "il", "ny", "tx"]) {
+      assert.equal(matches(usMarket, [city], [state]), true, `${city} stays unknown for ${state}`);
     }
   }
 });
 
 test("city aliases resolve into their canonical city area", () => {
-  assert.equal(matches(usMarket, ["NYC"], ["northeast"]), true);
-  assert.equal(matches(usMarket, ["NYC"], ["west"]), false);
-  assert.equal(matches(usMarket, ["Raleigh, NC"], ["south"]), true);
-  assert.equal(matches(usMarket, ["Raleigh, NC"], ["midwest"]), false);
-  assert.equal(matches(usMarket, ["SF Bay Area"], ["west"]), true);
-  assert.equal(matches(usMarket, ["SF Bay Area"], ["south"]), false);
-  assert.equal(matches(usMarket, ["Austin, TX"], ["northeast"]), false);
-  assert.equal(matches(usMarket, ["Austin, TX"], ["south"]), true);
+  assert.equal(matches(usMarket, ["NYC"], ["ny"]), true);
+  assert.equal(matches(usMarket, ["NYC"], ["ca"]), false);
+  assert.equal(matches(usMarket, ["Raleigh, NC"], ["nc"]), true);
+  assert.equal(matches(usMarket, ["Raleigh, NC"], ["il"]), false);
+  assert.equal(matches(usMarket, ["SF Bay Area"], ["ca"]), true);
+  assert.equal(matches(usMarket, ["SF Bay Area"], ["tx"]), false);
+  assert.equal(matches(usMarket, ["Austin, TX"], ["ny"]), false);
+  assert.equal(matches(usMarket, ["Austin, TX"], ["tx"]), true);
+});
+
+test("saved Census group keys expand to their state keys", () => {
+  const grouped = {
+    location_regions: {
+      ca: ["California"],
+      ny: ["New York"],
+      tx: ["Texas"],
+    },
+    location_groups: {
+      west: ["ca"],
+      northeast: ["ny"],
+      south: ["tx"],
+    },
+  } as unknown as Market;
+  assert.deepEqual(selectedRegions(profile(["west"]), grouped), ["ca"]);
+  assert.deepEqual(selectedRegions(profile(["west", "tx", "west"]), grouped), ["ca", "tx"]);
+  assert.deepEqual(selectedRegions(profile(["northeast", "ca"]), grouped), ["ny", "ca"]);
+  assert.deepEqual(selectedRegions(profile(["bogus"]), grouped), []);
 });

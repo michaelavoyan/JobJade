@@ -96,9 +96,12 @@ export interface Market {
   /** Regions that mean "remote, but not for candidates in this market".
    *  A remote posting whose location names one of these is dropped. */
   remote_deny_regions: string[];
-  /** Optional broad areas (e.g. Israel Center/North/South/Jerusalem): region
-   *  key -> canonical city names from city_aliases. */
+  /** Optional broad areas (e.g. Israel Center/North/South/Jerusalem or US
+   *  states): area key -> canonical place names from city_aliases/region_names. */
   location_regions?: Record<string, string[]>;
+  /** Optional display/sub-category grouping of area keys (e.g. US Census
+   *  region -> state keys). Group keys are picker controls, not saved areas. */
+  location_groups?: Record<string, string[]>;
   /** City names that exist in more than one area (e.g. Portland, Aurora). A
    *  bare ambiguous city is treated as unknown and always kept; a state name
    *  in the same location resolves it. */
@@ -310,7 +313,13 @@ export function loadMarket(): Market {
   const hasRegions = Boolean(
     m.location_regions && Object.keys(m.location_regions).length > 0,
   );
-  if (!hasRegions || m.location_ambiguous === undefined) {
+  const configRegionKeys = Object.keys(m.location_regions ?? {});
+  let legacyGroupShape = false;
+  if (
+    !hasRegions ||
+    m.location_groups === undefined ||
+    m.location_ambiguous === undefined
+  ) {
     try {
       const templatePath = resolve(
         templatesDir(),
@@ -318,7 +327,19 @@ export function loadMarket(): Market {
       );
       if (existsSync(templatePath)) {
         const template = parse(readFileSync(templatePath, "utf8")) as Partial<Market>;
-        if (!hasRegions && template.location_regions) m.location_regions = template.location_regions;
+        // Older US configs saved the four Census groupings as location_regions.
+        // When the template now groups state keys, replace that legacy shape.
+        const templateGroupKeys = new Set(Object.keys(template.location_groups ?? {}));
+        legacyGroupShape =
+          m.location_groups === undefined &&
+          configRegionKeys.length > 0 &&
+          configRegionKeys.every((key) => templateGroupKeys.has(key));
+        if ((!hasRegions || legacyGroupShape) && template.location_regions) {
+          m.location_regions = template.location_regions;
+        }
+        if (m.location_groups === undefined && template.location_groups) {
+          m.location_groups = template.location_groups;
+        }
         if (m.location_ambiguous === undefined && template.location_ambiguous) {
           m.location_ambiguous = template.location_ambiguous;
         }
@@ -332,6 +353,15 @@ export function loadMarket(): Market {
       key,
       Array.isArray(cities) ? cities.map(String) : [],
     ]),
+  );
+  const regionKeys = new Set(Object.keys(m.location_regions));
+  m.location_groups = Object.fromEntries(
+    Object.entries(m.location_groups ?? {})
+      .map(([group, keys]) => [
+        group,
+        (Array.isArray(keys) ? keys.map(String) : []).filter((key) => regionKeys.has(key)),
+      ])
+      .filter(([, keys]) => keys.length > 0),
   );
   m.location_ambiguous = Array.isArray(m.location_ambiguous)
     ? m.location_ambiguous.map(String)

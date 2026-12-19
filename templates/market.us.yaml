@@ -51,147 +51,270 @@ sources:
     enabled: false
     note: "Israeli-centric; enable only if your US targets use it."
 
-# Optional broad areas for the Where filter (US Census regions). Each key
-# is a UI label and each list contains state names and canonical city names
-# from region_names/city_aliases. Remote and unknown locations are always kept.
-location_regions:
+# Optional broad areas for the Where filter. US Census regions group the
+# selectable state keys; saved selections use state keys (postal codes).
+# Each state lists its full name and canonical city names/aliases. Remote and
+# unknown locations are always kept.
+location_groups:
   northeast:
-    - "Boston"
-    - "Buffalo"
-    - "Connecticut"
-    - "Hartford"
-    - "Jersey City"
-    - "Maine"
-    - "Massachusetts"
-    - "New Hampshire"
-    - "New Haven"
-    - "New Jersey"
-    - "New York"
-    - "Newark"
-    - "Pennsylvania"
-    - "Philadelphia"
-    - "Pittsburgh"
-    - "Princeton"
-    - "Providence"
-    - "Rhode Island"
-    - "Rochester"
-    - "Vermont"
+    - "ct"
+    - "me"
+    - "ma"
+    - "nh"
+    - "nj"
+    - "ny"
+    - "pa"
+    - "ri"
+    - "vt"
   midwest:
-    - "Chicago"
-    - "Cincinnati"
-    - "Cleveland"
-    - "Columbus"
-    - "Des Moines"
-    - "Detroit"
-    - "Grand Rapids"
-    - "Illinois"
-    - "Indiana"
-    - "Indianapolis"
-    - "Iowa"
-    - "Kansas"
-    - "Kansas City"
-    - "Madison"
-    - "Michigan"
-    - "Milwaukee"
-    - "Minneapolis"
-    - "Minnesota"
-    - "Missouri"
-    - "Nebraska"
-    - "North Dakota"
-    - "Ohio"
-    - "Omaha"
-    - "Saint Paul"
-    - "South Dakota"
-    - "St. Louis"
-    - "Wichita"
-    - "Wisconsin"
+    - "il"
+    - "in"
+    - "ia"
+    - "ks"
+    - "mi"
+    - "mn"
+    - "mo"
+    - "ne"
+    - "nd"
+    - "oh"
+    - "sd"
+    - "wi"
   south:
-    - "Alabama"
-    - "Arkansas"
-    - "Arlington"
-    - "Atlanta"
-    - "Austin"
-    - "Baltimore"
-    - "Baton Rouge"
-    - "Birmingham"
-    - "Charlotte"
-    - "Corpus Christi"
-    - "Dallas"
-    - "Delaware"
-    - "District of Columbia"
-    - "El Paso"
-    - "Florida"
-    - "Fort Worth"
-    - "Georgia"
-    - "Houston"
-    - "Jacksonville"
-    - "Kentucky"
-    - "Lexington"
-    - "Louisiana"
-    - "Louisville"
-    - "Maryland"
-    - "Memphis"
-    - "Miami"
-    - "Mississippi"
-    - "Nashville"
-    - "New Orleans"
-    - "North Carolina"
-    - "Oklahoma"
-    - "Orlando"
-    - "Raleigh-Durham"
-    - "Richmond"
-    - "San Antonio"
-    - "South Carolina"
-    - "St. Petersburg"
-    - "Tampa"
-    - "Tennessee"
-    - "Texas"
-    - "Tulsa"
-    - "Virginia"
-    - "Virginia Beach"
-    - "Washington, DC"
-    - "West Virginia"
+    - "al"
+    - "ar"
+    - "de"
+    - "dc"
+    - "fl"
+    - "ga"
+    - "ky"
+    - "la"
+    - "md"
+    - "ms"
+    - "nc"
+    - "ok"
+    - "sc"
+    - "tn"
+    - "tx"
+    - "va"
+    - "wv"
   west:
+    - "ak"
+    - "az"
+    - "ca"
+    - "co"
+    - "hi"
+    - "id"
+    - "mt"
+    - "nv"
+    - "nm"
+    - "or"
+    - "ut"
+    - "wa"
+    - "wy"
+location_regions:
+  al:
+    - "Alabama"
+    - "Birmingham"
+  ak:
     - "Alaska"
-    - "Albuquerque"
-    - "Anaheim"
+  az:
     - "Arizona"
-    - "Aurora"
-    - "Bakersfield"
-    - "Boise"
-    - "California"
-    - "Colorado"
-    - "Colorado Springs"
-    - "Denver"
-    - "Fort Collins"
-    - "Fresno"
-    - "Hawaii"
-    - "Henderson"
-    - "Honolulu"
-    - "Idaho"
-    - "Las Vegas"
-    - "Los Angeles"
     - "Mesa"
-    - "Montana"
-    - "Nevada"
-    - "New Mexico"
-    - "Oregon"
     - "Phoenix"
-    - "Portland"
-    - "Provo"
+    - "Tucson"
+  ar:
+    - "Arkansas"
+  ca:
+    - "California"
+    - "Anaheim"
+    - "Bakersfield"
+    - "Fresno"
+    - "Los Angeles"
     - "Riverside"
     - "Sacramento"
-    - "Salt Lake City"
     - "San Diego"
     - "San Francisco Bay Area"
     - "Santa Ana"
+    - "Stockton"
+  co:
+    - "Colorado"
+    - "Aurora"
+    - "Colorado Springs"
+    - "Denver"
+    - "Fort Collins"
+  ct:
+    - "Connecticut"
+    - "Hartford"
+    - "New Haven"
+  de:
+    - "Delaware"
+  dc:
+    - "District of Columbia"
+    - "Washington, DC"
+  fl:
+    - "Florida"
+    - "Jacksonville"
+    - "Miami"
+    - "Orlando"
+    - "St. Petersburg"
+    - "Tampa"
+  ga:
+    - "Georgia"
+    - "Atlanta"
+  hi:
+    - "Hawaii"
+    - "Honolulu"
+  id:
+    - "Idaho"
+    - "Boise"
+  il:
+    - "Illinois"
+    - "Chicago"
+  in:
+    - "Indiana"
+    - "Indianapolis"
+  ia:
+    - "Iowa"
+    - "Des Moines"
+  ks:
+    - "Kansas"
+    - "Wichita"
+  ky:
+    - "Kentucky"
+    - "Lexington"
+    - "Louisville"
+  la:
+    - "Louisiana"
+    - "Baton Rouge"
+    - "New Orleans"
+  me:
+    - "Maine"
+  md:
+    - "Maryland"
+    - "Baltimore"
+  ma:
+    - "Massachusetts"
+    - "Boston"
+  mi:
+    - "Michigan"
+    - "Detroit"
+    - "Grand Rapids"
+  mn:
+    - "Minnesota"
+    - "Minneapolis"
+    - "Saint Paul"
+  ms:
+    - "Mississippi"
+  mo:
+    - "Missouri"
+    - "Kansas City"
+    - "St. Louis"
+  mt:
+    - "Montana"
+  ne:
+    - "Nebraska"
+    - "Omaha"
+  nv:
+    - "Nevada"
+    - "Henderson"
+    - "Las Vegas"
+  nh:
+    - "New Hampshire"
+  nj:
+    - "New Jersey"
+    - "Jersey City"
+    - "Newark"
+    - "Princeton"
+  nm:
+    - "New Mexico"
+    - "Albuquerque"
+  ny:
+    - "New York"
+    - "Buffalo"
+    - "Rochester"
+  nc:
+    - "North Carolina"
+    - "Charlotte"
+    - "Raleigh-Durham"
+  nd:
+    - "North Dakota"
+  oh:
+    - "Ohio"
+    - "Cincinnati"
+    - "Cleveland"
+    - "Columbus"
+  ok:
+    - "Oklahoma"
+    - "Tulsa"
+  or:
+    - "Oregon"
+    - "Portland"
+  pa:
+    - "Pennsylvania"
+    - "Philadelphia"
+    - "Pittsburgh"
+  ri:
+    - "Rhode Island"
+    - "Providence"
+  sc:
+    - "South Carolina"
+  sd:
+    - "South Dakota"
+  tn:
+    - "Tennessee"
+    - "Memphis"
+    - "Nashville"
+  tx:
+    - "Texas"
+    - "Arlington"
+    - "Austin"
+    - "Corpus Christi"
+    - "Dallas"
+    - "El Paso"
+    - "Fort Worth"
+    - "Houston"
+    - "San Antonio"
+  ut:
+    - "Utah"
+    - "Provo"
+    - "Salt Lake City"
+  vt:
+    - "Vermont"
+  va:
+    - "Virginia"
+    - "Richmond"
+    - "Virginia Beach"
+  wa:
+    - "Washington"
     - "Seattle"
     - "Spokane"
-    - "Stockton"
-    - "Tucson"
-    - "Utah"
-    - "Washington"
+  wv:
+    - "West Virginia"
+  wi:
+    - "Wisconsin"
+    - "Madison"
+    - "Milwaukee"
+  wy:
     - "Wyoming"
+
+# Cities that share a name across states. A bare ambiguous city is
+# treated as unknown and always kept; a state name in the same location
+# resolves the state.
+location_ambiguous:
+  - "Arlington"
+  - "Aurora"
+  - "Birmingham"
+  - "Buffalo"
+  - "Columbus"
+  - "Hartford"
+  - "Jacksonville"
+  - "Kansas City"
+  - "Lexington"
+  - "Madison"
+  - "Newark"
+  - "Portland"
+  - "Richmond"
+  - "Rochester"
 
 # Dropped when profile.authorization_must_pass is true. US postings state these
 # far more often than Israeli ones, and almost always in boilerplate.
@@ -244,24 +367,6 @@ discovery_cities:
   - "Detroit"
   - "Nashville"
   - "Baltimore"
-
-# Cities that share a name across Census regions. A bare ambiguous city is
-# treated as unknown and always kept; a state name in the same location
-# resolves the region.
-location_ambiguous:
-  - "Arlington"
-  - "Aurora"
-  - "Birmingham"
-  - "Buffalo"
-  - "Columbus"
-  - "Hartford"
-  - "Jacksonville"
-  - "Lexington"
-  - "Madison"
-  - "Newark"
-  - "Portland"
-  - "Richmond"
-  - "Rochester"
 
 # Full state names are matched as text; bare two-letter state codes are
 # deliberately not matched because many collide with country codes (DE, IL, CA).

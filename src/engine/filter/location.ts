@@ -150,14 +150,40 @@ export function marketRegionKeys(market: Market): string[] {
   return Object.keys(market.location_regions ?? {});
 }
 
-/** Selected region keys that exist in the current market config. */
+/**
+ * Normalise area selections against the current market config. Unknown keys
+ * are dropped; a legacy group key (e.g. `northeast`) expands to its configured
+ * child state keys so older saved selections keep working. Saved selections
+ * always contain area keys, never group keys.
+ */
+export function selectedRegionKeys(rawValues: readonly unknown[], market: Market): string[] {
+  const allowed = new Set(marketRegionKeys(market));
+  const groups = market.location_groups ?? {};
+  const result: string[] = [];
+  const seen = new Set<string>();
+  const add = (raw: unknown): void => {
+    const key = String(raw);
+    if (!allowed.has(key) || seen.has(key)) return;
+    seen.add(key);
+    result.push(key);
+  };
+  for (const raw of rawValues) {
+    const key = String(raw);
+    if (allowed.has(key)) {
+      add(key);
+      continue;
+    }
+    for (const child of groups[key] ?? []) add(child);
+  }
+  return result;
+}
+
+/** Selected area keys that exist in the current market config. */
 export function selectedRegions(
   profile: Pick<Profile, "locations"> | null | undefined,
   market: Market,
 ): string[] {
-  const allowed = new Set(marketRegionKeys(market));
-  const raw = profile?.locations?.regions ?? [];
-  return [...new Set(raw.map(String))].filter((key) => allowed.has(key));
+  return selectedRegionKeys(profile?.locations?.regions ?? [], market);
 }
 
 /**

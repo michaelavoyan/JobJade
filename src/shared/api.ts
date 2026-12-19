@@ -44,6 +44,9 @@ export interface MarketSummary {
   period: string;
   /** Configured area keys for the optional location filter, in display order. */
   regions: string[];
+  /** Optional grouping of area keys for a sub-category picker (e.g. US Census
+   *  region -> state keys). Empty when the market uses a flat area list. */
+  groups: Record<string, string[]>;
 }
 
 export interface Stats {
@@ -71,7 +74,7 @@ export interface StateResponse {
   profileError: string | null;
   configError: string | null;
   market: MarketSummary | null;
-  /** Saved region keys from profile.locations.regions. */
+  /** Saved area keys from profile.locations.regions, expanded and validated. */
   regions: string[];
   interests: string[];
   stats: Stats;

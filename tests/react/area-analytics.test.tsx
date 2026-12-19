@@ -1,12 +1,12 @@
 import { expect, test, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 const { trackEvent } = vi.hoisted(() => ({ trackEvent: vi.fn() }));
 vi.mock("../../src/ui/analytics.ts", () => ({ trackEvent }));
 
 import App from "../../src/ui/App.tsx";
 import { renderWithClient } from "./helpers.tsx";
-import { fakeServer } from "./server.ts";
+import { fakeServer, US_GROUPS, US_REGIONS } from "./server.ts";
 
 test("saving and clearing areas emits area_filter_used without area values", async () => {
   trackEvent.mockClear();
@@ -45,4 +45,35 @@ test("a failed area save rolls back and records no analytics event", async () =>
   expect(await screen.findByText("could not save regions")).toBeTruthy();
   expect(center.getAttribute("aria-pressed")).toBe("false");
   expect(trackEvent).not.toHaveBeenCalled();
+});
+
+test("toggling a Census group records selected and cleared without state values", async () => {
+  trackEvent.mockClear();
+  const server = fakeServer({
+    state: {
+      market: {
+        country: "US",
+        currency: "USD",
+        period: "year",
+        regions: US_REGIONS,
+        groups: US_GROUPS,
+      },
+      regions: [],
+    },
+  });
+  renderWithClient(<App />);
+  const group = await screen.findByRole("group", { name: "Area" });
+  const west = within(group).getByRole("button", { name: "West" });
+
+  fireEvent.click(west);
+  await waitFor(() => expect(server.state.regions).toHaveLength(13));
+  expect(trackEvent).toHaveBeenCalledWith("area_filter_used", { result: "selected" });
+  for (const call of trackEvent.mock.calls) {
+    expect(JSON.stringify(call)).not.toContain("ca");
+  }
+
+  trackEvent.mockClear();
+  fireEvent.click(within(group).getByRole("button", { name: "West" }));
+  await waitFor(() => expect(server.state.regions).toEqual([]));
+  expect(trackEvent).toHaveBeenCalledWith("area_filter_used", { result: "cleared" });
 });

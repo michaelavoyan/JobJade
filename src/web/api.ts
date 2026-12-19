@@ -44,7 +44,11 @@ import {
   loadTracks,
 } from "../engine/config.ts";
 import { fieldTitleMatcher, fieldsTitleMatcher } from "../engine/filter/title.ts";
-import { marketEligibility } from "../engine/filter/location.ts";
+import {
+  marketEligibility,
+  selectedRegionKeys,
+  selectedRegions,
+} from "../engine/filter/location.ts";
 import { initConfig } from "../engine/setup.ts";
 import { loadPlan, plannedProfile } from "../engine/plan.ts";
 import { clearLocalData } from "./reset.ts";
@@ -634,6 +638,7 @@ export class Backend {
     }
 
     let market: MarketSummary | null = null;
+    let regions: string[] = [];
     try {
       const m = loadMarket();
       setActiveMarket(m.country);
@@ -642,10 +647,21 @@ export class Backend {
         currency: m.currency,
         period: m.comp_period,
         regions: Object.keys(m.location_regions ?? {}),
+        groups: m.location_groups ?? {},
       };
+      try {
+        regions = selectedRegions(loadProfile(), m);
+      } catch {
+        regions = [];
+      }
     } catch (error) {
       noteConfigError(error);
       market = null;
+      try {
+        regions = loadProfile().locations.regions ?? [];
+      } catch {
+        regions = [];
+      }
     }
 
     const payload = {
@@ -655,13 +671,7 @@ export class Backend {
       profileError,
       configError,
       market,
-      regions: (() => {
-        try {
-          return loadProfile().locations.regions ?? [];
-        } catch {
-          return [];
-        }
-      })(),
+      regions,
       interests: (() => {
         try {
           return loadProfile().interests ?? [];
@@ -902,16 +912,15 @@ export class Backend {
 
   private regions(body: Body): ApiResponse {
     if (this.running) return { status: 409, body: { error: "a run is in progress" } };
-    let allowed: string[];
+    let regions: string[];
     try {
-      allowed = Object.keys(loadMarket().location_regions ?? {});
+      regions = selectedRegionKeys(
+        Array.isArray(body.regions) ? body.regions : [],
+        loadMarket(),
+      );
     } catch {
       return { status: 400, body: { error: "market config is unavailable" } };
     }
-    const wanted = new Set(
-      (Array.isArray(body.regions) ? body.regions : []).map((value) => String(value)),
-    );
-    const regions = allowed.filter((key) => wanted.has(key));
     const target = profilePath();
     if (!existsSync(target)) return { status: 400, body: { error: "add your CV first" } };
     const current = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
