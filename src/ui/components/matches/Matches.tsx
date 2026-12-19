@@ -78,7 +78,9 @@ export function Matches() {
   const loadingJobs = !noCv && jobs.isPending;
   const liveEmpty = running && !uploading && !query && band <= 1 && !remote;
   let hint = "";
-  if (jobs.isError) {
+  if (state.isError) {
+    hint = t("Could not open local storage");
+  } else if (jobs.isError) {
     // A dead server must not look like "no matches": say what happened.
     hint = t("Could not reach the server. Is it still running?");
   } else if (jobs.data) {

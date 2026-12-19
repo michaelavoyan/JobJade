@@ -131,6 +131,24 @@ function parseFrames(stack: string): ErrorDetails["frames"] {
   return frames.slice(-MAX_STACK_FRAMES).reverse();
 }
 
+/** Browser/WebView-injected scripts (in-app browsers, extensions) are not our bugs. */
+const IGNORED_STACK_SOURCE =
+  /^(?:iabjs|chrome-extension|moz-extension|safari-extension|safari-web-extension|webkit-masked-url):/i;
+
+function ignoredSource(filename: unknown): boolean {
+  return typeof filename === "string" && IGNORED_STACK_SOURCE.test(filename.trim());
+}
+
+/** True when every frame in a stack belongs to an injected external script. */
+function externalOnlyStack(stack: string): boolean {
+  const sources: string[] = [];
+  for (const line of stack.split("\n").slice(1)) {
+    const match = /(?:^|\bat\s+|@|\()([^\s()@]+):\d+:\d+\)?$/.exec(line.trim());
+    if (match) sources.push(match[1]);
+  }
+  return sources.length > 0 && sources.every((source) => IGNORED_STACK_SOURCE.test(source));
+}
+
 function describeError(error: unknown): ErrorDetails {
   const record = error as { name?: unknown; message?: unknown; stack?: unknown };
   const isError = error instanceof Error || (record && typeof record.message === "string" && typeof record.stack === "string");
@@ -149,11 +167,19 @@ function describeError(error: unknown): ErrorDetails {
 }
 
 export function shouldReportSentryError(error: unknown): boolean {
-  const record = error as { name?: unknown; message?: unknown };
+  const record = error as { name?: unknown; message?: unknown; stack?: unknown };
   const name = String(record?.name ?? "");
   const message = String(record?.message ?? error ?? "");
   if (name === "AbortError" || name === "TimeoutError") return false;
   if (/^(cancelled|stopped|stopped by the user)$/i.test(message.trim())) return false;
+  if (
+    /^(?:OPFS storage is not available|The operation failed for an unknown transient reason)/i.test(
+      message.trim(),
+    )
+  ) {
+    return false;
+  }
+  if (typeof record?.stack === "string" && externalOnlyStack(record.stack)) return false;
   return true;
 }
 
@@ -284,6 +310,7 @@ export function installSentryErrorHandlers(
   const market = () => init.getMarket?.() ?? init.market;
   scope.addEventListener("error", (event) => {
     const errorEvent = event as { error?: unknown; message?: string; filename?: string };
+    if (ignoredSource(errorEvent.filename)) return;
     const error = errorEvent.error ?? new Error(errorEvent.message || "Unhandled error");
     const active = market();
     void sendSentryError(init, error, {

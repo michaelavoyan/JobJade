@@ -285,6 +285,12 @@ main {
 
 .step { margin-bottom: 22px; }
 .step h2 { font-size: 14px; margin: 0 0 10px; font-weight: 600; }
+.local-error {
+  padding: 18px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--panel); box-shadow: var(--card-shadow);
+}
+.local-error h2 { font-size: 18px; }
+.local-error .note { margin: 0 0 14px; font-size: 13px; line-height: 1.5; }
 .opt { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 4px; }
 
 .drop {
