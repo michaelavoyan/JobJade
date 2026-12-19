@@ -5,7 +5,7 @@ const { trackEvent } = vi.hoisted(() => ({ trackEvent: vi.fn() }));
 vi.mock("../../src/ui/analytics.ts", () => ({ trackEvent }));
 
 import App from "../../src/ui/App.tsx";
-import { renderWithClient } from "./helpers.tsx";
+import { renderWithClient, US_LABELS } from "./helpers.tsx";
 import { fakeServer, US_GROUPS, US_REGIONS } from "./server.ts";
 
 test("saving and clearing areas emits area_filter_used without area values", async () => {
@@ -57,6 +57,7 @@ test("toggling a Census group records selected and cleared without state values"
         period: "year",
         regions: US_REGIONS,
         groups: US_GROUPS,
+        labels: US_LABELS,
       },
       regions: [],
     },

@@ -100,7 +100,14 @@ function sourceHasLiteral(source: string, key: string): boolean {
 }
 
 test("dictionary keys are all used in the UI and literal t() keys are all translated", () => {
-  const source = sourceFiles(join(ROOT, "src")).map((file) => readFileSync(file, "utf8")).join("\n");
+  const source = [
+    ...sourceFiles(join(ROOT, "src")),
+    ...readdirSync(join(ROOT, "templates"))
+      .filter((file) => file.endsWith(".yaml"))
+      .map((file) => join(ROOT, "templates", file)),
+  ]
+    .map((file) => readFileSync(file, "utf8"))
+    .join("\n");
   for (const [lang, dictionary] of DICTIONARIES) {
     for (const key of Object.keys(dictionary)) {
       assert.ok(sourceHasLiteral(source, key), `${lang} dictionary has unused key: ${JSON.stringify(key)}`);
@@ -137,8 +144,8 @@ test("dynamic labels and legal copy are translated in every supported language",
     "Area", "Center", "North", "South", "Jerusalem",
     "Northeast", "Midwest", "West", "Select all", "Clear",
     "Select all {group}", "Clear {group}", "All areas",
-    "{count} state selected", "{count} states selected", "Search states",
-    "No matching states", "Clear areas", "Remove {area}", "could not save regions",
+    "{count} area selected", "{count} areas selected", "Search areas",
+    "No matching areas", "Clear areas", "Remove {area}", "could not save regions",
     "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado",
     "Connecticut", "Delaware", "District of Columbia", "Florida", "Georgia",
     "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky",

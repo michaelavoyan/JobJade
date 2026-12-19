@@ -47,6 +47,8 @@ export interface MarketSummary {
   /** Optional grouping of area keys for a sub-category picker (e.g. US Census
    *  region -> state keys). Empty when the market uses a flat area list. */
   groups: Record<string, string[]>;
+  /** Display labels for group and area keys from the active market config. */
+  labels: Record<string, string>;
 }
 
 export interface Stats {

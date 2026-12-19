@@ -648,6 +648,7 @@ export class Backend {
         period: m.comp_period,
         regions: Object.keys(m.location_regions ?? {}),
         groups: m.location_groups ?? {},
+        labels: m.location_labels ?? {},
       };
       try {
         regions = selectedRegions(loadProfile(), m);

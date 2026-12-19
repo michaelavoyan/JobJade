@@ -6,7 +6,7 @@ import type {
   Stage,
   StateResponse,
 } from "../../src/shared/api.ts";
-import { stateFixture } from "./helpers.tsx";
+import { IL_LABELS, stateFixture, US_LABELS } from "./helpers.tsx";
 
 export const US_GROUPS: Record<string, string[]> = {
   northeast: ["ct", "me", "ma", "nh", "nj", "ny", "pa", "ri", "vt"],
@@ -235,6 +235,7 @@ export function fakeServer(options: Options = {}) {
                   ? US_REGIONS
                   : [],
             groups: market === "us" ? US_GROUPS : {},
+            labels: market === "il" ? IL_LABELS : market === "us" ? US_LABELS : {},
           },
         };
         return json({ market: server.state.market });

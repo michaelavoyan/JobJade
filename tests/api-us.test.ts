@@ -36,6 +36,7 @@ const template = parse(
 ) as {
   location_regions: Record<string, string[]>;
   location_groups: Record<string, string[]>;
+  location_labels: Record<string, string>;
 };
 const regionKeys = Object.keys(template.location_regions);
 const groupKeys = (group: string) =>
@@ -107,11 +108,12 @@ const json = (body: unknown) => ({
 test("US state regions validate, expand groups, filter jobs, and clear again", async () => {
   const initial = (await (await fetch(`${base}/api/state`)).json()) as {
     regions: string[];
-    market: { regions: string[]; groups: Record<string, string[]> };
+    market: { regions: string[]; groups: Record<string, string[]>; labels: Record<string, string> };
   };
   assert.deepEqual(initial.regions, groupKeys("northeast"), "legacy region key expands");
   assert.deepEqual(initial.market.regions, regionKeys);
   assert.deepEqual(initial.market.groups, template.location_groups);
+  assert.deepEqual(initial.market.labels, template.location_labels);
 
   const saved = await fetch(
     `${base}/api/regions`,

@@ -14,70 +14,6 @@ function label(code: string): string {
   return code.toUpperCase();
 }
 
-const REGION_LABELS: Record<string, string> = {
-  center: "Center",
-  north: "North",
-  south: "South",
-  jerusalem: "Jerusalem",
-  northeast: "Northeast",
-  midwest: "Midwest",
-  west: "West",
-};
-
-const US_STATE_LABELS: Record<string, string> = {
-  al: "Alabama",
-  ak: "Alaska",
-  az: "Arizona",
-  ar: "Arkansas",
-  ca: "California",
-  co: "Colorado",
-  ct: "Connecticut",
-  de: "Delaware",
-  dc: "District of Columbia",
-  fl: "Florida",
-  ga: "Georgia",
-  hi: "Hawaii",
-  id: "Idaho",
-  il: "Illinois",
-  in: "Indiana",
-  ia: "Iowa",
-  ks: "Kansas",
-  ky: "Kentucky",
-  la: "Louisiana",
-  me: "Maine",
-  md: "Maryland",
-  ma: "Massachusetts",
-  mi: "Michigan",
-  mn: "Minnesota",
-  ms: "Mississippi",
-  mo: "Missouri",
-  mt: "Montana",
-  ne: "Nebraska",
-  nv: "Nevada",
-  nh: "New Hampshire",
-  nj: "New Jersey",
-  nm: "New Mexico",
-  ny: "New York",
-  nc: "North Carolina",
-  nd: "North Dakota",
-  oh: "Ohio",
-  ok: "Oklahoma",
-  or: "Oregon",
-  pa: "Pennsylvania",
-  ri: "Rhode Island",
-  sc: "South Carolina",
-  sd: "South Dakota",
-  tn: "Tennessee",
-  tx: "Texas",
-  ut: "Utah",
-  vt: "Vermont",
-  va: "Virginia",
-  wa: "Washington",
-  wv: "West Virginia",
-  wi: "Wisconsin",
-  wy: "Wyoming",
-};
-
 export function MarketStep() {
   const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
   const change = useMarketChange();
@@ -105,6 +41,7 @@ export function MarketStep() {
     if (serverRegions) setAreas(serverRegions);
   }, [serverRegions]);
   const regionKeys = market?.regions ?? [];
+  const areaLabels = market?.labels ?? {};
   const groupEntries = Object.entries(market?.groups ?? {})
     .map(([key, keys]) => ({
       key,
@@ -137,8 +74,7 @@ export function MarketStep() {
     }
     saveAreas(regionKeys.filter((entry) => wanted.has(entry)));
   };
-  const areaLabel = (key: string) =>
-    t(US_STATE_LABELS[key] ?? REGION_LABELS[key] ?? key);
+  const areaLabel = (key: string) => t(areaLabels[key] ?? key);
   const normalizedQuery = regionQuery.trim().toLowerCase();
   const filteredGroups = groupEntries
     .map((group) => ({
@@ -146,18 +82,18 @@ export function MarketStep() {
       keys: group.keys.filter((key) => {
         if (!normalizedQuery) return true;
         const label = areaLabel(key).toLowerCase();
-        const english = (US_STATE_LABELS[key] ?? "").toLowerCase();
+        const configured = (areaLabels[key] ?? "").toLowerCase();
         return (
           label.includes(normalizedQuery) ||
-          english.includes(normalizedQuery) ||
-          key.includes(normalizedQuery)
+          configured.includes(normalizedQuery) ||
+          key.toLowerCase().includes(normalizedQuery)
         );
       }),
     }))
     .filter((group) => group.keys.length > 0);
   const selectedKeys = regionKeys.filter((key) => areas.includes(key));
   const summaryLabel = areas.length
-    ? t(areas.length === 1 ? "{count} state selected" : "{count} states selected", {
+    ? t(areas.length === 1 ? "{count} area selected" : "{count} areas selected", {
         count: areas.length,
       })
     : t("All areas");
@@ -362,8 +298,8 @@ export function MarketStep() {
                     id="region-search"
                     type="search"
                     className="region-search"
-                    placeholder={t("Search states")}
-                    aria-label={t("Search states")}
+                    placeholder={t("Search areas")}
+                    aria-label={t("Search areas")}
                     value={regionQuery}
                     onChange={(event) => setRegionQuery(event.target.value)}
                   />
@@ -371,7 +307,7 @@ export function MarketStep() {
                     {filteredGroups.length ? (
                       filteredGroups.map(({ key: groupKey, keys }) => {
                         const allSelected = keys.every((key) => areas.includes(key));
-                        const groupLabel = t(REGION_LABELS[groupKey] ?? groupKey);
+                        const groupLabel = areaLabel(groupKey);
                         const headingId = `region-group-${groupKey}-heading`;
                         return (
                           <section
@@ -421,7 +357,7 @@ export function MarketStep() {
                         );
                       })
                     ) : (
-                      <p className="note">{t("No matching states")}</p>
+                      <p className="note">{t("No matching areas")}</p>
                     )}
                   </div>
                   {areas.length ? (

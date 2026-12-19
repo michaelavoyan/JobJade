@@ -171,19 +171,21 @@ Location is filtered by market and country during collection: the plan's
 Markets may also define optional areas in `location_regions` (Israel:
 `center`, `north`, `south`, `jerusalem` from canonical city aliases; US: 51
 state keys using postal codes, each mapped from the full state name and its
-canonical cities). US states are grouped for the picker by `location_groups`
-into the four Census regions (Northeast, Midwest, South, West) shown as a
-searchable multi-select popover with full state-name checkbox rows; search
-matches name or postal code, each group has Select all / Clear, and only state
-keys are saved. The **Area** chips in
-the Where step save selected keys in `profile.locations.regions` via
-`/api/regions`; a legacy saved group key (`northeast`) expands to its state
-keys on read and write. When at least one area is selected, a deterministic
-prefilter drops postings whose recognised cities are all outside the selected
-areas before any model call, with reject reason `outside-region`. **Remote
-postings and postings with unknown/unmapped locations are always kept.** The
-same region predicate filters the Matches query and digest so existing scores
-for excluded areas are hidden immediately.
+canonical cities). Optional `location_groups` adds sub-category grouping (US
+Census regions -> state keys), and `location_labels` supplies the display
+labels for group and area keys. The Where step uses the same generic picker for
+any country: a flat chip row without groups, or a searchable multi-select
+popover grouped by `location_groups` with config-driven full-name checkbox
+rows, search matching the active locale label, configured English label or
+key, per-group Select all / Clear, and only area keys saved. The **Area**
+control saves selected keys in `profile.locations.regions` via `/api/regions`;
+a legacy saved group key (`northeast`) expands to its area keys on read and
+write. When at least one area is selected, a deterministic prefilter drops
+postings whose recognised cities are all outside the selected areas before any
+model call, with reject reason `outside-region`. **Remote postings and postings
+with unknown/unmapped locations are always kept.** The same region predicate
+filters the Matches query and digest so existing scores for excluded areas are
+hidden immediately.
 
 Region matching uses whole-word terms and priority rules rather than raw
 substrings: longer phrases win over contained shorter ones (`Washington, DC`
@@ -192,11 +194,13 @@ to their canonical city (`NYC` → `New York`, `Raleigh` → `Raleigh-Durham`), 
 an explicit state name resolves a city name shared across states (`Portland,
 Maine` is Maine, not Oregon; `Aurora, Illinois` is Illinois). Cities listed in
 `location_ambiguous` are treated as unknown when named alone and are always
-kept. Older `market.yaml` files inherit `location_regions`, `location_groups`
-and `location_ambiguous` from the shipped template when those fields are
-absent; a legacy US config that saved Census regions as `location_regions` is
-migrated to the state-key shape. The US market, including its state areas,
-stays owner-debug only. The legacy
+kept. Older `market.yaml` files inherit `location_regions`, `location_groups`,
+`location_labels` and `location_ambiguous` from the shipped template when those
+fields are absent; a legacy US config that saved Census regions as
+`location_regions` is migrated to the state-key shape. Adding a country needs
+only a `market.<cc>.yaml` with those fields and its place data; no UI code is
+country-specific. The US market, including its state areas, stays owner-debug
+only. The legacy
 `locations.allowed` commute radius still only feeds the scoring prompt when a
 CLI install fills it.
 

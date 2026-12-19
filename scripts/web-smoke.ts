@@ -440,7 +440,7 @@ try {
   const regionMenu = page.getByRole("dialog", { name: "Area" });
   await regionMenu.waitFor({ state: "visible", timeout: 15_000 });
   assert.equal(await regionMenu.getByRole("checkbox").count(), 51);
-  const regionSearch = regionMenu.getByRole("searchbox", { name: "Search states" });
+  const regionSearch = regionMenu.getByRole("searchbox", { name: "Search areas" });
   await regionSearch.fill("cal");
   await page.waitForFunction(
     () => document.querySelectorAll('#region-menu input[type="checkbox"]').length === 1,
@@ -471,7 +471,7 @@ try {
   await page.waitForFunction(() => document.querySelector("#region-menu") === null, null, {
     timeout: 15_000,
   });
-  assert.match((await regionTrigger.textContent()) ?? "", /1 state selected/);
+  assert.match((await regionTrigger.textContent()) ?? "", /1 area selected/);
   await page.waitForFunction(
     () =>
       [...document.querySelectorAll(".region-selected-chip")].some((chip) =>
@@ -485,7 +485,7 @@ try {
   await triggerAfterReload.waitFor({ state: "visible", timeout: 20_000 });
   await page.waitForFunction(
     () =>
-      document.querySelector("#region-trigger")?.textContent?.includes("1 state selected") &&
+      document.querySelector("#region-trigger")?.textContent?.includes("1 area selected") &&
       [...document.querySelectorAll(".region-selected-chip")].some((chip) =>
         chip.textContent?.includes("California"),
       ),

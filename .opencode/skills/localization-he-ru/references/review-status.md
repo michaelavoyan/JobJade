@@ -1,6 +1,6 @@
 # Hebrew / Russian / Georgian review status
 
-Current status: **reviewed and approved** per owner confirmation (2026-12-18); three local-storage error strings, ten area-filter strings, 51 US state labels, four state-group controls and seven state-picker strings added 2026-12-19 are draft translations pending native review.
+Current status: **reviewed and approved** per owner confirmation (2026-12-18); three local-storage error strings, ten area-filter strings, 51 US state labels, four state-group controls and seven area-picker strings added 2026-12-19 are draft translations pending native review.
 Individual reviewer names and screen-by-screen checklists are not recorded in
 this repository.
 

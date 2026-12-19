@@ -141,6 +141,12 @@ test("an older market.yaml without location_regions inherits the template areas"
     ]);
     assert.deepEqual(market.location_groups, {});
     assert.ok(market.location_regions?.center.includes("Tel Aviv"));
+    assert.deepEqual(market.location_labels, {
+      center: "Center",
+      north: "North",
+      south: "South",
+      jerusalem: "Jerusalem",
+    });
   } finally {
     setConfigDir(before);
     rmSync(dir, { recursive: true, force: true });
@@ -181,6 +187,8 @@ test("an older US market.yaml with Census region keys migrates to state areas", 
     assert.ok(market.location_groups?.northeast.includes("me"));
     assert.ok(market.location_ambiguous?.includes("Portland"));
     assert.ok(market.location_ambiguous?.includes("Kansas City"));
+    assert.equal(market.location_labels?.ca, "California");
+    assert.equal(market.location_labels?.northeast, "Northeast");
   } finally {
     setConfigDir(before);
     rmSync(dir, { recursive: true, force: true });
@@ -213,6 +221,8 @@ test("a custom US state area config keeps its keys and inherits filtered groups"
     assert.deepEqual(market.location_regions, { ca: ["California"], tx: ["Austin"] });
     assert.deepEqual(market.location_groups, { south: ["tx"], west: ["ca"] });
     assert.ok(market.location_ambiguous?.includes("Portland"));
+    assert.equal(market.location_labels?.ca, "California");
+    assert.equal(market.location_labels?.tx, "Texas");
   } finally {
     setConfigDir(before);
     rmSync(dir, { recursive: true, force: true });
@@ -422,8 +432,10 @@ test("the Israel market maps every city alias into a configured area", () => {
   const il = template("market.il.yaml") as {
     city_aliases: Record<string, string>;
     location_regions: Record<string, string[]>;
+    location_labels: Record<string, string>;
   };
   assert.deepEqual(Object.keys(il.location_regions), ["center", "north", "south", "jerusalem"]);
+  assert.deepEqual(Object.keys(il.location_labels).sort(), Object.keys(il.location_regions).sort());
   const cities = new Set(Object.values(il.city_aliases));
   const assigned = Object.values(il.location_regions).flat();
   assert.equal(new Set(assigned).size, assigned.length, "no city is in two areas");
@@ -437,6 +449,7 @@ test("the US market maps every state and city alias into a state under a Census 
     city_aliases: Record<string, string>;
     location_regions: Record<string, string[]>;
     location_groups: Record<string, string[]>;
+    location_labels: Record<string, string>;
     location_ambiguous: string[];
   };
   assert.deepEqual(Object.keys(us.location_groups), [
@@ -446,6 +459,10 @@ test("the US market maps every state and city alias into a state under a Census 
     "west",
   ]);
   const stateKeys = Object.keys(us.location_regions);
+  const labelled = [...stateKeys, ...Object.keys(us.location_groups)].sort();
+  assert.deepEqual(Object.keys(us.location_labels).sort(), labelled);
+  assert.equal(us.location_labels.ca, "California");
+  assert.equal(us.location_labels.west, "West");
   assert.equal(stateKeys.length, 51, "50 states and DC are area keys");
   const grouped = Object.values(us.location_groups).flat();
   assert.equal(grouped.length, stateKeys.length);
