@@ -292,6 +292,27 @@ test("a saved area is initially selected and areas hide when the market has none
   expect(center.getAttribute("aria-pressed")).toBe("true");
 });
 
+test("the US market shows Census area chips", async () => {
+  fakeServer({
+    state: {
+      market: {
+        country: "US",
+        currency: "USD",
+        period: "year",
+        regions: ["northeast", "midwest", "south", "west"],
+      },
+    },
+  });
+  renderWithClient(<App />);
+  const group = await screen.findByRole("group", { name: "Area" });
+  expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual([
+    "Northeast",
+    "Midwest",
+    "South",
+    "West",
+  ]);
+});
+
 test("the Where step hides area chips for markets without configured regions", async () => {
   fakeServer({
     state: {
