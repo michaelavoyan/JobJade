@@ -381,6 +381,32 @@ try {
     { timeout: 30_000 },
   );
 
+  // Area chips go through the real web-worker /api/regions route; verify they
+  // save, survive a reload, and clear again.
+  const centerChip = page.getByRole("button", { name: "Center" });
+  await centerChip.waitFor({ state: "visible", timeout: 20_000 });
+  assert.equal(await centerChip.getAttribute("aria-pressed"), "false");
+  await centerChip.click();
+  await page.waitForFunction(
+    () => document.querySelector('.region-chip[aria-pressed="true"]')?.textContent?.trim() === "Center",
+    null,
+    { timeout: 15_000 },
+  );
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const centerAfterReload = page.getByRole("button", { name: "Center" });
+  await centerAfterReload.waitFor({ state: "visible", timeout: 20_000 });
+  await page.waitForFunction(
+    () => document.querySelector('.region-chip[aria-pressed="true"]')?.textContent?.trim() === "Center",
+    null,
+    { timeout: 15_000 },
+  );
+  await centerAfterReload.click();
+  await page.waitForFunction(
+    () => document.querySelector('.region-chip[aria-pressed="true"]') === null,
+    null,
+    { timeout: 15_000 },
+  );
+
   // The site now requires a company list before Find jobs. Seed one board the
   // way the old import did, then reload so the state sees it.
   await page.evaluate(async () => {
