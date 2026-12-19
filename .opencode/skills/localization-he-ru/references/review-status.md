@@ -6,8 +6,8 @@ this repository.
 
 | Area | File(s) | Status |
 |---|---|---|
-| UI dictionary (Hebrew/Russian) | `src/ui/i18n/he.ts`, `src/ui/i18n/ru.ts` | Reviewed and approved (owner confirmation, 2026-12-18); 322 keys with placeholder parity. |
-| UI dictionary (Georgian) | `src/ui/i18n/ka.ts` | Reviewed and approved (owner confirmation, 2026-12-18); 322 keys with placeholder parity. |
+| UI dictionary (Hebrew/Russian) | `src/ui/i18n/he.ts`, `src/ui/i18n/ru.ts` | Reviewed and approved (owner confirmation, 2026-12-18); 320 keys with placeholder parity. |
+| UI dictionary (Georgian) | `src/ui/i18n/ka.ts` | Reviewed and approved (owner confirmation, 2026-12-18); 320 keys with placeholder parity. |
 | Legal copy translations | `he.ts`, `ru.ts`, `ka.ts` entries for `src/shared/legal.ts` | Reviewed and approved (owner confirmation, 2026-12-18). |
 | Public landing pages | `/he/`, `/ru/`, `/ka/` in `src/shared/seo-pages.ts` | Reviewed and approved; indexable and in the sitemap. |
 | Guide translations | `src/ui/components/Guide.tsx` keys | Reviewed and approved (owner confirmation, 2026-12-18). |

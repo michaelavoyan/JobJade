@@ -84,6 +84,23 @@ test("the form has no step numbers and separates what from where", async () => {
   expect(container.querySelector("#market")).toBeTruthy();
 });
 
+test("the What step is hidden when no plan exists yet", async () => {
+  fakeServer({ state: { plan: null, planError: null } });
+  const { container } = renderWithClient(<App />);
+  await screen.findByText("CV: jane-doe.pdf");
+  expect(screen.queryByRole("heading", { name: "What" })).toBeNull();
+  expect(screen.queryByText(/The target is planned when you run/)).toBeNull();
+  const headings = [...container.querySelectorAll(".wizard h2")].map((h) => h.textContent?.trim());
+  expect(headings).not.toContain("What");
+});
+
+test("a plan error still shows the What step", async () => {
+  fakeServer({ state: { plan: null, planError: "model unavailable" } });
+  renderWithClient(<App />, { debug: false });
+  expect(await screen.findByRole("heading", { name: "What" })).toBeTruthy();
+  expect(screen.getByText(/Last plan attempt: model unavailable/)).toBeTruthy();
+});
+
 test("the target is shown from the plan, with its tracks", async () => {
   fakeServer();
   renderWithClient(<App />);
