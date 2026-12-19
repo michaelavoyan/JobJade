@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "yaml";
 import type { Comp } from "./types.ts";
-import { configDir, warn } from "./util.ts";
+import { configDir, templatesDir, warn } from "./util.ts";
 import { DEFAULT_FIELD, FIELDS } from "./fields.ts";
 import type { Field } from "./fields.ts";
 
@@ -303,6 +303,20 @@ export function loadMarket(): Market {
   m.remote_deny_regions = m.remote_deny_regions ?? [];
   m.country_names = m.country_names ?? [];
   m.region_names = m.region_names ?? [];
+  if (!m.location_regions || Object.keys(m.location_regions).length === 0) {
+    try {
+      const templatePath = resolve(
+        templatesDir(),
+        `market.${String(m.country).toLowerCase()}.yaml`,
+      );
+      if (existsSync(templatePath)) {
+        const template = parse(readFileSync(templatePath, "utf8")) as Partial<Market>;
+        if (template.location_regions) m.location_regions = template.location_regions;
+      }
+    } catch {
+      // No template default available: run without area filtering.
+    }
+  }
   m.location_regions = Object.fromEntries(
     Object.entries(m.location_regions ?? {}).map(([key, cities]) => [
       key,
