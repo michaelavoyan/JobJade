@@ -78,7 +78,7 @@ test("before a CV the pane offers no preview run, only disabled filters and a hi
   renderWithClient(<App />);
 
   expect(
-    await screen.findByText(/Add your CV to unlock search and filters\. Your matches appear here after the first search/),
+    await screen.findByText(/Add your CV to start searching\. Filters unlock once jobs are found/),
   ).toBeTruthy();
   const search = screen.getByLabelText("Search jobs") as HTMLInputElement;
   const band = screen.getByLabelText("min fit") as HTMLInputElement;
@@ -92,6 +92,49 @@ test("before a CV the pane offers no preview run, only disabled filters and a hi
   expect(screen.queryByText(/Want a look around first/)).toBeNull();
   expect(screen.queryByText("Mobile Team Lead")).toBeNull();
   expect(server.calls.some((call) => call.url.includes("/api/preview"))).toBe(false);
+});
+
+test("filters stay disabled after a CV until jobs are found", async () => {
+  fakeServer({
+    jobs: [],
+    boards: 0,
+    state: { stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 } },
+  });
+  renderWithClient(<App />);
+  expect(await screen.findByText(/Nothing collected yet/)).toBeTruthy();
+  expect((screen.getByLabelText("Search jobs") as HTMLInputElement).disabled).toBe(true);
+  expect((screen.getByLabelText("min fit") as HTMLInputElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Remote only" }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+});
+
+test("collected but unscored postings leave filters disabled", async () => {
+  fakeServer({
+    jobs: [],
+    boards: 0,
+    state: { stats: { jobs: 1690, active: 1690, scored: 0, decisions: 0, rejects: 0 } },
+  });
+  renderWithClient(<App />);
+  expect(
+    await screen.findByText("No posting scored above zero — press Find jobs to try again."),
+  ).toBeTruthy();
+  expect((screen.getByLabelText("Search jobs") as HTMLInputElement).disabled).toBe(true);
+  expect((screen.getByLabelText("min fit") as HTMLInputElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Remote only" }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+});
+
+test("filters become enabled once jobs are found", async () => {
+  fakeServer();
+  renderWithClient(<App />);
+  await screen.findByText("Mobile Team Lead");
+  expect((screen.getByLabelText("Search jobs") as HTMLInputElement).disabled).toBe(false);
+  expect((screen.getByLabelText("min fit") as HTMLInputElement).disabled).toBe(false);
+  expect((screen.getByRole("button", { name: "Remote only" }) as HTMLButtonElement).disabled).toBe(
+    false,
+  );
 });
 
 test("a score is green, amber or red by its band", async () => {
@@ -289,6 +332,7 @@ test("an empty filtered list names the active filters instead of asking for a ru
       "No posting matches these filters: search “zzz”, min fit 90%, Remote only.",
     ),
   ).toBeTruthy();
+  expect((screen.getByLabelText("Search jobs") as HTMLInputElement).disabled).toBe(false);
 });
 
 test("remote only is sent to the server", async () => {
