@@ -63,9 +63,8 @@ test("toggling a Census group records selected and cleared without state values"
   });
   renderWithClient(<App />);
   const group = await screen.findByRole("group", { name: "Area" });
-  const west = within(group).getByRole("button", { name: "West" });
 
-  fireEvent.click(west);
+  fireEvent.click(within(group).getByRole("button", { name: "Select all West" }));
   await waitFor(() => expect(server.state.regions).toHaveLength(13));
   expect(trackEvent).toHaveBeenCalledWith("area_filter_used", { result: "selected" });
   for (const call of trackEvent.mock.calls) {
@@ -73,7 +72,7 @@ test("toggling a Census group records selected and cleared without state values"
   }
 
   trackEvent.mockClear();
-  fireEvent.click(within(group).getByRole("button", { name: "West" }));
+  fireEvent.click(within(group).getByRole("button", { name: "Clear West" }));
   await waitFor(() => expect(server.state.regions).toEqual([]));
   expect(trackEvent).toHaveBeenCalledWith("area_filter_used", { result: "cleared" });
 });

@@ -102,9 +102,11 @@ there is nothing to decide. The field and the roles come from the CV; the
 country starts at the site's default and is the visitor's to change. Where a
 market defines `location_regions` (Israel: Center, North, South, Jerusalem;
 US: 50 states and DC grouped by Census region into Northeast, Midwest, South
-and West), **Where** also shows multi-select **Area** controls. For the US, each
-of the four Census groups has a header that toggles all its states, with
-selectable state chips underneath; saved areas are state keys (postal codes),
+and West), **Where** also shows multi-select **Area** controls. For the US, the
+four Census groups are collapsible: the group header expands or collapses its
+states and an explicit **Select all** / **Clear** action handles the whole
+group. Expanded states are compact two-letter chips with the full state name in
+the tooltip and accessible label; saved areas are state keys (postal codes),
 and an older saved region key expands to its states. Empty means everywhere;
 remote postings and postings with unknown locations are always included, while
 known postings outside the selected areas are dropped before the model

@@ -292,7 +292,7 @@ test("a saved area is initially selected and areas hide when the market has none
   expect(center.getAttribute("aria-pressed")).toBe("true");
 });
 
-test("the US market shows Census groups with state chips", async () => {
+test("the US market shows collapsed Census groups with compact state chips", async () => {
   fakeServer({
     state: {
       market: {
@@ -308,17 +308,37 @@ test("the US market shows Census groups with state chips", async () => {
   const group = await screen.findByRole("group", { name: "Area" });
   const buttons = within(group).getAllByRole("button");
   const groupToggles = buttons.filter((entry) => entry.classList.contains("region-group-toggle"));
-  const stateChips = buttons.filter((entry) => !entry.classList.contains("region-group-toggle"));
-  expect(groupToggles.map((entry) => entry.textContent)).toEqual([
+  expect(groupToggles.map((entry) => entry.getAttribute("aria-label"))).toEqual([
     "Northeast",
     "Midwest",
     "South",
     "West",
   ]);
+  for (const toggle of groupToggles) expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(
+    buttons.filter((entry) => entry.classList.contains("region-state-chip")),
+  ).toHaveLength(0);
+
+  for (const label of ["Northeast", "Midwest", "South", "West"]) {
+    fireEvent.click(within(group).getByRole("button", { name: label }));
+    expect(within(group).getByRole("button", { name: label }).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+  }
+  const stateChips = within(group)
+    .getAllByRole("button")
+    .filter((entry) => entry.classList.contains("region-state-chip"));
   expect(stateChips).toHaveLength(51);
-  expect(within(group).getByRole("button", { name: "California" })).toBeTruthy();
-  expect(within(group).getByRole("button", { name: "District of Columbia" })).toBeTruthy();
-  expect(within(group).getByRole("button", { name: "Wyoming" })).toBeTruthy();
+  expect(
+    stateChips.find((entry) => entry.getAttribute("aria-label") === "California")?.textContent,
+  ).toBe("CA");
+  expect(
+    stateChips.find((entry) => entry.getAttribute("aria-label") === "District of Columbia")
+      ?.textContent,
+  ).toBe("DC");
+  expect(stateChips.find((entry) => entry.getAttribute("aria-label") === "Wyoming")?.textContent).toBe(
+    "WY",
+  );
 });
 
 test("switching to the US market shows state chips and group-controlled selection", async () => {
@@ -330,39 +350,46 @@ test("switching to the US market shows state chips and group-controlled selectio
   await waitFor(() => expect(screen.getByText("USD · salaries per year")).toBeTruthy());
   const group = await screen.findByRole("group", { name: "Area" });
 
-  const california = within(group).getByRole("button", { name: "California" });
-  fireEvent.click(california);
-  await waitFor(() => expect(server.state.regions).toEqual(["ca"]));
-  await waitFor(() => expect(california.getAttribute("aria-pressed")).toBe("true"));
-  const west = within(group).getByRole("button", { name: "West" });
-  expect(west.getAttribute("aria-pressed")).toBe("false");
-  expect(west.getAttribute("data-partial")).toBe("true");
-
-  // A group header selects all of its states; clicking it again clears them.
-  fireEvent.click(west);
+  // The explicit Select all action works without expanding the group.
+  fireEvent.click(within(group).getByRole("button", { name: "Select all West" }));
   await waitFor(() => expect(server.state.regions).toHaveLength(13));
   await waitFor(() =>
-    expect(within(group).getByRole("button", { name: "West" }).getAttribute("aria-pressed")).toBe(
+    expect(within(group).getByRole("button", { name: "Clear West" }).getAttribute("aria-pressed")).toBe(
       "true",
     ),
   );
-  expect(within(group).getByRole("button", { name: "Alaska" }).getAttribute("aria-pressed")).toBe(
-    "true",
+  expect(within(group).getByRole("button", { name: "West" }).getAttribute("aria-expanded")).toBe(
+    "false",
   );
-  expect(within(group).getByRole("button", { name: "Wyoming" }).getAttribute("aria-pressed")).toBe(
-    "true",
-  );
+
   fireEvent.click(within(group).getByRole("button", { name: "West" }));
+  expect(
+    within(group)
+      .getAllByRole("button")
+      .filter((entry) => entry.classList.contains("region-state-chip")),
+  ).toHaveLength(13);
+  const california = within(group).getByRole("button", { name: "California" });
+  expect(california.textContent).toBe("CA");
+  fireEvent.click(california);
+  await waitFor(() => expect(server.state.regions).toHaveLength(12));
+  await waitFor(() =>
+    expect(
+      within(group).getByRole("button", { name: "Select all West" }).getAttribute("data-partial"),
+    ).toBe("true"),
+  );
+
+  fireEvent.click(within(group).getByRole("button", { name: "Select all West" }));
+  await waitFor(() => expect(server.state.regions).toHaveLength(13));
+  fireEvent.click(within(group).getByRole("button", { name: "Clear West" }));
   await waitFor(() => expect(server.state.regions).toEqual([]));
   await waitFor(() =>
-    expect(within(group).getByRole("button", { name: "West" }).getAttribute("aria-pressed")).toBe(
-      "false",
-    ),
+    expect(
+      within(group).getByRole("button", { name: "Select all West" }).getAttribute("aria-pressed"),
+    ).toBe("false"),
   );
-  expect(within(group).getByRole("button", { name: "West" }).getAttribute("data-partial")).toBeNull();
 });
 
-test("the Northeast group selects its nine states", async () => {
+test("the Northeast group selects its nine states and clears them again", async () => {
   const server = fakeServer();
   renderWithClient(<App />);
   const button = await screen.findByLabelText("Country");
@@ -371,10 +398,58 @@ test("the Northeast group selects its nine states", async () => {
   await waitFor(() => expect(screen.getByText("USD · salaries per year")).toBeTruthy());
   const group = await screen.findByRole("group", { name: "Area" });
   fireEvent.click(within(group).getByRole("button", { name: "Northeast" }));
+  fireEvent.click(within(group).getByRole("button", { name: "Select all Northeast" }));
   await waitFor(() => expect(server.state.regions).toEqual(US_GROUPS.northeast));
-  for (const state of ["Connecticut", "Maine", "Massachusetts", "New Hampshire", "New Jersey", "New York", "Pennsylvania", "Rhode Island", "Vermont"]) {
-    expect(within(group).getByRole("button", { name: state }).getAttribute("aria-pressed")).toBe("true");
+  const states = [
+    "Connecticut",
+    "Maine",
+    "Massachusetts",
+    "New Hampshire",
+    "New Jersey",
+    "New York",
+    "Pennsylvania",
+    "Rhode Island",
+    "Vermont",
+  ];
+  for (const state of states) {
+    expect(within(group).getByRole("button", { name: state }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
   }
+  expect(within(group).getByRole("button", { name: "Connecticut" }).textContent).toBe("CT");
+  fireEvent.click(within(group).getByRole("button", { name: "Clear Northeast" }));
+  await waitFor(() => expect(server.state.regions).toEqual([]));
+});
+
+test("a saved US state opens its Census group on load", async () => {
+  fakeServer({
+    state: {
+      market: {
+        country: "US",
+        currency: "USD",
+        period: "year",
+        regions: US_REGIONS,
+        groups: US_GROUPS,
+      },
+      regions: ["ca"],
+    },
+  });
+  renderWithClient(<App />);
+  const group = await screen.findByRole("group", { name: "Area" });
+  await waitFor(() =>
+    expect(within(group).getByRole("button", { name: "West" }).getAttribute("aria-expanded")).toBe(
+      "true",
+    ),
+  );
+  expect(within(group).getByRole("button", { name: "Northeast" }).getAttribute("aria-expanded")).toBe(
+    "false",
+  );
+  const california = within(group).getByRole("button", { name: "California" });
+  expect(california.getAttribute("aria-pressed")).toBe("true");
+  expect(california.textContent).toBe("CA");
+  expect(
+    within(group).getByRole("button", { name: "Select all West" }).getAttribute("data-partial"),
+  ).toBe("true");
 });
 
 test("the Where step hides area chips for markets without configured regions", async () => {

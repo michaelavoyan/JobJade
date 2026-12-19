@@ -236,11 +236,24 @@ button.ghost.lang-button {
 }
 .region-chip:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
 .region-chip.active { background: var(--tag-bg); border-color: var(--accent); color: var(--link); }
-.region-groups { display: grid; gap: 10px; margin-bottom: 6px; }
+.region-groups { display: grid; gap: 6px; margin-bottom: 6px; }
 .region-group { display: grid; gap: 4px; }
+.region-group-header { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.region-group-toggle { display: inline-flex; align-items: center; gap: 4px; }
+.region-group-toggle[aria-expanded="true"] { color: var(--text); }
+.region-group-caret { font-size: 10px; color: var(--muted); }
+.region-group-count {
+  min-width: 16px; padding: 0 5px; border-radius: 999px; background: var(--tag-bg);
+  color: var(--link); font-size: 10px; line-height: 16px; text-align: center;
+}
+.region-group-select { color: var(--link); background: transparent; border-color: transparent; }
+.region-group-select:hover:not(:disabled) { border-color: var(--accent); background: var(--panel); }
+.region-group-select.active { color: var(--text); }
+.region-group-select[data-partial="true"] { border-style: dashed; border-color: var(--accent); }
 .region-group .region-chips { margin-bottom: 0; }
-.region-group-toggle { justify-self: start; }
-.region-group-toggle[data-partial="true"] { border-style: dashed; border-color: var(--accent); color: var(--text); }
+.region-state-chip {
+  min-width: 34px; padding: 5px 8px; display: inline-flex; align-items: center; justify-content: center;
+}
 .market-caret { font-size: 10px; color: var(--muted); margin-top: -2px; flex: none; }
 .market-list {
   position: absolute; inset-inline: 0; top: calc(100% + 6px); z-index: 70;

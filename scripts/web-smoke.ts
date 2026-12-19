@@ -424,8 +424,8 @@ try {
     { timeout: 15_000 },
   );
 
-  // US is owner-debug only; in the owner/Debug smoke build the Census groups
-  // with state chips also save through the web-worker route and survive a reload.
+  // US is owner-debug only; in the owner/Debug smoke build the collapsible
+  // Census groups and compact state chips save through the web-worker route.
   await page.locator("#market").click();
   await page.getByRole("option", { name: /United States/ }).click();
   await page.waitForFunction(
@@ -435,18 +435,19 @@ try {
   );
   const usGroup = page.getByRole("group", { name: "Area" });
   await usGroup.waitFor({ state: "visible", timeout: 20_000 });
-  const usGroupLabels = await usGroup.locator(".region-group-toggle").allTextContents();
-  assert.deepEqual(usGroupLabels, ["Northeast", "Midwest", "South", "West"]);
+  assert.equal(await usGroup.locator(".region-group-toggle").count(), 4);
   assert.equal(
-    await usGroup.locator(".region-chip:not(.region-group-toggle)").count(),
-    51,
-    "all 50 states and DC are selectable",
+    await usGroup.locator(".region-state-chip").count(),
+    0,
+    "Census groups start collapsed",
   );
+  await usGroup.getByRole("button", { name: "West", exact: true }).click();
+  assert.equal(await usGroup.locator(".region-state-chip").count(), 13);
   await usGroup.getByRole("button", { name: "California", exact: true }).click();
   await page.waitForFunction(
     () =>
-      document.querySelector('.region-chip[aria-pressed="true"]:not(.region-group-toggle)')?.textContent?.trim() ===
-      "California",
+      document.querySelector('.region-state-chip[aria-pressed="true"]')?.textContent?.trim() ===
+      "CA",
     null,
     { timeout: 15_000 },
   );
@@ -458,12 +459,14 @@ try {
     null,
     { timeout: 15_000 },
   );
-  const westGroup = usGroup.getByRole("button", { name: "West", exact: true });
-  assert.equal(await westGroup.getAttribute("data-partial"), "true");
-  await westGroup.click();
+  const selectWest = usGroup.getByRole("button", { name: "Select all West", exact: true });
+  assert.equal(await selectWest.getAttribute("data-partial"), "true");
+  await selectWest.click();
   const thirteenWestStates = () =>
-    document.querySelectorAll('.region-chip[aria-pressed="true"]:not(.region-group-toggle)').length === 13 &&
-    document.querySelector('.region-group-toggle[aria-pressed="true"]')?.textContent?.trim() === "West";
+    document.querySelectorAll('.region-state-chip[aria-pressed="true"]').length === 13 &&
+    [...document.querySelectorAll(".region-group-select")].some(
+      (button) => button.getAttribute("aria-label") === "Clear West",
+    );
   await page.waitForFunction(thirteenWestStates, null, { timeout: 15_000 });
   await page.waitForFunction(
     async () => {
@@ -477,9 +480,9 @@ try {
   const usGroupAfterReload = page.getByRole("group", { name: "Area" });
   await usGroupAfterReload.waitFor({ state: "visible", timeout: 20_000 });
   await page.waitForFunction(thirteenWestStates, null, { timeout: 15_000 });
-  await usGroupAfterReload.getByRole("button", { name: "West", exact: true }).click();
+  await usGroupAfterReload.getByRole("button", { name: "Clear West", exact: true }).click();
   await page.waitForFunction(
-    () => document.querySelectorAll('.region-chip[aria-pressed="true"]').length === 0,
+    () => document.querySelectorAll('.region-state-chip[aria-pressed="true"]').length === 0,
     null,
     { timeout: 15_000 },
   );

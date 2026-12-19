@@ -106,6 +106,25 @@ export function MarketStep() {
       keys: keys.filter((child) => regionKeys.includes(child)),
     }))
     .filter((group) => group.keys.length > 0);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const groupSignature = useRef("");
+  useEffect(() => {
+    if (!serverRegions) return;
+    const signature = groupEntries.map((group) => group.key).join(",");
+    if (!signature) {
+      groupSignature.current = "";
+      return;
+    }
+    if (groupSignature.current === signature) return;
+    groupSignature.current = signature;
+    const opened: Record<string, boolean> = {};
+    for (const group of groupEntries) {
+      if (group.keys.some((key) => serverRegions.includes(key))) {
+        opened[group.key] = true;
+      }
+    }
+    setOpenGroups(opened);
+  }, [serverRegions, groupEntries]);
   const saveAreas = (next: string[]) => {
     const previous = areas;
     setAreas(next);
@@ -289,37 +308,75 @@ export function MarketStep() {
                 const allSelected = selectedCount === keys.length;
                 const partial = selectedCount > 0 && !allSelected;
                 const groupLabel = t(REGION_LABELS[groupKey] ?? groupKey);
+                const expanded = Boolean(openGroups[groupKey]);
+                const listId = `region-group-${groupKey}-states`;
                 return (
                   <div className="region-group" key={groupKey}>
-                    <button
-                      type="button"
-                      className={
-                        "region-chip region-group-toggle" + (allSelected ? " active" : "")
-                      }
-                      aria-pressed={allSelected}
-                      data-partial={partial ? "true" : undefined}
-                      disabled={busy}
-                      onClick={() => toggleGroup(keys)}
-                    >
-                      {groupLabel}
-                    </button>
-                    <div className="region-chips">
-                      {keys.map((key) => {
-                        const active = areas.includes(key);
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            className={"region-chip" + (active ? " active" : "")}
-                            aria-pressed={active}
-                            disabled={busy}
-                            onClick={() => toggleArea(key)}
-                          >
-                            {areaLabel(key)}
-                          </button>
-                        );
-                      })}
+                    <div className="region-group-header">
+                      <button
+                        type="button"
+                        className="region-chip region-group-toggle"
+                        aria-label={groupLabel}
+                        aria-expanded={expanded}
+                        aria-controls={listId}
+                        disabled={busy}
+                        onClick={() =>
+                          setOpenGroups((previous) => ({
+                            ...previous,
+                            [groupKey]: !expanded,
+                          }))
+                        }
+                      >
+                        <span className="region-group-caret" aria-hidden="true">
+                          {expanded ? "▾" : "▸"}
+                        </span>
+                        <span>{groupLabel}</span>
+                        {selectedCount > 0 ? (
+                          <span className="region-group-count" aria-hidden="true">
+                            {selectedCount}
+                          </span>
+                        ) : null}
+                      </button>
+                      <button
+                        type="button"
+                        className={
+                          "region-chip region-group-select" + (allSelected ? " active" : "")
+                        }
+                        aria-label={
+                          allSelected
+                            ? t("Clear {group}", { group: groupLabel })
+                            : t("Select all {group}", { group: groupLabel })
+                        }
+                        aria-pressed={allSelected}
+                        data-partial={partial ? "true" : undefined}
+                        disabled={busy}
+                        onClick={() => toggleGroup(keys)}
+                      >
+                        {allSelected ? t("Clear") : t("Select all")}
+                      </button>
                     </div>
+                    {expanded ? (
+                      <div className="region-chips" id={listId}>
+                        {keys.map((key) => {
+                          const active = areas.includes(key);
+                          const stateLabel = areaLabel(key);
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              className={"region-chip region-state-chip" + (active ? " active" : "")}
+                              aria-label={stateLabel}
+                              title={stateLabel}
+                              aria-pressed={active}
+                              disabled={busy}
+                              onClick={() => toggleArea(key)}
+                            >
+                              {key.toUpperCase()}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}
