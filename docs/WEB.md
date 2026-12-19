@@ -100,8 +100,9 @@ work, find companies from the nightly directory, then search, score and choose.
 **Where** and **Also open to** stay hidden until a CV has been read: before one
 there is nothing to decide. The field and the roles come from the CV; the
 country starts at the site's default and is the visitor's to change. Where a
-market defines `location_regions` (Israel: Center, North, South, Jerusalem),
-**Where** also shows multi-select **Area** chips. Empty means everywhere;
+market defines `location_regions` (Israel: Center, North, South, Jerusalem;
+US: Northeast, Midwest, South, West), **Where** also shows multi-select **Area**
+chips. Empty means everywhere;
 remote postings and postings with unknown locations are always included, while
 known postings outside the selected areas are dropped before the model
 (`outside-region`) to save tokens. The match pane tells a visitor that adding a

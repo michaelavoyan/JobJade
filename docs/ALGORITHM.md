@@ -169,8 +169,8 @@ Location is filtered by market and country during collection: the plan's
 `locationPolicy` and `market.yaml` decide which country's boards are read.
 
 Markets may also define optional broad areas in `location_regions` (Israel:
-`center`, `north`, `south`, `jerusalem`, each listing canonical cities from
-`city_aliases`). The **Area** chips in the Where step save selected keys in
+`center`, `north`, `south`, `jerusalem` from canonical city aliases; US:
+`northeast`, `midwest`, `south`, `west` from US Census states and city aliases). The **Area** chips in the Where step save selected keys in
 `profile.locations.regions` via `/api/regions`. When at least one area is
 selected, a deterministic prefilter drops postings whose recognised cities are
 all outside the selected areas before any model call, with reject reason

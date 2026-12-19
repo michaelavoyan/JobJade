@@ -357,3 +357,35 @@ test("the Israel market maps every city alias into a configured area", () => {
   for (const city of cities) assert.ok(assigned.includes(city), `${city} is assigned to an area`);
   for (const city of assigned) assert.ok(cities.has(city), `${city} is a configured city alias`);
 });
+
+test("the US market maps every state and city alias into a Census area", () => {
+  const us = template("market.us.yaml") as {
+    region_names: string[];
+    city_aliases: Record<string, string>;
+    location_regions: Record<string, string[]>;
+  };
+  assert.deepEqual(Object.keys(us.location_regions), [
+    "northeast",
+    "midwest",
+    "south",
+    "west",
+  ]);
+  const assigned = Object.values(us.location_regions).flat();
+  const counts = new Map<string, number>();
+  for (const place of assigned) counts.set(place, (counts.get(place) ?? 0) + 1);
+  for (const [place, count] of counts) assert.equal(count, 1, `${place} appears in one area`);
+  assert.equal(us.region_names.length, 51, "50 states and DC are configured");
+  for (const state of us.region_names) {
+    assert.ok(counts.has(state), `${state} is assigned to a region`);
+  }
+  const cities = new Set(Object.values(us.city_aliases));
+  cities.delete("Remote");
+  cities.delete("Hybrid");
+  for (const city of cities) assert.ok(counts.has(city), `${city} is assigned to a region`);
+  for (const place of assigned) {
+    assert.ok(
+      us.region_names.includes(place) || cities.has(place),
+      `${place} is a configured state or city`,
+    );
+  }
+});

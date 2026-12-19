@@ -291,3 +291,24 @@ test("no selected areas or a city outside the configured regions keeps postings"
   const selected = prefilterJobs(jobs, { ...context, market: regionMarket, profile: both });
   assert.deepEqual(selected.keep.map((entry) => entry.id).sort(), ["haifa", "ta"]);
 });
+
+test("US Census areas filter known US postings while keeping remote and unknown", () => {
+  const us = parse(readFileSync(join(templatesDir(), "market.us.yaml"), "utf8")) as unknown as Market;
+  const withNortheast = {
+    ...profile,
+    locations: { allowed: [], regions: ["northeast"], remote_ok: true, hybrid_ok: true, onsite_only_ok: false },
+  } as unknown as Profile;
+  const usContext = { ...context, market: us, profile: withNortheast };
+  const { keep, rejected } = prefilterJobs(
+    [
+      job({ id: "ny", title: "Role NY", country: "US", locations: ["New York"] }),
+      job({ id: "boston", title: "Role Boston", country: "US", locations: ["Boston, MA"] }),
+      job({ id: "austin", title: "Role Austin", country: "US", locations: ["Austin, TX"] }),
+      job({ id: "remote", title: "Role Remote", country: "US", locations: ["Austin"], remote: true }),
+      job({ id: "unknown", title: "Role US", country: "US", locations: ["United States"] }),
+    ],
+    usContext,
+  );
+  assert.deepEqual(keep.map((entry) => entry.id).sort(), ["boston", "ny", "remote", "unknown"]);
+  assert.deepEqual(rejected.map((entry) => [entry.job.id, entry.reason]), [["austin", "outside-region"]]);
+});

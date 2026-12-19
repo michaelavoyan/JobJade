@@ -18,6 +18,9 @@ const REGION_LABELS: Record<string, string> = {
   north: "North",
   south: "South",
   jerusalem: "Jerusalem",
+  northeast: "Northeast",
+  midwest: "Midwest",
+  west: "West",
 };
 
 export function MarketStep() {
