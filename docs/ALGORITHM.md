@@ -172,10 +172,10 @@ Markets may also define optional areas in `location_regions` (Israel:
 `center`, `north`, `south`, `jerusalem` from canonical city aliases; US: 51
 state keys using postal codes, each mapped from the full state name and its
 canonical cities). US states are grouped for the picker by `location_groups`
-into the four collapsible Census regions (Northeast, Midwest, South, West),
-shown as compact two-letter chips with the full state name as accessible label.
-Each group header expands/collapses its states and has an explicit Select all /
-Clear action; only state keys are saved. The **Area** chips in
+into the four Census regions (Northeast, Midwest, South, West) shown as a
+searchable multi-select popover with full state-name checkbox rows; search
+matches name or postal code, each group has Select all / Clear, and only state
+keys are saved. The **Area** chips in
 the Where step save selected keys in `profile.locations.regions` via
 `/api/regions`; a legacy saved group key (`northeast`) expands to its state
 keys on read and write. When at least one area is selected, a deterministic

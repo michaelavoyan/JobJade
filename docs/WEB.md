@@ -103,11 +103,11 @@ country starts at the site's default and is the visitor's to change. Where a
 market defines `location_regions` (Israel: Center, North, South, Jerusalem;
 US: 50 states and DC grouped by Census region into Northeast, Midwest, South
 and West), **Where** also shows multi-select **Area** controls. For the US, the
-four Census groups are collapsible: the group header expands or collapses its
-states and an explicit **Select all** / **Clear** action handles the whole
-group. Expanded states are compact two-letter chips with the full state name in
-the tooltip and accessible label; saved areas are state keys (postal codes),
-and an older saved region key expands to its states. Empty means everywhere;
+picker is a searchable popover grouped by Census region with full state-name
+checkbox rows, per-group **Select all** / **Clear** actions, and a global
+**Clear areas** action. Selected states appear as removable full-name chips
+while the popover is closed; saved areas are state keys (postal codes), and an
+older saved region key expands to its states. Empty means everywhere;
 remote postings and postings with unknown locations are always included, while
 known postings outside the selected areas are dropped before the model
 (`outside-region`) to save tokens. An ambiguous city named without a state

@@ -86,9 +86,14 @@ export function MarketStep() {
   const busy = useBusy();
   const debug = useDebugStore((store) => store.debug);
   const [open, setOpen] = useState(false);
+  const [regionOpen, setRegionOpen] = useState(false);
+  const [regionQuery, setRegionQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const options = useRef<Record<string, HTMLButtonElement | null>>({});
+  const regionRoot = useRef<HTMLDivElement>(null);
+  const regionTrigger = useRef<HTMLButtonElement>(null);
+  const regionSearch = useRef<HTMLInputElement>(null);
 
   const market = state.data?.market;
   const current = (market?.country ?? "").toLowerCase();
@@ -106,25 +111,6 @@ export function MarketStep() {
       keys: keys.filter((child) => regionKeys.includes(child)),
     }))
     .filter((group) => group.keys.length > 0);
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
-  const groupSignature = useRef("");
-  useEffect(() => {
-    if (!serverRegions) return;
-    const signature = groupEntries.map((group) => group.key).join(",");
-    if (!signature) {
-      groupSignature.current = "";
-      return;
-    }
-    if (groupSignature.current === signature) return;
-    groupSignature.current = signature;
-    const opened: Record<string, boolean> = {};
-    for (const group of groupEntries) {
-      if (group.keys.some((key) => serverRegions.includes(key))) {
-        opened[group.key] = true;
-      }
-    }
-    setOpenGroups(opened);
-  }, [serverRegions, groupEntries]);
   const saveAreas = (next: string[]) => {
     const previous = areas;
     setAreas(next);
@@ -153,10 +139,59 @@ export function MarketStep() {
   };
   const areaLabel = (key: string) =>
     t(US_STATE_LABELS[key] ?? REGION_LABELS[key] ?? key);
+  const normalizedQuery = regionQuery.trim().toLowerCase();
+  const filteredGroups = groupEntries
+    .map((group) => ({
+      ...group,
+      keys: group.keys.filter((key) => {
+        if (!normalizedQuery) return true;
+        const label = areaLabel(key).toLowerCase();
+        const english = (US_STATE_LABELS[key] ?? "").toLowerCase();
+        return (
+          label.includes(normalizedQuery) ||
+          english.includes(normalizedQuery) ||
+          key.includes(normalizedQuery)
+        );
+      }),
+    }))
+    .filter((group) => group.keys.length > 0);
+  const selectedKeys = regionKeys.filter((key) => areas.includes(key));
+  const summaryLabel = areas.length
+    ? t(areas.length === 1 ? "{count} state selected" : "{count} states selected", {
+        count: areas.length,
+      })
+    : t("All areas");
+  const toggleRegionMenu = () => {
+    if (regionOpen) {
+      setRegionOpen(false);
+      return;
+    }
+    setRegionQuery("");
+    setRegionOpen(true);
+  };
 
   useEffect(() => {
     if (busy) setOpen(false);
   }, [busy]);
+
+  useEffect(() => {
+    if (!regionOpen) return;
+    regionSearch.current?.focus();
+    const onPointer = (event: PointerEvent) => {
+      if (!regionRoot.current?.contains(event.target as Node)) setRegionOpen(false);
+    };
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setRegionOpen(false);
+      regionTrigger.current?.focus();
+    };
+    window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [regionOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -300,86 +335,130 @@ export function MarketStep() {
       </p>
       {regionKeys.length ? (
         <div className="region-picker">
-          <h3>{t("Area")}</h3>
+          <h3 id="region-heading">{t("Area")}</h3>
           {groupEntries.length ? (
-            <div className="region-groups" role="group" aria-label={t("Area")}>
-              {groupEntries.map(({ key: groupKey, keys }) => {
-                const selectedCount = keys.filter((key) => areas.includes(key)).length;
-                const allSelected = selectedCount === keys.length;
-                const partial = selectedCount > 0 && !allSelected;
-                const groupLabel = t(REGION_LABELS[groupKey] ?? groupKey);
-                const expanded = Boolean(openGroups[groupKey]);
-                const listId = `region-group-${groupKey}-states`;
-                return (
-                  <div className="region-group" key={groupKey}>
-                    <div className="region-group-header">
+            <div className="region-picker-menu" ref={regionRoot}>
+              <button
+                ref={regionTrigger}
+                id="region-trigger"
+                type="button"
+                className="region-trigger"
+                aria-haspopup="dialog"
+                aria-expanded={regionOpen}
+                aria-controls={regionOpen ? "region-menu" : undefined}
+                aria-labelledby="region-heading region-trigger-label"
+                disabled={busy}
+                onClick={toggleRegionMenu}
+              >
+                <span id="region-trigger-label">{summaryLabel}</span>
+                <span className="region-trigger-caret" aria-hidden="true">
+                  ▾
+                </span>
+              </button>
+              {regionOpen ? (
+                <div id="region-menu" className="region-menu" role="dialog" aria-label={t("Area")}>
+                  <input
+                    ref={regionSearch}
+                    id="region-search"
+                    type="search"
+                    className="region-search"
+                    placeholder={t("Search states")}
+                    aria-label={t("Search states")}
+                    value={regionQuery}
+                    onChange={(event) => setRegionQuery(event.target.value)}
+                  />
+                  <div className="region-menu-list">
+                    {filteredGroups.length ? (
+                      filteredGroups.map(({ key: groupKey, keys }) => {
+                        const allSelected = keys.every((key) => areas.includes(key));
+                        const groupLabel = t(REGION_LABELS[groupKey] ?? groupKey);
+                        const headingId = `region-group-${groupKey}-heading`;
+                        return (
+                          <section
+                            key={groupKey}
+                            className="region-menu-group"
+                            aria-labelledby={headingId}
+                          >
+                            <div className="region-menu-group-header">
+                              <h4 id={headingId}>{groupLabel}</h4>
+                              <button
+                                type="button"
+                                className="region-menu-group-action"
+                                aria-label={
+                                  allSelected
+                                    ? t("Clear {group}", { group: groupLabel })
+                                    : t("Select all {group}", { group: groupLabel })
+                                }
+                                disabled={busy}
+                                onClick={() => toggleGroup(keys)}
+                              >
+                                {allSelected ? t("Clear") : t("Select all")}
+                              </button>
+                            </div>
+                            {keys.map((key) => {
+                              const label = areaLabel(key);
+                              const checked = areas.includes(key);
+                              return (
+                                <label
+                                  key={key}
+                                  className={"region-option" + (checked ? " selected" : "")}
+                                >
+                                  <input
+                                    id={`region-option-${key}`}
+                                    type="checkbox"
+                                    checked={checked}
+                                    disabled={busy}
+                                    onChange={() => toggleArea(key)}
+                                  />
+                                  <span className="region-option-name">{label}</span>
+                                  <span className="region-option-code" aria-hidden="true">
+                                    {key.toUpperCase()}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </section>
+                        );
+                      })
+                    ) : (
+                      <p className="note">{t("No matching states")}</p>
+                    )}
+                  </div>
+                  {areas.length ? (
+                    <div className="region-menu-footer">
                       <button
                         type="button"
-                        className="region-chip region-group-toggle"
-                        aria-label={groupLabel}
-                        aria-expanded={expanded}
-                        aria-controls={listId}
+                        className="region-menu-clear"
                         disabled={busy}
-                        onClick={() =>
-                          setOpenGroups((previous) => ({
-                            ...previous,
-                            [groupKey]: !expanded,
-                          }))
-                        }
+                        onClick={() => saveAreas([])}
                       >
-                        <span className="region-group-caret" aria-hidden="true">
-                          {expanded ? "▾" : "▸"}
-                        </span>
-                        <span>{groupLabel}</span>
-                        {selectedCount > 0 ? (
-                          <span className="region-group-count" aria-hidden="true">
-                            {selectedCount}
-                          </span>
-                        ) : null}
-                      </button>
-                      <button
-                        type="button"
-                        className={
-                          "region-chip region-group-select" + (allSelected ? " active" : "")
-                        }
-                        aria-label={
-                          allSelected
-                            ? t("Clear {group}", { group: groupLabel })
-                            : t("Select all {group}", { group: groupLabel })
-                        }
-                        aria-pressed={allSelected}
-                        data-partial={partial ? "true" : undefined}
-                        disabled={busy}
-                        onClick={() => toggleGroup(keys)}
-                      >
-                        {allSelected ? t("Clear") : t("Select all")}
+                        {t("Clear areas")}
                       </button>
                     </div>
-                    {expanded ? (
-                      <div className="region-chips" id={listId}>
-                        {keys.map((key) => {
-                          const active = areas.includes(key);
-                          const stateLabel = areaLabel(key);
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              className={"region-chip region-state-chip" + (active ? " active" : "")}
-                              aria-label={stateLabel}
-                              title={stateLabel}
-                              aria-pressed={active}
-                              disabled={busy}
-                              onClick={() => toggleArea(key)}
-                            >
-                              {key.toUpperCase()}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
+                  ) : null}
+                </div>
+              ) : null}
+              {selectedKeys.length ? (
+                <div className="region-selected">
+                  {selectedKeys.map((key) => {
+                    const label = areaLabel(key);
+                    return (
+                      <span className="region-selected-chip" key={key}>
+                        <span>{label}</span>
+                        <button
+                          type="button"
+                          aria-label={t("Remove {area}", { area: label })}
+                          title={t("Remove")}
+                          disabled={busy}
+                          onClick={() => toggleArea(key)}
+                        >
+                          <span aria-hidden="true">×</span>
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
           ) : (
             <div className="region-chips" role="group" aria-label={t("Area")}>
