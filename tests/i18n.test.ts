@@ -60,6 +60,20 @@ test("UI status and pre-CV hint copy is translated in every supported language",
   }
 });
 
+test("country names use full names rather than abbreviations", () => {
+  assert.equal(he["United States"], "ארצות הברית");
+  assert.equal(ru["United States"], "Соединённые Штаты Америки");
+  assert.equal(ka["United States"], "ამერიკის შეერთებული შტატები");
+  assert.equal(ru["United States (coming soon)"], "Соединённые Штаты Америки (скоро)");
+  assert.equal(ka["United States (coming soon)"], "ამერიკის შეერთებული შტატები (მალე)");
+  for (const [lang, dictionary] of DICTIONARIES) {
+    for (const [key, value] of Object.entries(dictionary)) {
+      assert.ok(!value.includes("США"), `${lang} ${key} uses the Russian abbreviation`);
+      assert.ok(!value.includes("აშშ"), `${lang} ${key} uses the Georgian abbreviation`);
+    }
+  }
+});
+
 test("known literal mistranslations stay fixed", () => {
   const regressions: [Record<string, string>, string, string][] = [
     [he, "Matches", "גפרורים"],
