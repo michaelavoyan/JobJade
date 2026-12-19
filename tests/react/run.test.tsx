@@ -92,7 +92,7 @@ test("before a CV the match pane promises matches, not a button that cannot be p
   });
   renderWithClient(<App />);
 
-  expect(await screen.findByText(/Your matches appear here after the first search/)).toBeTruthy();
+  expect(await screen.findByText(/Filters unlock once jobs are found/)).toBeTruthy();
   expect(screen.queryByText(/press Find jobs/)).toBeNull();
 });
 

@@ -73,6 +73,11 @@ export function Matches() {
   const collected = state.data?.stats.jobs ?? 0;
   // Before a CV there is nothing to filter, and every posting is unscored.
   const noCv = !state.data?.profile?.cvFile;
+  // Filters stay locked until there are jobs to narrow: either visible
+  // matches, or scored postings already in the database (so an empty filtered
+  // view never traps the user with disabled controls).
+  const hasJobs =
+    !noCv && (Boolean(jobs.data?.jobs.length) || (state.data?.stats.scored ?? 0) > 0);
   const live = running && Boolean(jobs.data?.jobs.length) && !uploading;
   const stale = uploading || outdated || (running && !live);
   const loadingJobs = !noCv && jobs.isPending;
@@ -86,7 +91,7 @@ export function Matches() {
   } else if (jobs.data) {
     const shown = jobs.data.total;
     if (noCv) {
-      hint = t("Add your CV to unlock search and filters. Your matches appear here after the first search — title, company, fit score and why it fits.");
+      hint = t("Add your CV to start searching. Filters unlock once jobs are found — title, company, fit score and why it fits.");
     } else if (running && liveEmpty && shown === 0) {
       hint = t("Looking for matches — they will appear here as they are scored.");
     } else if (collected === 0) {
@@ -128,15 +133,15 @@ export function Matches() {
         </h2>
       </div>
 
-      {/* The controls keep their place before a CV, disabled: nothing jumps
-          when the CV arrives and the search controls become usable. */}
+      {/* The controls keep their place, disabled until jobs are found:
+          nothing jumps when the search unlocks them. */}
       <div className="controls">
           <input
             type="search"
             aria-label={t("Search jobs")}
             placeholder={t("Search title or company")}
             value={draft}
-            disabled={locked || noCv}
+            disabled={locked || !hasJobs}
             onChange={(event) => setDraft(event.target.value)}
           />
           <input
@@ -147,7 +152,7 @@ export function Matches() {
             className="tiny"
             placeholder={t("min fit %")}
             value={band > 1 ? String(band) : ""}
-            disabled={locked || noCv}
+            disabled={locked || !hasJobs}
             onChange={(event) => {
               const next = Number(event.target.value);
               setBand(
@@ -161,7 +166,7 @@ export function Matches() {
             type="button"
             className="ghost"
             aria-pressed={remote}
-            disabled={locked || noCv}
+            disabled={locked || !hasJobs}
             onClick={() => setRemote((value) => !value)}
           >
             {t("Remote only")}
