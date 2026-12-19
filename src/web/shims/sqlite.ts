@@ -66,7 +66,14 @@ export class DatabaseSync {
 
   constructor(path: string) {
     const sqlite = module();
-    this.db = path === ":memory:" ? new sqlite.oo1.DB(":memory:") : new sqlite.oo1.OpfsDb(path);
+    if (path === ":memory:") {
+      this.db = new sqlite.oo1.DB(":memory:");
+      return;
+    }
+    if (typeof sqlite.oo1.OpfsDb !== "function") {
+      throw new Error("OPFS storage is not available in this browser.");
+    }
+    this.db = new sqlite.oo1.OpfsDb(path);
   }
 
   exec(sql: string): void {

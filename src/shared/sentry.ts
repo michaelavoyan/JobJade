@@ -172,6 +172,13 @@ export function shouldReportSentryError(error: unknown): boolean {
   const message = String(record?.message ?? error ?? "");
   if (name === "AbortError" || name === "TimeoutError") return false;
   if (/^(cancelled|stopped|stopped by the user)$/i.test(message.trim())) return false;
+  if (
+    /^(?:OPFS storage is not available|The operation failed for an unknown transient reason)/i.test(
+      message.trim(),
+    )
+  ) {
+    return false;
+  }
   if (typeof record?.stack === "string" && externalOnlyStack(record.stack)) return false;
   return true;
 }

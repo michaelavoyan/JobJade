@@ -174,6 +174,20 @@ test("Sentry ignores errors from injected in-app browser and extension scripts",
   assert.equal(calls, 0);
 });
 
+test("Sentry skips expected local-storage unavailability errors", () => {
+  assert.equal(
+    shouldReportSentryError(new Error("OPFS storage is not available in this browser.")),
+    false,
+  );
+  assert.equal(
+    shouldReportSentryError(
+      new Error("The operation failed for an unknown transient reason (e.g. out of memory)."),
+    ),
+    false,
+  );
+  assert.equal(shouldReportSentryError(new Error("real app error")), true);
+});
+
 test("redaction removes keys, JWTs and URL query strings", () => {
   const text = redactSentryText(
     "Bearer abc.def sk-1234567890abcdef eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig https://example.com/path?token=x",
