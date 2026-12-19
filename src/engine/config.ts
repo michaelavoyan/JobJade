@@ -99,6 +99,10 @@ export interface Market {
   /** Optional broad areas (e.g. Israel Center/North/South/Jerusalem): region
    *  key -> canonical city names from city_aliases. */
   location_regions?: Record<string, string[]>;
+  /** City names that exist in more than one area (e.g. Portland, Aurora). A
+   *  bare ambiguous city is treated as unknown and always kept; a state name
+   *  in the same location resolves it. */
+  location_ambiguous?: string[];
 }
 
 export interface Company {
@@ -303,7 +307,10 @@ export function loadMarket(): Market {
   m.remote_deny_regions = m.remote_deny_regions ?? [];
   m.country_names = m.country_names ?? [];
   m.region_names = m.region_names ?? [];
-  if (!m.location_regions || Object.keys(m.location_regions).length === 0) {
+  const hasRegions = Boolean(
+    m.location_regions && Object.keys(m.location_regions).length > 0,
+  );
+  if (!hasRegions || m.location_ambiguous === undefined) {
     try {
       const templatePath = resolve(
         templatesDir(),
@@ -311,7 +318,10 @@ export function loadMarket(): Market {
       );
       if (existsSync(templatePath)) {
         const template = parse(readFileSync(templatePath, "utf8")) as Partial<Market>;
-        if (template.location_regions) m.location_regions = template.location_regions;
+        if (!hasRegions && template.location_regions) m.location_regions = template.location_regions;
+        if (m.location_ambiguous === undefined && template.location_ambiguous) {
+          m.location_ambiguous = template.location_ambiguous;
+        }
       }
     } catch {
       // No template default available: run without area filtering.
@@ -323,6 +333,9 @@ export function loadMarket(): Market {
       Array.isArray(cities) ? cities.map(String) : [],
     ]),
   );
+  m.location_ambiguous = Array.isArray(m.location_ambiguous)
+    ? m.location_ambiguous.map(String)
+    : [];
   if (!Array.isArray(m.discovery_cities)) m.discovery_cities = undefined;
   return m;
 }

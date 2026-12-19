@@ -146,6 +146,38 @@ test("an older market.yaml without location_regions inherits the template areas"
   }
 });
 
+test("an older US market.yaml without location_ambiguous inherits it from the template", () => {
+  const before = configDir();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-old-us-market-"));
+  try {
+    writeFileSync(
+      join(dir, "market.yaml"),
+      [
+        "country: US",
+        "currency: USD",
+        "comp_period: year",
+        "country_names: [United States]",
+        "currency_markers: { USD: ['$'] }",
+        "sources: {}",
+        "clearance_patterns: []",
+        "exclude_title_patterns: []",
+        "city_aliases: { \"Portland\": \"Portland\" }",
+        "location_regions: { northeast: [\"Portland\"], west: [\"Portland\"] }",
+        "remote_deny_regions: []",
+      ].join("\n"),
+      "utf8",
+    );
+    setConfigDir(dir);
+    const market = loadMarket();
+    assert.deepEqual(market.location_regions, { northeast: ["Portland"], west: ["Portland"] });
+    assert.ok(market.location_ambiguous?.includes("Portland"));
+    assert.ok(market.location_ambiguous?.includes("Aurora"));
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the active market config is valid", { skip: hasConfig ? false : "no config directory yet" }, () => {
   const market = loadMarket();
   assert.ok(market.country);
@@ -363,6 +395,7 @@ test("the US market maps every state and city alias into a Census area", () => {
     region_names: string[];
     city_aliases: Record<string, string>;
     location_regions: Record<string, string[]>;
+    location_ambiguous: string[];
   };
   assert.deepEqual(Object.keys(us.location_regions), [
     "northeast",
@@ -388,4 +421,9 @@ test("the US market maps every state and city alias into a Census area", () => {
       `${place} is a configured state or city`,
     );
   }
+  assert.ok(us.location_ambiguous.includes("Portland"), "ambiguous cities are declared");
+  for (const place of us.location_ambiguous) {
+    assert.ok(counts.has(place), `${place} is a mapped state or city`);
+  }
+  assert.deepEqual(Object.keys(template("market.il.yaml")).includes("location_ambiguous"), false);
 });

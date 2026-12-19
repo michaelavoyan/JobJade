@@ -407,6 +407,51 @@ try {
     { timeout: 15_000 },
   );
 
+  // US is owner-debug only; in the owner/Debug smoke build the Census area
+  // chips also save through the web-worker route and survive a reload.
+  await page.locator("#market").click();
+  await page.getByRole("option", { name: /United States/ }).click();
+  await page.waitForFunction(
+    () => document.querySelector("#marketStatus")?.textContent?.includes("USD"),
+    null,
+    { timeout: 15_000 },
+  );
+  const usGroup = page.getByRole("group", { name: "Area" });
+  await usGroup.waitFor({ state: "visible", timeout: 20_000 });
+  const usChips = await usGroup.getByRole("button").allTextContents();
+  assert.deepEqual(usChips, ["Northeast", "Midwest", "South", "West"]);
+  const northeastChip = usGroup.getByRole("button", { name: "Northeast" });
+  await northeastChip.click();
+  await page.waitForFunction(
+    () => document.querySelector('.region-chip[aria-pressed="true"]')?.textContent?.trim() === "Northeast",
+    null,
+    { timeout: 15_000 },
+  );
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const usGroupAfterReload = page.getByRole("group", { name: "Area" });
+  await usGroupAfterReload.waitFor({ state: "visible", timeout: 20_000 });
+  await page.waitForFunction(
+    () => document.querySelector('.region-chip[aria-pressed="true"]')?.textContent?.trim() === "Northeast",
+    null,
+    { timeout: 15_000 },
+  );
+  await usGroupAfterReload.getByRole("button", { name: "Northeast" }).click();
+  await page.waitForFunction(
+    () => document.querySelector('.region-chip[aria-pressed="true"]') === null,
+    null,
+    { timeout: 15_000 },
+  );
+
+  // Switch back to Israel for the scoring flow below.
+  await page.locator("#market").click();
+  await page.getByRole("option", { name: /^Israel/ }).click();
+  await page.waitForFunction(
+    () => document.querySelector("#marketStatus")?.textContent?.includes("ILS"),
+    null,
+    { timeout: 15_000 },
+  );
+  await page.getByRole("group", { name: "Area" }).waitFor({ state: "visible", timeout: 20_000 });
+
   // The site now requires a company list before Find jobs. Seed one board the
   // way the old import did, then reload so the state sees it.
   await page.evaluate(async () => {
@@ -563,7 +608,7 @@ try {
   await mobileContext.close();
 
   if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);
-  console.log("web: settings, CV, field, run, stop, decision, reload and reset are green");
+  console.log("web: settings, CV, area filter, field, run, stop, decision, reload and reset are green");
 } finally {
   await browser.close();
   server.kill("SIGTERM");

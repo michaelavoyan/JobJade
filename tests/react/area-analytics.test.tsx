@@ -1,0 +1,48 @@
+import { expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+
+const { trackEvent } = vi.hoisted(() => ({ trackEvent: vi.fn() }));
+vi.mock("../../src/ui/analytics.ts", () => ({ trackEvent }));
+
+import App from "../../src/ui/App.tsx";
+import { renderWithClient } from "./helpers.tsx";
+import { fakeServer } from "./server.ts";
+
+test("saving and clearing areas emits area_filter_used without area values", async () => {
+  trackEvent.mockClear();
+  const server = fakeServer();
+  renderWithClient(<App />);
+  const center = await screen.findByRole("button", { name: "Center" });
+
+  fireEvent.click(center);
+  await waitFor(() =>
+    expect(trackEvent).toHaveBeenCalledWith("area_filter_used", { result: "selected" }),
+  );
+  await waitFor(() =>
+    expect(
+      server.calls.some(
+        (call) => call.url.includes("/api/regions") && call.body?.includes('"center"'),
+      ),
+    ).toBe(true),
+  );
+  for (const call of trackEvent.mock.calls) {
+    expect(JSON.stringify(call)).not.toContain("center");
+  }
+
+  fireEvent.click(center);
+  await waitFor(() =>
+    expect(trackEvent).toHaveBeenCalledWith("area_filter_used", { result: "cleared" }),
+  );
+});
+
+test("a failed area save rolls back and records no analytics event", async () => {
+  trackEvent.mockClear();
+  fakeServer({ failRegions: true });
+  renderWithClient(<App />);
+  const center = await screen.findByRole("button", { name: "Center" });
+
+  fireEvent.click(center);
+  expect(await screen.findByText("could not save regions")).toBeTruthy();
+  expect(center.getAttribute("aria-pressed")).toBe("false");
+  expect(trackEvent).not.toHaveBeenCalled();
+});

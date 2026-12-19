@@ -176,7 +176,19 @@ selected, a deterministic prefilter drops postings whose recognised cities are
 all outside the selected areas before any model call, with reject reason
 `outside-region`. **Remote postings and postings with unknown/unmapped locations
 are always kept.** The same region predicate filters the Matches query and
-digest so existing scores for excluded areas are hidden immediately. The legacy
+digest so existing scores for excluded areas are hidden immediately.
+
+Region matching uses whole-word terms and priority rules rather than raw
+substrings: longer phrases win over contained shorter ones (`Washington, DC`
+over the state `Washington`, `Kansas City` over `Kansas`), city aliases resolve
+to their canonical city (`NYC` → `New York`, `Raleigh` → `Raleigh-Durham`), and
+an explicit state name resolves a city name shared across areas (`Portland,
+Maine` is Northeast, not West; `Aurora, Illinois` is Midwest). Cities listed in
+`location_ambiguous` are treated as unknown when named alone and are always
+kept. Older `market.yaml` files inherit `location_regions` and
+`location_ambiguous` from the shipped template when those fields are absent, so
+existing users get updated area data without losing their own edits. The US
+market, including its Census areas, stays owner-debug only. The legacy
 `locations.allowed` commute radius still only feeds the scoring prompt when a
 CLI install fills it.
 

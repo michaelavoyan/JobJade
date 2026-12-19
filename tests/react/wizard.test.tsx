@@ -313,6 +313,33 @@ test("the US market shows Census area chips", async () => {
   ]);
 });
 
+test("switching to the US market shows Census area chips and saves one", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  const button = await screen.findByLabelText("Country");
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("option", { name: /United States/ }));
+  await waitFor(() => expect(screen.getByText("USD · salaries per year")).toBeTruthy());
+  const group = await screen.findByRole("group", { name: "Area" });
+  expect(within(group).getAllByRole("button").map((entry) => entry.textContent)).toEqual([
+    "Northeast",
+    "Midwest",
+    "South",
+    "West",
+  ]);
+  fireEvent.click(within(group).getByRole("button", { name: "Northeast" }));
+  await waitFor(() =>
+    expect(within(group).getByRole("button", { name: "Northeast" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    ),
+  );
+  expect(
+    server.calls.some(
+      (call) => call.url.includes("/api/regions") && call.body?.includes('"northeast"'),
+    ),
+  ).toBe(true);
+});
+
 test("the Where step hides area chips for markets without configured regions", async () => {
   fakeServer({
     state: {

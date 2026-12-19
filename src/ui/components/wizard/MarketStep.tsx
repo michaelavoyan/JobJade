@@ -6,6 +6,7 @@ import { useMarketChange, useRegionsSave } from "../../hooks/useProfileMutations
 import { keys } from "../../state/queries.ts";
 import { useI18n } from "../../i18n/index.ts";
 import { useDebugStore } from "../../state/debug.ts";
+import { trackEvent } from "../../analytics.ts";
 
 function label(code: string): string {
   if (code === "il") return "Israel";
@@ -48,7 +49,13 @@ export function MarketStep() {
   const saveAreas = (next: string[]) => {
     const previous = areas;
     setAreas(next);
-    saveRegions.mutate(next, { onError: () => setAreas(previous) });
+    saveRegions.mutate(next, {
+      onSuccess: () =>
+        trackEvent("area_filter_used", {
+          result: next.length ? "selected" : "cleared",
+        }),
+      onError: () => setAreas(previous),
+    });
   };
   const toggleArea = (key: string) => {
     const wanted = new Set(areas);

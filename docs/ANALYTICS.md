@@ -50,12 +50,13 @@ one aggregate `(event, locale, mode, result)` data point with a count of `1`.
 | `first_match_ready` | First scored batch arrives during a run | `locale`, `mode` |
 | `early_search_clicked` | User starts searching discovered companies early | `locale`, `mode` |
 | `worker_boot_failed` | Local web worker emits an error | `locale`, `mode`, `result` |
+| `area_filter_used` | Area chips are saved or cleared | `locale`, `mode`, `result` (`selected` or `cleared`; never which areas) |
 
 Allowed property values:
 
 - `locale`: `en`, `he`, `ru`, `ka`
 - `mode`: `owner` (site-supplied keys) or `byok` (keys in Settings)
-- `result`: `ok`, `error`, `cancelled`
+- `result`: `ok`, `error`, `cancelled`, `selected`, `cleared` (`selected`/`cleared` are only used by `area_filter_used`)
 
 The contract lives in `src/shared/analytics.ts`; the Worker handler is in
 `src/worker/index.ts`; the client loader is `src/ui/analytics.ts`; the static

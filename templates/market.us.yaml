@@ -245,6 +245,24 @@ discovery_cities:
   - "Nashville"
   - "Baltimore"
 
+# Cities that share a name across Census regions. A bare ambiguous city is
+# treated as unknown and always kept; a state name in the same location
+# resolves the region.
+location_ambiguous:
+  - "Arlington"
+  - "Aurora"
+  - "Birmingham"
+  - "Buffalo"
+  - "Columbus"
+  - "Hartford"
+  - "Jacksonville"
+  - "Lexington"
+  - "Madison"
+  - "Newark"
+  - "Portland"
+  - "Richmond"
+  - "Rochester"
+
 # Full state names are matched as text; bare two-letter state codes are
 # deliberately not matched because many collide with country codes (DE, IL, CA).
 region_names:

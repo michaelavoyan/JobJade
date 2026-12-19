@@ -42,6 +42,7 @@ interface Options {
   failJobs?: boolean;
   failFeedback?: boolean;
   failCv?: boolean;
+  failRegions?: boolean;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -91,6 +92,7 @@ export function fakeServer(options: Options = {}) {
     failJobs: options.failJobs ?? false,
     failFeedback: options.failFeedback ?? false,
     failCv: options.failCv ?? false,
+    failRegions: options.failRegions ?? false,
     cvGate: null as Promise<void> | null,
     sharedBoards: options.sharedBoards ?? [],
     calls: [] as Call[],
@@ -207,19 +209,26 @@ export function fakeServer(options: Options = {}) {
       if (url.includes("/api/market")) {
         const market = String(bodyOf(init).market ?? "");
         const currency = market === "il" ? "ILS" : "USD";
+        const regions =
+          market === "il"
+            ? ["center", "north", "south", "jerusalem"]
+            : market === "us"
+              ? ["northeast", "midwest", "south", "west"]
+              : [];
         server.state = {
           ...server.state,
           market: {
             country: market.toUpperCase(),
             currency,
             period: market === "us" ? "year" : "month",
-            regions: market === "il" ? ["center", "north", "south", "jerusalem"] : [],
+            regions,
           },
         };
         return json({ market: server.state.market });
       }
 
       if (url.includes("/api/regions")) {
+        if (server.failRegions) return json({ error: "could not save regions" }, 500);
         const regions = (bodyOf(init).regions ?? []) as string[];
         server.state = { ...server.state, regions };
         return json({ regions });

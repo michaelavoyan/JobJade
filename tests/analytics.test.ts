@@ -39,7 +39,7 @@ function post(body: unknown, headers: Record<string, string> = {}): Request {
 
 test("the analytics allowlist accepts only known events and coarse dimensions", () => {
   assert.ok(ANALYTICS_EVENTS.includes("app_open"));
-  for (const event of ["first_match_ready", "early_search_clicked", "worker_boot_failed"]) {
+  for (const event of ["first_match_ready", "early_search_clicked", "worker_boot_failed", "area_filter_used"]) {
     assert.ok(ANALYTICS_EVENTS.includes(event as (typeof ANALYTICS_EVENTS)[number]), event);
     assert.equal(isAnalyticsEvent(event), true, event);
   }
@@ -51,6 +51,12 @@ test("the analytics allowlist accepts only known events and coarse dimensions", 
     mode: "owner",
     result: "ok",
   });
+  for (const result of ["selected", "cleared"] as const) {
+    assert.deepEqual(
+      parseAnalyticsPayload({ event: "area_filter_used", locale: "en", mode: "byok", result }),
+      { event: "area_filter_used", locale: "en", mode: "byok", result },
+    );
+  }
   for (const bad of [
     null,
     [],
@@ -60,6 +66,9 @@ test("the analytics allowlist accepts only known events and coarse dimensions", 
     { event: "app_open", locale: "fr" },
     { event: "app_open", mode: "paid" },
     { event: "app_open", result: "maybe" },
+    { event: "area_filter_used", result: "selected", region: "north" },
+    { event: "area_filter_used", result: "selected", regions: ["north"] },
+    { event: "area_filter_used", result: "maybe" },
   ]) {
     assert.equal(parseAnalyticsPayload(bad), null, JSON.stringify(bad));
   }
@@ -81,6 +90,35 @@ test("the Worker endpoint stores one anonymous aggregate event", async () => {
       indexes: ["cv_upload_succeeded"],
     },
   ]);
+});
+
+test("area filter events store only selected/cleared, never an area value", async () => {
+  const { env, points } = envWithAnalytics();
+  for (const result of ["selected", "cleared"] as const) {
+    const response = await worker.fetch(
+      post({ event: "area_filter_used", locale: "he", mode: "byok", result }),
+      env,
+    );
+    assert.equal(response.status, 204);
+  }
+  assert.deepEqual(points, [
+    {
+      blobs: ["area_filter_used", "he", "byok", "selected"],
+      doubles: [1],
+      indexes: ["area_filter_used"],
+    },
+    {
+      blobs: ["area_filter_used", "he", "byok", "cleared"],
+      doubles: [1],
+      indexes: ["area_filter_used"],
+    },
+  ]);
+  const leaked = await worker.fetch(
+    post({ event: "area_filter_used", locale: "he", mode: "byok", result: "selected", region: "north" }),
+    env,
+  );
+  assert.equal(leaked.status, 400);
+  assert.equal(points.length, 2);
 });
 
 test("the endpoint accepts valid events when no Analytics Engine binding is configured", async () => {
