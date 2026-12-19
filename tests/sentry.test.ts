@@ -144,6 +144,36 @@ test("Sentry sending never throws and ignores aborts", async () => {
   assert.equal(await sendSentryError(undefined, new Error("boom"), { source: "browser" }), false);
 });
 
+test("Sentry ignores errors from injected in-app browser and extension scripts", async () => {
+  const injected = new Error("Error invoking postMessage: Java object is gone");
+  injected.stack = [
+    "Error: Error invoking postMessage: Java object is gone",
+    "    at sendDataToNative (iabjs://navigation_performance_logger_android:1:11722)",
+    "    at sendJsBlockingTimeMessage (iabjs://navigation_performance_logger_android:1:16303)",
+  ].join("\n");
+  assert.equal(shouldReportSentryError(injected), false);
+
+  const extension = new Error("extension failed");
+  extension.stack = "Error: extension failed\n    at chrome-extension://abc/content.js:10:2";
+  assert.equal(shouldReportSentryError(extension), false);
+
+  const mixed = new Error("app failed");
+  mixed.stack = [
+    "Error: app failed",
+    "    at run (https://jobjade.com/assets/app.js:10:2)",
+    "    at sendDataToNative (iabjs://navigation_performance_logger_android:1:2)",
+  ].join("\n");
+  assert.equal(shouldReportSentryError(mixed), true);
+
+  let calls = 0;
+  const fetchFn = (async () => {
+    calls++;
+    return new Response("{}", { status: 200 });
+  }) as typeof fetch;
+  assert.equal(await sendSentryError({ dsn: DSN, fetchFn }, injected, { source: "browser" }), false);
+  assert.equal(calls, 0);
+});
+
 test("redaction removes keys, JWTs and URL query strings", () => {
   const text = redactSentryText(
     "Bearer abc.def sk-1234567890abcdef eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig https://example.com/path?token=x",
