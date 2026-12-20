@@ -175,9 +175,9 @@ for the US the directory seed comes from public Wikipedia technology and
 software company categories, read at runtime and probed against the ATS
 platforms without needing a search key. Adzuna is enabled for the US and runs
 through the Worker proxy (server-side secrets) in hosted mode or `.env`
-credentials in local CLI; it skips with a warning when unconfigured. Comeet
-stays off for the US; Jooble remains a follow-up source once key configuration
-exists.
+credentials in local CLI; it skips with a warning when unconfigured. Jooble is
+enabled for the US as well (US key from `jooble.org/api/about`), using the same
+Worker-proxy pattern; Comeet stays off for the US.
 
 ## Companies
 
@@ -350,12 +350,12 @@ and `/api/search` on the Cloudflare Worker, which adds the owner key; see
 - OpenAI, Anthropic, DeepSeek: CORS allowed; Anthropic needs its
   direct-browser header, which the client sends
 
-Adzuna and Jooble need keys that Settings does not collect. Adzuna is enabled
-for the US and is proxied by the Worker with server-side secrets (or uses
-`.env` keys for CLI/self-hosted runs); it has no Israeli coverage. Jooble
-remains a CLI/self-hosted source. There is no JobJade application server; the
-Worker relays model, search, Adzuna and the allowlisted ATS hosts, and stores
-nothing.
+Adzuna and Jooble need keys that Settings does not collect. Both are enabled
+for the US and proxied by the Worker with server-side secrets (or use `.env`
+keys for CLI/self-hosted runs); Adzuna has no Israeli coverage and the current
+Jooble adapter targets `jooble.org` (US). There is no JobJade application
+server; the Worker relays model, search, Adzuna, Jooble and the allowlisted ATS
+hosts, and stores nothing.
 
 ## Importing a `.env`
 

@@ -444,12 +444,15 @@ test("Jooble reads the plan's keywords for the market's country", async () => {
   }
 });
 
-test("Jooble adds nothing without its key or without plan keywords", async () => {
+test("Jooble skips with a warning without its key, and still requires plan keywords", async () => {
   const env = envObject();
   delete env.JOOBLE_KEY;
-  const withoutKey = await jooble.fetch(ctx("jooble"));
+  delete env.JOOBLE_PROXY;
+  const warnings: string[] = [];
+  const withoutKey = await jooble.fetch({ ...ctx("jooble"), warn: (message) => warnings.push(message) });
   assert.equal(withoutKey.jobs.length, 0);
-  assert.match(withoutKey.errors[0].message, /JOOBLE_KEY/);
+  assert.equal(withoutKey.errors.length, 0);
+  assert.match(warnings.join(" "), /not configured; skipped/);
 
   env.JOOBLE_KEY = "test-key";
   try {
@@ -458,6 +461,83 @@ test("Jooble adds nothing without its key or without plan keywords", async () =>
     assert.match(withoutKeywords.errors[0].message, /no plan keywords/);
   } finally {
     delete env.JOOBLE_KEY;
+  }
+});
+
+test("Jooble uses the Worker proxy in hosted mode and never sends a client key", async () => {
+  const real = globalThis.fetch;
+  const env = envObject();
+  const before = { key: env.JOOBLE_KEY, proxy: env.JOOBLE_PROXY };
+  delete env.JOOBLE_KEY;
+  env.JOOBLE_PROXY = "1";
+  let called = "";
+  let body: Record<string, unknown> = {};
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    called = String(input);
+    body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+    return respond({
+      jobs: [
+        {
+          title: "Engineering Manager",
+          company: "Example Name",
+          location: "United States",
+          snippet: "Lead the team.",
+          link: "https://jooble.example/job/2",
+          updated: "2026-12-01T00:00:00Z",
+        },
+      ],
+    });
+  }) as typeof fetch;
+  try {
+    const result = await jooble.fetch({
+      ...ctx("jooble"),
+      market: { ...market, country_names: ["United States"] },
+      keywords: ["engineering management"],
+    });
+    assert.equal(called, "/api/jooble");
+    assert.equal(body.keywords, "engineering management");
+    assert.equal(body.location, "United States");
+    assert.equal(body.page, 1);
+    assert.equal(result.errors.length, 0);
+    assert.equal(result.jobs.length, 1);
+    assert.equal(result.jobs[0].source, "jooble");
+  } finally {
+    if (before.key === undefined) delete env.JOOBLE_KEY;
+    else env.JOOBLE_KEY = before.key;
+    if (before.proxy === undefined) delete env.JOOBLE_PROXY;
+    else env.JOOBLE_PROXY = before.proxy;
+    globalThis.fetch = real;
+  }
+});
+
+test("Jooble skips with a warning when the Worker proxy is not configured", async () => {
+  const real = globalThis.fetch;
+  const env = envObject();
+  const before = { key: env.JOOBLE_KEY, proxy: env.JOOBLE_PROXY };
+  delete env.JOOBLE_KEY;
+  env.JOOBLE_PROXY = "1";
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ error: "Jooble is not configured" }), {
+      status: 503,
+      headers: { "content-type": "application/json" },
+    })) as typeof fetch;
+  const warnings: string[] = [];
+  try {
+    const result = await jooble.fetch({
+      ...ctx("jooble"),
+      market: { ...market, country_names: ["United States"] },
+      keywords: ["engineering management"],
+      warn: (message) => warnings.push(message),
+    });
+    assert.equal(result.jobs.length, 0);
+    assert.equal(result.errors.length, 0);
+    assert.match(warnings.join(" "), /not configured; skipped/);
+  } finally {
+    if (before.key === undefined) delete env.JOOBLE_KEY;
+    else env.JOOBLE_KEY = before.key;
+    if (before.proxy === undefined) delete env.JOOBLE_PROXY;
+    else env.JOOBLE_PROXY = before.proxy;
+    globalThis.fetch = real;
   }
 });
 

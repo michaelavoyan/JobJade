@@ -45,6 +45,7 @@ signing key and Cloudflare credentials.
 | `OWNER_SEARCH_PROVIDER`, `OWNER_SEARCH_CX` | owner-mode search config | Worker secrets | Cloudflare |
 | `OWNER_SEARCH_KEY` | owner-mode search key | Worker secret | Cloudflare |
 | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Adzuna US job feed via `/api/adzuna` proxy | `deploy` -> Worker secrets | **yes** (when Adzuna is enabled) |
+| `JOOBLE_KEY` | Jooble US keyword feed via `/api/jooble` proxy | `deploy` -> Worker secret | **yes** (when Jooble is enabled) |
 | `DEBUG_IPS` | addresses allowed to see diagnostics | Worker secret | Cloudflare |
 | `DEBUG_UI` | whether diagnostics exist at all | Worker variable, `wrangler.jsonc` | no |
 | `INDEX_SIGNING_KEY` | signs the daily company index | `company-index` workflow | **yes** |
@@ -68,8 +69,8 @@ to read them.
 
 - Repository secrets: **`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
   `IS_SETTINGS_ON`, `OPENCODE_API_KEY`, `SERPER_API_KEY`, `INDEX_SIGNING_KEY`**;
-  optional **`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`** for the Adzuna proxy (the
-  deploy workflow skips them with a warning when unset)
+  optional **`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_KEY`** for the Adzuna
+  and Jooble proxies (the deploy workflow skips them with a warning when unset)
 - Repository variables: **`LLM_MODEL`, `OWNER_LLM_PROVIDER`,
   `OWNER_SEARCH_PROVIDER`, `INDEX_PUBLIC_KEY`, optional `SUPPORT_URL`, `TIP_URL`,
   `ANALYTICS_ON`, `ANALYTICS_TOKEN`, `SENTRY_DSN` and `SENTRY_DSN_US`** (configuration,

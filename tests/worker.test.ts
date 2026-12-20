@@ -530,6 +530,134 @@ test("the daily limiter keeps an independent Adzuna count", async () => {
   assert.match(body.error, /Adzuna/);
 });
 
+test("the Jooble proxy injects the secret key and validates its body", async () => {
+  let seen = "";
+  let body: Record<string, unknown> = {};
+  stubFetch((url, init) => {
+    seen = url;
+    body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+    return new Response(JSON.stringify({ jobs: [] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  try {
+    const request = (payload: unknown, method = "POST") =>
+      new Request("https://jobjade.com/api/jooble", {
+        method,
+        headers: { "content-type": "application/json" },
+        body: method === "POST" ? JSON.stringify(payload) : undefined,
+      });
+    const response = await worker.fetch(
+      request({ keywords: "software engineer", location: "United States", page: 2 }),
+      env({ JOOBLE_KEY: "jooble-secret" }),
+    );
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(seen, "https://jooble.org/api/jooble-secret");
+    assert.deepEqual(body, { keywords: "software engineer", location: "United States", page: 2 });
+    const text = await response.text();
+    assert.equal(text.includes("jooble-secret"), false, "the response never echoes the key");
+
+    const cases: Request[] = [
+      request({ keywords: "x", location: "United States", page: 2 }, "GET"),
+      request({ keywords: "", location: "United States", page: 1 }),
+      request({ keywords: "x", location: "", page: 1 }),
+      request({ keywords: "x", location: "United States", page: 0 }),
+      request({ keywords: "x", location: "United States", page: 11 }),
+      request({ keywords: "x", location: "United States", page: 1, extra: "nope" }),
+      new Request("https://jobjade.com/api/jooble", { method: "POST", body: "{bad" }),
+    ];
+    for (const bad of cases) {
+      const result = await worker.fetch(bad, env({ JOOBLE_KEY: "jooble-secret" }));
+      assert.ok(result.status === 400 || result.status === 405, `${bad.method} ${bad.url} -> ${result.status}`);
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the Jooble proxy reports missing configuration and applies its daily limit", async () => {
+  const missing = await worker.fetch(
+    new Request("https://jobjade.com/api/jooble", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ keywords: "x", location: "United States", page: 1 }),
+    }),
+    env({}),
+  );
+  assert.equal(missing.status, 503);
+  assert.deepEqual(await missing.json(), { error: "Jooble is not configured" });
+
+  let limitUrl = "";
+  let called = false;
+  stubFetch(() => {
+    called = true;
+    return new Response("{}", { status: 200 });
+  });
+  try {
+    const limited = await worker.fetch(
+      new Request("https://jobjade.com/api/jooble", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "cf-connecting-ip": "203.0.113.6",
+        },
+        body: JSON.stringify({ keywords: "x", location: "United States", page: 1 }),
+      }),
+      env({
+        JOOBLE_KEY: "jooble-secret",
+        OWNER_JOOBLE_DAILY: "4",
+        RUN_LIMIT: {
+          idFromName: () => "id",
+          get: () => ({
+            fetch: async (url) => {
+              limitUrl = url;
+              return new Response(JSON.stringify({ error: "daily limit" }), {
+                status: 429,
+                headers: { "retry-after": "60" },
+              });
+            },
+          }),
+        },
+      }),
+    );
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("retry-after"), "60");
+    assert.match(limitUrl, /kind=jooble/);
+    assert.match(limitUrl, /limit=4/);
+    assert.equal(called, false, "a limited request never reaches Jooble");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the daily limiter keeps an independent Jooble count", async () => {
+  const day = new Date().toISOString().slice(0, 10);
+  let stored: { day: string; llm: number; search: number; adzuna?: number; jooble?: number } = {
+    day,
+    llm: 1,
+    search: 2,
+    adzuna: 3,
+  };
+  const limiter = new RunLimit({
+    storage: {
+      get: async () => stored,
+      put: async (_key: string, value: unknown) => {
+        stored = value as typeof stored;
+      },
+    },
+  } as never);
+  const first = await limiter.fetch(new Request("https://rate-limit/?kind=jooble&limit=1"));
+  assert.equal(first.status, 200);
+  assert.equal(stored.jooble, 1);
+  assert.equal(stored.adzuna, 3, "the existing Adzuna count is preserved");
+  const second = await limiter.fetch(new Request("https://rate-limit/?kind=jooble&limit=1"));
+  assert.equal(second.status, 429);
+  const body = (await second.json()) as { error: string };
+  assert.match(body.error, /Jooble/);
+});
+
 test("diagnostics are for the owner's address only", async () => {
   const fetchDebug = (headers: Record<string, string>, envExtra: Partial<Env>) =>
     worker.fetch(

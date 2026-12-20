@@ -49,6 +49,7 @@ test("deployment is a version tag, not every merge", () => {
   assert.match(env, /secrets\.ADZUNA_APP_ID/, "Adzuna app id is synced to the Worker");
   assert.match(env, /secrets\.ADZUNA_APP_KEY/, "Adzuna app key is synced to the Worker");
   assert.match(runs, /sync_adzuna/);
+  assert.match(env, /secrets\.JOOBLE_KEY/, "Jooble key is synced to the Worker");
   assert.match(runs, /secret put/, "the Worker secrets are updated by the deploy");
   assert.doesNotMatch(JSON.stringify(wf), /pull_request/, "a fork must never reach the token");
 });

@@ -51,9 +51,12 @@ export interface Env {
   OWNER_LLM_DAILY?: string;
   OWNER_SEARCH_DAILY?: string;
   OWNER_ADZUNA_DAILY?: string;
+  OWNER_JOOBLE_DAILY?: string;
   /** Adzuna country job feed credentials; server-side only. */
   ADZUNA_APP_ID?: string;
   ADZUNA_APP_KEY?: string;
+  /** Jooble partner API key; server-side only. */
+  JOOBLE_KEY?: string;
   /** Anonymous aggregate funnel events (Workers Analytics Engine, free tier). */
   ANALYTICS?: AnalyticsDataset;
   /** Optional public Sentry DSN for default/EU (Israel) Worker errors. */
@@ -191,21 +194,25 @@ function missing(name: string): Response {
 async function dailyLimit(
   request: Request,
   env: Env,
-  kind: "llm" | "search" | "adzuna",
+  kind: "llm" | "search" | "adzuna" | "jooble",
 ): Promise<Response | null> {
   const ownerKey =
     kind === "llm"
       ? env.OWNER_LLM_KEY
       : kind === "search"
         ? env.OWNER_SEARCH_KEY
-        : env.ADZUNA_APP_KEY;
+        : kind === "adzuna"
+          ? env.ADZUNA_APP_KEY
+          : env.JOOBLE_KEY;
   if (!env.RUN_LIMIT || !ownerKey) return null;
   const raw =
     kind === "llm"
       ? env.OWNER_LLM_DAILY
       : kind === "search"
         ? env.OWNER_SEARCH_DAILY
-        : env.OWNER_ADZUNA_DAILY;
+        : kind === "adzuna"
+          ? env.OWNER_ADZUNA_DAILY
+          : env.OWNER_JOOBLE_DAILY;
   const limit = Number(raw ?? 0);
   if (!Number.isFinite(limit) || limit <= 0) return null;
 
@@ -214,7 +221,14 @@ async function dailyLimit(
   const res = await stub.fetch(`https://rate-limit/?kind=${kind}&limit=${limit}`);
   if (!res.ok) {
     logEvent("daily_limit", {
-      route: kind === "llm" ? "/api/llm" : kind === "search" ? "/api/search" : "/api/adzuna",
+      route:
+        kind === "llm"
+          ? "/api/llm"
+          : kind === "search"
+            ? "/api/search"
+            : kind === "adzuna"
+              ? "/api/adzuna"
+              : "/api/jooble",
       operation: kind,
       status: res.status,
     });
@@ -589,6 +603,79 @@ async function adzunaProxy(request: Request, env: Env, url: URL): Promise<Respon
   }
 }
 
+/** A narrow Jooble keyword-feed proxy; the key stays in Worker secrets. */
+async function joobleProxy(request: Request, env: Env): Promise<Response> {
+  const started = Date.now();
+  const key = env.JOOBLE_KEY;
+  if (!key) {
+    logEvent("worker_misconfigured", {
+      route: "/api/jooble",
+      status: 503,
+      reason: "JOOBLE_KEY",
+    });
+    return json({ error: "Jooble is not configured" }, 503);
+  }
+  const raw = await request.text();
+  if (raw.length > 2048) return json({ error: "body too large" }, 413);
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return json({ error: "body must be JSON" }, 400);
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return json({ error: "body must be a JSON object" }, 400);
+  }
+  const body = value as Record<string, unknown>;
+  for (const name of Object.keys(body)) {
+    if (!["keywords", "location", "page"].includes(name)) {
+      return json({ error: "unknown field" }, 400);
+    }
+  }
+  const keywords = typeof body.keywords === "string" ? body.keywords.trim() : "";
+  const location = typeof body.location === "string" ? body.location.trim() : "";
+  if (!keywords || keywords.length > 120) return json({ error: "invalid keywords" }, 400);
+  if (!location || location.length > 120) return json({ error: "invalid location" }, 400);
+  const pageRaw = body.page ?? 1;
+  if (typeof pageRaw !== "number" || !Number.isInteger(pageRaw) || pageRaw < 1 || pageRaw > 10) {
+    return json({ error: "page must be an integer from 1 to 10" }, 400);
+  }
+
+  try {
+    const res = await fetch(`https://jooble.org/api/${encodeURIComponent(key)}`, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        "user-agent": "jobjade/0.1",
+      },
+      body: JSON.stringify({ keywords, location, page: pageRaw }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const upstream = (await res.text()).split(key).join("***");
+      return upstreamFailure("jooble", res, upstream);
+    }
+    return new Response(await res.text(), {
+      status: 200,
+      headers: { "content-type": "application/json", "cache-control": "no-store" },
+    });
+  } catch (error) {
+    const safeError = new Error(`Jooble upstream request failed: ${(error as Error).name}`);
+    await captureSentryError(sentryInit(request, env), safeError, {
+      source: "cloudflare-worker",
+      operation: "jooble",
+    });
+    logEvent("worker_error", {
+      route: "/api/jooble",
+      operation: "jooble",
+      status: 502,
+      durationMs: Date.now() - started,
+    });
+    return json({ error: "Jooble request failed" }, 502);
+  }
+}
+
 const ANALYTICS_MAX_BODY = 512;
 const ANALYTICS_LIMIT_PER_MINUTE = 60;
 const analyticsBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -791,6 +878,12 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
       const limited = await dailyLimit(request, env, "adzuna");
       if (limited) return apiResponse(limited);
       return apiResponse(await adzunaProxy(request, env, url));
+    }
+    if (url.pathname === "/api/jooble") {
+      if (request.method !== "POST") return apiResponse(json({ error: "method not allowed" }, 405));
+      const limited = await dailyLimit(request, env, "jooble");
+      if (limited) return apiResponse(limited);
+      return apiResponse(await joobleProxy(request, env));
     }
     if (url.pathname === "/api/ats") {
       if (request.method !== "GET" && request.method !== "POST") {

@@ -22,6 +22,7 @@ interface Counts {
   llm: number;
   search: number;
   adzuna: number;
+  jooble: number;
 }
 
 function today(): string {
@@ -44,7 +45,10 @@ export class RunLimit {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const kindParam = url.searchParams.get("kind");
-    const kind = kindParam === "search" || kindParam === "adzuna" ? kindParam : "llm";
+    const kind =
+      kindParam === "search" || kindParam === "adzuna" || kindParam === "jooble"
+        ? kindParam
+        : "llm";
     const limit = Math.max(0, Number(url.searchParams.get("limit") ?? 0));
     const day = today();
     const stored = await this.state.storage.get<Partial<Counts>>("counts");
@@ -55,8 +59,9 @@ export class RunLimit {
             llm: stored.llm ?? 0,
             search: stored.search ?? 0,
             adzuna: stored.adzuna ?? 0,
+            jooble: stored.jooble ?? 0,
           }
-        : { day, llm: 0, search: 0, adzuna: 0 };
+        : { day, llm: 0, search: 0, adzuna: 0, jooble: 0 };
 
     if (limit > 0 && counts[kind] >= limit) {
       return Response.json(
@@ -66,8 +71,10 @@ export class RunLimit {
           error:
             kind === "adzuna"
               ? "Daily Adzuna proxy limit reached for this address."
-              : `Daily free ${kind} limit reached for this address. ` +
-                "Add your own key in Settings to continue without it.",
+              : kind === "jooble"
+                ? "Daily Jooble proxy limit reached for this address."
+                : `Daily free ${kind} limit reached for this address. ` +
+                  "Add your own key in Settings to continue without it.",
         },
         { status: 429, headers: { "retry-after": String(secondsUntilTomorrow()) } },
       );

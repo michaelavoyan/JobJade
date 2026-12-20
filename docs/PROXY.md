@@ -31,10 +31,12 @@ override; the local dev and preview servers answer `/debug` with true instead.
 
 The second mode uses the Worker proxy in `src/worker/`. The browser calls
 `/api/llm` and `/api/search`; the Worker adds the key and forwards to the
-provider. The Adzuna country feed uses the same pattern on `/api/adzuna` in
-every hosted mode: the Worker validates `country`/`page`, calls the fixed
-Adzuna endpoint, and never exposes `ADZUNA_APP_ID` / `ADZUNA_APP_KEY`.
-**No key is compiled into `dist/web`.**
+provider. The Adzuna and Jooble feeds use the same pattern in every hosted mode:
+`GET /api/adzuna?country=<cc>&page=<n>` validates country/page and calls the
+fixed Adzuna endpoint with `ADZUNA_APP_ID` / `ADZUNA_APP_KEY`;
+`POST /api/jooble` validates a JSON body of `keywords`, `location` and `page`
+and calls the fixed Jooble endpoint with `JOOBLE_KEY` hidden in the upstream
+URL. **No key is compiled into `dist/web`.**
 
 A provider's 429 or 5xx status is forwarded with `Retry-After`, so the browser's
 scheduler backs off on the real status instead of a generic 502. Other upstream
@@ -132,7 +134,8 @@ gh secret set IS_SETTINGS_ON --body false
 The deploy workflow passes it to `npm run build:web`. With `false`, the site
 removes the key fields and the engine uses the proxy. The Adzuna proxy is
 available in either mode when `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` repository
-secrets are set; the deploy workflow syncs them to Worker secrets.
+secrets are set (and `JOOBLE_KEY` for Jooble); the deploy workflow syncs them
+to Worker secrets.
 
 ### 2. Worker secrets
 
@@ -168,9 +171,10 @@ spend the owner's key. Three layers apply:
 
 - **Daily limit per address.** A Durable Object counts owner-funded model and
   search calls (`OWNER_LLM_DAILY`, default 1000; `OWNER_SEARCH_DAILY`, default
-  1500) and Adzuna proxy calls (`OWNER_ADZUNA_DAILY`, default 300). At the limit
-  it answers 429 with `Retry-After`; the page can continue with the user's own
-  key where available. Set a value to `0` to disable its limit.
+  1500), Adzuna proxy calls (`OWNER_ADZUNA_DAILY`, default 300) and Jooble
+  proxy calls (`OWNER_JOOBLE_DAILY`, default 100). At the limit it answers 429
+  with `Retry-After`; the page can continue with the user's own key where
+  available. Set a value to `0` to disable its limit.
 - **Cloudflare Access or a WAF rate rule** for burst and abuse protection.
 - **Keep the site private** if it must not be public.
 
