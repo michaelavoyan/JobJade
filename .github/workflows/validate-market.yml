@@ -1,0 +1,80 @@
+name: validate-market
+
+# Live end-to-end validation: one job per country template. Manual only,
+# because each run performs real collection and paid model calls.
+on:
+  workflow_dispatch:
+    inputs:
+      market:
+        description: "Market code to validate (blank validates every templates/market.*.yaml)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      markets: ${{ steps.markets.outputs.markets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Resolve markets
+        id: markets
+        env:
+          MARKET_INPUT: ${{ inputs.market }}
+        run: |
+          if [ -n "$MARKET_INPUT" ]; then
+            code=$(printf '%s' "$MARKET_INPUT" | tr '[:lower:]' '[:upper:]')
+            slug=$(printf '%s' "$code" | tr '[:upper:]' '[:lower:]')
+            if ! printf '%s' "$code" | grep -Eq '^[A-Z]{2}$' || [ ! -f "templates/market.$slug.yaml" ]; then
+              echo "::error title=Unknown market::No template for '$MARKET_INPUT'."
+              exit 1
+            fi
+            printf 'markets=["%s"]\n' "$code" >> "$GITHUB_OUTPUT"
+          else
+            markets=$(for file in templates/market.*.yaml; do
+              base=$(basename "$file" .yaml)
+              printf '%s\n' "${base#market.}"
+            done | tr '[:lower:]' '[:upper:]' | sort -u | jq -R . | jq -s -c .)
+            printf 'markets=%s\n' "$markets" >> "$GITHUB_OUTPUT"
+          fi
+
+  validate:
+    needs: matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: validate-market-${{ matrix.market }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        market: ${{ fromJson(needs.matrix.outputs.markets) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: mkdir -p out/validation
+
+      - name: Validate ${{ matrix.market }}
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          JOOBLE_KEY: ${{ secrets.JOOBLE_KEY }}
+          INDEX_PUBLIC_KEY: ${{ vars.INDEX_PUBLIC_KEY }}
+        run: npm run validate:market -- --market ${{ matrix.market }} --report-dir out/validation
+
+      - name: Show validation report
+        if: always()
+        run: cat out/validation/*.json 2>/dev/null || true

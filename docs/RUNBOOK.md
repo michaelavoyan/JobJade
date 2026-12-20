@@ -38,6 +38,13 @@ Short procedures for alerts and production incidents.
 3. Verify provider/board endpoints and owner daily limits.
 4. Confirm the failure is surfaced to the user (not an empty success).
 
+## Validate a market before launch
+
+Run `npm run validate:market -- --market <CC>` locally, or dispatch the manual
+`validate-market` workflow with a market code or blank for every country. It
+runs a bounded real plan → collect → prefilter → model score → digest and writes
+`out/validation/<cc>.json`. See [`VALIDATION.md`](./VALIDATION.md).
+
 ## Company index missing, stale or rejected
 
 1. Run the `company-index` workflow manually; pass a market code to rebuild
