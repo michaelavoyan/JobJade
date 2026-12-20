@@ -658,6 +658,21 @@ test("the daily limiter keeps an independent Jooble count", async () => {
   assert.match(body.error, /Jooble/);
 });
 
+test("the geo route returns the coarse Cloudflare country only", async () => {
+  const call = (headers: Record<string, string>, method = "GET") =>
+    worker.fetch(new Request("https://jobjade.com/api/geo", { method, headers }), env({}));
+  const us = await call({ "cf-ipcountry": "us" });
+  assert.equal(us.status, 200);
+  assert.deepEqual(await us.json(), { country: "US" });
+  assert.equal(us.headers.get("cache-control"), "no-store");
+  assert.equal(us.headers.get("x-robots-tag"), "noindex");
+  assert.deepEqual(await (await call({})).json(), { country: null });
+  assert.deepEqual(await (await call({ "cf-ipcountry": "XX" })).json(), { country: null });
+  assert.deepEqual(await (await call({ "cf-ipcountry": "T1" })).json(), { country: null });
+  assert.deepEqual(await (await call({ "cf-ipcountry": "israel" })).json(), { country: null });
+  assert.equal((await call({}, "POST")).status, 405);
+});
+
 test("diagnostics are for the owner's address only", async () => {
   const fetchDebug = (headers: Record<string, string>, envExtra: Partial<Env>) =>
     worker.fetch(

@@ -266,6 +266,15 @@ try {
     });
   });
 
+  // First-run market detection: the preview server has no /api/geo, so route
+  // the edge hint to Israel to keep this smoke flow deterministic.
+  await context.route("**/api/geo", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ country: "IL" }),
+    });
+  });
   // Owner mode calls the Worker proxy; Vite preview has none, so answer it.
   await context.route("**/api/llm", async (route) => {
     const content = contentFor(route.request().postData() ?? "");

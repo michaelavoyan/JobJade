@@ -98,8 +98,11 @@ guide immediately below it explains the upload: four steps with the animated
 CV → Country → Companies → Matches pipeline — add your CV, choose where to
 work, find companies from the nightly directory, then search, score and choose.
 **Where** and **Also open to** stay hidden until a CV has been read: before one
-there is nothing to decide. The field and the roles come from the CV; the
-country starts at the site's default and is the visitor's to change. Where a
+there is nothing to decide. The field and the roles come from the CV; on a fresh
+first run the country defaults to the detected market — the coarse Cloudflare
+`CF-IPCountry` hint from `/api/geo` when available, otherwise the browser
+language region or a shipped-market time zone — only when that market template
+exists; any existing or changed choice is kept and the visitor can change it. Where a
 market defines `location_regions` (Israel: Center, North, South, Jerusalem;
 US: 50 states and DC grouped by Census region into Northeast, Midwest, South
 and West), **Where** also shows multi-select **Area** controls. Labels and
@@ -123,7 +126,7 @@ US state postal codes are accepted as whole location segments (`Ann Arbor,
 MI`), with a collision guard so foreign country codes like `Berlin, DE` or
 `Tel Aviv, IL` are not mistaken for states. An ambiguous city named without a
 state (for example `Portland` or `Aurora`) counts as unknown and is always kept.
-The US market and its state area picker remain owner-debug only. The match pane tells
+The US market and its state area picker are available to all visitors. The match pane tells
 a visitor that adding a CV unlocks search, and that filters unlock once jobs
 are found; it promises matches rather than a button that cannot be pressed; the
 drop zone is the only action before a CV. While a rerun replaces existing
@@ -161,18 +164,17 @@ page. If a run's tab is hidden, the page says a suspended tab can pause it.
 
 **Partial results.** With one model sample (the default), each scoring batch is saved as it completes and its `batch` event invalidates the job query (coalesced by a short timer), so matches stay visible and update as they are scored while the run continues. Apply/Skip stay locked until the run ends; open-posting links remain usable. With `SCORE_SAMPLES` above one, the saved batch is a single sample rather than the combined score, so nothing is saved per batch and the list appears at the end.
 
-## US market (coming soon; owner-debug enabled)
+## US market
 
 `templates/market.us.yaml` defines the US market with USD/year salaries, US
 clearance/citizenship filters, full US state names, expanded major-city aliases
 and a bounded `discovery_cities` list of ~23 tech metros for search discovery;
 the prefilter enforces those patterns when the profile requires authorization,
 normalizes annual pay floors to monthly, and drops remote roles restricted to
-denied regions. **United States (coming soon)** is shown disabled in production
-for normal visitors: `MarketStep` enables it only when the owner diagnostics
-flag from `GET /debug` is active (`DEBUG_UI=true` and the caller is in
-`DEBUG_IPS`). Selecting it uses the
-same collector/scoring pipeline as Israel. The daily signed index carries
+denied regions. **United States** is available to all visitors in the Country
+selector and uses the same collector/scoring pipeline as Israel; live
+validation passed for the market (plan, signed index, collection, prefilter,
+scoring and digest). The daily signed index carries
 separate `companies/il/current.json` and `companies/us/current.json` objects;
 for the US the directory seed comes from public Wikipedia technology and
 software company categories, read at runtime and probed against the ATS
