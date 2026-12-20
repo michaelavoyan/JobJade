@@ -22,7 +22,8 @@
     // 640 searches; these allow a run or two per IP per day. Set 0 to disable.
     "OWNER_LLM_DAILY": "1000",
     "OWNER_SEARCH_DAILY": "1500",
-    "OWNER_ADZUNA_DAILY": "300"
+    "OWNER_ADZUNA_DAILY": "300",
+    "OWNER_JOOBLE_DAILY": "100"
   },
   "durable_objects": {
     "bindings": [{ "name": "RUN_LIMIT", "class_name": "RunLimit" }]
