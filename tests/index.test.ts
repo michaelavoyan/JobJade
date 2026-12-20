@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { selectedMarkets } from "../scripts/build-index.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { canonicalIndex, parseIndex, MAX_INDEX_AGE_MS, type CompanyIndex } from "../src/index/schema.ts";
@@ -121,4 +122,12 @@ test("a future-dated index is refused", async () => {
     }),
     /future/,
   );
+});
+
+test("build-index selects one market per matrix job or all markets by default", () => {
+  assert.deepEqual(selectedMarkets([], {}).map((market) => market.code), ["IL", "US"]);
+  assert.deepEqual(selectedMarkets(["--market", "IL"], {}).map((market) => market.code), ["IL"]);
+  assert.deepEqual(selectedMarkets(["--market=us"], {}).map((market) => market.code), ["US"]);
+  assert.deepEqual(selectedMarkets([], { MARKET: "US" }).map((market) => market.code), ["US"]);
+  assert.throws(() => selectedMarkets(["--market", "ZZ"], {}), /unknown market/);
 });

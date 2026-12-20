@@ -1,23 +1,54 @@
 name: company-index
 
-# The public company list is the same for every visitor, so it is built once,
-# signed, and served. A browser never repeats the sweep to discover it.
+# The public company list is the same for every visitor, so it is built once per
+# market in a matrix job, signed, and served. A browser never repeats the sweep.
 on:
   schedule:
     - cron: "17 4 * * *"
   workflow_dispatch:
+    inputs:
+      market:
+        description: "Market code to build (blank builds all markets)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
 
-concurrency:
-  group: company-index
-  cancel-in-progress: false
-
 jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.markets.outputs.matrix }}
+    steps:
+      - name: Resolve markets
+        id: markets
+        env:
+          MARKET_INPUT: ${{ inputs.market }}
+        run: |
+          if [ -n "$MARKET_INPUT" ]; then
+            code=$(printf '%s' "$MARKET_INPUT" | tr '[:lower:]' '[:upper:]')
+            if ! printf '%s' "$code" | grep -Eq '^[A-Z]{2}$'; then
+              echo "::error title=Unknown market::Market input must be a two-letter code, got '$MARKET_INPUT'."
+              exit 1
+            fi
+            slug=$(printf '%s' "$code" | tr '[:upper:]' '[:lower:]')
+            printf 'matrix={"include":[{"market":"%s","slug":"%s"}]}\n' "$code" "$slug" >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix={"include":[{"market":"IL","slug":"il"},{"market":"US","slug":"us"}]}' >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: matrix
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    concurrency:
+      group: company-index-${{ matrix.slug }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.matrix.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -47,7 +78,7 @@ jobs:
           INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
           INDEX_PUBLIC_KEY: ${{ vars.INDEX_PUBLIC_KEY }}
           SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
-        run: npm run build:index
+        run: npm run build:index -- --market ${{ matrix.market }}
 
       - name: Publish to R2
         if: steps.signing.outputs.ready == 'true'
@@ -61,16 +92,11 @@ jobs:
             exit 0
           fi
           npx --yes wrangler@4.170.0 r2 object put \
-            jobjade-companies/companies/il/current.json \
-            --file dist/index-il.json --remote
-          if [ -f dist/index-us.json ]; then
+            "jobjade-companies/companies/${{ matrix.slug }}/current.json" \
+            --file "dist/index-${{ matrix.slug }}.json" --remote
+          if [ "${{ matrix.market }}" = "IL" ]; then
+            # Keep the root key for older Worker deployments during rollout.
             npx --yes wrangler@4.170.0 r2 object put \
-              jobjade-companies/companies/us/current.json \
-              --file dist/index-us.json --remote
-          else
-            echo "::warning title=US index skipped::US discovery produced no boards; existing US index left unchanged."
+              jobjade-companies/companies/current.json \
+              --file dist/index-il.json --remote
           fi
-          # Keep the root key for older Worker deployments during rollout.
-          npx --yes wrangler@4.170.0 r2 object put \
-            jobjade-companies/companies/current.json \
-            --file dist/index-il.json --remote

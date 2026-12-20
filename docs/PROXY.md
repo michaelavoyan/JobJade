@@ -43,10 +43,12 @@ The public company list is built daily in CI (and on manual dispatch), signed,
 and served per market. A browser verifies it before importing anything, so it
 cannot be poisoned and no visitor repeats the sweep.
 
-- **Build:** `.github/workflows/index.yml` runs `npm run build:index` daily. It
-  scans into a throwaway config and database, signs each market payload, and
-  uploads R2 objects `companies/il/current.json` and `companies/us/current.json`
-  (plus a legacy root `companies/current.json` for IL during rollout).
+- **Build:** `.github/workflows/index.yml` runs `npm run build:index -- --market <CODE>`
+  daily as a **matrix job per market** (`fail-fast: false`, per-market
+  concurrency group). Each job scans into a throwaway config and database,
+  signs its own payload, and uploads `companies/<code>/current.json`; the IL job
+  also updates the legacy root `companies/current.json` during rollout. A manual
+  dispatch can pass one market code to rebuild only that country.
 - **Sign:** Ed25519. The private key is the `INDEX_SIGNING_KEY` secret; the raw
   public key is the `INDEX_PUBLIC_KEY` repository variable, compiled into the
   page (`vite.web.config.ts`). A response carrying a different key proves
@@ -65,8 +67,8 @@ cannot be poisoned and no visitor repeats the sweep.
 - **Workflow safety:** `company-index` runs only on its schedule or manual
   dispatch, has read-only permissions, and skips build/publish with a warning
   when `INDEX_SIGNING_KEY` is unset. `npm run build:index` verifies its own
-  signature and refuses to publish an empty index; the uploaded artifact is
-  reused only after the browser-side verification.
+  signature and refuses to publish an empty index for any market; the uploaded
+  artifact is reused only after the browser-side verification.
 
 ### One-time setup
 

@@ -103,11 +103,24 @@ test("integration is manual, guarded, and the only secret reader", () => {
   assert.doesNotMatch(JSON.stringify(wf), /pull_request/, "a fork must never reach it");
 });
 
-test("the company-index workflow skips without a signing key and never writes from a PR", () => {
+test("the company-index workflow runs one matrix job per market and never writes from a PR", () => {
   const wf = read(".github/workflows/index.yml");
   assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"]);
   assert.deepEqual(wf.permissions, { contents: "read" });
-  assert.equal(wf.concurrency.group, "company-index");
+  assert.equal(wf.concurrency, undefined, "concurrency is per market job, not workflow-wide");
+  assert.ok(wf.jobs.matrix, "a setup job resolves the market matrix");
+  assert.equal(wf.jobs.matrix.outputs.matrix, "${{ steps.markets.outputs.matrix }}");
+  const setupSteps = wf.jobs.matrix.steps as { env?: Record<string, string>; run?: string }[];
+  assert.match(JSON.stringify(setupSteps), /MARKET_INPUT/);
+  const setupRun = setupSteps[0]?.run ?? "";
+  assert.match(setupRun, /"market":"IL","slug":"il"/);
+  assert.match(setupRun, /"market":"US","slug":"us"/);
+  const build = wf.jobs.build;
+  assert.equal(build.needs, "matrix");
+  assert.equal(build.strategy["fail-fast"], false, "one failing market does not cancel the others");
+  assert.equal(build.strategy.matrix, "${{ fromJson(needs.matrix.outputs.matrix) }}");
+  assert.equal(build.concurrency.group, "company-index-${{ matrix.slug }}");
+  assert.equal(build.concurrency["cancel-in-progress"], false);
   const text = JSON.stringify(wf);
   assert.doesNotMatch(text, /pull_request/, "a fork cannot reach the keys");
   assert.match(text, /secrets\.INDEX_SIGNING_KEY/);
@@ -117,6 +130,12 @@ test("the company-index workflow skips without a signing key and never writes fr
   assert.match(text, /Check signing key/);
   assert.match(text, /ready=false/, "missing key skips the build with a warning");
   assert.match(text, /"if":"steps\.signing\.outputs\.ready == 'true'"/, "build and publish are gated");
+  assert.match(text, /build:index -- --market/);
   assert.match(text, /r2 object put/);
-  assert.match(text, /jobjade-companies\/companies\/current\.json/);
+  assert.match(text, /companies\/\$\{\{ matrix\.slug \}\}\/current\.json/);
+  assert.match(text, /jobjade-companies\/companies\/current\.json/, "legacy IL root key stays updated");
+  const upload = (build.steps as { name?: string; run?: string }[]).find(
+    (step) => step.name === "Publish to R2",
+  )?.run ?? "";
+  assert.match(upload, /matrix\.market.*= "IL"/, "only IL updates the legacy root key");
 });

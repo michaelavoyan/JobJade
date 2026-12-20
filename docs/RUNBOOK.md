@@ -40,8 +40,9 @@ Short procedures for alerts and production incidents.
 
 ## Company index missing, stale or rejected
 
-1. Run the `company-index` workflow manually.
-2. Confirm R2 has `companies/il/current.json` and optionally
+1. Run the `company-index` workflow manually; pass a market code to rebuild
+   only that country, or leave it blank for every market.
+2. Confirm R2 has `companies/il/current.json` and
    `companies/us/current.json`; check `INDEX_SIGNING_KEY` is present.
 3. Verify `GET /api/companies?market=IL` returns payload + signature; the
    synthetic check validates market, board count and age.
