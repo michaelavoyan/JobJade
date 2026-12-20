@@ -157,7 +157,7 @@ export const ru: Record<string, string> = {
   "Hide AI key": "Скрыть ключ AI",
   "Hide search key": "Скрыть ключ поиска",
   "Hosting": "Хостинг",
-  "Hosting. Cloudflare delivers the site and the proxy. It processes request metadata such as your IP address for delivery, security and abuse prevention, and may set a security cookie during a bot challenge, under Cloudflare’s terms.": "Хостинг. Cloudflare доставляет сайт и прокси. Сервис обрабатывает метаданные запросов, такие как ваш IP-адрес, для доставки, безопасности и предотвращения злоупотреблений, а также может установить защитный cookie во время проверки на бота — на условиях Cloudflare.",
+  "Hosting. Cloudflare delivers the site and the proxy. It processes request metadata such as your IP address for delivery, security and abuse prevention, and your coarse country may choose the default market on first open; that country is not stored or sent to analytics. It may set a security cookie during a bot challenge, under Cloudflare’s terms.": "Хостинг. Cloudflare доставляет сайт и прокси. Сервис обрабатывает метаданные запросов, такие как ваш IP-адрес, для доставки, безопасности и предотвращения злоупотреблений, а приблизительная страна может выбирать рынок по умолчанию при первом открытии; эта страна не сохраняется и не передаётся в аналитику. Он также может установить защитный cookie во время проверки на бота — на условиях Cloudflare.",
   "How it works": "Как это работает",
   "Ignore": "Игнорировать",
   "Import .env": "Импортировать .env",

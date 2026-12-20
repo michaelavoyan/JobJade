@@ -123,11 +123,11 @@ export class Backend {
   db: Db;
   running = false;
 
-  constructor() {
-    // A fresh browser starts from the shipped templates; an existing one keeps
-    // whatever the user already changed.
+  constructor(initialMarket = "il") {
+    // A fresh browser starts from the shipped templates and the first-run
+    // detected market; an existing config keeps whatever the user chose.
     try {
-      initConfig(configDir(), "il");
+      initConfig(configDir(), initialMarket);
     } catch {
       // A market that cannot be initialised surfaces when the engine reads it.
     }

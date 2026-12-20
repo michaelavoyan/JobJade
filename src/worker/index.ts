@@ -873,6 +873,16 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
       });
     }
     if (url.pathname === "/api/companies") return apiResponse(await companies(request, env, url));
+    if (url.pathname === "/api/geo") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return apiResponse(json({ error: "method not allowed" }, 405));
+      }
+      const raw = (request.headers.get("cf-ipcountry") ?? "").trim().toUpperCase();
+      const country = /^[A-Z]{2}$/.test(raw) && raw !== "XX" && raw !== "T1" ? raw : null;
+      return apiResponse(
+        withHeaders(json({ country }), { "Cache-Control": "no-store" }),
+      );
+    }
     if (url.pathname === "/api/adzuna") {
       if (request.method !== "GET") return apiResponse(json({ error: "method not allowed" }, 405));
       const limited = await dailyLimit(request, env, "adzuna");

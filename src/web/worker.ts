@@ -8,6 +8,14 @@ import { getActiveMarket } from "../shared/market.ts";
 import { captureSentryError, installSentryErrorHandlers } from "../shared/sentry.ts";
 import { applySettings, loadSettings } from "./settings.ts";
 import { envObject } from "../engine/util.ts";
+import { availableMarkets } from "../engine/setup.ts";
+import { configDir } from "../engine/util.ts";
+import { existsSync } from "./shims/fs.ts";
+import {
+  countryFromLanguage,
+  countryFromTimezone,
+  pickAvailableMarket,
+} from "../shared/market-detect.ts";
 import { Backend } from "./api.ts";
 
 type Incoming =
@@ -30,6 +38,51 @@ installSentryErrorHandlers({ ...SENTRY, source: "web-worker" });
 const uploads = new Map<number, AbortController>();
 
 let ready: Promise<Backend> | null = null;
+
+/**
+ * Choose the first-run market from Cloudflare's coarse country header, falling
+ * back to the browser language/time zone. Existing configs are never changed.
+ */
+async function detectInitialMarket(): Promise<string> {
+  const available = availableMarkets();
+  const marketFile = `${configDir()}/market.yaml`;
+  if (existsSync(marketFile)) return pickAvailableMarket(null, available);
+  let country: string | null = null;
+  try {
+    const response = await fetch("/api/geo", {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (response.ok) {
+      const body = (await response.json()) as { country?: unknown };
+      if (
+        typeof body.country === "string" &&
+        /^[A-Za-z]{2}$/.test(body.country) &&
+        body.country.toUpperCase() !== "XX"
+      ) {
+        country = body.country.toUpperCase();
+      }
+    }
+  } catch {
+    // Local preview, offline or blocked: use browser hints below.
+  }
+  if (!country) {
+    let timeZone: string | undefined;
+    try {
+      timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      timeZone = undefined;
+    }
+    const languages =
+      typeof navigator !== "undefined" && navigator.languages?.length
+        ? [...navigator.languages]
+        : typeof navigator !== "undefined"
+          ? [navigator.language]
+          : [];
+    country = countryFromLanguage(languages) ?? countryFromTimezone(timeZone);
+  }
+  return pickAvailableMarket(country, available);
+}
 
 function backend(): Promise<Backend> {
   if (!ready) {
@@ -65,7 +118,7 @@ function backend(): Promise<Backend> {
         owner.SEARCH_PROXY = "1";
       }
 
-      return new Backend();
+      return new Backend(await detectInitialMarket());
     })().catch((error) => {
       // A failed startup (e.g. storage unavailable) must not poison every
       // later request; the next request can retry.

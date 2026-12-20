@@ -157,7 +157,7 @@ export const he: Record<string, string> = {
   "Hide AI key": "הסתר מפתח AI",
   "Hide search key": "הסתר את מפתח החיפוש",
   "Hosting": "אירוח",
-  "Hosting. Cloudflare delivers the site and the proxy. It processes request metadata such as your IP address for delivery, security and abuse prevention, and may set a security cookie during a bot challenge, under Cloudflare’s terms.": "אירוח. Cloudflare מספקת את האתר ואת הפרוקסי. היא מעבדת מטא-נתונים של בקשות כגון כתובת ה-IP שלך לצורך העברת התוכן, אבטחה ומניעת שימוש לרעה, ועשויה להגדיר עוגיית אבטחה במהלך בדיקת בוט, בהתאם לתנאי Cloudflare.",
+  "Hosting. Cloudflare delivers the site and the proxy. It processes request metadata such as your IP address for delivery, security and abuse prevention, and your coarse country may choose the default market on first open; that country is not stored or sent to analytics. It may set a security cookie during a bot challenge, under Cloudflare’s terms.": "אירוח. Cloudflare מספקת את האתר ואת הפרוקסי. היא מעבדת מטא-נתונים של בקשות כגון כתובת ה-IP שלך לצורך העברת התוכן, אבטחה ומניעת שימוש לרעה, והמדינה הגסה שלך עשויה לבחור את השוק ברירת המחדל בפתיחה הראשונה; המדינה אינה נשמרת ואינה נשלחת לניתוח נתונים. היא עשויה להגדיר עוגיית אבטחה במהלך בדיקת בוט, בהתאם לתנאי Cloudflare.",
   "How it works": "איך זה עובד",
   "Ignore": "התעלם",
   "Import .env": "ייבוא .env",

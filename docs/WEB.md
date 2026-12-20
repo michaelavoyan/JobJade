@@ -98,8 +98,11 @@ guide immediately below it explains the upload: four steps with the animated
 CV → Country → Companies → Matches pipeline — add your CV, choose where to
 work, find companies from the nightly directory, then search, score and choose.
 **Where** and **Also open to** stay hidden until a CV has been read: before one
-there is nothing to decide. The field and the roles come from the CV; the
-country starts at the site's default and is the visitor's to change. Where a
+there is nothing to decide. The field and the roles come from the CV; on a fresh
+first run the country defaults to the detected market — the coarse Cloudflare
+`CF-IPCountry` hint from `/api/geo` when available, otherwise the browser
+language region or a shipped-market time zone — only when that market template
+exists; any existing or changed choice is kept and the visitor can change it. Where a
 market defines `location_regions` (Israel: Center, North, South, Jerusalem;
 US: 50 states and DC grouped by Census region into Northeast, Midwest, South
 and West), **Where** also shows multi-select **Area** controls. Labels and

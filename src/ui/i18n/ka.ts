@@ -157,7 +157,7 @@ export const ka: Record<string, string> = {
   "Hide AI key": "AI გასაღების დამალვა",
   "Hide search key": "საძიებო გასაღების დამალვა",
   "Hosting": "ჰოსტინგი",
-  "Hosting. Cloudflare delivers the site and the proxy. It processes request metadata such as your IP address for delivery, security and abuse prevention, and may set a security cookie during a bot challenge, under Cloudflare’s terms.": "ჰოსტინგი. Cloudflare აწვდის საიტსა და პროქსის. ის ამუშავებს მოთხოვნის მეტამონაცემებს, როგორიცაა თქვენი IP მისამართი, მიწოდების, უსაფრთხოებისა და ბოროტად გამოყენების პრევენციისთვის და შეიძლება დააყენოს უსაფრთხოების cookie ბოტის გამოწვევის დროს, Cloudflare-ის პირობების მიხედვით.",
+  "Hosting. Cloudflare delivers the site and the proxy. It processes request metadata such as your IP address for delivery, security and abuse prevention, and your coarse country may choose the default market on first open; that country is not stored or sent to analytics. It may set a security cookie during a bot challenge, under Cloudflare’s terms.": "ჰოსტინგი. Cloudflare აწვდის საიტსა და პროქსის. ის ამუშავებს მოთხოვნის მეტამონაცემებს, როგორიცაა თქვენი IP მისამართი, მიწოდების, უსაფრთხოებისა და ბოროტად გამოყენების პრევენციისთვის, ხოლო თქვენმა უხეშმა ქვეყანამ შეიძლება აირჩიოს ნაგულისხმევი ბაზარი პირველ გახსნაზე; ეს ქვეყანა არ ინახება და არ იგზავნება ანალიტიკაში. მან ასევე შეიძლება დააყენოს უსაფრთხოების cookie ბოტის გამოწვევის დროს, Cloudflare-ის პირობების მიხედვით.",
   "How it works": "როგორ მუშაობს",
   "Ignore": "იგნორირება",
   "Import .env": ".env-ის იმპორტი",
