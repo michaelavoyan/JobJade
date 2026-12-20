@@ -82,9 +82,10 @@ are intentionally not collected.
 
 ### Company index and workflows
 
-- The daily `company-index` workflow runs `npm run build:index`, signs per-market
-  payloads and publishes `companies/il/current.json` and
-  `companies/us/current.json` to R2.
+- The daily `company-index` workflow runs one matrix job per market
+  (`npm run build:index -- --market <CODE>`), signs each payload and publishes
+  `companies/il/current.json` and `companies/us/current.json` to R2; a failure in
+  one market does not block the others.
 - `scripts/health-check.ts` is the synthetic check:
   - `/` returns 200 with app shell, noindex and COOP/COEP isolation headers
   - `/api/health` returns `{ ok: true }` (and expected release in deploy canary)
