@@ -754,10 +754,17 @@ async function main(): Promise<void> {
       }
       const fieldFlag = args.indexOf("--field");
       const field = fieldFlag >= 0 ? args[fieldFlag + 1] : undefined;
-      if (field && !FIELDS.some((entry) => entry.id === field)) {
-        fail(`unknown field "${field}". Known: ${FIELDS.map((f) => f.id).join(", ")}`);
-      }
       const plan = loadPlan();
+      const knownFields = new Set([
+        ...FIELDS.map((entry) => entry.id),
+        ...(plan ? [plan.field.id] : []),
+      ]);
+      // A dynamic plan field is valid even when it is not a starter preset.
+      if (field && !knownFields.has(field)) {
+        fail(
+          `unknown field "${field}". Known: ${[...knownFields].join(", ")}`,
+        );
+      }
       runEval(db, plan ? plan.tracks : loadTracks(), {
         holdoutDays,
         field: plan ? plan.field.id : field,

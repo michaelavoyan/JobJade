@@ -273,7 +273,7 @@ export function startServer(options: ServerOptions = {}) {
         let configError: string | null = null;
         try {
           const p = loadProfile();
-          const tracks = enabledTracksForFields(loadTracks(), fieldsForProfile(p));
+          const tracks = plannedProfile(p).tracks.filter((track) => track.enabled);
           profile = {
             name: p.name ?? "",
             cvFile: p.cv_file ?? null,

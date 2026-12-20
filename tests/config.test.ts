@@ -6,9 +6,11 @@ import { join, resolve } from "node:path";
 import { parse } from "yaml";
 import { configDir, setConfigDir, templatesDir } from "../src/engine/util.ts";
 import {
+  FIELDS,
   enabledTracksForField,
   enabledTracksForFields,
   fieldsForProfile,
+  fieldsWithTracks,
   invalidFieldSelection,
   loadMarket,
   loadProfile,
@@ -294,9 +296,10 @@ test("a track without a field belongs to the default field", () => {
   });
 });
 
-test("a track naming an unknown field fails the load", () => {
-  withTracks("tracks:\n  b:\n    field: nope\n    label: B\n", () => {
-    assert.throws(() => loadTracks(), /unknown field "nope"/);
+test("a track can name a custom field outside the preset catalog", () => {
+  withTracks("tracks:\n  b:\n    field: Nursing_Leadership\n    label: B\n", () => {
+    const [track] = loadTracks();
+    assert.equal(track.field, "nursing_leadership");
   });
 });
 
@@ -363,7 +366,7 @@ test("the score hash changes when the field changes", () => {
   assert.notEqual(it, other);
 });
 
-test("a profile searches its primary field and its adjacents", () => {
+test("a profile keeps its primary field even when the plan detected a custom one", () => {
   assert.deepEqual(fieldsForProfile({ field: "product" }), ["product"]);
   assert.deepEqual(
     fieldsForProfile({ field: "product", also_fields: ["sales", "finance"] }),
@@ -371,10 +374,40 @@ test("a profile searches its primary field and its adjacents", () => {
   );
   assert.deepEqual(
     fieldsForProfile({ field: "product", also_fields: ["product", "sales", "nope"] }),
-    ["product", "sales"],
-    "the primary and unknown ids are dropped",
+    ["product", "sales", "nope"],
+    "adjacent ids are deduplicated but not limited to starter presets",
   );
+  assert.deepEqual(fieldsForProfile({ field: "nursing_leadership" }), ["nursing_leadership"]);
+  assert.deepEqual(fieldsForProfile({ field: "  " }), ["it"]);
   assert.deepEqual(fieldsForProfile({}), ["it"]);
+});
+
+test("the preset field catalog covers broad professions as fallback starters", () => {
+  assert.ok(FIELDS.length >= 20, "broad starter presets are available");
+  assert.equal(new Set(FIELDS.map((field) => field.id)).size, FIELDS.length);
+  assert.equal(FIELDS[0].id, "it");
+  for (const field of FIELDS) {
+    assert.ok(field.label.trim(), `${field.id} has a label`);
+    assert.ok(field.context.trim(), `${field.id} has a context`);
+    assert.ok(field.excludeTitles.length > 0, `${field.id} has exclusions`);
+  }
+  assert.ok(FIELDS.some((field) => field.id === "healthcare"));
+  assert.equal(invalidFieldSelection("healthcare", []), null);
+});
+
+test("fieldsWithTracks includes custom plan fields without catalog entries", () => {
+  const tracks: Track[] = [
+    { key: "a", label: "A", enabled: true, weight: 1, order: 1, brief: "", title_include: [], title_exclude: [], field: "nursing_leadership" },
+    { key: "b", label: "B", enabled: false, weight: 1, order: 2, brief: "", title_include: [], title_exclude: [], field: "nursing_leadership" },
+    { key: "c", label: "C", enabled: true, weight: 1, order: 3, brief: "", title_include: [], title_exclude: [], field: "product" },
+  ];
+  assert.deepEqual(
+    fieldsWithTracks(tracks).map((field) => [field.id, field.label]),
+    [
+      ["nursing_leadership", "nursing leadership"],
+      ["product", "Product & Design"],
+    ],
+  );
 });
 
 test("selection covers every track of every chosen field", () => {
