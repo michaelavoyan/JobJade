@@ -45,8 +45,8 @@ sources:
     enabled: false
     note: "Aggregated keyword feed. Set JOOBLE_KEY, then enable it here."
   adzuna:
-    enabled: false
-    note: "Country-wide feed. Needs ADZUNA_APP_ID and ADZUNA_APP_KEY (not collected in Settings yet)."
+    enabled: true
+    note: "Country-wide feed. Uses Worker secrets in hosted mode or ADZUNA_APP_ID/ADZUNA_APP_KEY in .env locally; skips with a warning when unconfigured."
   comeet:
     enabled: false
     note: "Israeli-centric; enable only if your US targets use it."
