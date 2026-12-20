@@ -336,6 +336,46 @@ test("selected areas drop known locations outside them; remote outside areas nee
   ]);
 });
 
+test("US postal codes are accepted and participate in the state area filter", () => {
+  const us = parse(readFileSync(join(templatesDir(), "market.us.yaml"), "utf8")) as unknown as Market;
+  const jobs = [
+    job({ id: "ann-arbor", title: "Role Ann Arbor", country: "US", locations: ["Ann Arbor, MI"] }),
+    job({ id: "miami", title: "Role Miami", country: "US", locations: ["Miami, FL"] }),
+    job({ id: "berlin", title: "Role Berlin", country: "US", locations: ["Berlin, DE"] }),
+  ];
+  const base = { ...context, market: us };
+  const all = prefilterJobs(jobs, base);
+  assert.deepEqual(all.keep.map((entry) => entry.id).sort(), ["ann-arbor", "miami"]);
+  assert.deepEqual(all.rejected.map((entry) => entry.job.id), ["berlin"]);
+
+  const profiles = (regions: string[]) =>
+    ({
+      ...profile,
+      locations: {
+        allowed: [],
+        regions,
+        remote_ok: true,
+        hybrid_ok: true,
+        onsite_only_ok: false,
+        remote_abroad_ok: false,
+      },
+    }) as unknown as Profile;
+
+  const michigan = prefilterJobs(jobs, { ...base, profile: profiles(["mi"]) });
+  assert.deepEqual(michigan.keep.map((entry) => entry.id), ["ann-arbor"]);
+  assert.deepEqual(michigan.rejected.map((entry) => [entry.job.id, entry.reason]), [
+    ["miami", "outside-region"],
+    ["berlin", "other-country"],
+  ]);
+
+  const florida = prefilterJobs(jobs, { ...base, profile: profiles(["fl"]) });
+  assert.deepEqual(florida.keep.map((entry) => entry.id), ["miami"]);
+  assert.deepEqual(florida.rejected.map((entry) => [entry.job.id, entry.reason]), [
+    ["ann-arbor", "outside-region"],
+    ["berlin", "other-country"],
+  ]);
+});
+
 test("no selected areas or a city outside the configured regions keeps postings", () => {
   const regionMarket = {
     ...market,

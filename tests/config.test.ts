@@ -141,6 +141,7 @@ test("an older market.yaml without location_regions inherits the template areas"
       "jerusalem",
     ]);
     assert.deepEqual(market.location_groups, {});
+    assert.deepEqual(market.location_codes, {});
     assert.ok(market.location_regions?.center.includes("Tel Aviv"));
     assert.deepEqual(market.location_labels, {
       center: "Center",
@@ -190,6 +191,8 @@ test("an older US market.yaml with Census region keys migrates to state areas", 
     assert.ok(market.location_ambiguous?.includes("Kansas City"));
     assert.equal(market.location_labels?.ca, "California");
     assert.equal(market.location_labels?.northeast, "Northeast");
+    assert.equal(market.location_codes?.MI, "mi");
+    assert.equal(Object.keys(market.location_codes ?? {}).length, 51);
   } finally {
     setConfigDir(before);
     rmSync(dir, { recursive: true, force: true });
@@ -224,6 +227,7 @@ test("a custom US state area config keeps its keys and inherits filtered groups"
     assert.ok(market.location_ambiguous?.includes("Portland"));
     assert.equal(market.location_labels?.ca, "California");
     assert.equal(market.location_labels?.tx, "Texas");
+    assert.deepEqual(market.location_codes, { CA: "ca", TX: "tx" });
   } finally {
     setConfigDir(before);
     rmSync(dir, { recursive: true, force: true });
@@ -483,6 +487,7 @@ test("the US market maps every state and city alias into a state under a Census 
     location_regions: Record<string, string[]>;
     location_groups: Record<string, string[]>;
     location_labels: Record<string, string>;
+    location_codes: Record<string, string>;
     location_ambiguous: string[];
   };
   assert.deepEqual(Object.keys(us.location_groups), [
@@ -496,6 +501,13 @@ test("the US market maps every state and city alias into a state under a Census 
   assert.deepEqual(Object.keys(us.location_labels).sort(), labelled);
   assert.equal(us.location_labels.ca, "California");
   assert.equal(us.location_labels.west, "West");
+  assert.deepEqual(
+    Object.keys(us.location_codes).sort(),
+    stateKeys.map((key) => key.toUpperCase()).sort(),
+  );
+  for (const key of stateKeys) {
+    assert.equal(us.location_codes[key.toUpperCase()], key, `${key} code maps to its area`);
+  }
   assert.equal(stateKeys.length, 51, "50 states and DC are area keys");
   const grouped = Object.values(us.location_groups).flat();
   assert.equal(grouped.length, stateKeys.length);
