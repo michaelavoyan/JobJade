@@ -199,13 +199,20 @@ to their canonical city (`NYC` → `New York`, `Raleigh` → `Raleigh-Durham`), 
 an explicit state name resolves a city name shared across states (`Portland,
 Maine` is Maine, not Oregon; `Aurora, Illinois` is Illinois). Cities listed in
 `location_ambiguous` are treated as unknown when named alone and are always
-kept. Older `market.yaml` files inherit `location_regions`, `location_groups`,
-`location_labels` and `location_ambiguous` from the shipped template when those
-fields are absent; a legacy US config that saved Census regions as
-`location_regions` is migrated to the state-key shape. Adding a country needs
-only a `market.<cc>.yaml` with those fields and its place data; no UI code is
-country-specific. The US market, including its state areas, stays owner-debug
-only. The legacy
+kept. Markets may also define short place codes in `location_codes` (area code
+-> area key; US postal codes map to state keys). Codes are matched only as
+complete comma/semicolon-separated location segments, never as substrings:
+`Ann Arbor, MI` is accepted and mapped to Michigan, while `Miami` is not `MI`.
+Codes that are also ISO country codes (`DE`, `CA`, `IL`, ...) are skipped unless
+a recognized city or state term already matches, so `Berlin, DE` and
+`Tel Aviv, IL` are not treated as Delaware/Illinois; `Chicago, IL` still
+matches through its city alias. Older `market.yaml` files inherit
+`location_regions`, `location_groups`, `location_labels`, `location_codes` and
+`location_ambiguous` from the shipped template when those fields are absent; a
+legacy US config that saved Census regions as `location_regions` is migrated to
+the state-key shape. Adding a country needs only a `market.<cc>.yaml` with those
+fields and its place data; no UI code is country-specific. The US market,
+including its state areas, stays owner-debug only. The legacy
 `locations.allowed` commute radius still only feeds the scoring prompt when a
 CLI install fills it.
 

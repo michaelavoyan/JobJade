@@ -107,6 +107,10 @@ export interface Market {
   /** Display labels for group and area keys (English source strings; the UI
    *  translates them through the active locale dictionaries). */
   location_labels?: Record<string, string>;
+  /** Optional short place codes mapped to area keys (e.g. US states:
+   *  MI -> mi). Matched only as whole location segments, never substrings;
+   *  codes that are also ISO country codes need a city/area match first. */
+  location_codes?: Record<string, string>;
   /** City names that exist in more than one area (e.g. Portland, Aurora). A
    *  bare ambiguous city is treated as unknown and always kept; a state name
    *  in the same location resolves it. */
@@ -326,6 +330,7 @@ export function loadMarket(): Market {
     !hasRegions ||
     m.location_groups === undefined ||
     m.location_labels === undefined ||
+    m.location_codes === undefined ||
     m.location_ambiguous === undefined
   ) {
     try {
@@ -350,6 +355,9 @@ export function loadMarket(): Market {
         }
         if (m.location_labels === undefined && template.location_labels) {
           m.location_labels = template.location_labels;
+        }
+        if (m.location_codes === undefined && template.location_codes) {
+          m.location_codes = template.location_codes;
         }
         if (m.location_ambiguous === undefined && template.location_ambiguous) {
           m.location_ambiguous = template.location_ambiguous;
@@ -378,6 +386,11 @@ export function loadMarket(): Market {
     Object.entries(m.location_labels ?? {})
       .filter(([key, label]) => Boolean(key) && typeof label === "string" && label.trim())
       .map(([key, label]) => [key, label]),
+  );
+  m.location_codes = Object.fromEntries(
+    Object.entries(m.location_codes ?? {})
+      .map(([code, area]) => [String(code).trim().toUpperCase(), String(area).trim().toLowerCase()])
+      .filter(([code, area]) => /^[A-Z0-9-]{2,10}$/.test(code) && regionKeys.has(area)),
   );
   m.location_ambiguous = Array.isArray(m.location_ambiguous)
     ? m.location_ambiguous.map(String)

@@ -3,6 +3,51 @@ import type { Job } from "../types.ts";
 
 const norm = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
 
+const regionDisplay = (() => {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" });
+  } catch {
+    return null;
+  }
+})();
+
+/** True when a short code is also an ISO country/region code (DE, CA, IL...). */
+function countryCodeCollision(code: string): boolean {
+  if (!/^[A-Z]{2}$/.test(code) || !regionDisplay) return false;
+  try {
+    const name = regionDisplay.of(code);
+    return Boolean(name && name !== code && name !== "Unknown Region");
+  } catch {
+    return false;
+  }
+}
+
+/** Complete location segments split on commas/semicolons/pipes. */
+function locationSegments(place: string): string[] {
+  return norm(place)
+    .split(/[,;|]/)
+    .map((segment) => segment.trim())
+    .filter(Boolean);
+}
+
+/** Whole-segment code matches for one normalised location string. */
+function placeCodeAreas(place: string, market: Market): string[] {
+  const codes = market.location_codes ?? {};
+  if (!Object.keys(codes).length) return [];
+  const areas: string[] = [];
+  for (const segment of locationSegments(place)) {
+    const code = segment.toUpperCase();
+    const area = codes[code];
+    if (!area) continue;
+    // A bare country-code-like segment (Berlin, DE) is too ambiguous to
+    // place the posting in this market on its own; a recognized city or state
+    // term already handles those cases.
+    if (countryCodeCollision(code)) continue;
+    areas.push(area);
+  }
+  return areas;
+}
+
 function countryCodeMention(text: string, code: string): boolean {
   if (!code) return false;
   const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -31,7 +76,8 @@ export function locationsInMarket(locations: string[], market: Market): boolean 
     (place) =>
       names.some((name) => place.includes(name)) ||
       [...cities].some((city) => place.includes(city)) ||
-      countryCodeMention(place, code),
+      countryCodeMention(place, code) ||
+      placeCodeAreas(place, market).length > 0,
   );
 }
 
@@ -216,6 +262,10 @@ export function jobMatchesRegions(
       for (const region of entry.regions) {
         if (selected.has(region)) return true;
       }
+    }
+    for (const area of placeCodeAreas(place, market)) {
+      known = true;
+      if (selected.has(area)) return true;
     }
   }
   return !known;

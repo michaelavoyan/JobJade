@@ -174,3 +174,38 @@ test("saved Census group keys expand to their state keys", () => {
   assert.deepEqual(selectedRegions(profile(["northeast", "ca"]), grouped), ["ny", "ca"]);
   assert.deepEqual(selectedRegions(profile(["bogus"]), grouped), []);
 });
+
+test("postal codes match whole location segments and guard country-code collisions", () => {
+  const usJob = (locations: string[]) => ({
+    id: "code-job",
+    source: "test",
+    company: "Acme",
+    title: "Engineering Manager",
+    url: "https://example.com/code",
+    locations,
+    remote: false,
+    description: "Lead the team.",
+    lang: "en",
+    country: "US",
+  });
+  assert.equal(jobAllowedInMarket(usJob(["Ann Arbor, MI"]), usMarket), true);
+  assert.equal(jobAllowedInMarket(usJob(["Ann Arbor, MI, USA"]), usMarket), true);
+  assert.equal(jobAllowedInMarket(usJob(["Ann Arbor, Michigan"]), usMarket), true);
+  assert.equal(jobMatchesRegions(usJob(["Ann Arbor, MI"]), ["mi"], usMarket), true);
+  assert.equal(jobMatchesRegions(usJob(["Ann Arbor, MI"]), ["ca"], usMarket), false);
+
+  // Miami is not MI: only a whole segment can be a code.
+  assert.equal(jobMatchesRegions(usJob(["Miami, FL"]), ["mi"], usMarket), false);
+  assert.equal(jobMatchesRegions(usJob(["Miami, FL"]), ["fl"], usMarket), true);
+
+  // Country-code collisions need a recognized city/state first.
+  assert.equal(jobAllowedInMarket(usJob(["Berlin, DE"]), usMarket), false);
+  assert.equal(jobAllowedInMarket(usJob(["Toronto, CA"]), usMarket), false);
+  assert.equal(jobAllowedInMarket(usJob(["Tel Aviv, IL"]), usMarket), false);
+  assert.equal(jobAllowedInMarket(usJob(["Naperville, IL"]), usMarket), false);
+  assert.equal(jobAllowedInMarket(usJob(["Chicago, IL"]), usMarket), true);
+  assert.equal(jobMatchesRegions(usJob(["Chicago, IL"]), ["il"], usMarket), true);
+  assert.equal(jobMatchesRegions(usJob(["Chicago, IL"]), ["tx"], usMarket), false);
+  // IL is not a market-level code match; Israel postings stay out of the US.
+  assert.equal(jobAllowedInMarket(usJob(["Tel Aviv, IL"]), usMarket), false);
+});

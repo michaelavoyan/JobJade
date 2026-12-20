@@ -118,9 +118,12 @@ regions). Remote roles with no location or marked Worldwide/Anywhere are always
 kept. Empty means everywhere; postings with unknown locations are always
 included, while known postings outside the selected areas (and remote roles
 outside the country/areas when the remote-abroad checkbox is unchecked) are
-dropped before the model (`outside-region` / `other-country`) to save tokens. An ambiguous city named without a state
-(for example `Portland` or `Aurora`) counts as unknown and is always kept. The
-US market and its state area picker remain owner-debug only. The match pane tells
+dropped before the model (`outside-region` / `other-country`) to save tokens.
+US state postal codes are accepted as whole location segments (`Ann Arbor,
+MI`), with a collision guard so foreign country codes like `Berlin, DE` or
+`Tel Aviv, IL` are not mistaken for states. An ambiguous city named without a
+state (for example `Portland` or `Aurora`) counts as unknown and is always kept.
+The US market and its state area picker remain owner-debug only. The match pane tells
 a visitor that adding a CV unlocks search, and that filters unlock once jobs
 are found; it promises matches rather than a button that cannot be pressed; the
 drop zone is the only action before a CV. While a rerun replaces existing
