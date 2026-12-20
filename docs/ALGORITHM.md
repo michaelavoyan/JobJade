@@ -154,6 +154,19 @@ Two invariants:
 1. The plan comes from the model, never from a field or keyword catalog.
 2. Every fetched posting reaches the model; only a score of 0 hides it.
 
+### Fields
+
+The plan's `field` (id, label, context, exclude titles) is detected from the CV
+by the model at runtime and is the authority for the run. `src/engine/fields.ts`
+holds a broad starter catalog (Hi-Tech & Software, Product & Design, Data &
+Analytics, Sales, Marketing, Finance, Healthcare, Education, Trades, etc.) used
+only as presets/defaults for the no-plan UI, hand-written `tracks.yaml` and
+fallback paths. A custom field id from the plan is preserved through
+`fieldsForProfile`, `plannedProfile`, track loading, title matching, learning,
+scoring system/user prompts and the UI's plan view. `fieldsTitleMatcher` builds a
+synthetic field for ids not in the preset catalog and `fieldsWithTracks` lists
+custom plan tracks with a humanized label.
+
 ### Before the model
 
 A deterministic prefilter runs before any token is spent: an on-site posting in

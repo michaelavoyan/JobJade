@@ -112,6 +112,29 @@ test("scoring runs end to end with an injected model", async () => {
   assert.ok(seenSystem.includes("Hi-Tech & Software"), "the field reaches the prompt");
 });
 
+test("a custom plan field label reaches the scoring system prompt", async () => {
+  const dir = configWithMarket();
+  let system = "";
+  await withConfig(dir, () =>
+    scoreJobs([{ job: job("a"), tracks: ["b"] }], loadTracks(), loadProfile(), {
+      batchSize: 1,
+      concurrency: 1,
+      field: {
+        id: "nursing_leadership",
+        label: "Nursing Leadership",
+        context: "Clinical nursing leadership",
+        excludeTitles: [],
+      },
+      chatFn: async (s: string) => {
+        system = s;
+        return reply({ results: [{ i: 0, scores: { b: { score: 70, reasons: [], flags: [] } } }] });
+      },
+    }),
+  );
+  assert.ok(system.includes("Nursing Leadership"), "the plan field is used over the preset fallback");
+  assert.ok(!system.includes("Hi-Tech & Software"), "the default preset does not leak in");
+});
+
 test("scoring reads the market country, which is what the prompt needs", async () => {
   // Regression: loadMarket was called but never imported, so every real run
   // threw ReferenceError before reaching the model.

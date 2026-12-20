@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { trackAcceptsTitle } from "../src/engine/filter/title.ts";
+import { fieldsTitleMatcher, trackAcceptsTitle } from "../src/engine/filter/title.ts";
 import type { Track } from "../src/engine/config.ts";
 
 const emTrack: Track = {
@@ -33,4 +33,22 @@ test("a track accepts level and domain tokens, not only exact phrases", () => {
   assert.equal(trackAcceptsTitle("VP HR", generic), false, "a level word alone is not a function");
   assert.equal(trackAcceptsTitle("Director of Marketing", generic), false);
   assert.equal(trackAcceptsTitle("Head of Engineering", generic), true);
+});
+
+test("the title matcher supports custom plan fields without a catalog entry", () => {
+  const track: Track = {
+    key: "nurse_manager",
+    label: "Nurse Manager",
+    enabled: true,
+    weight: 1,
+    order: 1,
+    brief: "",
+    title_include: ["nurse manager", "nursing team lead"],
+    title_exclude: [],
+    field: "nursing_leadership",
+  };
+  const matcher = fieldsTitleMatcher(["nursing_leadership"], [track]);
+  assert.equal(matcher("Nurse Manager, ICU"), true);
+  assert.equal(matcher("Nursing Team Lead"), true);
+  assert.equal(matcher("Staff Nurse"), false);
 });

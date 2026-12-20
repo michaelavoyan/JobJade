@@ -83,9 +83,10 @@ export function fieldsTitleMatcher(
   tracks: Track[],
   market?: Market,
 ): (title: string) => boolean {
-  const selected = fields
-    .map((id) => fieldById(id))
-    .filter((field): field is Field => Boolean(field));
+  const selected = fields.map(
+    (id): Field =>
+      fieldById(id) ?? { id, label: id, excludeTitles: [], context: "" },
+  );
   return (title) =>
     selected.some((field) =>
       titleInField(

@@ -318,6 +318,18 @@ in the sitemap; the site switches language with a no-JavaScript `<details>` menu
 of links styled like the app picker, not an automatic redirect. Its header also
 has the shared System/Light/Dark theme picker.
 
+## Fields and professions
+
+Fields are not limited to the starter presets. The model reads the field,
+tracks and exclusions from the CV during planning; that dynamic `plan.field`
+drives scoring prompts, prefilter exclusions, learning, digest labels and
+Adzuna/Jooble keywords. `src/engine/fields.ts` provides 20 broad starter presets
+(Hi-Tech & Software, Product & Design, Data & Analytics, Sales, Marketing,
+Finance, HR, Healthcare, Education, Trades, Manufacturing, Logistics, Retail,
+Public Sector, Creative, Science, Administrative and more) for fallback/no-plan
+paths and UI defaults; custom plan field ids are accepted by track loading,
+title matching and the plan view.
+
 ## Appearance
 
 **Settings → Appearance** offers **System**, **Light** and **Dark**; the app

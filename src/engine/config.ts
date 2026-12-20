@@ -208,13 +208,8 @@ export function loadTracks(): Track[] {
   }
   if (!raw.tracks) throw new Error("config/tracks.yaml: tracks block is required");
   return Object.entries(raw.tracks).map(([key, t]) => {
-    const field = t.field ?? DEFAULT_FIELD;
-    if (!FIELDS.some((entry) => entry.id === field)) {
-      throw new Error(
-        `config/tracks.yaml: track "${key}" names unknown field "${field}". ` +
-          `Known fields: ${FIELDS.map((entry) => entry.id).join(", ")}`,
-      );
-    }
+    const rawField = typeof t.field === "string" ? t.field.trim() : "";
+    const field = rawField ? rawField.toLowerCase() : DEFAULT_FIELD;
     return {
       key,
       label: t.label ?? key,
@@ -260,21 +255,38 @@ export function fieldsForProfile(profile: {
   field?: string;
   also_fields?: string[];
 }): string[] {
-  const known = new Set(FIELDS.map((field) => field.id));
+  // The plan may detect a field that is not in the starter preset catalog.
+  // Never collapse a real profile field back to the default; FIELDS is a
+  // preset/fallback list, not a gate.
   const primary =
-    profile.field && known.has(profile.field) ? profile.field : DEFAULT_FIELD;
-  const also = (profile.also_fields ?? []).filter(
-    (id) => known.has(id) && id !== primary,
-  );
+    typeof profile.field === "string" && profile.field.trim()
+      ? profile.field.trim()
+      : DEFAULT_FIELD;
+  const also = (profile.also_fields ?? [])
+    .map((id) => String(id).trim())
+    .filter((id) => Boolean(id) && id !== primary);
   return [primary, ...new Set(also)];
 }
 
 /** The fields a directory can offer: those with at least one enabled track. */
 export function fieldsWithTracks(tracks: Track[]): Field[] {
-  const enabled = tracks.filter((track) => track.enabled);
-  return FIELDS.filter((field) =>
-    enabled.some((track) => (track.field ?? DEFAULT_FIELD) === field.id),
-  );
+  const fields: Field[] = [];
+  const seen = new Set<string>();
+  for (const track of tracks) {
+    if (!track.enabled) continue;
+    const id = track.field ?? DEFAULT_FIELD;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    fields.push(
+      FIELDS.find((entry) => entry.id === id) ?? {
+        id,
+        label: id.replace(/_/g, " "),
+        excludeTitles: [],
+        context: "",
+      },
+    );
+  }
+  return fields;
 }
 
 /**

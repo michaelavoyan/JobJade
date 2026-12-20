@@ -145,7 +145,10 @@ export async function scoreJobs(
 
   const callChat = options.chatFn ?? chat;
   const briefs = tracks.filter((t) => requests.some((r) => r.tracks.includes(t.key)));
-  const system = buildSystem(loadMarket().country, fieldById(profile.field)?.label);
+  const system = buildSystem(
+    loadMarket().country,
+    options.field?.label ?? fieldById(profile.field)?.label,
+  );
   let anyReportedCost = false;
 
   /**
