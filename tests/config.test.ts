@@ -454,7 +454,7 @@ test("the US market is bounded for discovery and starts without keyed feeds", ()
   };
   const cities = new Set(us.discovery_cities);
   assert.ok(cities.size >= 15 && cities.size <= 30, `US discovery cities: ${cities.size}`);
-  assert.equal(us.sources.adzuna.enabled, false);
+  assert.equal(us.sources.adzuna.enabled, true, "Adzuna is enabled for US via proxy/env keys");
   assert.equal(us.sources.comeet.enabled, false);
   assert.ok(us.region_names.includes("Texas"), "full US state names are configured");
   assert.ok(us.city_aliases.houston === "Houston", "major US cities beyond the original metros are configured");

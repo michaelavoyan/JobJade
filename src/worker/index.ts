@@ -50,6 +50,10 @@ export interface Env {
   /** Owner-funded requests per address per day; 0 disables the limit. */
   OWNER_LLM_DAILY?: string;
   OWNER_SEARCH_DAILY?: string;
+  OWNER_ADZUNA_DAILY?: string;
+  /** Adzuna country job feed credentials; server-side only. */
+  ADZUNA_APP_ID?: string;
+  ADZUNA_APP_KEY?: string;
   /** Anonymous aggregate funnel events (Workers Analytics Engine, free tier). */
   ANALYTICS?: AnalyticsDataset;
   /** Optional public Sentry DSN for default/EU (Israel) Worker errors. */
@@ -187,11 +191,21 @@ function missing(name: string): Response {
 async function dailyLimit(
   request: Request,
   env: Env,
-  kind: "llm" | "search",
+  kind: "llm" | "search" | "adzuna",
 ): Promise<Response | null> {
-  const ownerKey = kind === "llm" ? env.OWNER_LLM_KEY : env.OWNER_SEARCH_KEY;
+  const ownerKey =
+    kind === "llm"
+      ? env.OWNER_LLM_KEY
+      : kind === "search"
+        ? env.OWNER_SEARCH_KEY
+        : env.ADZUNA_APP_KEY;
   if (!env.RUN_LIMIT || !ownerKey) return null;
-  const raw = kind === "llm" ? env.OWNER_LLM_DAILY : env.OWNER_SEARCH_DAILY;
+  const raw =
+    kind === "llm"
+      ? env.OWNER_LLM_DAILY
+      : kind === "search"
+        ? env.OWNER_SEARCH_DAILY
+        : env.OWNER_ADZUNA_DAILY;
   const limit = Number(raw ?? 0);
   if (!Number.isFinite(limit) || limit <= 0) return null;
 
@@ -200,7 +214,7 @@ async function dailyLimit(
   const res = await stub.fetch(`https://rate-limit/?kind=${kind}&limit=${limit}`);
   if (!res.ok) {
     logEvent("daily_limit", {
-      route: kind === "llm" ? "/api/llm" : "/api/search",
+      route: kind === "llm" ? "/api/llm" : kind === "search" ? "/api/search" : "/api/adzuna",
       operation: kind,
       status: res.status,
     });
@@ -515,6 +529,66 @@ async function ats(request: Request, env: Env): Promise<Response> {
   }
 }
 
+/** A narrow Adzuna country-feed proxy; keys stay in Worker secrets. */
+async function adzunaProxy(request: Request, env: Env, url: URL): Promise<Response> {
+  const started = Date.now();
+  const appId = env.ADZUNA_APP_ID;
+  const appKey = env.ADZUNA_APP_KEY;
+  if (!appId || !appKey) {
+    logEvent("worker_misconfigured", {
+      route: "/api/adzuna",
+      status: 503,
+      reason: appId ? "ADZUNA_APP_KEY" : "ADZUNA_APP_ID",
+    });
+    return json({ error: "Adzuna is not configured" }, 503);
+  }
+  const country = (url.searchParams.get("country") ?? "").trim().toLowerCase();
+  if (!/^[a-z]{2}$/.test(country)) return json({ error: "country must be a two-letter code" }, 400);
+  const pageRaw = url.searchParams.get("page") ?? "1";
+  if (!/^\d+$/.test(pageRaw)) return json({ error: "page must be an integer from 1 to 10" }, 400);
+  const page = Number(pageRaw);
+  if (page < 1 || page > 10) return json({ error: "page must be an integer from 1 to 10" }, 400);
+
+  const upstream = new URL(`https://api.adzuna.com/v1/api/jobs/${country}/search/${page}`);
+  upstream.searchParams.set("app_id", appId);
+  upstream.searchParams.set("app_key", appKey);
+  upstream.searchParams.set("results_per_page", "50");
+  upstream.searchParams.set("content-type", "application/json");
+
+  try {
+    const res = await fetch(upstream.toString(), {
+      headers: { accept: "application/json", "user-agent": "jobjade/0.1" },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const body = (await res.text())
+        .split(appKey)
+        .join("***")
+        .split(appId)
+        .join("***");
+      return upstreamFailure("adzuna", res, body);
+    }
+    return new Response(await res.text(), {
+      status: 200,
+      headers: { "content-type": "application/json", "cache-control": "no-store" },
+    });
+  } catch (error) {
+    // Never send the raw fetch error: it may contain the upstream URL and keys.
+    const safeError = new Error(`Adzuna upstream request failed: ${(error as Error).name}`);
+    await captureSentryError(sentryInit(request, env), safeError, {
+      source: "cloudflare-worker",
+      operation: "adzuna",
+    });
+    logEvent("worker_error", {
+      route: "/api/adzuna",
+      operation: "adzuna",
+      status: 502,
+      durationMs: Date.now() - started,
+    });
+    return json({ error: "Adzuna request failed" }, 502);
+  }
+}
+
 const ANALYTICS_MAX_BODY = 512;
 const ANALYTICS_LIMIT_PER_MINUTE = 60;
 const analyticsBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -712,6 +786,12 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
       });
     }
     if (url.pathname === "/api/companies") return apiResponse(await companies(request, env, url));
+    if (url.pathname === "/api/adzuna") {
+      if (request.method !== "GET") return apiResponse(json({ error: "method not allowed" }, 405));
+      const limited = await dailyLimit(request, env, "adzuna");
+      if (limited) return apiResponse(limited);
+      return apiResponse(await adzunaProxy(request, env, url));
+    }
     if (url.pathname === "/api/ats") {
       if (request.method !== "GET" && request.method !== "POST") {
         return apiResponse(json({ error: "method not allowed" }, 405));

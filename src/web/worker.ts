@@ -48,6 +48,9 @@ function backend(): Promise<Backend> {
       // Allowlisted ATS hosts are fetched through the Worker route; some send
       // no CORS headers and one needs a per-tenant header.
       envObject().ATS_PROXY = "1";
+      // Adzuna keys live in Worker secrets; the local web worker calls the
+      // narrow /api/adzuna proxy instead of ever holding the keys.
+      envObject().ADZUNA_PROXY = "1";
       // Each run reads the public Israeli company list as an extra source of
       // names. It is IL-only and skipped for other markets in the pipeline.
 

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker, { ipAllowed, logEvent, type Env } from "../src/worker/index.ts";
+import { RunLimit } from "../src/worker/run-limit.ts";
 
 function env(overrides: Partial<Env> = {}): Env {
   return {
@@ -411,6 +412,122 @@ test("the ATS proxy forwards a Workday POST and its body", async () => {
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("the Adzuna proxy injects server keys and validates fixed parameters", async () => {
+  let seen = "";
+  stubFetch((url) => {
+    seen = url;
+    return new Response(JSON.stringify({ results: [] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+
+  try {
+    const response = await worker.fetch(
+      new Request("https://jobjade.com/api/adzuna?country=us&page=2"),
+      env({ ADZUNA_APP_ID: "app-id", ADZUNA_APP_KEY: "app-secret" }),
+    );
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const upstream = new URL(seen);
+    assert.equal(upstream.origin + upstream.pathname, "https://api.adzuna.com/v1/api/jobs/us/search/2");
+    assert.equal(upstream.searchParams.get("app_id"), "app-id");
+    assert.equal(upstream.searchParams.get("app_key"), "app-secret");
+    assert.equal(upstream.searchParams.get("results_per_page"), "50");
+    assert.equal(upstream.searchParams.get("content-type"), "application/json");
+    const body = await response.text();
+    assert.equal(body.includes("app-secret"), false, "the response never echoes the key");
+    assert.deepEqual(JSON.parse(body), { results: [] });
+
+    for (const query of ["country=USA&page=1", "country=us&page=0", "country=us&page=11", "country=us&page=abc"]) {
+      const bad = await worker.fetch(
+        new Request(`https://jobjade.com/api/adzuna?${query}`),
+        env({ ADZUNA_APP_ID: "app-id", ADZUNA_APP_KEY: "app-secret" }),
+      );
+      assert.equal(bad.status, 400, query);
+    }
+    const post = await worker.fetch(
+      new Request("https://jobjade.com/api/adzuna?country=us&page=1", { method: "POST" }),
+      env({ ADZUNA_APP_ID: "app-id", ADZUNA_APP_KEY: "app-secret" }),
+    );
+    assert.equal(post.status, 405);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the Adzuna proxy reports missing configuration and applies its daily limit", async () => {
+  const missing = await worker.fetch(
+    new Request("https://jobjade.com/api/adzuna?country=us&page=1"),
+    env({}),
+  );
+  assert.equal(missing.status, 503);
+  assert.deepEqual(await missing.json(), { error: "Adzuna is not configured" });
+
+  let limitUrl = "";
+  let called = false;
+  stubFetch(() => {
+    called = true;
+    return new Response("{}", { status: 200 });
+  });
+  try {
+    const limited = await worker.fetch(
+      new Request("https://jobjade.com/api/adzuna?country=us&page=1", {
+        headers: { "cf-connecting-ip": "203.0.113.5" },
+      }),
+      env({
+        ADZUNA_APP_ID: "app-id",
+        ADZUNA_APP_KEY: "app-secret",
+        OWNER_ADZUNA_DAILY: "5",
+        RUN_LIMIT: {
+          idFromName: () => "id",
+          get: () => ({
+            fetch: async (url) => {
+              limitUrl = url;
+              return new Response(JSON.stringify({ error: "daily limit" }), {
+                status: 429,
+                headers: { "retry-after": "60" },
+              });
+            },
+          }),
+        },
+      }),
+    );
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("retry-after"), "60");
+    assert.match(limitUrl, /kind=adzuna/);
+    assert.match(limitUrl, /limit=5/);
+    assert.equal(called, false, "a limited request never reaches Adzuna");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the daily limiter keeps an independent Adzuna count", async () => {
+  const day = new Date().toISOString().slice(0, 10);
+  let stored: { day: string; llm: number; search: number; adzuna?: number } = {
+    day,
+    llm: 1,
+    search: 2,
+  };
+  const limiter = new RunLimit({
+    storage: {
+      get: async () => stored,
+      put: async (_key: string, value: unknown) => {
+        stored = value as typeof stored;
+      },
+    },
+  } as never);
+  const first = await limiter.fetch(new Request("https://rate-limit/?kind=adzuna&limit=1"));
+  assert.equal(first.status, 200);
+  assert.equal(stored.adzuna, 1);
+  assert.equal(stored.llm, 1, "the existing LLM count is preserved");
+  const second = await limiter.fetch(new Request("https://rate-limit/?kind=adzuna&limit=1"));
+  assert.equal(second.status, 429);
+  const body = (await second.json()) as { error: string };
+  assert.match(body.error, /Adzuna/);
 });
 
 test("diagnostics are for the owner's address only", async () => {
