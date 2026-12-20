@@ -107,6 +107,38 @@ test("integration is manual, guarded, and the only secret reader", () => {
   assert.doesNotMatch(JSON.stringify(wf), /pull_request/, "a fork must never reach it");
 });
 
+test("the market-validation workflow runs one live job per country template", () => {
+  const wf = read(".github/workflows/validate-market.yml");
+  assert.deepEqual(Object.keys(wf.on), ["workflow_dispatch"], "manual only: real tokens are spent");
+  assert.equal(wf.on.workflow_dispatch.inputs.market.required, false);
+  assert.deepEqual(wf.permissions, { contents: "read" });
+  assert.equal(wf.jobs.validate.needs, "matrix");
+  assert.equal(wf.jobs.validate.strategy["fail-fast"], false);
+  assert.equal(
+    wf.jobs.validate.strategy.matrix.market,
+    "${{ fromJson(needs.matrix.outputs.markets) }}",
+  );
+  assert.equal(wf.jobs.validate.concurrency.group, "validate-market-${{ matrix.market }}");
+  assert.equal(wf.jobs.validate.concurrency["cancel-in-progress"], false);
+  assert.equal("env" in wf.jobs.validate, false, "secrets are passed per step, not job-wide");
+  const text = JSON.stringify(wf);
+  assert.doesNotMatch(text, /pull_request/, "a fork cannot reach the validation secrets");
+  for (const secret of [
+    "OPENCODE_API_KEY",
+    "SERPER_API_KEY",
+    "ADZUNA_APP_ID",
+    "ADZUNA_APP_KEY",
+    "JOOBLE_KEY",
+  ]) {
+    assert.match(text, new RegExp(`secrets\\.${secret}`), `${secret} is available to validation`);
+  }
+  assert.match(text, /vars\.LLM_MODEL/);
+  assert.match(text, /vars\.INDEX_PUBLIC_KEY/);
+  assert.match(text, /validate:market -- --market/);
+  assert.match(text, /templates\/market\.\*\.yaml/, "markets are discovered from templates");
+  assert.match(text, /out\/validation/, "the report is printed from the artifact directory");
+});
+
 test("the company-index workflow runs one matrix job per market and never writes from a PR", () => {
   const wf = read(".github/workflows/index.yml");
   assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"]);
