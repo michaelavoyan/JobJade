@@ -86,8 +86,9 @@ as the visible FAQ.
 ## Internationalization
 
 The Hebrew, Russian and Georgian UI and landing pages were reviewed and approved
-by the owner (owner confirmation 2026-12-18; reviewer names are not recorded in
-this repository). The landing pages at `/he/`, `/ru/` and `/ka/` are indexable,
+by the owner (owner confirmation 2026-12-18; the expanded UI strings added
+2026-12-19 were confirmed 2026-12-20; reviewer names are not recorded in this
+repository). The landing pages at `/he/`, `/ru/` and `/ka/` are indexable,
 appear in the sitemap, cross-link `hreflang` `he`/`ru`/`ka`, and point
 `hreflang="x-default"` at `https://jobjade.com/`. Hebrew sets
 `lang="he" dir="rtl"`; Russian sets `lang="ru"` and Georgian sets `lang="ka"`.
@@ -170,8 +171,9 @@ change:
   ≥ 90, SEO 100 on docs pages, Accessibility ≥ 95 and CLS ≤ 0.05.
 - Test a guide in Google's Rich Results Test and a social Open Graph debugger;
   static docs pages have no app JS (only `/theme.js`) and no web fonts.
-- Translations were reviewed and approved (owner confirmation, 2026-12-18);
-  have future copy changes re-reviewed before shipping them.
+- Translations were reviewed and approved (owner confirmation, 2026-12-18;
+  expanded 2026-12-19 strings confirmed 2026-12-20); have future copy changes
+  re-reviewed before shipping them.
 - After launch, monitor 404s, indexed pages and non-branded queries in Search
   Console, and improve titles/snippets from real queries instead of generating
   thin city or job-title pages.
@@ -199,8 +201,9 @@ Automated checks cover:
 - robots, sitemap, redirects and headers through the local preview server,
   then the full app smoke flow at `/`.
 
-Owner confirmed that all languages were reviewed and approved (2026-12-18);
-individual reviewer names are not recorded in this repository. Not verified
+Owner confirmed that all languages were reviewed and approved (2026-12-18;
+expanded 2026-12-19 UI strings confirmed 2026-12-20); individual reviewer names
+are not recorded in this repository. Not verified
 here: live Search Console/Bing/Yandex indexing, Lighthouse scores and
 social-debugger previews. Localized guides beyond the `/he/`, `/ru/` and `/ka/`
 landing pages are not written yet.
