@@ -68,7 +68,7 @@ The icon (`favicon-mirror.svg`, `docs/icon.svg`) is the chosen graphite tile wit
 
 ## First open
 
-Before a CV, the page shows the **How it works** guide inline (instead of a separate “What happens next” block): a compact CSS-only pipeline animation (CV → Country → Companies → Matches, reduced-motion aware), four plain-language steps — add your CV, choose where to work, use the nightly company directory (keep the tab open while a run is in progress), then search, score and choose — and a plain note that data stays in the browser and scores are suggestions. The popup does not open automatically; the same content remains available on demand from the footer **How it works** button or **Settings → About → How it works**, where **Get started**, Escape or the backdrop dismisses it. The page also explains itself where the visitor is: the first-run panel when a CV exists but no directory does, and the live progress panel while a run is in flight.
+Before a CV, the page shows the **How it works** guide inline (instead of a separate “What happens next” block): a compact CSS-only pipeline animation (CV → Country → Companies → Matches, reduced-motion aware), four plain-language steps — add your CV, choose where to work, use the weekly company directory (keep the tab open while a run is in progress), then search, score and choose — and a plain note that data stays in the browser and scores are suggestions. The popup does not open automatically; the same content remains available on demand from the footer **How it works** button or **Settings → About → How it works**, where **Get started**, Escape or the backdrop dismisses it. The page also explains itself where the visitor is: the first-run panel when a CV exists but no directory does, and the live progress panel while a run is in flight.
 
 The **What** step is read-only: the target and its tracks come from the run
 plan, which the model derives from the CV. There is no selector and no shipped
@@ -96,7 +96,7 @@ the caller's address is in `DEBUG_IPS`. See [`PROXY.md`](./PROXY.md).
 Before a CV there is one action, the drop zone, and the inline **How it works**
 guide immediately below it explains the upload: four steps with the animated
 CV → Country → Companies → Matches pipeline — add your CV, choose where to
-work, find companies from the nightly directory, then search, score and choose.
+work, find companies from the weekly directory, then search, score and choose.
 **Where** and **Also open to** stay hidden until a CV has been read: before one
 there is nothing to decide. The field and the roles come from the CV; on a fresh
 first run the country defaults to the detected market — the coarse Cloudflare
@@ -135,7 +135,7 @@ results, the filters stay usable and only the decision buttons lock.
 On a fresh install with a CV and no directory the page shows a compact
 **first-run screen** with the **Start setup and search** button and the
 keep-tab-open/owner-cost note. The explanatory paragraph is not repeated there;
-the pre-CV guide already explained the nightly directory and automatic fallback.
+the pre-CV guide already explained the weekly directory and automatic fallback.
 **Start setup and search** runs the scan, then the search.
 
 The action first checks the signed company index (`GET /api/companies?market=IL|US`), verifies its Ed25519 signature and age, and imports it when present, so a later visitor can skip the scan; importing it also replaces the first-run screen with the normal search. Otherwise it finds companies that hire for the candidate's kind
@@ -174,7 +174,7 @@ normalizes annual pay floors to monthly, and drops remote roles restricted to
 denied regions. **United States** is available to all visitors in the Country
 selector and uses the same collector/scoring pipeline as Israel; live
 validation passed for the market (plan, signed index, collection, prefilter,
-scoring and digest). The daily signed index carries
+scoring and digest). The weekly signed index carries
 separate `companies/il/current.json` and `companies/us/current.json` objects;
 for the US the directory seed comes from public Wikipedia technology and
 software company categories, read at runtime and probed against the ATS
@@ -187,7 +187,7 @@ Worker-proxy pattern; Comeet stays off for the US.
 ## Companies
 
 The page has no company management, and it does not need one. The signed
-nightly index supplies the directory when available; otherwise **a scan builds
+weekly index supplies the directory when available; otherwise **a scan builds
 it**: it asks the configured search provider for company career pages on the
 eight ATS domains, probes each board and keeps the ones that have open roles,
 and also probes the public company lists. Every city in the market is searched
@@ -206,12 +206,16 @@ progress. **Stop** aborts the request in flight, not only the next stage.
 
 For Israel the run also reads a public company directory
 ([israelhightech.com/directory](https://www.israelhightech.com/directory/));
-for the US it reads public Wikipedia technology/software company categories.
-Both skip names already in the directory and probe the rest against every
-platform that can be addressed by a slug. The Israeli site's public anon key is
-read from its own bundle on each run; no key is stored in this repository. The
-list is read in full during a scan, so expect several minutes before
-collection starts.
+the weekly build additionally advances one bounded window of the Israel
+Corporations Authority active company register from data.gov.il (32,000 rows,
+ordered by company number, English-named rows only) and persists the cursor in
+the R2 aggregation catalog. For the US it reads public Wikipedia
+technology/software company categories. All sources skip names already in the
+directory and probe the rest against every platform that can be addressed by a
+slug. The Israeli site's public anon key is read from its own bundle on each
+run; no key is stored in this repository. The shared signed index v2 carries
+employer segments, so a CV plan can narrow collection to matching segments
+(with unclassified boards still eligible and a full-directory fallback).
 
 Owner mode always has a search key. A per-user install without one falls back to
 the global RemoteOK feed; the CLI can still build a directory

@@ -46,16 +46,22 @@ failures stay 502.
 
 ## Shared company index
 
-The public company list is built daily in CI (and on manual dispatch), signed,
-and served per market. A browser verifies it before importing anything, so it
-cannot be poisoned and no visitor repeats the sweep.
+The public company list is aggregated in a normalized SQLite catalog and a
+signed per-market JSON index is built **weekly** in CI (and on manual
+dispatch). A browser verifies the index before importing anything, so it cannot
+be poisoned and no visitor repeats the sweep. See
+[`AGGREGATION.md`](./AGGREGATION.md) for the catalog/schema/classification
+design.
 
 - **Build:** `.github/workflows/index.yml` runs `npm run build:index -- --market <CODE>`
-  daily as a **matrix job per market** (`fail-fast: false`, per-market
-  concurrency group). Each job scans into a throwaway config and database,
-  signs its own payload, and uploads `companies/<code>/current.json`; the IL job
-  also updates the legacy root `companies/current.json` during rollout. A manual
-  dispatch can pass one market code to rebuild only that country.
+  weekly as a **matrix job per market** (`fail-fast: false`, per-market
+  concurrency group). Each job uses a throwaway runtime config/database, a
+  durable aggregation catalog restored from `aggregation/<slug>/state.sqlite`
+  in R2, signs a v2 payload with board `companyId`/`segments`, and uploads
+  `companies/<code>/current.json`; the IL job also updates the legacy root
+  `companies/current.json` during rollout and advances one bounded Israel
+  Corporations Authority registry window. A manual dispatch can pass one market
+  code to rebuild only that country.
 - **Sign:** Ed25519. The private key is the `INDEX_SIGNING_KEY` secret; the raw
   public key is the `INDEX_PUBLIC_KEY` repository variable, compiled into the
   page (`vite.web.config.ts`). A response carrying a different key proves
@@ -65,10 +71,13 @@ cannot be poisoned and no visitor repeats the sweep.
   route: `POST /api/companies` answers 405.
 - **Verify:** the page fetches the index, checks the signature over the
   canonical bytes, validates the schema (version, market, platform names,
-  size), requires the index market to match the browser's selected market, and
-  rejects an index older than 30 days. A bad signature, an old version, a
-  wrong market, a stale snapshot or an unknown platform fails closed and the
-  page scans as before.
+  segment ids, size), requires the index market to match the browser's selected
+  market, and rejects an index older than 30 days. A bad signature, an old
+  version, a wrong market, a stale snapshot or an unknown platform fails closed
+  and the page scans as before.
+- **Segment filtering:** the CV plan may return 0–3 employer segment ids; the
+  engine collects matching boards plus unclassified boards, falling back to the
+  whole directory when the plan names none or nothing matches.
 - **Local-first:** the local site has no shared index and no public key, so it
   scans; `GET /api/companies` answers `{payload:null,signature:null}`.
 - **Workflow safety:** `company-index` runs only on its schedule or manual

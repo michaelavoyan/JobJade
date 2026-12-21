@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { israelHighTechCompanies, usTechCompanies, US_COMPANY_CATEGORIES } from "../src/engine/company-list.ts";
+import {
+  ISRAEL_REGISTRY,
+  israelHighTechCompanies,
+  israelRegistryCompanies,
+  israelRegistryMeta,
+  usTechCompanies,
+  US_COMPANY_CATEGORIES,
+} from "../src/engine/company-list.ts";
 import { setRunSignal } from "../src/engine/util.ts";
 
 function jwt(payload: Record<string, unknown>): string {
@@ -122,4 +129,75 @@ test("US technology companies come from public Wikipedia categories", async () =
 test("a refused US category list fails clearly instead of looking empty", async () => {
   const fetchFn = (async () => response("{}", 429)) as unknown as typeof fetch;
   await assert.rejects(usTechCompanies(fetchFn), /429/);
+});
+
+test("the Israeli registry adapter pages active companies with English names", async () => {
+  const calls: URL[] = [];
+  const fetchFn = (async (input: string | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    calls.push(url);
+    assert.match(String(new Headers(init?.headers).get("user-agent")), /JobJade/);
+    return response(
+      JSON.stringify({
+        success: true,
+        result: {
+          total: 400026,
+          records: [
+            { "מספר חברה": 510000011, "שם חברה": "אולימפיה", "שם באנגלית": "", "סטטוס חברה": "פעילה" },
+            { "מספר חברה": 510000029, "שם חברה": "אקמה", "שם באנגלית": "Acme ~Labs~ Ltd", "סטטוס חברה": "פעילה" },
+            { "מספר חברה": 510000037, "שם חברה": "אקמה", "שם באנגלית": "ACME LABS LTD", "סטטוס חברה": "פעילה" },
+            { "מספר חברה": 510000045, "שם חברה": "בדיקה", "שם באנגלית": "AB", "סטטוס חברה": "פעילה" },
+          ],
+        },
+      }),
+    );
+  }) as unknown as typeof fetch;
+
+  const result = await israelRegistryCompanies(fetchFn, { offset: 32000, limit: 6000 });
+  assert.deepEqual(result.companies, [{ name: 'Acme "Labs" Ltd' }]);
+  assert.equal(result.total, 400026);
+  assert.equal(result.offset, 32000);
+  assert.equal(result.nextOffset, 32004);
+  const url = calls[0];
+  assert.equal(url.origin + url.pathname, "https://data.gov.il/api/3/action/datastore_search");
+  assert.equal(url.searchParams.get("resource_id"), ISRAEL_REGISTRY.resourceId);
+  assert.equal(url.searchParams.get("limit"), "6000");
+  assert.equal(url.searchParams.get("offset"), "32000");
+  assert.equal(url.searchParams.get("sort"), "מספר חברה asc");
+  assert.deepEqual(JSON.parse(url.searchParams.get("filters") ?? "{}"), { "סטטוס חברה": "פעילה" });
+});
+
+test("a changed registry contract fails instead of looking empty", async () => {
+  const missingFields = (async () =>
+    response(JSON.stringify({ success: true, result: { total: 2, records: [{ "שם חברה": "x" }] } }))) as unknown as typeof fetch;
+  await assert.rejects(israelRegistryCompanies(missingFields), /format|field/i);
+
+  const refused = (async () => response(JSON.stringify({ success: false }))) as unknown as typeof fetch;
+  await assert.rejects(israelRegistryCompanies(refused), /success|failed/i);
+
+  const html = (async () => new Response("<html>maintenance</html>", { status: 503 })) as unknown as typeof fetch;
+  await assert.rejects(israelRegistryCompanies(html), /503/);
+});
+
+test("the registry metadata carries the daily update date and licence", async () => {
+  const fetchFn = (async (input: string) => {
+    assert.match(String(input), /package_show\?id=ica_companies/);
+    return response(
+      JSON.stringify({
+        success: true,
+        result: {
+          title: "מאגר חברות",
+          license_title: "Other (Open)",
+          resources: [
+            { id: "other", last_modified: "2026-12-20T02:00:00" },
+            { id: ISRAEL_REGISTRY.resourceId, last_modified: "2026-12-21T02:12:51.692229" },
+          ],
+        },
+      }),
+    );
+  }) as unknown as typeof fetch;
+  const meta = await israelRegistryMeta(fetchFn);
+  assert.equal(meta.lastModified, "2026-12-21T02:12:51.692229");
+  assert.equal(meta.license, "Other (Open)");
+  assert.equal(meta.title, "מאגר חברות");
 });

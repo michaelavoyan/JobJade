@@ -1,0 +1,95 @@
+# Company aggregation catalog
+
+The shared company directory is aggregated in two layers:
+
+1. **Build-time catalog (SQLite)** — normalized companies, segments, boards,
+   source provenance and registry sweep state. Only the `company-index` workflow
+   (or a local `npm run build:index`) writes it.
+2. **Serving index (signed JSON)** — a compact, denormalized per-country catalog
+   derived from the database, verified by the browser with Ed25519 before import.
+
+The browser never downloads the aggregation database and never classifies a
+company.
+
+## Sources
+
+| Market | Source | Cadence | Licence / attribution |
+|---|---|---|---|
+| IL | [israelhightech.com/directory](https://www.israelhightech.com/directory/) | each weekly build | public directory; names fetched at runtime |
+| IL | [Israel Corporations Authority companies register](https://data.gov.il/dataset/ica_companies) (`ica_companies`, CKAN resource `f004176c-b85f-4542-8901-7b3176f9a054`) | one bounded 32,000-row window per weekly build | data.gov.il "Other (Open)"; attribution stored with the source: contains information from the Israel Corporations Authority companies database, published on data.gov.il |
+| US | [Wikipedia US technology company categories](https://en.wikipedia.org/w/api.php) | each weekly build | public API |
+
+The registry adapter requests only active companies (`סטטוס חברה = פעילה`),
+ordered by company number `asc`, through the public CKAN `datastore_search`
+API. It validates the record field contract, keeps English-named rows that can
+form ASCII ATS slugs, skips names already in the directory, and wraps the
+cursor at the end of the register. Care-of and other personal fields are never
+read or stored.
+
+The JSON API is used instead of the CSV download (which returns 403 to
+datacentre addresses) and `datastore_search_sql` (disabled on the portal).
+
+## Catalog schema
+
+`AGGREGATION_STATE` points to the SQLite file (default
+`out/aggregation/state.sqlite`). In the workflow it is stored in R2 at
+`aggregation/<market>/state.sqlite` and downloaded before the build and uploaded
+after publishing the signed index.
+
+| Table | Purpose |
+|---|---|
+| `segments` | Shared taxonomy id, label and model context |
+| `companies` | Canonical company ID, country, name, normalized name, provenance |
+| `company_segments` | Many-to-many company → segment labels with source/confidence/time |
+| `boards` | ATS board ident, company, open roles, first/last seen, active state |
+| `board_classification` | Cache of classification attempts, including explicit empty results |
+| `discovery_sources` | Source URL, licence, attribution, `last_modified` |
+| `sweep_state` | Per country/source registry cursor |
+| `run_log` | Build summaries for auditability |
+
+Company IDs are deterministic (`<cc>:<normalized_name>`). The previous signed
+index seeds an empty catalog so history survives the first run of a new state
+file. The previous index is verified against `INDEX_PUBLIC_KEY` before merging.
+
+## Segment classification
+
+Only new or unclassified boards are sent to the model, in batches of up to 20.
+Evidence is the board name plus at most eight current open-role titles from its
+ATS board; posting bodies are not stored. The classifier prompt lists the
+allowed segments from `src/shared/segments.ts` and accepts 0–3 ids only from
+that list. Unknown ids are dropped, malformed replies fail the batch (the build
+warns and keeps the boards unclassified), and both label sets and explicit
+empty answers are cached in the catalog so later weekly builds do not repeat
+the call. A market can narrow the taxonomy with `segments:` in its market YAML;
+the default is the full shared list.
+
+## Serving index v2
+
+The signed index carries `version: 2`, optional `companyId` and `segments` on
+each board. Segment ids are sorted/deduplicated in canonical bytes; unknown
+segment ids fail schema validation. The browser verifies the signature, stores
+segments on imported boards (`boards.segments`), and the CV planner returns 0–3
+segment ids from the CV.
+
+At collection time boards are narrowed to boards matching those segments plus
+unclassified boards. If the plan names no segments (e.g. a cross-industry
+profession) or no classified board matches, the whole directory is used. This
+keeps relevance high without silently dropping unlabelled employers.
+
+## Workflow
+
+`.github/workflows/index.yml` runs weekly (Sunday 04:17 UTC) and on manual
+dispatch, one matrix job per market:
+
+1. download `aggregation/<slug>/state.sqlite` from R2 (warn and start fresh if
+   absent or credentials are unset);
+2. run the existing market scan (Israel high-tech directory / US Wikipedia);
+3. for Israel run one bounded registry window (`sweepIsraelRegistry`);
+4. classify only unclassified boards when `OPENCODE_API_KEY` + `LLM_MODEL` are
+   configured;
+5. sign and self-verify the v2 index, publish `companies/<slug>/current.json`
+   (and legacy root key for IL), then upload the updated catalog state.
+
+A scan failure or an empty index fails the build closed; a registry or
+classification outage warns and publishes the boards already known. The
+workflow has read-only repository permissions and never runs on pull requests.

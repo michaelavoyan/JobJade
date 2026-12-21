@@ -98,6 +98,7 @@ const samplePlan: RunPlan = {
       title_exclude: [],
     },
   ],
+  segments: [],
   filters: { locationPolicy: "", seniorityPolicy: "", payPolicy: "" },
   sources: ["greenhouse"],
   discovery: { queries: [] },
@@ -114,6 +115,55 @@ test("collect reads companies from the directory, not a file", async () => {
   // complete and must not complain that no companies exist.
   assert.equal(summary.fetched, 0);
   for (const count of Object.values(summary.perSource)) assert.equal(count, 0);
+});
+
+test("collect uses the CV plan's segments to choose companies", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "tech", name: "Tech Co", segments: ["tech"] },
+    { ats: "greenhouse", ident: "food", name: "Food Co", segments: ["food"] },
+    { ats: "greenhouse", ident: "unknown", name: "Unknown Co" },
+  ]);
+  const collected: string[][] = [];
+
+  await withConfig(dir, async () => {
+    savePlan({ ...samplePlan, segments: ["food"] });
+    await runCollect(db, {
+      collect: async (companies) => {
+        collected.push(companies.map((company) => company.name));
+        return { jobs: [], errors: [], perSource: {} };
+      },
+    });
+  });
+
+  assert.deepEqual(collected, [["Food Co", "Unknown Co"]],
+    "matching and unclassified boards are collected; unrelated segments are skipped");
+});
+
+test("follow waits for the CV plan before choosing existing companies by segment", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "tech", name: "Tech Co", segments: ["tech"] },
+    { ats: "greenhouse", ident: "food", name: "Food Co", segments: ["food"] },
+  ]);
+  const collected: string[][] = [];
+
+  await withConfig(dir, async () =>
+    runFollow(db, {
+      options: { ...defaultOptions("follow"), companyList: false },
+      plan: async () => ({ ...samplePlan, segments: ["food"] }),
+      collect: async (companies) => {
+        collected.push(companies.map((company) => company.name));
+        return { jobs: [], errors: [], perSource: {} };
+      },
+      scoreJobs: async () => outcome([]),
+      provider: () => null,
+    }),
+  );
+
+  assert.deepEqual(collected, [["Food Co"]]);
 });
 
 test("an empty directory collects nothing and does not throw", async () => {
@@ -263,10 +313,13 @@ test("scoring batches are reported while a normal search is still running", asyn
   assert.ok(batches.some((batch) => batch.scored > 0), "per-batch scoring events reach the page");
 });
 
-test("the early search reads the known companies while the plan is still being prepared", async () => {
+test("the follow search waits for the plan before choosing existing companies by segment", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");
-  upsertBoards(db, [{ ats: "lever", ident: "known", name: "Known Co" }]);
+  upsertBoards(db, [
+    { ats: "lever", ident: "known", name: "Known Co", segments: ["tech"] },
+    { ats: "lever", ident: "food", name: "Food Co", segments: ["food"] },
+  ]);
 
   const stages: string[] = [];
   let releasePlan!: () => void;
@@ -281,11 +334,11 @@ test("the early search reads the known companies while the plan is still being p
       events: { stage: (name) => stages.push(name) },
       plan: async () => {
         await planGate;
-        return samplePlan;
+        return { ...samplePlan, segments: ["food"] };
       },
       provider: () => "opencode",
       collect: async (companies) => {
-        collectStarted = companies.some((company) => company.name === "Known Co");
+        collectStarted = companies.some((company) => company.name === "Food Co");
         const jobs = companies.map((company, index) =>
           job(`${company.name}-${index}`, "Engineering Manager"),
         );
@@ -296,18 +349,18 @@ test("the early search reads the known companies while the plan is still being p
     }),
   );
 
-  for (let tick = 0; tick < 200 && !collectStarted; tick++) {
+  for (let tick = 0; tick < 20; tick++) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
-  assert.equal(collectStarted, true, "known companies are read before the plan finishes");
-  assert.ok(!stages.includes("plan"), "no CV-reading stage after the visitor pressed Search");
-  assert.deepEqual(stages, ["existing"]);
+  assert.equal(collectStarted, false, "no companies are collected before segment selection");
+  assert.deepEqual(stages, ["prepare"]);
 
   releasePlan();
   const summary = await running;
-  assert.ok(stages.includes("prepare"), "the page says scoring is being prepared");
+  assert.equal(collectStarted, true);
+  assert.ok(stages.includes("existing"));
   assert.ok(stages.includes("score"));
-  assert.equal(summary.collected, 1);
+  assert.equal(summary.collected, 1, "only the matching segment board was collected");
   assert.equal(summary.scored, 1);
 });
 

@@ -82,7 +82,7 @@ are intentionally not collected.
 
 ### Company index and workflows
 
-- The daily `company-index` workflow runs one matrix job per market
+- The weekly `company-index` workflow runs one matrix job per market
   (`npm run build:index -- --market <CODE>`), signs each payload and publishes
   `companies/il/current.json` and `companies/us/current.json` to R2; a failure in
   one market does not block the others.
@@ -111,7 +111,7 @@ Configure these in the alerting surfaces available to the owner:
 | Worker 5xx >5% over 5m | Cloudflare Worker metrics | Inspect Sentry/Worker logs; check providers and keys |
 | New Sentry issue or >3× error spike | Sentry alerts | Triage issue; fix or rollback |
 | Owner provider 401/403 | Worker `upstream_error` log | Rotate/re-sync owner key |
-| IL index missing/stale >48h or build failed 2 days | monitor / GitHub Actions | Run `company-index`; check R2/signing keys |
+| IL index missing/stale >8 days or weekly build failed | monitor / GitHub Actions | Run `company-index`; check R2/signing keys |
 | Analytics/Sentry ingestion stops | Cloudflare/Sentry | Check DSN/analytics variables and endpoint |
 
 ### Warning / daily review

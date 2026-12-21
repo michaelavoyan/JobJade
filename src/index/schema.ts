@@ -4,7 +4,9 @@
  * It is built centrally and verified by the browser before import, so a client
  * never repeats a 15-minute sweep and no browser can write it.
  */
-export const INDEX_VERSION = 1;
+import { SEGMENT_IDS, normalizeSegmentIds } from "../shared/segments.ts";
+
+export const INDEX_VERSION = 2;
 export const MAX_BOARDS = 5000;
 export const ATS_NAMES = [
   "greenhouse",
@@ -23,6 +25,10 @@ export interface IndexBoard {
   ats: string;
   ident: string;
   name: string;
+  /** Stable company key shared by boards of the same employer. */
+  companyId?: string;
+  /** Employer segments from the shared taxonomy. */
+  segments?: string[];
   roles?: number;
 }
 
@@ -62,10 +68,24 @@ export function parseIndex(value: unknown): CompanyIndex {
     if (seen.has(key)) continue;
     seen.add(key);
     const roles = Number(board.roles);
+    const companyId = typeof board.companyId === "string" ? board.companyId.trim().slice(0, 100) : "";
+    let segments: string[] | undefined;
+    if (board.segments !== undefined) {
+      if (!Array.isArray(board.segments)) throw new Error("index board segments must be an array");
+      for (const value of board.segments) {
+        if (typeof value !== "string" || !SEGMENT_IDS.includes(value.trim().toLowerCase())) {
+          throw new Error(`index names an unknown segment "${String(value)}"`);
+        }
+      }
+      const normalized = normalizeSegmentIds(board.segments, 3).sort();
+      if (normalized.length) segments = normalized;
+    }
     boards.push({
       ats,
       ident,
       name,
+      ...(companyId ? { companyId } : {}),
+      ...(segments ? { segments } : {}),
       ...(Number.isFinite(roles) && roles > 0 ? { roles: Math.round(roles) } : {}),
     });
   }
@@ -75,12 +95,17 @@ export function parseIndex(value: unknown): CompanyIndex {
 /** The bytes that are signed: a fixed key order, no whitespace. */
 export function canonicalIndex(index: CompanyIndex): string {
   const boards = index.boards
-    .map((board) => ({
-      ats: board.ats,
-      ident: board.ident,
-      name: board.name,
-      ...(board.roles ? { roles: board.roles } : {}),
-    }))
+    .map((board) => {
+      const segments = [...new Set(board.segments ?? [])].sort();
+      return {
+        ats: board.ats,
+        ident: board.ident,
+        name: board.name,
+        ...(board.companyId ? { companyId: board.companyId } : {}),
+        ...(segments.length ? { segments } : {}),
+        ...(board.roles ? { roles: board.roles } : {}),
+      };
+    })
     .sort((a, b) => `${a.ats}:${a.ident}`.localeCompare(`${b.ats}:${b.ident}`));
   return JSON.stringify({
     version: index.version,

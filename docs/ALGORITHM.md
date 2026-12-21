@@ -4,7 +4,7 @@
 This is the whole algorithm, in order, with no framework detail. The code is the
 authority; this page is for reading.
 
-On the site, the first search imports the signed nightly index when available
+On the site, the first search imports the signed weekly index when available
 and otherwise runs a separate **SCAN** action; `FIND JOBS` disables directory
 growth and discovery, so a search itself never scans.
 
@@ -39,6 +39,8 @@ RUN(db):
 
   if COMPANY_LIST and market.country == "IL":
       companies = GET israelhightech.com/directory   # anon key read from its bundle
+      plus one bounded weekly window of the Israel Corporations Authority
+      active company register on data.gov.il (English-named rows, cursored)
       probe names as below
   if COMPANY_LIST and market.country == "US":
       companies = GET Wikipedia US technology/software company categories
@@ -66,7 +68,10 @@ RUN(db):
           store new boards
 
       revive boards that were disabled but still hold postings
-      companies = every enabled board
+      boards = every enabled board whose segments overlap plan.segments,
+               plus unclassified boards; all boards when plan.segments is empty
+               or nothing classified matches
+      companies = those boards
       adapters  = every enabled source, plus keyless defaults
       keywords  = plan.field.label + plan.track labels
 
@@ -156,8 +161,9 @@ Two invariants:
 
 ### Fields
 
-The plan's `field` (id, label, context, exclude titles) is detected from the CV
-by the model at runtime and is the authority for the run. `src/engine/fields.ts`
+The plan's `field` (id, label, context, exclude titles) and `segments` (0-3
+employer industries chosen from the shared taxonomy) are detected from the CV
+by the model at runtime and are the authority for the run. `src/engine/fields.ts`
 holds a broad starter catalog (Hi-Tech & Software, Product & Design, Data &
 Analytics, Sales, Marketing, Finance, Healthcare, Education, Trades, etc.) used
 only as presets/defaults for the no-plan UI, hand-written `tracks.yaml` and

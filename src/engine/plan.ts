@@ -5,6 +5,7 @@ import { loadTracks } from "./config.ts";
 import { chat, type ChatResult } from "./score/llm.ts";
 import { extractJson } from "./score/json.ts";
 import { configDir } from "./util.ts";
+import { SEGMENTS, SEGMENT_IDS, normalizeSegmentIds } from "../shared/segments.ts";
 
 export interface PlanField {
   id: string;
@@ -18,6 +19,8 @@ export interface RunPlan {
   createdAt: string;
   field: PlanField;
   tracks: Track[];
+  /** Employer industries inferred from the CV; empty searches every segment. */
+  segments: string[];
   filters: {
     /**
      * Free-form policy the model wants applied after the deterministic gates:
@@ -34,12 +37,15 @@ export interface RunPlan {
 export interface Capabilities {
   sources: string[];
   countries: string[];
+  /** Optional market subset of the shared segment taxonomy. */
+  segments?: string[];
 }
 
 const SYSTEM = `You plan one job-search run for one candidate.
 Return ONLY JSON:
 {
  "field": {"id":"lower_snake","label":"...","context":"...","excludeTitles":["..."]},
+ "segments": ["tech"],
  "tracks": [{"key":"lower_snake","label":"...","weight":1,"brief":"...","title_include":["..."],"title_exclude":["..."],"level_tokens":["..."],"domain_tokens":["..."],"function_tokens":["..."]}],
  "filters": {"locationPolicy":"...","seniorityPolicy":"...","payPolicy":"..."},
  "sources": ["<copy the provided list>"],
@@ -63,7 +69,8 @@ Rules:
 8. filters describe the policy in one sentence each; they do not execute anything yet.
 9. sources: copy the provided list unchanged; do not choose a subset.
 10. discovery.queries: at most 8 web queries that would surface employers' ATS pages.
-11. No company, product or brand names anywhere.`;
+11. No company, product or brand names anywhere.
+12. segments: 0-3 ids chosen only from availableSegments, describing the employer industries the candidate's CV targets (for example technology, food, healthcare). Return [] when the profession applies across industries or the CV does not point to a clear industry. Segments are employer industries, never a substitute for the role field.`;
 
 function text(value: unknown, cap: number): string {
   return typeof value === "string" ? value.trim().slice(0, cap) : "";
@@ -98,6 +105,7 @@ export function planInputKey(
     sources?: Record<string, { enabled?: boolean }>;
     city_aliases?: Record<string, string>;
     country_names?: string[];
+    segments?: string[];
   },
   /** The effective adapters, including keyless ones enabled by default. */
   adapters?: string[],
@@ -139,6 +147,7 @@ export function planInputKey(
       countryNames: [...(market.country_names ?? [])].sort(),
       cities,
       enabledSources,
+      segments: [...(market.segments ?? SEGMENT_IDS)].sort(),
     },
   });
   // A small deterministic hash: the key is stored in `meta`, not audited.
@@ -199,6 +208,7 @@ export function parsePlan(reply: string, capabilities: Capabilities): RunPlan {
 
   const filters = (parsed.filters ?? {}) as Record<string, unknown>;
   const discovery = (parsed.discovery ?? {}) as Record<string, unknown>;
+  const allowedSegments = capabilities.segments ?? SEGMENT_IDS;
 
   return {
     version: 1,
@@ -210,6 +220,7 @@ export function parsePlan(reply: string, capabilities: Capabilities): RunPlan {
       excludeTitles: list(fieldRaw.excludeTitles, 60, 40),
     },
     tracks,
+    segments: normalizeSegmentIds(parsed.segments, 3, allowedSegments),
     filters: {
       locationPolicy: text(filters.locationPolicy, 300),
       seniorityPolicy: text(filters.seniorityPolicy, 300),
@@ -244,7 +255,15 @@ export async function planRun(
     interests: profile.interests ?? [],
     languages: profile.languages ?? {},
     availableSources: capabilities.sources,
+    availableSegments: (market.segments ?? SEGMENT_IDS).map((id) => {
+      const segment = SEGMENTS.find((entry) => entry.id === id);
+      return segment ?? { id, label: id, context: "" };
+    }),
   });
+  const segmentCapabilities: Capabilities = {
+    ...capabilities,
+    segments: market.segments ?? capabilities.segments ?? [...SEGMENT_IDS],
+  };
 
   // Reasoning models can spend a small budget before writing anything, and a
   // prose preamble happens. One retry with a larger budget and a blunt
@@ -252,7 +271,7 @@ export async function planRun(
   const reply: ChatResult = await chatFn(SYSTEM, user, 6144);
   let plan: RunPlan;
   try {
-    plan = parsePlan(reply.text, capabilities);
+    plan = parsePlan(reply.text, segmentCapabilities);
   } catch (first) {
     const retry: ChatResult = await chatFn(
       `${SYSTEM}\nReturn ONLY the JSON object. No prose, no fences. Keep it compact: 8 title phrases per list, briefs under 200 characters.`,
@@ -260,7 +279,7 @@ export async function planRun(
       16_384,
     );
     try {
-      plan = parsePlan(retry.text, capabilities);
+      plan = parsePlan(retry.text, segmentCapabilities);
     } catch {
       throw new Error(
         `${(first as Error).message}; finish ${retry.finishReason ?? "?"}; reply starts: ${
@@ -346,7 +365,8 @@ export function savePlan(plan: RunPlan): void {
 export function loadPlan(): RunPlan | null {
   try {
     const raw = JSON.parse(readFileSync(join(configDir(), "run-plan.json"), "utf8")) as RunPlan;
-    return raw?.version === 1 ? raw : null;
+    if (raw?.version !== 1) return null;
+    return { ...raw, segments: normalizeSegmentIds(raw.segments, 3) };
   } catch {
     return null;
   }

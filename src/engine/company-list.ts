@@ -198,3 +198,148 @@ export async function usTechCompanies(
   }
   return companies;
 }
+
+/**
+ * Israel Corporations Authority registry, published on data.gov.il.
+ *
+ * The complete register of companies (active filter applied per request) is
+ * the broad non-tech seed for the Israeli market. It has no job-board or
+ * website field, so it is probed through the same ATS slug verification as the
+ * high-tech directory. The public CKAN datastore API answers from any network;
+ * attribution: "Contains information from the Israel Corporations Authority —
+ * the companies database (מאגר חברות), published on data.gov.il." The dataset
+ * licence is data.gov.il "Other (Open)".
+ */
+export const ISRAEL_REGISTRY = {
+  dataset: "ica_companies",
+  resourceId: "f004176c-b85f-4542-8901-7b3176f9a054",
+  url: "https://data.gov.il/dataset/ica_companies",
+  license: "Other (Open)",
+  attribution:
+    "Contains information from the Israel Corporations Authority — the companies database (מאגר חברות), published on data.gov.il.",
+} as const;
+
+const CKAN = "https://data.gov.il/api/3/action";
+const REGISTRY_FIELDS = ["מספר חברה", "שם חברה", "שם באנגלית", "סטטוס חברה"];
+const REGISTRY_MAX_PAGE = 32_000;
+
+export interface RegistryWindow {
+  companies: ListedCompany[];
+  total: number;
+  offset: number;
+  nextOffset: number;
+}
+
+export interface RegistryMeta {
+  title: string;
+  license: string;
+  lastModified: string;
+}
+
+async function registryJson(fetchFn: typeof fetch, url: string, what: string): Promise<unknown> {
+  return scheduler.run("directory", async () => {
+    const res = await fetchFn(url, {
+      headers: { "user-agent": AGENT, accept: "application/json" },
+      signal: withRun(getRunSignal()),
+    });
+    if (!res.ok) {
+      throw new HttpError(
+        res.status,
+        `${what} HTTP ${res.status}`,
+        retryAfterMs(res.headers.get("retry-after")),
+      );
+    }
+    const body = (await res.json()) as { success?: unknown; result?: unknown };
+    if (!body || body.success !== true || !body.result || typeof body.result !== "object") {
+      throw new Error(`${what} returned success=false`);
+    }
+    return body.result;
+  }, getRunSignal());
+}
+
+function cleanRegistryName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/~/g, '"').replace(/\s+/g, " ").trim();
+}
+
+/**
+ * One bounded page of active companies, ordered by company number so the
+ * weekly sweep can advance a stable cursor. Only English-named rows can form
+ * ASCII ATS slugs; blank and Hebrew-only rows are skipped in the same pass.
+ */
+export async function israelRegistryCompanies(
+  fetchFn: typeof fetch = fetch,
+  options: { offset?: number; limit?: number } = {},
+): Promise<RegistryWindow> {
+  const offset = Math.max(0, Math.floor(options.offset ?? 0));
+  const limit = Math.min(
+    REGISTRY_MAX_PAGE,
+    Math.max(1, Math.floor(options.limit ?? REGISTRY_MAX_PAGE)),
+  );
+  const params = new URLSearchParams({
+    resource_id: ISRAEL_REGISTRY.resourceId,
+    limit: String(limit),
+    offset: String(offset),
+    filters: JSON.stringify({ "סטטוס חברה": "פעילה" }),
+    sort: "מספר חברה asc",
+  });
+  const result = (await registryJson(
+    fetchFn,
+    `${CKAN}/datastore_search?${params.toString()}`,
+    "company registry",
+  )) as { total?: unknown; records?: unknown };
+  const total = Number(result.total);
+  if (!Number.isFinite(total) || total < 0 || !Array.isArray(result.records)) {
+    throw new Error("company registry response is missing total or records");
+  }
+  const records = result.records as Record<string, unknown>[];
+  if (records.length && REGISTRY_FIELDS.some((field) => !(field in records[0]))) {
+    throw new Error("company registry record format changed: required fields are missing");
+  }
+
+  const seen = new Set<string>();
+  const companies: ListedCompany[] = [];
+  for (const record of records) {
+    const name = cleanRegistryName(record["שם באנגלית"]);
+    const key = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (key.length < 3 || seen.has(key)) continue;
+    seen.add(key);
+    companies.push({ name });
+  }
+  return {
+    companies,
+    total,
+    offset,
+    nextOffset: offset + records.length,
+  };
+}
+
+/** Current source metadata, used for provenance/attribution in the catalog. */
+export async function israelRegistryMeta(
+  fetchFn: typeof fetch = fetch,
+): Promise<RegistryMeta> {
+  const result = (await registryJson(
+    fetchFn,
+    `${CKAN}/package_show?id=${encodeURIComponent(ISRAEL_REGISTRY.dataset)}`,
+    "company registry metadata",
+  )) as {
+    title?: unknown;
+    license_title?: unknown;
+    resources?: { id?: unknown; last_modified?: unknown }[];
+  };
+  const resource = (result.resources ?? []).find(
+    (entry) => entry.id === ISRAEL_REGISTRY.resourceId,
+  );
+  const lastModified =
+    typeof resource?.last_modified === "string" && /^\d{4}-\d{2}-\d{2}/.test(resource.last_modified)
+      ? resource.last_modified
+      : "";
+  if (!lastModified) {
+    throw new Error("company registry metadata has no last_modified for the resource");
+  }
+  return {
+    title: typeof result.title === "string" ? result.title : ISRAEL_REGISTRY.dataset,
+    license: typeof result.license_title === "string" ? result.license_title : ISRAEL_REGISTRY.license,
+    lastModified,
+  };
+}

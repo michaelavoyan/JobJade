@@ -187,6 +187,26 @@ test("re-upserting a Comeet board keeps its token when none is supplied", () => 
   assert.equal(board.openRoles, 12);
 });
 
+test("boards keep the segments imported from the signed index", () => {
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "lever", ident: "acme", name: "Acme", segments: ["tech", "finance"] },
+  ]);
+  assert.deepEqual(listBoards(db)[0].segments, ["finance", "tech"]);
+
+  upsertBoards(db, [{ ats: "lever", ident: "acme", name: "Acme", openRoles: 5 }]);
+  assert.deepEqual(
+    listBoards(db)[0].segments,
+    ["finance", "tech"],
+    "a later upsert without labels does not erase them",
+  );
+
+  upsertBoards(db, [
+    { ats: "lever", ident: "acme", name: "Acme", segments: ["retail"] },
+  ]);
+  assert.deepEqual(listBoards(db)[0].segments, ["retail"]);
+});
+
 test("a board that keeps failing is retired", () => {
   const db = open(":memory:");
   upsertBoards(db, [{ ats: "lever", ident: "gone", name: "Gone" }]);

@@ -6,6 +6,7 @@ import type { Comp } from "./types.ts";
 import { configDir, templatesDir, warn } from "./util.ts";
 import { DEFAULT_FIELD, FIELDS } from "./fields.ts";
 import type { Field } from "./fields.ts";
+import { SEGMENT_IDS, normalizeSegmentIds } from "../shared/segments.ts";
 
 export { FIELDS, DEFAULT_FIELD, fieldById } from "./fields.ts";
 export type { Field } from "./fields.ts";
@@ -115,6 +116,9 @@ export interface Market {
    *  bare ambiguous city is treated as unknown and always kept; a state name
    *  in the same location resolves it. */
   location_ambiguous?: string[];
+  /** Employer segments offered to the CV planner and company classifier.
+   *  Absent means the full shared taxonomy. */
+  segments?: string[];
 }
 
 export interface Company {
@@ -407,6 +411,8 @@ export function loadMarket(): Market {
   m.location_ambiguous = Array.isArray(m.location_ambiguous)
     ? m.location_ambiguous.map(String)
     : [];
+  const configuredSegments = normalizeSegmentIds(m.segments, SEGMENT_IDS.length);
+  m.segments = configuredSegments.length ? configuredSegments : [...SEGMENT_IDS];
   if (!Array.isArray(m.discovery_cities)) m.discovery_cities = undefined;
   return m;
 }

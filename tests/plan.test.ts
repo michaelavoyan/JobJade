@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Market, Profile } from "../src/engine/config.ts";
@@ -140,16 +140,54 @@ test("the planner prompt carries the CV titles and the available sources", async
   assert.equal(plan.field.id, "platform_engineering");
   assert.match(system, /No company, product or brand names/);
   assert.match(system, /generic leadership titles/);
+  assert.match(system, /"segments"/, "the planner is asked for employer segments");
   const input = JSON.parse(user) as {
     currentTitle: string;
     previousTitles: string[];
     availableSources: string[];
+    availableSegments: { id: string; label: string }[];
     cities: string[];
   };
   assert.equal(input.currentTitle, "Engineering Manager");
   assert.deepEqual(input.previousTitles, ["Team Lead"]);
   assert.deepEqual(input.availableSources, capabilities.sources);
+  assert.ok(input.availableSegments.some((segment) => segment.id === "tech"));
   assert.deepEqual(input.cities, ["Tel Aviv"]);
+});
+
+test("the plan keeps only valid segments, capped at three, and allows none", () => {
+  const withSegments = JSON.parse(reply) as Record<string, unknown>;
+  withSegments.segments = ["Tech", "food", "unknown", "tech", "finance", "retail"];
+  const plan = parsePlan(JSON.stringify(withSegments), capabilities);
+  assert.deepEqual(plan.segments, ["tech", "food", "finance"], "valid, unique, capped");
+
+  const crossIndustry = JSON.parse(reply) as Record<string, unknown>;
+  crossIndustry.segments = [];
+  assert.deepEqual(parsePlan(JSON.stringify(crossIndustry), capabilities).segments, []);
+  assert.deepEqual(parsePlan(reply, capabilities).segments, [], "missing means no segment filter");
+});
+
+test("a market can narrow the segment taxonomy offered to the planner", async () => {
+  const limited = { ...market, segments: ["food", "retail"] } as Market;
+  let user = "";
+  const plan = await planRun(profile, limited, capabilities, async (s, u) => {
+    if (s.includes("plan one job-search run")) user = u;
+    return {
+      text: JSON.stringify({ ...JSON.parse(reply), segments: ["tech", "food"] }),
+      model: "m",
+      tokensIn: 1,
+      tokensOut: 1,
+    };
+  });
+  const input = JSON.parse(user) as { availableSegments: { id: string }[] };
+  assert.deepEqual(input.availableSegments.map((segment) => segment.id), ["food", "retail"]);
+  assert.deepEqual(plan.segments, ["food"], "segments outside the market are dropped");
+});
+
+test("the plan cache key changes when the market segment list changes", () => {
+  const base = planInputKey(profile, market, capabilities.sources);
+  const narrowed = planInputKey(profile, { ...market, segments: ["food"] }, capabilities.sources);
+  assert.notEqual(base, narrowed);
 });
 
 test("a plan round-trips through the config directory", () => {
@@ -157,11 +195,27 @@ test("a plan round-trips through the config directory", () => {
   const before = configDir();
   setConfigDir(dir);
   try {
-    const plan = parsePlan(reply, capabilities);
+    const replyWithSegments = { ...JSON.parse(reply), segments: ["tech"] };
+    const plan = parsePlan(JSON.stringify(replyWithSegments), capabilities);
     savePlan(plan);
     const loaded = loadPlan();
     assert.equal(loaded?.field.id, plan.field.id);
     assert.equal(loaded?.tracks[0].key, "em");
+    assert.deepEqual(loaded?.segments, ["tech"]);
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an older saved plan without segments still loads as unfiltered", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-plan-"));
+  const before = configDir();
+  setConfigDir(dir);
+  try {
+    const plan = parsePlan(reply, capabilities);
+    writeFileSync(join(dir, "run-plan.json"), JSON.stringify({ ...plan, segments: undefined }));
+    assert.deepEqual(loadPlan()?.segments, []);
   } finally {
     setConfigDir(before);
     rmSync(dir, { recursive: true, force: true });
