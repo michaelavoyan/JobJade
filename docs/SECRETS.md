@@ -80,7 +80,8 @@ to read them.
   analytics, and the Sentry DSNs route sanitized errors by market — see
   [`ANALYTICS.md`](./ANALYTICS.md))
 - Workflows reading them: **`company-index`** (signing/R2 state, optional model
-  and search keys, weekly/manual), **`integration`** (provider keys, manual) and
+  and search keys, weekly/manual), **`integration`** (provider keys,
+  weekly/manual) and
   **`deploy`** (Cloudflare token and the owner-key sync, tags/manual)
 - CI needs none: the suite is offline
 - Release needs none: `GITHUB_TOKEN` is provided per job
@@ -108,9 +109,9 @@ database stay local; a hosted agent is a different project.
 
 ## 5. The integration workflow
 
-`.github/workflows/integration.yml` is the manual consumer of the provider keys;
-the deploy workflow also copies them to the Worker in owner mode.
-It runs manually and proves both external dependencies still answer:
+`.github/workflows/integration.yml` is the weekly consumer of the provider keys
+(Sunday 05:17 UTC, plus manual dispatch); the deploy workflow also copies them
+to the Worker in owner mode. It proves both external dependencies still answer:
 
 1. one search query through Serper — the result count is printed
 2. one tiny model call — the model name and output tokens are printed

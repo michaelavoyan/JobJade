@@ -59,8 +59,9 @@ any market fails.
 
 ## GitHub Actions
 
-`.github/workflows/validate-market.yml` is manual (`workflow_dispatch`) because
-it spends real model/source quota:
+`.github/workflows/validate-market.yml` runs weekly (Sunday 06:17 UTC, after
+the weekly company-index build) and on manual dispatch, because it spends real
+model/source quota:
 
 - a setup job resolves the matrix from `templates/market.*.yaml`, or takes one
   market code from the optional `market` input;
@@ -70,5 +71,5 @@ it spends real model/source quota:
   `ADZUNA_APP_KEY`, `JOOBLE_KEY` and variables `LLM_MODEL` / `INDEX_PUBLIC_KEY`;
 - the report JSON is printed even when validation fails.
 
-Run it from **Actions → validate-market → Run workflow**, optionally entering a
-market code.
+Scheduled runs validate every country template. Run it manually from
+**Actions → validate-market → Run workflow**, optionally entering a market code.

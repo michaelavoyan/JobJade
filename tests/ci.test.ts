@@ -93,9 +93,10 @@ test("a release refuses a tag that is not a complete release", () => {
   assert.match(runs, /missing or empty/, "and their absence fails the release");
 });
 
-test("integration is manual, guarded, and the only secret reader", () => {
+test("integration is weekly, guarded, and the only secret reader", () => {
   const wf = read(".github/workflows/integration.yml");
-  assert.deepEqual(Object.keys(wf.on), ["workflow_dispatch"], "never triggered by a PR");
+  assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"], "never triggered by a PR");
+  assert.equal(wf.on.schedule[0].cron, "17 5 * * 0", "weekly provider smoke on Sunday");
   assert.deepEqual(wf.permissions, { contents: "read" });
   assert.equal(wf.jobs.live.if, "github.repository == 'michaelavoyan/JobJade'");
   assert.equal("env" in wf.jobs.live, false, "secrets are per step, not job-wide");
@@ -109,7 +110,8 @@ test("integration is manual, guarded, and the only secret reader", () => {
 
 test("the market-validation workflow runs one live job per country template", () => {
   const wf = read(".github/workflows/validate-market.yml");
-  assert.deepEqual(Object.keys(wf.on), ["workflow_dispatch"], "manual only: real tokens are spent");
+  assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"]);
+  assert.equal(wf.on.schedule[0].cron, "17 6 * * 0", "weekly after company-index; real tokens are spent");
   assert.equal(wf.on.workflow_dispatch.inputs.market.required, false);
   assert.deepEqual(wf.permissions, { contents: "read" });
   assert.equal(wf.jobs.validate.needs, "matrix");

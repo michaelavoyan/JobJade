@@ -1,9 +1,12 @@
 name: integration
 
-# Manual only. It spends real Serper quota and real model tokens, and it is the
-# only workflow that reads repository secrets — so it must never run on
-# `pull_request`, where a fork could read them.
+# Weekly provider smoke (Sunday 05:17 UTC) and manual dispatch. It spends real
+# Serper quota and real model tokens, and it is the only workflow that reads
+# repository secrets — so it must never run on `pull_request`, where a fork
+# could read them.
 on:
+  schedule:
+    - cron: "17 5 * * 0"
   workflow_dispatch:
 
 permissions:
