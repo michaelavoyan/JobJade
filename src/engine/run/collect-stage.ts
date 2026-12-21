@@ -32,7 +32,6 @@ import {
 import { collect, enabledSources, enabledSourceNames, SOURCES } from "../ingest/index.ts";
 import { loadPlan, planInputKey, planRun, savePlan } from "../plan.ts";
 import { prefilterJobs } from "../filter/prefilter.ts";
-import { discoverBeforeRun } from "../auto-discover.ts";
 import { boardToCompany } from "../discovery.ts";
 import { combineScoreOutcomes } from "../score/merge.ts";
 import { scoreJobs } from "../score/rerank.ts";
@@ -88,16 +87,6 @@ export async function runCollect(
   const d = withDeps(deps);
   const market = d.loadMarket();
 
-  // A search collects from the directory it has. Only a scan, or a run that
-  // asks for discovery, pays for the market sweep.
-  if (optionsOf(d, "search").discover) {
-    try {
-      await discoverBeforeRun(db, market);
-    } catch (error) {
-      warn(`automatic discovery skipped: ${(error as Error).message}`);
-    }
-  }
-
   d.events?.stage?.("collect");
   // A board retired by the old rule has postings but was disabled; re-enable it
   // before reading the directory, so this run collects it.
@@ -112,7 +101,7 @@ export async function runCollect(
 
   if (!companies.length) {
     warn("the tenant directory is empty — nothing to collect.");
-    warn('Run: npm run discover-web -- --bands "1-20"');
+    warn("Refresh the company list from Settings or run: npm run scan");
   }
 
   // Every adapter the market enables is read; the plan cannot narrow it.

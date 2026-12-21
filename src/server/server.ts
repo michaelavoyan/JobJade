@@ -54,7 +54,6 @@ import type {
 } from "../shared/api.ts";
 import { summarizeReport, type RunReport } from "./run-summary.ts";
 import { detect } from "../engine/discover.ts";
-import { searchConfigured } from "../engine/discovery.ts";
 import { provider } from "../engine/score/llm.ts";
 import { buildLearning, LEARNING_VERSION } from "../engine/learn.ts";
 import { classifyNote, describeConstraint } from "../engine/notes.ts";
@@ -66,7 +65,6 @@ import { extractProfile, readCv } from "../engine/profile/extract.ts";
 import { profilePath, renderProfileYaml, writeProfile } from "../engine/profile/write.ts";
 
 const ACTIONS = new Set([
-  "discover-web",
   "scan",
   "sources",
   "collect",
@@ -122,11 +120,6 @@ export function buildRunSpec(q: URLSearchParams, cfgDir?: string): RunSpec {
     if (minScore !== undefined) env.MIN_SCORE = String(minScore);
     const rows = intParam(q, "maxRows", 1, 100);
     if (rows) env.MAX_DIGEST_ROWS = String(rows);
-  }
-
-  if (action === "discover-web") {
-    const bands = q.get("bands") ?? "1-20,21-100";
-    args.push("--bands", bands);
   }
 
   if (action === "init") {
@@ -373,7 +366,6 @@ export function startServer(options: ServerOptions = {}) {
           lastScan: getMeta(db, "scan.at") ?? null,
           platforms: new Set(listBoards(db).map((board) => board.ats)).size,
           sources,
-          discovery: { configured: searchConfigured() },
           markets: readdirSync(templatesDir())
             .filter((f) => /^market\..+\.yaml$/.test(f))
             .map((f) => f.slice(7, -5)),

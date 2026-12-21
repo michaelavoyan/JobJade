@@ -290,14 +290,6 @@ try {
       }),
     });
   });
-  await context.route("**/api/search", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ urls: [] }),
-    });
-  });
-
   // The public company-directory probe is a production enhancement; this
   // browser check has no budget for thousands of outside requests.
   await context.route("https://www.israelhightech.com/**", (route) => route.abort());
@@ -375,8 +367,6 @@ try {
     await page.press('input[aria-label="Model"]', "Tab");
     await page.fill('input[aria-label="AI key"]', "test-key");
     await page.press('input[aria-label="AI key"]', "Tab");
-    await page.fill('input[aria-label="Search key"]', "test-key");
-    await page.press('input[aria-label="Search key"]', "Tab");
     await page.waitForSelector(".settings-status");
   }
   await page.getByRole("button", { name: "Close" }).click();

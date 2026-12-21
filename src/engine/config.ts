@@ -93,8 +93,7 @@ export interface Market {
   country_names: string[];
   /** Full region/state names accepted as being in this market. */
   region_names?: string[];
-  /** Explicit cities used for search discovery, keeping it bounded while
-   *  city_aliases can cover more places for location matching. */
+  /** Deprecated compatibility field; search-based discovery was removed. */
   discovery_cities?: string[];
   /** Regions that mean "remote, but not for candidates in this market".
    *  A remote posting whose location names one of these is dropped. */

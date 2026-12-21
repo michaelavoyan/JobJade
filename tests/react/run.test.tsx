@@ -370,7 +370,6 @@ test("a scan started from Settings survives the dialog closing", async () => {
       profileError: "no profile yet",
       boards: 0,
       lastScan: null,
-      discovery: { configured: true },
       stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
     },
   });

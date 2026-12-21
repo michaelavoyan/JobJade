@@ -98,7 +98,6 @@ export function SettingsDialog({
   const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
   const { run, status } = useRunStream();
   const searching = status === "running";
-  const canDiscover = Boolean(state.data?.discovery.configured);
   const theme = useThemeStore((store) => store.theme);
   const setTheme = useThemeStore((store) => store.set);
 
@@ -226,7 +225,7 @@ export function SettingsDialog({
             <button
               type="button"
               className="ghost"
-              disabled={searching || !canDiscover}
+              disabled={searching}
               onClick={() => {
                 onClose();
                 run(
@@ -239,13 +238,9 @@ export function SettingsDialog({
               {searching ? t("Searching…") : t("Refresh company list")}
             </button>
           </div>
-          {canDiscover ? (
-            <p className="note">
-              {t("Look again for companies hiring in your field and update the list.")}
-            </p>
-          ) : (
-            <p className="note">{t("Add a search key above to sweep for more companies.")}</p>
-          )}
+          <p className="note">
+            {t("Look again for companies hiring in your field and update the list.")}
+          </p>
           <input
             ref={importInput}
             type="file"

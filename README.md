@@ -59,7 +59,7 @@ Company career pages, read from their public APIs — never scraped:
 | 🔎 | **Jooble** | a licensed aggregated feed |
 | 🌍 | **RemoteOK** | a global remote-jobs feed |
 
-A full sweep searches those eight ATS domains in every city of the market (about 632 queries in Israel) plus the plan's extra queries. **Start setup and search** imports the signed weekly index when available and only scans if none is ready; **Settings → Your data → Refresh company list** runs a fresh sweep, and an early search continues the sweep it started. LinkedIn
+A company-list scan probes the public name lists and ATS slugs (no search key is needed). **Start setup and search** imports the signed weekly index when available and only scans if none is ready; **Settings → Your data → Refresh company list** runs a fresh scan, and an early search continues the sweep it started. LinkedIn
 and Indeed are out of scope by design: neither offers a public search API, and
 scraping breaches their terms. Aggregated reach comes from licensed feeds
 (Adzuna, Jooble), not a scraper.
@@ -113,10 +113,11 @@ Support is voluntary and changes nothing: the full product stays free. See
 [Support](#support); the site shows the link only when `SUPPORT_URL` is set at
 build time.
 
-A search key is optional: with one, the company-list scan searches every city
-against the eight ATS platforms; without one, the global RemoteOK feed and the
-public company lists (Israeli directory, US Wikipedia categories) supply the
-names.
+Company names come from the weekly signed index (Israeli high-tech directory,
+Israel Corporations Authority registry, US Wikipedia categories and
+USAspending recipients), the public name lists probed by a scan, the global
+RemoteOK feed, or a careers URL added with `npm run discover -- <url>`. No web
+search key is required.
 
 To build the public pages and the app: `npm run build:web`, then run
 `npm run preview:web` locally or serve `dist/web` from a host that sets

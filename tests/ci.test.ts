@@ -45,7 +45,7 @@ test("deployment is a version tag, not every merge", () => {
   assert.match(env, /secrets\.CLOUDFLARE_API_TOKEN/);
   assert.match(env, /secrets\.CLOUDFLARE_ACCOUNT_ID/);
   assert.match(env, /secrets\.OPENCODE_API_KEY/, "owner model key is synced from GitHub");
-  assert.match(env, /secrets\.SERPER_API_KEY/, "owner search key is synced from GitHub");
+  assert.doesNotMatch(env, /SERPER_API_KEY/, "Serper is no longer an owner dependency");
   assert.match(env, /secrets\.ADZUNA_APP_ID/, "Adzuna app id is synced to the Worker");
   assert.match(env, /secrets\.ADZUNA_APP_KEY/, "Adzuna app key is synced to the Worker");
   assert.match(runs, /sync_adzuna/);
@@ -93,15 +93,16 @@ test("a release refuses a tag that is not a complete release", () => {
   assert.match(runs, /missing or empty/, "and their absence fails the release");
 });
 
-test("integration is manual, guarded, and the only secret reader", () => {
+test("integration is weekly, guarded, and the only secret reader", () => {
   const wf = read(".github/workflows/integration.yml");
-  assert.deepEqual(Object.keys(wf.on), ["workflow_dispatch"], "never triggered by a PR");
+  assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"], "never triggered by a PR");
+  assert.equal(wf.on.schedule[0].cron, "17 5 * * 0", "weekly provider smoke on Sunday");
   assert.deepEqual(wf.permissions, { contents: "read" });
   assert.equal(wf.jobs.live.if, "github.repository == 'michaelavoyan/JobJade'");
   assert.equal("env" in wf.jobs.live, false, "secrets are per step, not job-wide");
 
   const steps = JSON.stringify(wf.jobs.live.steps);
-  assert.match(steps, /secrets\.SERPER_API_KEY/);
+  assert.doesNotMatch(steps, /SERPER_API_KEY/);
   assert.match(steps, /secrets\.OPENCODE_API_KEY/);
   assert.match(steps, /vars\.LLM_MODEL/, "the model name is a variable, not a secret");
   assert.doesNotMatch(JSON.stringify(wf), /pull_request/, "a fork must never reach it");
@@ -109,7 +110,8 @@ test("integration is manual, guarded, and the only secret reader", () => {
 
 test("the market-validation workflow runs one live job per country template", () => {
   const wf = read(".github/workflows/validate-market.yml");
-  assert.deepEqual(Object.keys(wf.on), ["workflow_dispatch"], "manual only: real tokens are spent");
+  assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"]);
+  assert.equal(wf.on.schedule[0].cron, "17 6 * * 0", "weekly after company-index; real tokens are spent");
   assert.equal(wf.on.workflow_dispatch.inputs.market.required, false);
   assert.deepEqual(wf.permissions, { contents: "read" });
   assert.equal(wf.jobs.validate.needs, "matrix");
@@ -123,9 +125,9 @@ test("the market-validation workflow runs one live job per country template", ()
   assert.equal("env" in wf.jobs.validate, false, "secrets are passed per step, not job-wide");
   const text = JSON.stringify(wf);
   assert.doesNotMatch(text, /pull_request/, "a fork cannot reach the validation secrets");
+  assert.doesNotMatch(text, /SERPER_API_KEY/, "Serper is no longer a validation dependency");
   for (const secret of [
     "OPENCODE_API_KEY",
-    "SERPER_API_KEY",
     "ADZUNA_APP_ID",
     "ADZUNA_APP_KEY",
     "JOOBLE_KEY",
@@ -160,7 +162,7 @@ test("the company-index workflow runs one matrix job per market and never writes
   const text = JSON.stringify(wf);
   assert.doesNotMatch(text, /pull_request/, "a fork cannot reach the keys");
   assert.match(text, /secrets\.INDEX_SIGNING_KEY/);
-  assert.match(text, /secrets\.SERPER_API_KEY/);
+  assert.doesNotMatch(text, /SERPER_API_KEY/);
   assert.match(text, /secrets\.OPENCODE_API_KEY/, "segment classification uses the model key");
   assert.match(text, /vars\.LLM_MODEL/);
   assert.match(text, /vars\.INDEX_PUBLIC_KEY/, "build verifies the configured public key");

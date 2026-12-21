@@ -228,24 +228,13 @@ otherwise                              → collect, score, digest
 
 **Acceptance:** a week of plans can be read back and every action has a reason.
 
-### A4 — Search-driven discovery (1–2 days, needs a key)
+### A4 — Search-driven discovery (removed in v0.9.54)
 
-**Status:** done. Serper provides 2,500 free queries without a card. When a
-search key is configured, the plan's `discover` action runs search-driven
-discovery; without one it falls back to the public name lists. Serper's free
-tier rejects `site:` combined with quoted phrases, so queries name the ATS host
-as a term — weaker, and a first real run returned 91 verified boards of mixed
-relevance. Pruning and the yield ledger handle the noise.
-
-- Generate queries: every city × ATS host, plus the plan's extra queries.
-- Run `discover-web` inside the plan when A3 asks for it.
-- Resolve Comeet hits: `comeet.com/jobs/<slug>/<uid>` carries both identifiers.
-- Record yield per query in `policy_runs.result` so queries can be ranked later.
-- Tests: query construction from a profile; a hit is not added twice; a failed
-  provider call is reported, not fatal.
-
-**Acceptance:** the directory grows without a human list, and still verifies
-identity before adding a board.
+**Status:** removed. Web-search discovery (Serper/Brave/Google CSE) was dropped
+after the weekly signed seeds (Israel Corporations Authority, high-tech
+directory, Wikipedia US categories, USAspending) replaced it. The agent's
+`discover` action now uses the public name lists and records probing yield; no
+search provider or key is configured.
 
 ### A5 — Policy adoption (2–3 days, needs outcomes)
 

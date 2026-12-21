@@ -1,10 +1,9 @@
 /**
- * Discovery from company names, with or without a search key.
+ * Discovery from company names.
  *
- * A search provider finds careers pages by query, which is precise. This path
- * takes a public list of companies, derives the slugs their ATS might use, and
- * probes the public APIs. No job board is scraped, and every hit is verified
- * against the company it claims to be.
+ * This path takes a public list of companies, derives the slugs their ATS might
+ * use, and probes the public APIs. No job board is scraped, and every hit is
+ * verified against the company it claims to be.
  *
  * Measured yield on the original three platforms: roughly one live board per
  * fifteen names. The number is reported, not hidden.

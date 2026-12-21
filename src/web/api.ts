@@ -43,7 +43,6 @@ import {
   loadProfile,
   loadTracks,
 } from "../engine/config.ts";
-import { fieldTitleMatcher, fieldsTitleMatcher } from "../engine/filter/title.ts";
 import {
   marketEligibility,
   selectedRegionKeys,
@@ -63,14 +62,6 @@ import type {
   StateResponse,
 } from "../shared/api.ts";
 import { detect } from "../engine/discover.ts";
-import {
-  discoverCompanies,
-  discoveryDetail,
-  discoveryFailure,
-  marketCities,
-  parseBands,
-  searchConfigured,
-} from "../engine/discovery.ts";
 import { buildLearning, LEARNING_VERSION } from "../engine/learn.ts";
 import { classifyNote, describeConstraint, type ConstraintKind } from "../engine/notes.ts";
 import { shadowStats } from "../engine/report.ts";
@@ -197,13 +188,6 @@ export class Backend {
       // new provider; drop it and let the page ask for one.
       if (incoming.provider && incoming.provider !== current.provider && !incoming.llmKey) {
         delete next.llmKey;
-      }
-      if (
-        incoming.searchProvider &&
-        incoming.searchProvider !== current.searchProvider &&
-        !incoming.searchKey
-      ) {
-        delete next.searchKey;
       }
       saveSettings(next);
       return { status: 200, body: settingsView(next) };
@@ -471,7 +455,6 @@ export class Backend {
           options: withEnvTuning({
             ...defaultOptions("search"),
             signal: this.active?.signal,
-            discover: false,
             companyList: false,
             scoreNew: parsed.searchParams.get("newOnly") === "1",
           }),
@@ -507,68 +490,6 @@ export class Backend {
             failure: null,
             seconds: result.seconds,
             sources: result.sources,
-          } satisfies RunSummary,
-        });
-        return;
-      }
-
-      if (action === "discover-web") {
-        if (!searchConfigured()) {
-          emit("log", { text: "no search provider configured\n" });
-          emit("done", { code: 1, summary: null });
-          return;
-        }
-        const bands = parseBands(parsed.searchParams.get("bands") ?? "1-20,21-100");
-        const market = loadMarket();
-
-        // Boards are accepted for the roles they have in the run plan's tracks;
-        // without a plan the legacy catalog decides, and a page with neither
-        // falls back to counting every role.
-        let titles: ((title: string) => boolean) | undefined;
-        try {
-          const plan = loadPlan();
-          if (plan) {
-            titles = fieldTitleMatcher(plan.field, plan.tracks, market);
-          } else {
-            const profile = loadProfile();
-            titles = fieldsTitleMatcher(fieldsForProfile(profile), loadTracks(), market);
-          }
-        } catch {
-          titles = undefined;
-        }
-
-        const result = await discoverCompanies({
-          market,
-          cities: marketCities(market),
-          bands,
-          titles,
-        });
-        const before = listBoards(this.db).length;
-        const stored = upsertBoards(
-          this.db,
-          result.boards.map((board) => ({
-            ats: board.ats,
-            ident: board.slug ?? board.uid!,
-            token: board.token,
-            name: board.name,
-            openRoles: board.openRoles,
-          })),
-        );
-        const added = listBoards(this.db).length - before;
-        const detail = discoveryDetail(result, stored, added);
-        const failure = discoveryFailure(result.errors);
-        if (failure) emit("log", { text: failure + "\n" });
-        emit("done", {
-          code: failure ? 1 : 0,
-          summary: {
-            collected: null,
-            inserted: null,
-            evaluated: null,
-            eligible: null,
-            scored: null,
-            failed: null,
-            matches: null,
-            ...detail,
           } satisfies RunSummary,
         });
         return;
@@ -750,7 +671,6 @@ export class Backend {
           return [];
         }
       })(),
-      discovery: { configured: searchConfigured() },
       markets: readdirSync(templatesDir())
         .filter((file) => /^market\..+\.yaml$/.test(file))
         .map((file) => file.slice(7, -5)),

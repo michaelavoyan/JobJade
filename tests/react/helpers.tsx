@@ -75,7 +75,6 @@ export const stateFixture: StateResponse = {
     { name: "smartrecruiters", label: "SmartRecruiters" },
     { name: "workday", label: "Workday" },
   ],
-  discovery: { configured: false },
   markets: ["il", "us"],
   running: false,
 };

@@ -40,7 +40,7 @@ Short procedures for alerts and production incidents.
 
 ## Validate a market before launch
 
-Run `npm run validate:market -- --market <CC>` locally, or dispatch the manual
+Run `npm run validate:market -- --market <CC>` locally, or dispatch the weekly
 `validate-market` workflow with a market code or blank for every country. It
 runs a bounded real plan → collect → prefilter → model score → digest and writes
 `out/validation/<cc>.json`. See [`VALIDATION.md`](./VALIDATION.md).

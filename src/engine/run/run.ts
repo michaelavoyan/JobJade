@@ -34,7 +34,6 @@ import { loadPlan, planInputKey, planRun, savePlan } from "../plan.ts";
 import { boardsForSegments } from "../../shared/segments.ts";
 import { prefilterJobs } from "../filter/prefilter.ts";
 import { jobAllowedInMarket, jobMatchesRegions, selectedRegions } from "../filter/location.ts";
-import { discoverBeforeRun } from "../auto-discover.ts";
 import { boardToCompany } from "../discovery.ts";
 import { combineScoreOutcomes } from "../score/merge.ts";
 import { scoreJobs } from "../score/rerank.ts";
@@ -86,26 +85,13 @@ export async function runScan(
   try {
     stopIfCancelled(options.signal);
     const before = listBoards(db, false).length;
-    const market = d.loadMarket();
     d.events?.stage?.("directory");
     const directoryErrors = await growCompanyDirectory(db, d, options);
     if (directoryErrors.length) {
       throw new Error(`Could not build the company list: ${directoryErrors[0]}`);
     }
     stopIfCancelled(options.signal);
-    let matchedRoles = 0;
-    if (options.discover) {
-      try {
-        d.events?.stage?.("discovery");
-        log("discovery: searching the market for company boards…");
-        const found = await discoverBeforeRun(db, market);
-        matchedRoles = found?.matchedRoles ?? 0;
-      } catch (error) {
-        if (isRunAbort(options.signal, error)) throw error;
-        warn(`discovery skipped: ${(error as Error).message}`);
-      }
-    }
-    stopIfCancelled(options.signal);
+    const matchedRoles = 0;
     setMeta(db, "scan.at", nowIso());
     return {
       added: Math.max(0, listBoards(db, false).length - before),

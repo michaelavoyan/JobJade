@@ -101,7 +101,6 @@ jobs:
         env:
           INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
           INDEX_PUBLIC_KEY: ${{ vars.INDEX_PUBLIC_KEY }}
-          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           LLM_MODEL: ${{ vars.LLM_MODEL }}
           AGGREGATION_STATE: out/aggregation/state.sqlite

@@ -1,6 +1,6 @@
 # Owner-key mode
 
-There are two ways to supply model and search keys:
+There are two ways to supply model keys:
 
 | `IS_SETTINGS_ON` | Key fields | Who pays | Where the key lives |
 |---|---|---|---|
@@ -30,8 +30,9 @@ With the list empty, nobody sees diagnostics. There is no query-parameter
 override; the local dev and preview servers answer `/debug` with true instead.
 
 The second mode uses the Worker proxy in `src/worker/`. The browser calls
-`/api/llm` and `/api/search`; the Worker adds the key and forwards to the
-provider. The Adzuna and Jooble feeds use the same pattern in every hosted mode:
+`/api/llm`; the Worker adds the key and forwards to the provider. Web-search
+discovery and the owner search proxy were removed, so the Worker no longer
+exposes `/api/search`. The Adzuna and Jooble feeds use the same pattern in every hosted mode:
 `GET /api/geo` returns the coarse Cloudflare `CF-IPCountry` value (or `null`)
 with `no-store`/`noindex` for first-run market selection; it is not logged or
 sent to analytics. `GET /api/adzuna?country=<cc>&page=<n>` validates country/page and calls the
@@ -152,10 +153,9 @@ to Worker secrets.
 ### 2. Worker secrets
 
 The deploy workflow syncs them from GitHub when `IS_SETTINGS_ON=false`:
-`OPENCODE_API_KEY` becomes `OWNER_LLM_KEY`, `SERPER_API_KEY` becomes
-`OWNER_SEARCH_KEY`, and the `LLM_MODEL` variable becomes `OWNER_LLM_MODEL`.
-Providers come from `OWNER_LLM_PROVIDER` / `OWNER_SEARCH_PROVIDER` repository
-variables. `OWNER_SEARCH_CX` is not synced; set it by hand for Google.
+`OPENCODE_API_KEY` becomes `OWNER_LLM_KEY` and the `LLM_MODEL` variable becomes
+`OWNER_LLM_MODEL`. The provider comes from the `OWNER_LLM_PROVIDER` repository
+variable.
 
 To set them by hand instead:
 
@@ -163,9 +163,6 @@ To set them by hand instead:
 npx wrangler secret put OWNER_LLM_PROVIDER   # anthropic | openai | deepseek | opencode
 npx wrangler secret put OWNER_LLM_MODEL      # e.g. deepseek-chat
 npx wrangler secret put OWNER_LLM_KEY
-npx wrangler secret put OWNER_SEARCH_PROVIDER # serper | google
-npx wrangler secret put OWNER_SEARCH_KEY
-npx wrangler secret put OWNER_SEARCH_CX       # only for google
 ```
 
 They are stored by Cloudflare, not in the repository and not in the bundle.
@@ -173,18 +170,17 @@ They are stored by Cloudflare, not in the repository and not in the bundle.
 ### 3. Deploy
 
 Push a `v*` tag. The deploy workflow builds with the flag, bundles the Worker,
-and uploads the assets. `wrangler.jsonc` sends `/api/llm` and `/api/search` to
-the Worker and everything else to `dist/web`.
+and uploads the assets. `wrangler.jsonc` sends `/api/llm` to the Worker and everything else to `dist/web`.
 
 ## Security
 
 **The proxy is a public endpoint.** Anyone who can load the site can call it and
 spend the owner's key. Three layers apply:
 
-- **Daily limit per address.** A Durable Object counts owner-funded model and
-  search calls (`OWNER_LLM_DAILY`, default 1000; `OWNER_SEARCH_DAILY`, default
-  1500), Adzuna proxy calls (`OWNER_ADZUNA_DAILY`, default 300) and Jooble
-  proxy calls (`OWNER_JOOBLE_DAILY`, default 100). At the limit it answers 429
+- **Daily limit per address.** A Durable Object counts owner-funded model
+  calls (`OWNER_LLM_DAILY`, default 1000), Adzuna proxy calls
+  (`OWNER_ADZUNA_DAILY`, default 300) and Jooble proxy calls
+  (`OWNER_JOOBLE_DAILY`, default 100). At the limit it answers 429
   with `Retry-After`; the page can continue with the user's own key where
   available. Set a value to `0` to disable its limit.
 - **Cloudflare Access or a WAF rate rule** for burst and abuse protection.

@@ -48,7 +48,7 @@ Useful flags (defaults in parentheses):
 Environment: a configured LLM (`OPENCODE_API_KEY` / `ANTHROPIC_API_KEY` /
 `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` plus `LLM_MODEL`), `INDEX_PUBLIC_KEY`
 (signature verification; recommended), and optional source keys
-(`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_KEY`, `SERPER_API_KEY`). Local runs
+(`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_KEY`). Local runs
 load `.env`, like the rest of the CLI. Missing source keys skip that source with
 a warning; missing model configuration fails validation.
 
@@ -59,16 +59,17 @@ any market fails.
 
 ## GitHub Actions
 
-`.github/workflows/validate-market.yml` is manual (`workflow_dispatch`) because
-it spends real model/source quota:
+`.github/workflows/validate-market.yml` runs weekly (Sunday 06:17 UTC, after
+the weekly company-index build) and on manual dispatch, because it spends real
+model/source quota:
 
 - a setup job resolves the matrix from `templates/market.*.yaml`, or takes one
   market code from the optional `market` input;
 - one validation job per country, with `fail-fast: false`, per-market
   concurrency and a 45-minute timeout;
-- per-step secrets: `OPENCODE_API_KEY`, `SERPER_API_KEY`, `ADZUNA_APP_ID`,
+- per-step secrets: `OPENCODE_API_KEY`, `ADZUNA_APP_ID`,
   `ADZUNA_APP_KEY`, `JOOBLE_KEY` and variables `LLM_MODEL` / `INDEX_PUBLIC_KEY`;
 - the report JSON is printed even when validation fails.
 
-Run it from **Actions → validate-market → Run workflow**, optionally entering a
-market code.
+Scheduled runs validate every country template. Run it manually from
+**Actions → validate-market → Run workflow**, optionally entering a market code.

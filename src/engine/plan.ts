@@ -31,7 +31,6 @@ export interface RunPlan {
     payPolicy: string;
   };
   sources: string[];
-  discovery: { queries: string[] };
 }
 
 export interface Capabilities {
@@ -48,8 +47,7 @@ Return ONLY JSON:
  "segments": ["tech"],
  "tracks": [{"key":"lower_snake","label":"...","weight":1,"brief":"...","title_include":["..."],"title_exclude":["..."],"level_tokens":["..."],"domain_tokens":["..."],"function_tokens":["..."]}],
  "filters": {"locationPolicy":"...","seniorityPolicy":"...","payPolicy":"..."},
- "sources": ["<copy the provided list>"],
- "discovery": {"queries":["..."]}
+ "sources": ["<copy the provided list>"]
 }
 
 Rules:
@@ -68,9 +66,8 @@ Rules:
 7. function_tokens: the words that prove a title belongs to this function at all (engineering, technology, software, development, r&d) in the market's languages. At least one track must have function_tokens and an empty domain_tokens list, so generic engineering leadership survives without admitting a senior title from another function such as finance, marketing or HR.
 8. filters describe the policy in one sentence each; they do not execute anything yet.
 9. sources: copy the provided list unchanged; do not choose a subset.
-10. discovery.queries: at most 8 web queries that would surface employers' ATS pages.
-11. No company, product or brand names anywhere.
-12. segments: 0-3 ids chosen only from availableSegments, describing the employer industries the candidate's CV targets (for example technology, food, healthcare). Return [] when the profession applies across industries or the CV does not point to a clear industry. Segments are employer industries, never a substitute for the role field.`;
+10. No company, product or brand names anywhere.
+11. segments: 0-3 ids chosen only from availableSegments, describing the employer industries the candidate's CV targets (for example technology, food, healthcare). Return [] when the profession applies across industries or the CV does not point to a clear industry. Segments are employer industries, never a substitute for the role field.`;
 
 function text(value: unknown, cap: number): string {
   return typeof value === "string" ? value.trim().slice(0, cap) : "";
@@ -207,7 +204,6 @@ export function parsePlan(reply: string, capabilities: Capabilities): RunPlan {
   const sources = [...capabilities.sources];
 
   const filters = (parsed.filters ?? {}) as Record<string, unknown>;
-  const discovery = (parsed.discovery ?? {}) as Record<string, unknown>;
   const allowedSegments = capabilities.segments ?? SEGMENT_IDS;
 
   return {
@@ -227,7 +223,6 @@ export function parsePlan(reply: string, capabilities: Capabilities): RunPlan {
       payPolicy: text(filters.payPolicy, 300),
     },
     sources,
-    discovery: { queries: list(discovery.queries, 160, 8) },
   };
 }
 

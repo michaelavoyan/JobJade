@@ -6,20 +6,13 @@ test("a .env file is read without the shell's help", () => {
 # local settings
 export LLM_MODEL="deepseek-chat"
 DEEPSEEK_API_KEY='sk-test'
-SERPER_API_KEY=serper-test
 `);
   expect(result.settings).toEqual({
     provider: "deepseek",
     llmKey: "sk-test",
     model: "deepseek-chat",
-    searchProvider: "serper",
-    searchKey: "serper-test",
   });
-  expect(result.used).toEqual([
-    "DEEPSEEK_API_KEY",
-    "LLM_MODEL",
-    "SERPER_API_KEY",
-  ]);
+  expect(result.used).toEqual(["DEEPSEEK_API_KEY", "LLM_MODEL"]);
   expect(result.warnings).toEqual([]);
 });
 
@@ -30,15 +23,11 @@ test("provider precedence matches the local server", () => {
   expect(result.warnings.join(" ")).toMatch(/OPENAI_API_KEY ignored/);
 });
 
-test("Google needs both halves, and Serper wins when both are present", () => {
-  const onlyKey = parseEnv("GOOGLE_API_KEY=g\n");
-  expect(onlyKey.settings.searchProvider).toBeUndefined();
-  expect(onlyKey.warnings.join(" ")).toMatch(/GOOGLE_CSE_ID/);
-
-  const both = parseEnv("GOOGLE_API_KEY=g\nGOOGLE_CSE_ID=c\nSERPER_API_KEY=s\n");
-  expect(both.settings.searchProvider).toBe("serper");
-  expect(both.settings.searchKey).toBe("s");
-  expect(both.warnings.join(" ")).toMatch(/GOOGLE_API_KEY ignored/);
+test("search keys are no longer imported by the site", () => {
+  const result = parseEnv("GOOGLE_API_KEY=g\nGOOGLE_CSE_ID=c\nSERPER_API_KEY=s\n");
+  expect(result.settings).toEqual({});
+  expect(result.warnings.join(" ")).toMatch(/GOOGLE_API_KEY is not used by the site/);
+  expect(result.warnings.join(" ")).toMatch(/SERPER_API_KEY is not used by the site/);
 });
 
 test("unknown keys are named, not imported", () => {

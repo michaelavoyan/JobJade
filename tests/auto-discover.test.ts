@@ -3,17 +3,39 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { discoverBeforeRun } from "../src/engine/auto-discover.ts";
-import { loadMarket } from "../src/engine/config.ts";
-import { buildQueries, marketCities } from "../src/engine/discovery.ts";
-import { listBoards, open, upsertBoards } from "../src/storage/db.ts";
-import { configDir, setConfigDir, templatesDir } from "../src/engine/util.ts";
-import { savePlan } from "../src/engine/plan.ts";
+import { runScan, runCollect } from "../src/engine/pipeline.ts";
+import { defaultOptions } from "../src/engine/run/types.ts";
+import { open, listBoards } from "../src/storage/db.ts";
+import { configDir, setConfigDir } from "../src/engine/util.ts";
 
-/** A config directory with a profile and a legacy track the matcher can read. */
-function configDirWithProfile(prefix: string, marketFile = "market.il.yaml"): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  writeFileSync(join(dir, "market.yaml"), readFileSync(join(templatesDir(), marketFile), "utf8"));
+function quietConfigDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-no-auto-search-"));
+  writeFileSync(
+    join(dir, "market.yaml"),
+    [
+      "country: IL",
+      "currency: ILS",
+      "comp_period: month",
+      "country_names: [Israel]",
+      "currency_markers: { ILS: ['₪'] }",
+      "sources:",
+      "  comeet: { enabled: false }",
+      "  greenhouse: { enabled: false }",
+      "  lever: { enabled: false }",
+      "  ashby: { enabled: false }",
+      "  remoteok: { enabled: false }",
+      "  workable: { enabled: false }",
+      "  hibob: { enabled: false }",
+      "  smartrecruiters: { enabled: false }",
+      "  workday: { enabled: false }",
+      "  jooble: { enabled: false }",
+      "  adzuna: { enabled: false }",
+      "clearance_patterns: []",
+      "exclude_title_patterns: []",
+      "city_aliases: {\"Tel Aviv\": \"Tel Aviv\"}",
+      "remote_deny_regions: []",
+    ].join("\n"),
+  );
   writeFileSync(
     join(dir, "profile.yaml"),
     [
@@ -26,154 +48,59 @@ function configDirWithProfile(prefix: string, marketFile = "market.il.yaml"): st
   );
   writeFileSync(
     join(dir, "tracks.yaml"),
-    [
-      "tracks:",
-      "  b:",
-      "    field: it",
-      "    label: Senior EM",
-      "    title_include: [engineering manager]",
-    ].join("\n"),
+    "tracks:\n  b:\n    field: it\n    label: Senior EM\n    title_include: [engineering manager]\n",
   );
   return dir;
 }
 
-async function withSearch<T>(
-  dir: string,
-  handler: (url: string) => unknown,
-  fn: () => Promise<T>,
-): Promise<T> {
+test("no run performs automatic search discovery even when Google keys exist", async () => {
+  const dir = quietConfigDir();
   const before = configDir();
-  const key = process.env.SERPER_API_KEY;
+  const saved = {
+    google: process.env.GOOGLE_API_KEY,
+    cx: process.env.GOOGLE_CSE_ID,
+    brave: process.env.BRAVE_API_KEY,
+    serper: process.env.SERPER_API_KEY,
+  };
   const realFetch = globalThis.fetch;
-  process.env.SERPER_API_KEY = "test-key";
-  setConfigDir(dir);
+  const calls: string[] = [];
+  process.env.GOOGLE_API_KEY = "test-google";
+  process.env.GOOGLE_CSE_ID = "test-cx";
+  delete process.env.BRAVE_API_KEY;
+  process.env.SERPER_API_KEY = "legacy-serper";
   globalThis.fetch = (async (input: unknown) => {
-    const url = String(input);
-    const body = url.includes("google.serper.dev")
-      ? handler(url)
-      : { jobs: [{ title: "Engineering Manager" }, { title: "Sales Rep" }] };
-    return new Response(JSON.stringify(body), {
+    calls.push(String(input));
+    return new Response(JSON.stringify({}), {
       status: 200,
       headers: { "content-type": "application/json" },
     });
   }) as typeof fetch;
+  setConfigDir(dir);
   try {
-    return await fn();
+    const db = open(":memory:");
+    const scan = await runScan(db, {
+      options: { ...defaultOptions("scan"), companyList: false },
+    });
+    assert.equal(scan.added, 0);
+    const collect = await runCollect(db, {
+      options: { ...defaultOptions("search"), companyList: false },
+      collect: async () => ({ jobs: [], errors: [], perSource: {} }),
+    });
+    assert.equal(collect.fetched, 0);
+    assert.deepEqual(listBoards(db), []);
+    assert.deepEqual(calls, [], "no search provider is called by scan or collect");
   } finally {
     globalThis.fetch = realFetch;
     setConfigDir(before);
     rmSync(dir, { recursive: true, force: true });
-    if (key === undefined) delete process.env.SERPER_API_KEY;
-    else process.env.SERPER_API_KEY = key;
-  }
-}
-
-test("without a search key there is no discovery", async () => {
-  const dir = configDirWithProfile("jobjade-auto-none-");
-  const before = configDir();
-  setConfigDir(dir);
-  try {
-    const db = open(":memory:");
-    assert.equal(await discoverBeforeRun(db, loadMarket()), null);
-  } finally {
-    setConfigDir(before);
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("US discovery uses the public company seed, not the search sweep", async () => {
-  const dir = configDirWithProfile("jobjade-auto-us-", "market.us.yaml");
-  let searches = 0;
-  await withSearch(dir, () => {
-    searches++;
-    return { organic: [] };
-  }, async () => {
-    const db = open(":memory:");
-    assert.equal(await discoverBeforeRun(db, loadMarket()), null);
-  });
-  assert.equal(searches, 0, "a US scan never spends search quota");
-});
-
-test("every run searches, whatever the directory holds", async () => {
-  const dir = configDirWithProfile("jobjade-auto-big-");
-  await withSearch(dir, () => ({ organic: [{ link: "https://boards.greenhouse.io/newco" }] }), async () => {
-    const db = open(":memory:");
-    // A directory of twelve boards used to silence discovery for a week.
-    upsertBoards(
-      db,
-      Array.from({ length: 12 }, (_, i) => ({
-        ats: "greenhouse",
-        ident: `old${i}`,
-        name: `Old ${i}`,
-      })),
-    );
-
-    let searches = 0;
-    const real = globalThis.fetch;
-    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-      if (String(input).includes("google.serper.dev")) searches++;
-      return real(input as RequestInfo, init);
-    }) as typeof fetch;
-    try {
-      const result = await discoverBeforeRun(db, loadMarket());
-      assert.deepEqual(result, { added: 1, matchedRoles: 1 });
-      assert.equal(listBoards(db, false).length, 13);
-      assert.equal(
-        searches,
-        buildQueries(loadMarket(), marketCities(loadMarket())).length,
-        "the full market is searched",
-      );
-    } finally {
-      globalThis.fetch = real;
+    for (const [key, value] of [
+      ["GOOGLE_API_KEY", saved.google],
+      ["GOOGLE_CSE_ID", saved.cx],
+      ["BRAVE_API_KEY", saved.brave],
+      ["SERPER_API_KEY", saved.serper],
+    ] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
     }
-  });
-});
-
-test("a plan adds queries, it does not replace the market sweep", async () => {
-  const dir = configDirWithProfile("jobjade-auto-plan-");
-  await withSearch(dir, () => ({ organic: [] }), async () => {
-    savePlan({
-      version: 1,
-      createdAt: "2026-12-11T00:00:00.000Z",
-      field: { id: "it", label: "Hi-Tech", context: "", excludeTitles: [] },
-      tracks: [],
-      segments: [],
-      filters: { locationPolicy: "", seniorityPolicy: "", payPolicy: "" },
-      sources: ["greenhouse"],
-      discovery: { queries: ["acme careers"] },
-    });
-    const db = open(":memory:");
-
-    let searches = 0;
-    const real = globalThis.fetch;
-    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-      if (String(input).includes("google.serper.dev")) searches++;
-      return real(input as RequestInfo, init);
-    }) as typeof fetch;
-    try {
-      await discoverBeforeRun(db, loadMarket());
-      assert.equal(
-        searches,
-        buildQueries(loadMarket(), marketCities(loadMarket())).length + 1,
-        "the sweep and the plan's own query are both spent",
-      );
-    } finally {
-      globalThis.fetch = real;
-    }
-  });
-});
-
-test("the same company is not added twice, and the search still runs", async () => {
-  const dir = configDirWithProfile("jobjade-auto-repeat-");
-  await withSearch(dir, () => ({ organic: [{ link: "https://boards.greenhouse.io/acme" }] }), async () => {
-    const db = open(":memory:");
-    const market = loadMarket();
-
-    const first = await discoverBeforeRun(db, market);
-    assert.deepEqual(first, { added: 1, matchedRoles: 1 });
-
-    const second = await discoverBeforeRun(db, market);
-    assert.deepEqual(second, { added: 0, matchedRoles: 1 }, "it searched again and added nothing new");
-    assert.equal(listBoards(db, false).length, 1);
-  });
+  }
 });

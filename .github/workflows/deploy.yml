@@ -72,8 +72,6 @@ jobs:
           OWNER_LLM_PROVIDER: ${{ vars.OWNER_LLM_PROVIDER }}
           OWNER_LLM_MODEL: ${{ vars.LLM_MODEL }}
           OWNER_LLM_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OWNER_SEARCH_PROVIDER: ${{ vars.OWNER_SEARCH_PROVIDER }}
-          OWNER_SEARCH_KEY: ${{ secrets.SERPER_API_KEY }}
           WRANGLER_SEND_METRICS: "false"
         run: |
           if [ "$IS_SETTINGS_ON" != "false" ]; then
@@ -94,8 +92,6 @@ jobs:
           sync OWNER_LLM_PROVIDER "$OWNER_LLM_PROVIDER"
           sync OWNER_LLM_MODEL "$OWNER_LLM_MODEL"
           sync OWNER_LLM_KEY "$OWNER_LLM_KEY"
-          sync OWNER_SEARCH_PROVIDER "$OWNER_SEARCH_PROVIDER"
-          sync OWNER_SEARCH_KEY "$OWNER_SEARCH_KEY"
 
       - name: Sync Adzuna keys to the Worker
         env:

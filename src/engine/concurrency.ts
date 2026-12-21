@@ -3,7 +3,7 @@ import { numEnv } from "./util.ts";
 /**
  * One queue for every outbound call, with a limit per destination.
  *
- * A single number cannot serve a search provider, six ATS hosts and a model:
+ * A single number cannot serve six ATS hosts, a model and directory probes:
  * the search API accepts more parallel calls than Workday, and one slow host
  * must not consume the slots the others could use. Each task therefore carries
  * a key (`search`, `llm`, `ats:<host>`), and each key has its own limit.

@@ -6,7 +6,7 @@ authority; this page is for reading.
 
 On the site, the first search imports the signed weekly index when available
 and otherwise runs a separate **SCAN** action; `FIND JOBS` disables directory
-growth and discovery, so a search itself never scans.
+growth, so a search itself never scans. Web-search discovery was removed.
 
 ```text
 RUN(db):
@@ -58,16 +58,6 @@ RUN(db):
 
   ── 4. COLLECT ───────────────────────────────────────────
   COLLECT():
-
-      # 4a. search-driven discovery (skipped after an explicit scan)
-      if a search provider is configured and SKIP_DISCOVERY != 1:
-          queries = every city × ATS domain      # the full sweep, every run
-                    + plan.discovery.queries     # the model's extra targets
-          urls = SCHEDULED(queries, key = "search")  # starts at 4, adapts to 429s
-          candidates = unique(parseAtsUrl(urls))
-          for each candidate in SCHEDULED(key = "ats:<host>"):
-              probe the board; keep it if it has open roles in the chosen bands
-          store new boards
 
       revive boards that were disabled but still hold postings
       boards = every enabled board whose segments overlap plan.segments,
@@ -134,7 +124,7 @@ RUN(db):
 Knobs: `SEARCH_CONCURRENCY` (1–8), `ATS_CONCURRENCY` (per host, 1–6),
 `WORKDAY_CONCURRENCY` (per tenant, 1–3), `COMPANY_CONCURRENCY`, `LLM_CONCURRENCY`
 (start only; there is no key ceiling), `GLOBAL_CONCURRENCY` (0 or unset = no fuse), `COMPANY_LIST`,
-`COMPANY_LIST_TTL_DAYS`, `SKIP_COMPANY_LIST`, `SKIP_DISCOVERY`, `DISCOVER_ON_RUN`, `BATCH_SIZE`,
+`COMPANY_LIST_TTL_DAYS`, `SKIP_COMPANY_LIST`, `DISCOVER_ON_RUN`, `BATCH_SIZE`,
 `SCORE_SAMPLES`, `MIN_SCORE`, `REPLAN`. The early search runs `follow`:
 collect existing boards while the plan is prepared, then sweep + collector +
 scorer concurrently; only new postings are scored.

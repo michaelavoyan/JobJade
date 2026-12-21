@@ -30,7 +30,6 @@ import {
   loadProfile,
   loadTracks,
 } from "./engine/config.ts";
-import { fieldsTitleMatcher } from "./engine/filter/title.ts";
 import { loadPlan, plannedProfile, planRun, savePlan } from "./engine/plan.ts";
 import { backupNow, listBackups } from "./storage/backup.ts";
 import { defaultOptions } from "./engine/run/types.ts";
@@ -43,15 +42,7 @@ import { executePlan } from "./engine/agent/execute.ts";
 import { planDay } from "./engine/agent/plan.ts";
 import { agentState } from "./engine/agent/state.ts";
 import { availableMarkets, initConfig } from "./engine/setup.ts";
-import {
-  boardToCompany,
-  discoverCompanies,
-  discoveryDetail,
-  discoveryFailure,
-  marketCities,
-  parseBands,
-  searchConfigured,
-} from "./engine/discovery.ts";
+import { boardToCompany } from "./engine/discovery.ts";
 import { collect, enabledSourceNames, SOURCES } from "./engine/ingest/index.ts";
 import { apiUrl, getJson } from "./engine/ingest/types.ts";
 import { basename, join, resolve } from "node:path";
@@ -88,7 +79,6 @@ const HELP = `JobJade — personal job-search agent
   npm run profile -- <cv>          build your profile from a CV (pdf, docx, md)
                                    add --dry to preview, --force to overwrite
   npm run discover -- <url>        add one company from its careers page
-  npm run discover-web             find companies via search, filtered by size
                                    --bands "1-20,21-100" [--max 200]
   npm run sources                  health-check every enabled source
   npm run collect                  fetch, clean, dedupe, store
@@ -140,76 +130,6 @@ async function main(): Promise<void> {
       log(HELP);
       return;
 
-    case "discover-web": {
-      const bandsArg = args[args.indexOf("--bands") + 1];
-      if (!args.includes("--bands") || !bandsArg) {
-        fail('usage: npm run discover-web -- --bands "1-20,21-100" [--max 200]');
-      }
-      if (!searchConfigured()) {
-        fail(
-          "web discovery needs a search provider: set SERPER_API_KEY (free, no card), " +
-            "BRAVE_API_KEY, or GOOGLE_API_KEY + GOOGLE_CSE_ID in .env",
-        );
-      }
-      const bands = parseBands(bandsArg);
-      const maxIndex = args.indexOf("--max");
-      const maxBoards = maxIndex >= 0 ? Number(args[maxIndex + 1]) : undefined;
-
-      const market = loadMarket();
-      const cities = marketCities(market);
-
-      log(`searching ${cities.length} cities across 4 ATS platforms…`);
-
-      // Accept a board for the roles it has in the profile's field. Without a
-      // profile — a fresh install seeding the directory — every role counts.
-      let titles: ((title: string) => boolean) | undefined;
-      try {
-        const profile = loadProfile();
-        titles = fieldsTitleMatcher(fieldsForProfile(profile), loadTracks(), market);
-      } catch {
-        titles = undefined;
-      }
-
-      const result = await discoverCompanies({ market, cities, bands, maxBoards, titles });
-
-      for (const board of result.boards) {
-        const roles = board.matchedRoles ?? board.openRoles;
-        log(`  ${String(roles).padStart(4)} roles  ${board.ats.padEnd(10)} ${board.name}`);
-      }
-      for (const error of result.errors.slice(0, 5)) warn(error);
-
-      const db = open();
-      const before = listBoards(db).length;
-      const stored = upsertBoards(
-        db,
-        result.boards.map((board) => ({
-          ats: board.ats,
-          ident: board.slug ?? board.uid!,
-          token: board.token,
-          name: board.name,
-          openRoles: board.openRoles,
-        })),
-      );
-
-      log(
-        `\n${result.stats.urls} URLs · ${result.stats.candidates} candidates · ` +
-          `${result.stats.verified} verified · ${result.stats.inBands} in bands`,
-      );
-      const added = listBoards(db).length - before;
-      log(`${stored} boards remembered (${listBoards(db).length} in the directory)`);
-      log(`${result.stats.inBands} board(s) have roles in your field`);
-      log(
-        `report: ${writeRunReport(db, "discover-web", {
-          ...result.stats,
-          ...discoveryDetail(result, stored, added),
-        })}`,
-      );
-
-      const failure = discoveryFailure(result.errors);
-      if (failure) fail(failure);
-      return;
-    }
-
     case "boards": {
       const db = open();
       if (args[0] === "prune") {
@@ -238,7 +158,7 @@ async function main(): Promise<void> {
       }
       const boards = listBoards(db, false);
       if (!boards.length) {
-        log("the directory is empty. Run: npm run discover-web -- --bands \"1-20\"");
+        log("the directory is empty. Refresh the company list from Settings.");
         return;
       }
       for (const b of boards) {
@@ -474,7 +394,6 @@ async function main(): Promise<void> {
         const options = withEnvTuning({
           ...defaultOptions("search"),
           companyList: !process.argv.includes("--no-company-list"),
-          discover: !process.argv.includes("--no-discover"),
         });
         const summary = await runAll(db, { options });
         log(`report: ${writeRunReport(db, "run", { ...summary })}`);
@@ -571,7 +490,7 @@ async function main(): Promise<void> {
       }
       if (!fresh.length) {
         log("nothing new. The keyless path finds roughly one board per fifteen companies;");
-        log("a search key finds them by query instead.");
+        log("add a careers URL with npm run discover -- <url>, or refresh the company list from Settings.");
       }
       return;
     }

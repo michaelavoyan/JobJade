@@ -8,9 +8,9 @@
  * local runs keep their sweep cursor and segment labels between runs).
  *
  * Required: INDEX_SIGNING_KEY (Ed25519 private key, PEM).
- * Optional: SERPER_API_KEY for the Israeli market sweep; OPENCODE_API_KEY and
- * LLM_MODEL for segment classification. Without a model, new boards stay
- * unclassified and are kept in the directory without a segment filter.
+ * Optional: OPENCODE_API_KEY and LLM_MODEL for segment classification.
+ * Without a model, new boards stay unclassified and are kept in the directory
+ * without a segment filter.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
