@@ -137,6 +137,7 @@ test("a plan adds queries, it does not replace the market sweep", async () => {
       createdAt: "2026-12-11T00:00:00.000Z",
       field: { id: "it", label: "Hi-Tech", context: "", excludeTitles: [] },
       tracks: [],
+      segments: [],
       filters: { locationPolicy: "", seniorityPolicy: "", payPolicy: "" },
       sources: ["greenhouse"],
       discovery: { queries: ["acme careers"] },

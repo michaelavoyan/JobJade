@@ -237,6 +237,7 @@ try {
         title_exclude: ["junior"],
       },
     ],
+    segments: ["tech"],
     filters: { locationPolicy: "Israel", seniorityPolicy: "none", payPolicy: "none" },
     sources: ["greenhouse", "lever", "ashby", "comeet", "remoteok", "workable"],
     discovery: { queries: [] },

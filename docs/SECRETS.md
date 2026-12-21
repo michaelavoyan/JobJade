@@ -5,7 +5,8 @@ How credentials are stored, injected, rotated, and kept away from forks.
 The short version: **a secret exists only when a workflow consumes it.**
 `integration` reads the provider keys, `deploy` reads the Cloudflare token and
 syncs owner keys and Sentry DSNs to the Worker, and `company-index` reads the
-signing key and Cloudflare credentials.
+signing key, Cloudflare credentials, `OPENCODE_API_KEY`/`LLM_MODEL` for segment
+classification, and the optional `SERPER_API_KEY`.
 
 ---
 
@@ -30,7 +31,7 @@ signing key and Cloudflare credentials.
 
 | Name | Purpose | Where it runs today | Repository secret? |
 |---|---|---|---|
-| `OPENCODE_API_KEY` | model scoring | local `.env`, `integration` workflow | **yes** |
+| `OPENCODE_API_KEY` | model scoring and weekly board segment classification | local `.env`, `integration`, `company-index` workflows | **yes** |
 | `ANTHROPIC_API_KEY` | alternative provider | local `.env` | no |
 | `OPENAI_API_KEY` | alternative provider | local `.env` | no |
 | `DEEPSEEK_API_KEY` | alternative provider | local `.env` | no |
@@ -48,7 +49,7 @@ signing key and Cloudflare credentials.
 | `JOOBLE_KEY` | Jooble US keyword feed via `/api/jooble` proxy | `deploy` -> Worker secret | **yes** (when Jooble is enabled) |
 | `DEBUG_IPS` | addresses allowed to see diagnostics | Worker secret | Cloudflare |
 | `DEBUG_UI` | whether diagnostics exist at all | Worker variable, `wrangler.jsonc` | no |
-| `INDEX_SIGNING_KEY` | signs the daily company index | `company-index` workflow | **yes** |
+| `INDEX_SIGNING_KEY` | signs the weekly company index | `company-index` workflow | **yes** |
 | `SENTRY_DSN`, `SENTRY_DSN_US` | public client DSNs for error reporting (default/EU and US market) | build, Worker secrets | no (repository variables; public client keys) |
 | `APP_VERSION` | release string for `/api/health` | Worker secret, synced from `package.json` | no (derived) |
 | `GITHUB_TOKEN` | publish a release | `release` workflow | built in, not stored |
@@ -78,7 +79,8 @@ to read them.
   one-time tip page, the analytics flags enable free cookieless Cloudflare
   analytics, and the Sentry DSNs route sanitized errors by market — see
   [`ANALYTICS.md`](./ANALYTICS.md))
-- Workflows reading them: **`integration`** (provider keys, manual) and
+- Workflows reading them: **`company-index`** (signing/R2 state, optional model
+  and search keys, weekly/manual), **`integration`** (provider keys, manual) and
   **`deploy`** (Cloudflare token and the owner-key sync, tags/manual)
 - CI needs none: the suite is offline
 - Release needs none: `GITHUB_TOKEN` is provided per job

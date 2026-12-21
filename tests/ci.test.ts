@@ -161,7 +161,15 @@ test("the company-index workflow runs one matrix job per market and never writes
   assert.doesNotMatch(text, /pull_request/, "a fork cannot reach the keys");
   assert.match(text, /secrets\.INDEX_SIGNING_KEY/);
   assert.match(text, /secrets\.SERPER_API_KEY/);
+  assert.match(text, /secrets\.OPENCODE_API_KEY/, "segment classification uses the model key");
+  assert.match(text, /vars\.LLM_MODEL/);
   assert.match(text, /vars\.INDEX_PUBLIC_KEY/, "build verifies the configured public key");
+  assert.equal(wf.on.schedule[0].cron, "17 4 * * 0", "the index refresh is weekly");
+  assert.match(text, /aggregation\/\$\{\{ matrix\.slug \}\}\/state\.sqlite/);
+  assert.match(text, /AGGREGATION_STATE":"out\/aggregation\/state\.sqlite"/);
+  assert.match(text, /Download aggregation state/);
+  assert.match(text, /r2 object get/);
+  assert.match(text, /Restored aggregation state/);
   assert.match(text, /secrets\.CLOUDFLARE_API_TOKEN/);
   assert.match(text, /Check signing key/);
   assert.match(text, /ready=false/, "missing key skips the build with a warning");

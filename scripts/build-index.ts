@@ -2,25 +2,20 @@
  * Builds the shared company index and signs it.
  *
  * Run by the `company-index` workflow once per market (one matrix job per
- * country), or locally for all markets. It uses a throwaway config directory
- * and database, so nothing personal and nothing from a contributor's machine
- * can end up in the index.
+ * country), or locally for all markets. The build uses a throwaway runtime
+ * config/database, while its normalized aggregation catalog lives in
+ * AGGREGATION_STATE (a SQLite file; default out/aggregation/state.sqlite so
+ * local runs keep their sweep cursor and segment labels between runs).
  *
  * Required: INDEX_SIGNING_KEY (Ed25519 private key, PEM).
- * Optional: SERPER_API_KEY for the Israeli market sweep; US discovery uses the
- * public Wikipedia technology-company categories and needs no search key.
+ * Optional: SERPER_API_KEY for the Israeli market sweep; OPENCODE_API_KEY and
+ * LLM_MODEL for segment classification. Without a model, new boards stay
+ * unclassified and are kept in the directory without a segment filter.
  */
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { open, listBoards } from "../src/storage/db.ts";
-import { runScan } from "../src/engine/pipeline.ts";
-import { defaultOptions } from "../src/engine/run/types.ts";
-import { setConfigDir } from "../src/engine/util.ts";
-import { canonicalIndex, INDEX_VERSION, type CompanyIndex } from "../src/index/schema.ts";
-import { publicKeyFrom, signIndex } from "../src/index/sign.ts";
-import { verifyIndex } from "../src/index/verify.ts";
+import { buildMarketIndex } from "../src/engine/aggregation/build.ts";
 
 export const MARKETS = [
   { code: "IL", file: "market.il.yaml" },
@@ -54,61 +49,26 @@ export function selectedMarkets(
 async function main(): Promise<void> {
   const privateKey = process.env.INDEX_SIGNING_KEY ?? "";
   if (!privateKey) throw new Error("INDEX_SIGNING_KEY is required");
+  const statePath = resolve(
+    process.env.AGGREGATION_STATE ?? "out/aggregation/state.sqlite",
+  );
+  mkdirSync(resolve("dist"), { recursive: true });
 
   for (const market of selectedMarkets()) {
-    const dir = mkdtempSync(join(tmpdir(), `jobjade-index-${market.code.toLowerCase()}-`));
-    mkdirSync(join(dir, "out"), { recursive: true });
-    cpSync("templates/profile.yaml", join(dir, "profile.yaml"));
-    cpSync(join("templates", market.file), join(dir, "market.yaml"));
-    setConfigDir(dir);
-    const db = open();
-    try {
-      let result: Awaited<ReturnType<typeof runScan>>;
-      try {
-        result = await runScan(db, {
-          options: {
-            ...defaultOptions("scan"),
-            // US discovery uses the public company categories; IL may supplement
-            // its directory with the optional search sweep when a key is present.
-            discover: market.code === "IL" && Boolean(process.env.SERPER_API_KEY),
-          },
-        });
-      } catch (error) {
-        throw new Error(`${market.code} scan failed: ${(error as Error).message}`);
-      }
-      console.log(`${market.code} scan: +${result.added} board(s) in ${result.seconds}s`);
-
-      const boards = listBoards(db, false).map((board) => ({
-        ats: board.ats,
-        ident: board.ident,
-        name: board.name,
-        ...(board.openRoles && board.openRoles > 0 ? { roles: board.openRoles } : {}),
-      }));
-      const index: CompanyIndex = {
-        version: INDEX_VERSION,
-        builtAt: new Date().toISOString(),
-        market: market.code,
-        boards,
-      };
-      if (!boards.length) {
-        throw new Error(`${market.code} index has no boards; refusing to publish an empty index`);
-      }
-      const payload = canonicalIndex(index);
-      const signature = signIndex(index, privateKey);
-      const publicKey = publicKeyFrom(privateKey);
-      if (process.env.INDEX_PUBLIC_KEY && process.env.INDEX_PUBLIC_KEY !== publicKey) {
-        throw new Error("INDEX_PUBLIC_KEY does not match INDEX_SIGNING_KEY");
-      }
-      // Self-verify with the same code the browser uses before publishing.
-      await verifyIndex(payload, signature, publicKey, { market: market.code });
-      const target = `dist/index-${market.code.toLowerCase()}.json`;
-      writeFileSync(target, `${JSON.stringify({ payload, signature })}\n`);
-      console.log(`index ${market.code}: ${boards.length} board(s), signed → ${target}`);
-      if (market.code === "IL") console.log(`public key: ${publicKey}`);
-    } finally {
-      db.close();
-      rmSync(dir, { recursive: true, force: true });
-    }
+    const result = await buildMarketIndex({
+      market,
+      privateKey,
+      ...(process.env.INDEX_PUBLIC_KEY
+        ? { configuredPublicKey: process.env.INDEX_PUBLIC_KEY }
+        : {}),
+      statePath,
+    });
+    const target = `dist/index-${market.code.toLowerCase()}.json`;
+    writeFileSync(target, `${JSON.stringify({ payload: result.payload, signature: result.signature })}\n`);
+    console.log(
+      `index ${market.code}: ${result.boards} board(s), ${result.classified} classified, signed → ${target}`,
+    );
+    if (market.code === "IL") console.log(`public key: ${result.publicKey}`);
   }
 }
 

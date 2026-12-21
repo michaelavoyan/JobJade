@@ -144,6 +144,7 @@ CREATE TABLE IF NOT EXISTS boards (
   verified_at TEXT,
   misses      INTEGER NOT NULL DEFAULT 0,
   enabled     INTEGER NOT NULL DEFAULT 1,
+  segments    TEXT NOT NULL DEFAULT '[]',
   PRIMARY KEY (ats, ident)
 );
 
@@ -206,6 +207,10 @@ function migrate(db: Db): void {
   const shadowColumns = db.prepare("PRAGMA table_info(shadow_scores)").all() as Row[];
   if (!shadowColumns.some((c) => String(c.name) === "version")) {
     db.exec("ALTER TABLE shadow_scores ADD COLUMN version TEXT");
+  }
+  const boardColumns = db.prepare("PRAGMA table_info(boards)").all() as Row[];
+  if (!boardColumns.some((c) => String(c.name) === "segments")) {
+    db.exec("ALTER TABLE boards ADD COLUMN segments TEXT NOT NULL DEFAULT '[]'");
   }
 }
 
@@ -344,6 +349,7 @@ export interface Board {
   verifiedAt?: string;
   misses: number;
   enabled: boolean;
+  segments: string[];
 }
 
 /**
@@ -353,26 +359,43 @@ export interface Board {
  */
 export function upsertBoards(
   db: Db,
-  boards: { ats: string; ident: string; token?: string; name: string; openRoles?: number }[],
+  boards: {
+    ats: string;
+    ident: string;
+    token?: string;
+    name: string;
+    openRoles?: number;
+    segments?: string[];
+  }[],
 ): number {
   if (!boards.length) return 0;
   const stmt = db.prepare(`
-    INSERT INTO boards (ats, ident, token, name, open_roles, verified_at, misses, enabled)
-    VALUES (?, ?, ?, ?, ?, ?, 0, 1)
+    INSERT INTO boards (ats, ident, token, name, open_roles, verified_at, misses, enabled, segments)
+    VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?)
     ON CONFLICT(ats, ident) DO UPDATE SET
       token = COALESCE(excluded.token, boards.token),
       name = excluded.name,
       open_roles = excluded.open_roles,
       verified_at = excluded.verified_at,
       misses = 0,
-      enabled = 1
+      enabled = 1,
+      segments = CASE WHEN excluded.segments <> '[]' THEN excluded.segments ELSE boards.segments END
   `);
   const at = nowIso();
   let n = 0;
   db.exec("BEGIN");
   try {
     for (const b of boards) {
-      stmt.run(b.ats, b.ident, b.token ?? null, b.name, b.openRoles ?? null, at);
+      const segments = [...new Set((b.segments ?? []).map((s) => s.trim().toLowerCase()).filter(Boolean))].sort();
+      stmt.run(
+        b.ats,
+        b.ident,
+        b.token ?? null,
+        b.name,
+        b.openRoles ?? null,
+        at,
+        JSON.stringify(segments),
+      );
       n++;
     }
     db.exec("COMMIT");
@@ -410,6 +433,7 @@ export function listBoards(db: Db, onlyEnabled = true): Board[] {
     verifiedAt: r.verified_at ? String(r.verified_at) : undefined,
     misses: Number(r.misses),
     enabled: Number(r.enabled) === 1,
+    segments: parseJsonArray(String(r.segments ?? "[]")),
   }));
 }
 

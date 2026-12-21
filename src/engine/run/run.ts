@@ -31,6 +31,7 @@ import {
 } from "../config.ts";
 import { collect, enabledSourceNames, SOURCES } from "../ingest/index.ts";
 import { loadPlan, planInputKey, planRun, savePlan } from "../plan.ts";
+import { boardsForSegments } from "../../shared/segments.ts";
 import { prefilterJobs } from "../filter/prefilter.ts";
 import { jobAllowedInMarket, jobMatchesRegions, selectedRegions } from "../filter/location.ts";
 import { discoverBeforeRun } from "../auto-discover.ts";
@@ -253,8 +254,13 @@ export async function runFollow(
       },
     );
 
-    // 1. The companies already found: results appear before the sweep resumes.
-    const existing = listBoards(db, false);
+    // 1. The companies already found, filtered by the CV plan's segments.
+    // The plan is needed before selecting them, so wait for it first.
+    if (!planSettled) d.events?.stage?.("prepare");
+    await planReady;
+    stopIfCancelled(options.signal);
+    const plan = loadPlan();
+    const existing = boardsForSegments(listBoards(db, false), plan?.segments ?? []);
     if (existing.length) {
       d.events?.stage?.("existing");
       log(
@@ -262,11 +268,6 @@ export async function runFollow(
           "already found",
       );
       await collectBatch(existing);
-    }
-    if (!planSettled) d.events?.stage?.("prepare");
-    await planReady;
-    stopIfCancelled(options.signal);
-    if (existing.length) {
       await scoreNew();
       stopIfCancelled(options.signal);
     }

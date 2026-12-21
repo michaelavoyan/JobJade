@@ -89,6 +89,26 @@ test("every configured regex compiles", () => {
   }
 });
 
+test("markets inherit the full segment taxonomy and can narrow it", () => {
+  const before = configDir();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-market-segments-"));
+  try {
+    copyFileSync(join(templatesDir(), "market.il.yaml"), join(dir, "market.yaml"));
+    setConfigDir(dir);
+    const all = loadMarket().segments ?? [];
+    assert.ok(all.includes("tech") && all.includes("food") && all.length >= 10);
+
+    writeFileSync(
+      join(dir, "market.yaml"),
+      readFileSync(join(dir, "market.yaml"), "utf8") + "\nsegments: [Food, retail, unknown]\n",
+    );
+    assert.deepEqual(loadMarket().segments, ["food", "retail"]);
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("city aliases are unambiguous enough to be safe as substrings", () => {
   for (const file of ["market.il.yaml", "market.us.yaml"]) {
     const aliases = (template(file).city_aliases ?? {}) as Record<string, string>;

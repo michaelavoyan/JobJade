@@ -117,6 +117,7 @@ const samplePlan: RunPlan = {
       field: "it",
     },
   ],
+  segments: [],
   filters: { locationPolicy: "", seniorityPolicy: "", payPolicy: "" },
   sources: ["greenhouse"],
   discovery: { queries: [] },
@@ -169,7 +170,7 @@ function cli(reportDir: string): ValidationCli {
 function indexPayload(): { payload: string; signature: string } {
   return {
     payload: JSON.stringify({
-      version: 1,
+      version: 2,
       builtAt: new Date().toISOString(),
       market: "US",
       boards: [{ ats: "greenhouse", ident: "acme", name: "Acme", roles: 2 }],

@@ -47,6 +47,7 @@ import {
   type RunOptions,
 } from "../run/types.ts";
 import { ISRAEL_HIGH_TECH_DIRECTORY, US_COMPANY_LIST } from "../company-list.ts";
+import { boardsForSegments } from "../../shared/segments.ts";
 import { configureScheduler, scheduler } from "../concurrency.ts";
 import { buildLearning, hasLearning, LEARNING_VERSION, renderLearning } from "../learn.ts";
 import { renderDigest, writeDigest } from "../deliver/digest.ts";
@@ -103,8 +104,11 @@ export async function runCollect(
   reviveProductiveBoards(db);
 
   // The tenant directory is the only source: filled by discovery, never edited
-  // by hand.
-  const companies = listBoards(db).map((board) => boardToCompany(board));
+  // by hand. Boards are narrowed to the CV plan's employer segments when it
+  // names any; unclassified boards stay eligible.
+  const plan = loadPlan();
+  const boards = boardsForSegments(listBoards(db), plan?.segments ?? []);
+  const companies = boards.map((board) => boardToCompany(board));
 
   if (!companies.length) {
     warn("the tenant directory is empty — nothing to collect.");
@@ -113,7 +117,6 @@ export async function runCollect(
 
   // Every adapter the market enables is read; the plan cannot narrow it.
   // Keyword-driven feeds still need the model's own words, not a list here.
-  const plan = loadPlan();
   const keywords = plan ? [plan.field.label, ...plan.tracks.map((track) => track.label)] : [];
   const sources = enabledSources(market).length;
   let done = 0;

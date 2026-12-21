@@ -11,7 +11,7 @@ const pem = privateKey.export({ format: "pem", type: "pkcs8" }).toString();
 const publicKey = publicKeyFrom(pem);
 
 const index: CompanyIndex = {
-  version: 1,
+  version: 2,
   builtAt: "2026-12-14T08:00:00.000Z",
   market: "IL",
   boards: [
@@ -74,6 +74,48 @@ test("a duplicate board is kept once", () => {
 test("the canonical form is stable regardless of order", () => {
   const reversed = { ...index, boards: [...index.boards].reverse() };
   assert.equal(canonicalIndex(reversed), canonicalIndex(index));
+});
+
+test("a signed index carries company ids and segments", async () => {
+  const withSegments: CompanyIndex = {
+    ...index,
+    boards: [
+      {
+        ats: "lever",
+        ident: "acme",
+        name: "Acme",
+        companyId: "il:acme",
+        segments: ["tech", "finance"],
+        roles: 3,
+      },
+    ],
+  };
+  const payload = canonicalIndex(withSegments);
+  const verified = await verifyIndex(payload, signIndex(withSegments, pem), publicKey);
+  assert.deepEqual(verified.boards[0], {
+    ats: "lever",
+    ident: "acme",
+    name: "Acme",
+    companyId: "il:acme",
+    segments: ["finance", "tech"],
+    roles: 3,
+  });
+  assert.equal(
+    canonicalIndex({ ...withSegments, boards: [{ ...withSegments.boards[0], segments: ["finance", "tech", "tech"] }] }),
+    payload,
+    "canonical form sorts and deduplicates segments",
+  );
+});
+
+test("an index naming an unknown segment is refused", () => {
+  assert.throws(
+    () =>
+      parseIndex({
+        ...index,
+        boards: [{ ats: "lever", ident: "acme", name: "Acme", segments: ["space-mining"] }],
+      }),
+    /unknown segment/,
+  );
 });
 
 test("a workday board is a valid index platform", async () => {

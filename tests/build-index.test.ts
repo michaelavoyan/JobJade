@@ -1,0 +1,181 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Db } from "../src/storage/db.ts";
+import { listBoards, open, upsertBoards } from "../src/storage/db.ts";
+import { canonicalIndex, type CompanyIndex } from "../src/index/schema.ts";
+import { signIndex } from "../src/index/sign.ts";
+import { verifyIndex } from "../src/index/verify.ts";
+import {
+  catalogBoards,
+  openCatalog,
+  recordCatalogBoards,
+} from "../src/engine/aggregation/catalog.ts";
+import { buildMarketIndex } from "../src/engine/aggregation/build.ts";
+
+const { privateKey } = generateKeyPairSync("ed25519");
+const pem = privateKey.export({ format: "pem", type: "pkcs8" }).toString();
+
+test("a market build signs a v2 catalog, classifies new boards and persists state", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-build-test-"));
+  const statePath = join(dir, "state.sqlite");
+  try {
+    const result = await buildMarketIndex({
+      market: { code: "US", file: "market.us.yaml" },
+      privateKey: pem,
+      statePath,
+      fetchIndex: async () => null,
+      runScan: async (db: Db) => {
+        upsertBoards(db, [{ ats: "greenhouse", ident: "acme", name: "Acme", openRoles: 4 }]);
+        return { added: 1, matchedRoles: 0, seconds: 0.1 };
+      },
+      evidence: async (boards) =>
+        boards.map((board) => ({
+          key: `${board.ats}:${board.ident}`,
+          name: board.name,
+          titles: ["Software Engineer", "Account Executive"],
+        })),
+      classify: async () =>
+        new Map([["greenhouse:acme", ["tech"]]]),
+      now: () => new Date("2026-12-21T08:00:00.000Z"),
+    });
+
+    assert.equal(result.index.version, 2);
+    assert.equal(result.index.builtAt, "2026-12-21T08:00:00.000Z");
+    assert.deepEqual(result.index.boards, [
+      {
+        ats: "greenhouse",
+        ident: "acme",
+        name: "Acme",
+        companyId: "us:acme",
+        segments: ["tech"],
+        roles: 4,
+      },
+    ]);
+    const verified = await verifyIndex(result.payload, result.signature, result.publicKey, {
+      market: "US",
+    });
+    assert.equal(verified.boards[0].segments?.[0], "tech");
+
+    const persisted = openCatalog(statePath);
+    try {
+      assert.deepEqual(catalogBoards(persisted, "US")[0].segments, ["tech"]);
+    } finally {
+      persisted.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a fresh catalog is seeded from the previous signed index before scanning", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-build-test-"));
+  const statePath = join(dir, "state.sqlite");
+  try {
+    const previous: CompanyIndex = {
+      version: 2,
+      builtAt: "2026-12-20T08:00:00.000Z",
+      market: "US",
+      boards: [
+        {
+          ats: "lever",
+          ident: "existing",
+          name: "Existing Co",
+          companyId: "us:existingco",
+          segments: ["food"],
+          roles: 2,
+        },
+      ],
+    };
+    let classifiedKeys: string[] = [];
+    const result = await buildMarketIndex({
+      market: { code: "US", file: "market.us.yaml" },
+      privateKey: pem,
+      statePath,
+      fetchIndex: async () => ({
+        payload: canonicalIndex(previous),
+        signature: signIndex(previous, pem),
+      }),
+      runScan: async (db: Db) => {
+        upsertBoards(db, [{ ats: "greenhouse", ident: "newco", name: "New Co", openRoles: 1 }]);
+        assert.ok(
+          listBoards(db).some((board) => board.ident === "existing"),
+          "the previous boards are present in the runtime directory",
+        );
+        return { added: 1, matchedRoles: 0, seconds: 0.1 };
+      },
+      evidence: async (boards) =>
+        boards.map((board) => ({
+          key: `${board.ats}:${board.ident}`,
+          name: board.name,
+          titles: [],
+        })),
+      classify: async (evidence) => {
+        classifiedKeys = evidence.map((item) => item.key);
+        return new Map([["greenhouse:newco", ["fintech"].includes("fintech") ? ["finance"] : []]]);
+      },
+      now: () => new Date("2026-12-21T08:00:00.000Z"),
+    });
+
+    assert.deepEqual(classifiedKeys, ["greenhouse:newco"], "already classified boards are not reclassified");
+    assert.deepEqual(
+      result.index.boards.map((board) => [board.ident, board.segments]),
+      [
+        ["newco", ["finance"]],
+        ["existing", ["food"]],
+      ],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the Israeli build runs the bounded registry sweep into the catalog", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-build-test-"));
+  const statePath = join(dir, "state.sqlite");
+  try {
+    let swept = false;
+    const result = await buildMarketIndex({
+      market: { code: "IL", file: "market.il.yaml" },
+      privateKey: pem,
+      statePath,
+      fetchIndex: async () => null,
+      runScan: async (db: Db) => {
+        upsertBoards(db, [{ ats: "greenhouse", ident: "hitech", name: "HiTech", segments: ["tech"] }]);
+        return { added: 1, matchedRoles: 0, seconds: 0.1 };
+      },
+      sweep: async ({ db }) => {
+        swept = true;
+        recordCatalogBoards(db, "IL", [
+          { ats: "lever", ident: "registryco", name: "Registry Co", openRoles: 2 },
+        ]);
+        return {
+          total: 400000,
+          offset: 0,
+          names: 1,
+          probed: 1,
+          hits: [{ name: "Registry Co", source: "lever", ident: "registryco", openRoles: 2 }],
+          errors: [],
+          nextCursor: 32000,
+        };
+      },
+      classify: async () => new Map(),
+      now: () => new Date("2026-12-21T08:00:00.000Z"),
+    });
+
+    assert.equal(swept, true);
+    assert.deepEqual(
+      result.index.boards.map((board) => board.ident).sort(),
+      ["hitech", "registryco"],
+    );
+    assert.deepEqual(
+      result.index.boards.find((board) => board.ident === "hitech")?.segments,
+      ["tech"],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
