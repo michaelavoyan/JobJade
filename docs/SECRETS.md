@@ -167,11 +167,12 @@ When a key is rotated, update **both** places: `gh secret set <NAME>` for the
 workflow and the local `.env`. The workflow is the check that the new value is
 valid.
 
-### Open item
+### Removed search credentials
 
-A legacy `SERPER_API_KEY` secret is no longer read by any workflow; delete it on
-GitHub when convenient. It was pasted into a chat during setup, so treat that
-copy as exposed and revoke it at serper.dev.
+Web-search discovery was removed in v0.9.54. The legacy GitHub secret
+`SERPER_API_KEY`, the `OWNER_SEARCH_PROVIDER` variable, and the Worker secrets
+`OWNER_SEARCH_KEY` / `OWNER_SEARCH_PROVIDER` were deleted; no workflow or
+Worker route reads them.
 
 ---
 
