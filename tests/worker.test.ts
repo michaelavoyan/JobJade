@@ -239,27 +239,20 @@ test("Worker Sentry routing follows the market header", async () => {
   }
 });
 
-test("the search proxy returns Serper links", async () => {
-  stubFetch(() =>
-    new Response(JSON.stringify({ organic: [{ link: "https://jobs.lever.co/acme" }] }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
+test("the search proxy route is removed", async () => {
+  const response = await worker.fetch(
+    new Request("https://jobjade.com/api/search", {
+      method: "POST",
+      body: JSON.stringify({ query: "lever tel aviv" }),
     }),
+    env({
+      ASSETS: { fetch: async () => new Response("not found", { status: 404 }) },
+      OWNER_SEARCH_PROVIDER: "google",
+      OWNER_SEARCH_KEY: "search-key",
+      OWNER_SEARCH_CX: "search-cx",
+    } as Env),
   );
-
-  try {
-    const response = await worker.fetch(
-      new Request("https://jobjade.com/api/search", {
-        method: "POST",
-        body: JSON.stringify({ query: "lever tel aviv" }),
-      }),
-      env({ OWNER_SEARCH_PROVIDER: "serper", OWNER_SEARCH_KEY: "search-key" }),
-    );
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { urls: ["https://jobs.lever.co/acme"] });
-  } finally {
-    globalThis.fetch = realFetch;
-  }
+  assert.equal(response.status, 404);
 });
 
 test("owner mode without keys fails clearly", async () => {

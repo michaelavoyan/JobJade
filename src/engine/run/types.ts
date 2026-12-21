@@ -2,7 +2,7 @@
  * What a run is allowed to do, passed in by the caller.
  *
  * Behaviour is a parameter, not an environment variable: a hidden flag that
- * changes a run is how `SKIP_DISCOVERY` sat dead in the code for months.
+ * changes a run is how an old discovery switch sat dead in the code for months.
  */
 export type RunMode = "search" | "scan" | "follow";
 
@@ -16,8 +16,6 @@ export interface RunOptions {
   mode: RunMode;
   /** Cancels the run at its next checkpoint and aborts requests in flight. */
   signal?: AbortSignal;
-  /** Read the market's search results for company boards. */
-  discover: boolean;
   /** Probe the public company directory. */
   companyList: boolean;
   /** Keep the scores already stored; score only what arrived. */
@@ -43,7 +41,6 @@ export interface RunOptions {
 export function defaultOptions(mode: RunMode): RunOptions {
   return {
     mode,
-    discover: mode === "search" || mode === "scan",
     // The directory probe was always opt-in for a CLI run; the web scan and
     // follow set it themselves.
     companyList: mode === "scan" || mode === "follow",

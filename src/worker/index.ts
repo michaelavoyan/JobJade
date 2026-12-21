@@ -34,9 +34,6 @@ export interface Env {
   OWNER_LLM_PROVIDER?: string;
   OWNER_LLM_MODEL?: string;
   OWNER_LLM_KEY?: string;
-  OWNER_SEARCH_PROVIDER?: string;
-  OWNER_SEARCH_KEY?: string;
-  OWNER_SEARCH_CX?: string;
   /** "true" exposes the funnel, reject reasons and the plan's internals. */
   DEBUG_UI?: string;
   /** Comma-separated addresses allowed to see them. Without it, nobody does. */
@@ -49,7 +46,6 @@ export interface Env {
   RUN_LIMIT?: LimitNamespace;
   /** Owner-funded requests per address per day; 0 disables the limit. */
   OWNER_LLM_DAILY?: string;
-  OWNER_SEARCH_DAILY?: string;
   OWNER_ADZUNA_DAILY?: string;
   OWNER_JOOBLE_DAILY?: string;
   /** Adzuna country job feed credentials; server-side only. */
@@ -161,10 +157,6 @@ interface ChatBody {
   maxTokens?: unknown;
 }
 
-interface SearchBody {
-  query?: unknown;
-}
-
 /** A routing hint OpenCode expects; only safe values are forwarded. */
 const SESSION = /^[A-Za-z0-9._:-]{8,128}$/;
 
@@ -194,25 +186,21 @@ function missing(name: string): Response {
 async function dailyLimit(
   request: Request,
   env: Env,
-  kind: "llm" | "search" | "adzuna" | "jooble",
+  kind: "llm" | "adzuna" | "jooble",
 ): Promise<Response | null> {
   const ownerKey =
     kind === "llm"
       ? env.OWNER_LLM_KEY
-      : kind === "search"
-        ? env.OWNER_SEARCH_KEY
-        : kind === "adzuna"
-          ? env.ADZUNA_APP_KEY
-          : env.JOOBLE_KEY;
+      : kind === "adzuna"
+        ? env.ADZUNA_APP_KEY
+        : env.JOOBLE_KEY;
   if (!env.RUN_LIMIT || !ownerKey) return null;
   const raw =
     kind === "llm"
       ? env.OWNER_LLM_DAILY
-      : kind === "search"
-        ? env.OWNER_SEARCH_DAILY
-        : kind === "adzuna"
-          ? env.OWNER_ADZUNA_DAILY
-          : env.OWNER_JOOBLE_DAILY;
+      : kind === "adzuna"
+        ? env.OWNER_ADZUNA_DAILY
+        : env.OWNER_JOOBLE_DAILY;
   const limit = Number(raw ?? 0);
   if (!Number.isFinite(limit) || limit <= 0) return null;
 
@@ -224,11 +212,9 @@ async function dailyLimit(
       route:
         kind === "llm"
           ? "/api/llm"
-          : kind === "search"
-            ? "/api/search"
-            : kind === "adzuna"
-              ? "/api/adzuna"
-              : "/api/jooble",
+          : kind === "adzuna"
+            ? "/api/adzuna"
+            : "/api/jooble",
       operation: kind,
       status: res.status,
     });
@@ -380,70 +366,6 @@ async function llm(request: Request, env: Env): Promise<Response> {
     return json({ error: (error as Error).message }, 502);
   }
 }
-
-async function search(request: Request, env: Env): Promise<Response> {
-  const started = Date.now();
-  const provider = env.OWNER_SEARCH_PROVIDER;
-  const key = env.OWNER_SEARCH_KEY;
-  if (!provider) return missing("OWNER_SEARCH_PROVIDER");
-  if (!key) return missing("OWNER_SEARCH_KEY");
-
-  let body: SearchBody;
-  try {
-    body = (await request.json()) as SearchBody;
-  } catch {
-    return json({ error: "body must be JSON" }, 400);
-  }
-  const query = String(body.query ?? "").trim();
-  if (!query) return json({ error: "query is required" }, 400);
-
-  try {
-    if (provider === "serper") {
-      const res = await fetch("https://google.serper.dev/search", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-api-key": key },
-        body: JSON.stringify({ q: query, num: 20 }),
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (!res.ok) {
-        return upstreamFailure("serper", res, await res.text());
-      }
-      const data = (await res.json()) as { organic?: { link?: string }[] };
-      return json({ urls: (data.organic ?? []).map((item) => item.link ?? "").filter(Boolean) });
-    }
-
-    if (provider === "google") {
-      if (!env.OWNER_SEARCH_CX) return missing("OWNER_SEARCH_CX");
-      const url = new URL("https://www.googleapis.com/customsearch/v1");
-      url.searchParams.set("key", key);
-      url.searchParams.set("cx", env.OWNER_SEARCH_CX);
-      url.searchParams.set("q", query);
-      const res = await fetch(url.toString(), { signal: AbortSignal.timeout(30_000) });
-      if (!res.ok) {
-        return upstreamFailure("google", res, await res.text());
-      }
-      const data = (await res.json()) as { items?: { link?: string }[] };
-      return json({ urls: (data.items ?? []).map((item) => item.link ?? "").filter(Boolean) });
-    }
-
-    return json({ error: `unknown owner search provider "${provider}"` }, 503);
-  } catch (error) {
-    await captureSentryError(
-      sentryInit(request, env),
-      error,
-      { source: "cloudflare-worker", operation: "search", ...(provider ? { phase: provider } : {}) },
-    );
-    logEvent("worker_error", {
-      route: "/api/search",
-      operation: "search",
-      ...(provider ? { provider } : {}),
-      status: 502,
-      durationMs: Date.now() - started,
-    });
-    return json({ error: (error as Error).message }, 502);
-  }
-}
-
 
 /**
  * The signed company index.
@@ -856,14 +778,13 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
     if (url.pathname === "/api/analytics") {
       return apiResponse(await analyticsEvent(request, env, url));
     }
-    if (url.pathname === "/api/llm" || url.pathname === "/api/search") {
+    if (url.pathname === "/api/llm") {
       if (request.method !== "POST") return apiResponse(json({ error: "method not allowed" }, 405));
-      const kind = url.pathname === "/api/llm" ? "llm" : "search";
-      const limited = await dailyLimit(request, env, kind);
+      const limited = await dailyLimit(request, env, "llm");
       if (limited) {
         return apiResponse(limited);
       }
-      return apiResponse(await (kind === "llm" ? llm(request, env) : search(request, env)));
+      return apiResponse(await llm(request, env));
     }
     if (url.pathname === "/debug") {
       return withHeaders(json({ debug: isDebugClient(request, env) }), {

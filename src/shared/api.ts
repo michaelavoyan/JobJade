@@ -110,7 +110,6 @@ export interface StateResponse {
   platforms: number;
   /** Platforms this market reads, as the engine defines them. */
   sources: { name: string; label: string }[];
-  discovery: { configured: boolean };
   markets: string[];
   running: boolean;
 }
@@ -247,10 +246,7 @@ export interface RunDone {
 export interface SettingsView {
   provider: "anthropic" | "opencode" | "deepseek" | "openai" | null;
   model: string | null;
-  searchProvider: "serper" | "google" | null;
   hasLlmKey: boolean;
-  hasSearchKey: boolean;
-  googleCx: string | null;
 }
 
 /* ---------- profile changes ---------- */

@@ -6,7 +6,7 @@ The short version: **a secret exists only when a workflow consumes it.**
 `integration` reads the provider keys, `deploy` reads the Cloudflare token and
 syncs owner keys and Sentry DSNs to the Worker, and `company-index` reads the
 signing key, Cloudflare credentials, `OPENCODE_API_KEY`/`LLM_MODEL` for segment
-classification, and the optional `SERPER_API_KEY`.
+classification.
 
 ---
 
@@ -35,7 +35,6 @@ classification, and the optional `SERPER_API_KEY`.
 | `ANTHROPIC_API_KEY` | alternative provider | local `.env` | no |
 | `OPENAI_API_KEY` | alternative provider | local `.env` | no |
 | `DEEPSEEK_API_KEY` | alternative provider | local `.env` | no |
-| `SERPER_API_KEY` | search discovery | local `.env`, `integration` workflow | **yes** |
 | `TELEGRAM_BOT_TOKEN` | optional digest push | local `.env` | no |
 | `TELEGRAM_CHAT_ID` | optional digest target | local `.env` | no |
 | `CLOUDFLARE_API_TOKEN` | deploy the site | `deploy` workflow | **yes** |
@@ -43,8 +42,6 @@ classification, and the optional `SERPER_API_KEY`.
 | `IS_SETTINGS_ON` | build flag: key fields or owner proxy | `deploy` build | **yes** |
 | `OWNER_LLM_PROVIDER`, `OWNER_LLM_MODEL` | owner-mode provider and model | Worker secrets | Cloudflare |
 | `OWNER_LLM_KEY` | owner-mode model key | Worker secret | Cloudflare |
-| `OWNER_SEARCH_PROVIDER`, `OWNER_SEARCH_CX` | owner-mode search config | Worker secrets | Cloudflare |
-| `OWNER_SEARCH_KEY` | owner-mode search key | Worker secret | Cloudflare |
 | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Adzuna US job feed via `/api/adzuna` proxy | `deploy` -> Worker secrets | **yes** (when Adzuna is enabled) |
 | `JOOBLE_KEY` | Jooble US keyword feed via `/api/jooble` proxy | `deploy` -> Worker secret | **yes** (when Jooble is enabled) |
 | `DEBUG_IPS` | addresses allowed to see diagnostics | Worker secret | Cloudflare |
@@ -54,7 +51,7 @@ classification, and the optional `SERPER_API_KEY`.
 | `APP_VERSION` | release string for `/api/health` | Worker secret, synced from `package.json` | no (derived) |
 | `GITHUB_TOKEN` | publish a release | `release` workflow | built in, not stored |
 
-The site's model and search keys are the user's own. They are entered in
+The site's model keys are the user's own. They are entered in
 Settings or imported from a `.env`, stored in the browser's IndexedDB, and sent
 only to the chosen provider. They are not repository secrets and never reach
 GitHub.
@@ -69,19 +66,18 @@ to read them.
 ## 3. Current state
 
 - Repository secrets: **`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
-  `IS_SETTINGS_ON`, `OPENCODE_API_KEY`, `SERPER_API_KEY`, `INDEX_SIGNING_KEY`**;
+  `IS_SETTINGS_ON`, `OPENCODE_API_KEY`, `INDEX_SIGNING_KEY`**;
   optional **`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_KEY`** for the Adzuna
   and Jooble proxies (the deploy workflow skips them with a warning when unset)
 - Repository variables: **`LLM_MODEL`, `OWNER_LLM_PROVIDER`,
-  `OWNER_SEARCH_PROVIDER`, `INDEX_PUBLIC_KEY`, optional `SUPPORT_URL`, `TIP_URL`,
+  `INDEX_PUBLIC_KEY`, optional `SUPPORT_URL`, `TIP_URL`,
   `ANALYTICS_ON`, `ANALYTICS_TOKEN`, `SENTRY_DSN` and `SENTRY_DSN_US`** (configuration,
   readable; `SUPPORT_URL` is the GitHub Sponsors page, `TIP_URL` the Ko-fi
   one-time tip page, the analytics flags enable free cookieless Cloudflare
   analytics, and the Sentry DSNs route sanitized errors by market — see
   [`ANALYTICS.md`](./ANALYTICS.md))
-- Workflows reading them: **`company-index`** (signing/R2 state, optional model
-  and search keys, weekly/manual), **`integration`** (provider keys,
-  weekly/manual) and
+- Workflows reading them: **`company-index`** (signing/R2 state and model key,
+  weekly/manual), **`integration`** (model key, weekly/manual) and
   **`deploy`** (Cloudflare token and the owner-key sync, tags/manual)
 - CI needs none: the suite is offline
 - Release needs none: `GITHUB_TOKEN` is provided per job
@@ -111,10 +107,8 @@ database stay local; a hosted agent is a different project.
 
 `.github/workflows/integration.yml` is the weekly consumer of the provider keys
 (Sunday 05:17 UTC, plus manual dispatch); the deploy workflow also copies them
-to the Worker in owner mode. It proves both external dependencies still answer:
-
-1. one search query through Serper — the result count is printed
-2. one tiny model call — the model name and output tokens are printed
+to the Worker in owner mode. It proves the model provider still answers with one tiny call — the model name
+and output tokens are printed.
 
 Nothing is written to the repository; the job starts from a fresh checkout.
 
@@ -125,13 +119,12 @@ gh workflow run integration.yml
 gh run watch
 ```
 
-It costs one search query and a few tokens. Secrets are passed to a single step
+It costs a few tokens. Secrets are passed to a single step
 each via `env`, never at job level, and the job cannot run on a pull request.
 
 ### Creation
 
 ```bash
-gh secret set SERPER_API_KEY
 gh secret set OPENCODE_API_KEY
 ```
 
@@ -176,9 +169,9 @@ valid.
 
 ### Open item
 
-`SERPER_API_KEY` was pasted into a chat during setup. It is now also a
-repository secret, which does not change the advice: treat the chat copy as
-exposed and rotate at serper.dev when convenient.
+A legacy `SERPER_API_KEY` secret is no longer read by any workflow; delete it on
+GitHub when convenient. It was pasted into a chat during setup, so treat that
+copy as exposed and revoke it at serper.dev.
 
 ---
 

@@ -115,7 +115,6 @@ function backend(): Promise<Backend> {
       if (!SETTINGS_ON) {
         const owner = envObject();
         owner.LLM_PROXY = "1";
-        owner.SEARCH_PROXY = "1";
       }
 
       return new Backend(await detectInitialMarket());

@@ -79,9 +79,9 @@ Three inputs, one directory. The public company list does not depend on a search
 key: it runs in both cases.
 
 ```
-   search key               no search key            COMPANY_LIST (IL)
+   COMPANY_LIST (IL)        COMPANY_LIST (US)        manual discover
    ──────────               ─────────────            ─────────────────
-   Brave / Google CSE       Wikipedia                israelhightech.com
+   Wikipedia categories     USAspending.gov          israelhightech.com
         │                        │                         │
         ▼                        ▼                         ▼
    ATS urls                company names             company names
@@ -104,7 +104,7 @@ key: it runs in both cases.
                           the directory
 ```
 
-- The plan supplies up to eight extra discovery queries. Every run also sweeps
+- Company discovery uses the public name lists; web-search discovery was removed.
   every city in the market against every ATS domain; the plan's queries are
   added, never substituted, so a narrow plan cannot hide the rest of the market.
 - Queries run through one keyed scheduler (`search` key, `SEARCH_CONCURRENCY`

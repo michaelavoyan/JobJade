@@ -224,10 +224,9 @@ const PRIVATE_GUIDE_BODY = `
   <p>For JobJade, your CV file, parsed profile, jobs, scores, decisions, notes and settings are stored in the browser using SQLite in OPFS, IndexedDB and browser storage. There is no JobJade account and no server-side database of CVs or results.</p>
 
   <h2 id="leaves-title">What still leaves the browser</h2>
-  <p>“Local-first” does not mean nothing leaves. A model cannot score a posting without reading text, and a search cannot run without a query. In JobJade there are three kinds of feature request, and only when a feature needs them:</p>
+  <p>“Local-first” does not mean nothing leaves. A model cannot score a posting without reading text. In JobJade there are two kinds of feature request, and only when a feature needs them:</p>
   <ul class="ticks">
     <li><strong>Model provider.</strong> When you add a CV or score postings, the CV text, your profile and posting text go to the provider configured in Settings (or supplied by the deployment in owner mode).</li>
-    <li><strong>Search provider.</strong> When you search for companies, the query goes to the search provider configured in Settings, or supplied by the deployment in owner mode.</li>
     <li><strong>Public job sources.</strong> Searching for jobs or refreshing companies requests public job boards and company directories. Those sites receive the request and your IP address, but not your CV or keys. Boards that block browser requests go through a Cloudflare relay with an allowlist.</li>
   </ul>
   <p>The page also asks Cloudflare for request metadata and may set a security cookie during a bot challenge. There are no advertising cookies and no sale of personal data. When enabled by the site operator, Cloudflare Web Analytics and a first-party endpoint count page views and anonymous aggregate events, and sanitized error reports are sent to Sentry. Local storage holds theme, guide and support-prompt flags.</p>
@@ -235,7 +234,7 @@ const PRIVATE_GUIDE_BODY = `
   <h2 id="check-title">A checklist for any job-search tool</h2>
   <ol class="steps">
     <li><h3>Find the data statement</h3><p>Read what is stored, where it is stored, and how to delete it. “We respect your privacy” is not an answer about data location.</p></li>
-    <li><h3>List the third parties</h3><p>A provider list should name model, search, hosting and job sources, and say what each receives.</p></li>
+    <li><h3>List the third parties</h3><p>A provider list should name model, hosting and job sources, and say what each receives.</p></li>
     <li><h3>Check for analytics and ad pixels</h3><p>Job-search pages that track you across sites are the opposite of private. Inspect the page source or your browser network panel.</p></li>
     <li><h3>Ensure deletion and export are real</h3><p>You should be able to export a backup and clear all local data without emailing support.</p></li>
     <li><h3>Mind the limits</h3><p>A browser can evict storage, and any script on the page can read local keys. Export before clearing site data, and understand that privacy claims are about the operator's data flow, not a guarantee against every risk.</p></li>

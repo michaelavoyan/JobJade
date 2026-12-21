@@ -3,15 +3,11 @@
  * server. Import the keys the site can use and say what was ignored.
  */
 export type LlmProvider = "anthropic" | "opencode" | "deepseek" | "openai";
-export type SearchProvider = "serper" | "google";
 
 export interface EnvImport {
   provider?: LlmProvider;
   llmKey?: string;
   model?: string;
-  searchProvider?: SearchProvider;
-  searchKey?: string;
-  googleCx?: string;
 }
 
 export interface EnvImportResult {
@@ -53,7 +49,7 @@ export function parseEnv(text: string): EnvImportResult {
   const settings: EnvImport = {};
   const used: string[] = [];
   const warnings: string[] = [];
-  const known = new Set<string>(["LLM_MODEL", "GOOGLE_CSE_ID", "GOOGLE_API_KEY"]);
+  const known = new Set<string>(["LLM_MODEL"]);
 
   const present = PROVIDER_KEYS.filter(([key]) => found.get(key));
   if (present.length) {
@@ -77,26 +73,6 @@ export function parseEnv(text: string): EnvImportResult {
   if (model) {
     settings.model = model;
     used.push("LLM_MODEL");
-  }
-
-  const serper = found.get("SERPER_API_KEY");
-  const google = found.get("GOOGLE_API_KEY");
-  const cx = found.get("GOOGLE_CSE_ID");
-  if (serper) {
-    settings.searchProvider = "serper";
-    settings.searchKey = serper;
-    used.push("SERPER_API_KEY");
-    known.add("SERPER_API_KEY");
-    if (google) warnings.push("GOOGLE_API_KEY ignored; SERPER_API_KEY takes precedence.");
-  } else if (google && cx) {
-    settings.searchProvider = "google";
-    settings.searchKey = google;
-    settings.googleCx = cx;
-    used.push("GOOGLE_API_KEY", "GOOGLE_CSE_ID");
-  } else if (google) {
-    warnings.push("GOOGLE_API_KEY needs GOOGLE_CSE_ID; both were ignored.");
-  } else if (cx) {
-    warnings.push("GOOGLE_CSE_ID without GOOGLE_API_KEY was ignored.");
   }
 
   for (const key of found.keys()) {

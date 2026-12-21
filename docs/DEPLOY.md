@@ -70,8 +70,6 @@ The deploy also syncs the owner values from GitHub to the Worker:
 | `OWNER_LLM_PROVIDER` | repository variable `OWNER_LLM_PROVIDER` |
 | `OWNER_LLM_MODEL` | repository variable `LLM_MODEL` |
 | `OWNER_LLM_KEY` | secret `OPENCODE_API_KEY` |
-| `OWNER_SEARCH_PROVIDER` | repository variable `OWNER_SEARCH_PROVIDER` |
-| `OWNER_SEARCH_KEY` | secret `SERPER_API_KEY` |
 
 So rotating the GitHub secret is enough; the next deploy updates the Worker.
 The sync runs only when `IS_SETTINGS_ON=false`.

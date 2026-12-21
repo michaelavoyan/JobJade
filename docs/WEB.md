@@ -168,7 +168,6 @@ page. If a run's tab is hidden, the page says a suspended tab can pause it.
 
 `templates/market.us.yaml` defines the US market with USD/year salaries, US
 clearance/citizenship filters, full US state names, expanded major-city aliases
-and a bounded `discovery_cities` list of ~23 tech metros for search discovery;
 the prefilter enforces those patterns when the profile requires authorization,
 normalizes annual pay floors to monthly, and drops remote roles restricted to
 denied regions. **United States** is available to all visitors in the Country
@@ -178,7 +177,8 @@ scoring and digest). The weekly signed index carries
 separate `companies/il/current.json` and `companies/us/current.json` objects;
 for the US the directory seed comes from public Wikipedia technology and
 software company categories, read at runtime and probed against the ATS
-platforms without needing a search key. Adzuna is enabled for the US and runs
+platforms without needing a search key. Web-search discovery was removed.
+Adzuna is enabled for the US and runs
 through the Worker proxy (server-side secrets) in hosted mode or `.env`
 credentials in local CLI; it skips with a warning when unconfigured. Jooble is
 enabled for the US as well (US key from `jooble.org/api/about`), using the same
@@ -218,10 +218,10 @@ run; no key is stored in this repository. The shared signed index v2 carries
 employer segments, so a CV plan can narrow collection to matching segments
 (with unclassified boards still eligible and a full-directory fallback).
 
-Owner mode always has a search key. A per-user install without one falls back to
-the global RemoteOK feed; the CLI can still build a directory
-(`discover-web`, `discover-list`, `discover -- <url>`) and **Import data** brings
-it in. Import lives in Settings in both modes, so owner mode has it too.
+Owner mode has only the model proxy; search discovery is removed. A per-user
+install falls back to the global RemoteOK feed; the CLI can still build a
+directory (`discover-list`, `discover -- <url>`) and **Import data** brings it
+in. Import lives in Settings in both modes, so owner mode has it too.
 
 ## Where the data lives
 
@@ -352,7 +352,7 @@ is a set of CSS variables; no rule is duplicated.
 One panel, opened from the header, with five sections:
 
 - Fixed title and footer around a scrolling body; Close and the save status are always visible. Escape closes Settings; from Clear data it closes only the reset dialog; focus returns to the opener.
-- **Model and search** — visible labels, Saved badges and Show/Hide toggles for keys; text fields save on blur, selects on change; the footer says **Saving…** then **Saved**. Owner mode has no fields.
+- **Model** — visible label, Saved badge and Show/Hide toggle for the key; text fields save on blur, selects on change; the footer says **Saving…** then **Saved**. Owner mode has no fields.
 - **Appearance** — System, Light or Dark (the only theme control in the app).
 - **Your data** — export, import (with its own confirmation and clean navigation), red-tinted clear, and **Refresh company list** for a later market sweep.
 - **About** — **How it works**, privacy notice, terms, support.
@@ -360,8 +360,8 @@ One panel, opened from the header, with five sections:
 ## Providers
 
 In per-user mode the page calls providers directly, with the user's own keys.
-In owner mode (`IS_SETTINGS_ON=false`) model and search calls go to `/api/llm`
-and `/api/search` on the Cloudflare Worker, which adds the owner key; see
+In owner mode (`IS_SETTINGS_ON=false`) model calls go to `/api/llm` on the
+Cloudflare Worker, which adds the owner key; see
 [`PROXY.md`](./PROXY.md). The provider list is the same:
 
 - Greenhouse, Lever, Ashby, Comeet, SmartRecruiters, RemoteOK, the company
@@ -369,7 +369,6 @@ and `/api/search` on the Cloudflare Worker, which adds the owner key; see
 - Workable's country feed, HiBob, Workday, and the SmartRecruiters, Workable and
   HiBob slug probes: forwarded by the Worker's `/api/ats`, which is allowlisted,
   adds HiBob's tenant header and forwards Workday's POST body
-- Serper, Google CSE: CORS allowed
 - OpenAI, Anthropic, DeepSeek: CORS allowed; Anthropic needs its
   direct-browser header, which the client sends
 
@@ -377,8 +376,8 @@ Adzuna and Jooble need keys that Settings does not collect. Both are enabled
 for the US and proxied by the Worker with server-side secrets (or use `.env`
 keys for CLI/self-hosted runs); Adzuna has no Israeli coverage and the current
 Jooble adapter targets `jooble.org` (US). There is no JobJade application
-server; the Worker relays model, search, Adzuna, Jooble and the allowlisted ATS
-hosts, and stores nothing.
+server; the Worker relays model, Adzuna, Jooble and the allowlisted ATS hosts,
+and stores nothing.
 
 ## Importing a `.env`
 
@@ -391,10 +390,11 @@ It imports:
 - one model key, with the same precedence as the local server: Anthropic,
   OpenCode Go, DeepSeek, OpenAI
 - `LLM_MODEL`
-- search: Serper, or Google with both `GOOGLE_API_KEY` and `GOOGLE_CSE_ID`
 
-Other names are reported and ignored. `BRAVE_API_KEY` and the Adzuna keys are
-among them: those providers are not available from a browser origin. If several
+Other names are reported and ignored. Search keys (`SERPER_API_KEY`,
+`BRAVE_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_CSE_ID`) and the Adzuna/Jooble keys
+are among them: web-search discovery was removed and those providers are not
+available from a browser origin. If several
 model keys are present, the highest-precedence one is used and the others are
 named in the note.
 

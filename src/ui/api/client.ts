@@ -123,9 +123,6 @@ export const api = {
     provider?: string;
     llmKey?: string;
     model?: string;
-    searchProvider?: string;
-    searchKey?: string;
-    googleCx?: string;
   }): Promise<SettingsView> => postJson("/api/settings", settings),
 
   exportData: async (): Promise<Blob> => {

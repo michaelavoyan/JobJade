@@ -47,7 +47,7 @@ test("a .env file fills the settings and saves them", async () => {
   renderWithClient(<SettingsFields />);
   await screen.findByLabelText("Model");
 
-  const content = "LLM_MODEL=deepseek-chat\nDEEPSEEK_API_KEY=sk-test\nSERPER_API_KEY=serper-test\n";
+  const content = "LLM_MODEL=deepseek-chat\nDEEPSEEK_API_KEY=sk-test\n";
   const file = new File([content], ".env", { type: "text/plain" });
   Object.defineProperty(file, "text", { value: async () => content });
 
@@ -59,10 +59,8 @@ test("a .env file fills the settings and saves them", async () => {
     provider: "deepseek",
     llmKey: "sk-test",
     model: "deepseek-chat",
-    searchProvider: "serper",
-    searchKey: "serper-test",
   });
-  expect(await screen.findByText(/Imported DEEPSEEK_API_KEY, LLM_MODEL, SERPER_API_KEY/)).toBeTruthy();
+  expect(await screen.findByText(/Imported DEEPSEEK_API_KEY, LLM_MODEL/)).toBeTruthy();
 });
 
 test("a field saves when it loses focus, with no save button", async () => {
@@ -121,7 +119,7 @@ test("key fields have visible labels and a show toggle", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
 
   expect(screen.getByText("AI key", { selector: "label" })).toBeTruthy();
-  expect(screen.getByText("Search key", { selector: "label" })).toBeTruthy();
+  expect(screen.queryByText("Search key", { selector: "label" })).toBeNull();
   const key = screen.getByLabelText("AI key") as HTMLInputElement;
   expect(key.type).toBe("password");
   fireEvent.click(screen.getByRole("button", { name: "Show AI key" }));
@@ -187,7 +185,7 @@ class FakeStream {
 }
 
 test("refreshing companies starts a scan and closes the panel", async () => {
-  fakeServer({ state: { discovery: { configured: true } } });
+  fakeServer();
   vi.stubGlobal("EventSource", FakeStream);
   FakeStream.last = null;
   renderWithClient(<App />);

@@ -52,7 +52,6 @@ DISCOVER_ON_RUN=1      # search before collect
 COMPANY_LIST=1         # probe the public Israeli company directory
 COMPANY_LIST_TTL_DAYS=7 # re-probe a name that found no board after a week
 SKIP_COMPANY_LIST=1    # one run without the company-list sweep
-SKIP_DISCOVERY=1       # one run without the search sweep; the site sets it after a scan
 SEARCH_CONCURRENCY=4   # search calls in flight, 1-8
 ATS_CONCURRENCY=4      # per ATS host, 1-6
 WORKDAY_CONCURRENCY=2  # per Workday tenant, 1-3

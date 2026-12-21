@@ -48,7 +48,7 @@ Useful flags (defaults in parentheses):
 Environment: a configured LLM (`OPENCODE_API_KEY` / `ANTHROPIC_API_KEY` /
 `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` plus `LLM_MODEL`), `INDEX_PUBLIC_KEY`
 (signature verification; recommended), and optional source keys
-(`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_KEY`, `SERPER_API_KEY`). Local runs
+(`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_KEY`). Local runs
 load `.env`, like the rest of the CLI. Missing source keys skip that source with
 a warning; missing model configuration fails validation.
 
@@ -67,7 +67,7 @@ model/source quota:
   market code from the optional `market` input;
 - one validation job per country, with `fail-fast: false`, per-market
   concurrency and a 45-minute timeout;
-- per-step secrets: `OPENCODE_API_KEY`, `SERPER_API_KEY`, `ADZUNA_APP_ID`,
+- per-step secrets: `OPENCODE_API_KEY`, `ADZUNA_APP_ID`,
   `ADZUNA_APP_KEY`, `JOOBLE_KEY` and variables `LLM_MODEL` / `INDEX_PUBLIC_KEY`;
 - the report JSON is printed even when validation fails.
 

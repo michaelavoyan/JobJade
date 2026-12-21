@@ -32,7 +32,6 @@ import {
 import { collect, enabledSourceNames, SOURCES } from "../ingest/index.ts";
 import { loadPlan, planInputKey, planRun, savePlan } from "../plan.ts";
 import { prefilterJobs } from "../filter/prefilter.ts";
-import { discoverBeforeRun } from "../auto-discover.ts";
 import { boardToCompany } from "../discovery.ts";
 import { combineScoreOutcomes } from "../score/merge.ts";
 import { scoreJobs } from "../score/rerank.ts";

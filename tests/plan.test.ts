@@ -96,7 +96,6 @@ test("a planner reply becomes a validated plan", () => {
     capabilities.sources,
     "the adapters are the build's capabilities, not the model's choice",
   );
-  assert.equal(plan.discovery.queries.length, 8, "queries are capped");
   assert.equal(plan.filters.locationPolicy, "Israel only.");
 });
 
@@ -139,6 +138,7 @@ test("the planner prompt carries the CV titles and the available sources", async
 
   assert.equal(plan.field.id, "platform_engineering");
   assert.match(system, /No company, product or brand names/);
+  assert.doesNotMatch(system, /discovery\.queries/, "search discovery is removed");
   assert.match(system, /generic leadership titles/);
   assert.match(system, /"segments"/, "the planner is asked for employer segments");
   const input = JSON.parse(user) as {

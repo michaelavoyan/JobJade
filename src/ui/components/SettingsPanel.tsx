@@ -27,11 +27,7 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
   const [provider, setProvider] = useState<string>(current?.provider ?? "deepseek");
   const [model, setModel] = useState(current?.model ?? "");
   const [llmKey, setLlmKey] = useState("");
-  const [searchProvider, setSearchProvider] = useState<string>(current?.searchProvider ?? "serper");
-  const [searchKey, setSearchKey] = useState("");
-  const [googleCx, setGoogleCx] = useState(current?.googleCx ?? "");
   const [showLlm, setShowLlm] = useState(false);
-  const [showSearch, setShowSearch] = useState(false);
   const initialised = useRef(false);
 
   useEffect(() => {
@@ -48,8 +44,6 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
     initialised.current = true;
     setProvider(current.provider ?? "deepseek");
     setModel(current.model ?? "");
-    setSearchProvider(current.searchProvider ?? "serper");
-    setGoogleCx(current.googleCx ?? "");
   }, [current]);
 
   const importEnv = async (file: File) => {
@@ -60,8 +54,6 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
     }
     if (result.settings.provider) setProvider(result.settings.provider);
     if (result.settings.model) setModel(result.settings.model);
-    if (result.settings.searchProvider) setSearchProvider(result.settings.searchProvider);
-    if (result.settings.googleCx) setGoogleCx(result.settings.googleCx);
     save.mutate(result.settings, {
       onSuccess: () =>
         setEnvNote({
@@ -77,15 +69,12 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
       provider,
       model,
       ...(llmKey ? { llmKey } : {}),
-      searchProvider,
-      ...(searchKey ? { searchKey } : {}),
-      ...(searchProvider === "google" ? { googleCx } : {}),
       ...overrides,
     };
     save.mutate(payload, {
       onSuccess: () => {
         if (payload.llmKey) setLlmKey("");
-        if (payload.searchKey) setSearchKey("");
+
       },
     });
   };
@@ -151,63 +140,6 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
           />
         </div>
 
-        <div className="field">
-          <label htmlFor="searchProvider">{t("Search provider")}</label>
-          <select
-            id="searchProvider"
-            value={searchProvider}
-            onChange={(event) => {
-              setSearchProvider(event.target.value);
-              persist({ searchProvider: event.target.value });
-            }}
-          >
-            <option value="serper">Serper</option>
-            <option value="google">Google CSE</option>
-          </select>
-        </div>
-        <div className="field">
-          <div className="field-head">
-            <label htmlFor="searchKey">{t("Search key")}</label>
-            <span className="field-tools">
-              {current?.hasSearchKey ? <span className="field-badge">{t("Saved")}</span> : null}
-              <button
-                type="button"
-                className="link-button"
-                aria-label={showSearch ? t("Hide search key") : t("Show search key")}
-                aria-pressed={showSearch}
-                onClick={() => setShowSearch((value) => !value)}
-              >
-                {showSearch ? t("Hide") : t("Show")}
-              </button>
-            </span>
-          </div>
-          <input
-            id="searchKey"
-            type={showSearch ? "text" : "password"}
-            aria-label={t("Search key")}
-            placeholder={current?.hasSearchKey ? t("Leave blank to keep the saved key") : t("Paste search key")}
-            value={searchKey}
-            onChange={(event) => setSearchKey(event.target.value)}
-            onBlur={(event) => {
-              if (event.target.value) persist({ searchKey: event.target.value });
-            }}
-          />
-        </div>
-
-        {searchProvider === "google" && (
-          <div className="field span-2">
-            <label htmlFor="googleCx">{t("Google CSE id")}</label>
-            <input
-              id="googleCx"
-              type="text"
-              aria-label={t("Google CSE id")}
-              placeholder={t("Search engine id (cx)")}
-              value={googleCx}
-              onChange={(event) => setGoogleCx(event.target.value)}
-              onBlur={(event) => persist({ googleCx: event.target.value })}
-            />
-          </div>
-        )}
       </div>
 
       <div className="inline settings-import">

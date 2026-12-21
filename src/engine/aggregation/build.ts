@@ -9,7 +9,7 @@
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { configDir, env, setConfigDir, templatesDir } from "../util.ts";
+import { configDir, setConfigDir, templatesDir } from "../util.ts";
 import { listBoards, open, upsertBoards } from "../../storage/db.ts";
 import { runScan } from "../pipeline.ts";
 import { defaultOptions } from "../run/types.ts";
@@ -151,10 +151,7 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
     const scanFn = options.runScan ?? runScan;
     try {
       await scanFn(db, {
-        options: {
-          ...defaultOptions("scan"),
-          discover: code === "IL" && Boolean(env("SERPER_API_KEY")),
-        },
+        options: { ...defaultOptions("scan") },
       });
     } catch (error) {
       throw new Error(`${code} scan failed: ${(error as Error).message}`);

@@ -2,15 +2,11 @@ import { readFileSync, writeFileSync } from "./shims/fs.ts";
 import { envObject } from "../engine/util.ts";
 
 export type LlmProvider = "anthropic" | "opencode" | "deepseek" | "openai";
-export type SearchProvider = "serper" | "google";
 
 export interface Settings {
   provider?: LlmProvider;
   llmKey?: string;
   model?: string;
-  searchProvider?: SearchProvider;
-  searchKey?: string;
-  googleCx?: string;
 }
 
 const FILE = "/config/settings.json";
@@ -33,22 +29,12 @@ export function applySettings(settings: Settings): void {
   const env = envObject();
   for (const key of Object.values(LLM_KEYS)) delete env[key];
   delete env.LLM_MODEL;
-  delete env.SERPER_API_KEY;
-  delete env.GOOGLE_API_KEY;
-  delete env.GOOGLE_CSE_ID;
 
   if (settings.provider && settings.llmKey) {
     env[LLM_KEYS[settings.provider]] = settings.llmKey;
   }
   if (settings.model) env.LLM_MODEL = settings.model;
 
-  if (settings.searchProvider === "serper" && settings.searchKey) {
-    env.SERPER_API_KEY = settings.searchKey;
-  }
-  if (settings.searchProvider === "google" && settings.searchKey && settings.googleCx) {
-    env.GOOGLE_API_KEY = settings.searchKey;
-    env.GOOGLE_CSE_ID = settings.googleCx;
-  }
 }
 
 export function saveSettings(settings: Settings): void {
@@ -61,9 +47,6 @@ export function settingsView(settings: Settings): Record<string, unknown> {
   return {
     provider: settings.provider ?? null,
     model: settings.model ?? null,
-    searchProvider: settings.searchProvider ?? null,
     hasLlmKey: Boolean(settings.llmKey),
-    hasSearchKey: Boolean(settings.searchKey),
-    googleCx: settings.googleCx ?? null,
   };
 }
