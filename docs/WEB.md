@@ -210,7 +210,8 @@ the weekly build additionally advances one bounded window of the Israel
 Corporations Authority active company register from data.gov.il (32,000 rows,
 ordered by company number, English-named rows only) and persists the cursor in
 the R2 aggregation catalog. For the US it reads public Wikipedia
-technology/software company categories. All sources skip names already in the
+technology/software company categories and, in the weekly build, one bounded
+USAspending recipient page per segment filtered by NAICS. All sources skip names already in the
 directory and probe the rest against every platform that can be addressed by a
 slug. The Israeli site's public anon key is read from its own bundle on each
 run; no key is stored in this repository. The shared signed index v2 carries

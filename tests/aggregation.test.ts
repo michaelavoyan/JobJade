@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { BoardHit } from "../src/engine/discover-list.ts";
 import type { CompanyIndex } from "../src/index/schema.ts";
 import {
+  addCompanySegments,
   catalogBoards,
   getSweepState,
   getDiscoverySource,
@@ -35,10 +36,20 @@ test("the aggregation catalog stores companies, boards and segments", () => {
   assert.equal(acme.roles, 4);
 
   saveCompanySegments(db, "il:acme", ["tech", "finance"], "llm", 0.9, "2026-12-21T00:00:00.000Z");
+  addCompanySegments(db, "il:acme", ["retail"], "usaspending", "2026-12-21T00:00:00.000Z");
+  assert.deepEqual(
+    addCompanySegments(db, "il:acme", ["Tech"], "other", "2026-12-21T00:00:00.000Z"),
+    ["tech"],
+    "adding labels is idempotent and preserves existing segments",
+  );
   saveCompanySegments(db, "il:foodco", ["food"], "llm", 0.8, "2026-12-21T00:00:00.000Z");
 
   const boards = catalogBoards(db, "IL");
-  assert.deepEqual(boards.find((board) => board.ident === "acme")?.segments, ["finance", "tech"]);
+  assert.deepEqual(boards.find((board) => board.ident === "acme")?.segments, [
+    "finance",
+    "retail",
+    "tech",
+  ]);
   assert.deepEqual(boards.find((board) => board.ident === "foodco")?.segments, ["food"]);
   assert.deepEqual(unclassifiedCatalogBoards(db, "IL").map((board) => board.ident), ["newco"]);
   markBoardClassified(db, "ashby", "newco", "llm", "2026-12-21T00:00:00.000Z");
