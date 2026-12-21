@@ -75,8 +75,8 @@ runs a bounded real plan → collect → prefilter → model score → digest an
 ## Post-deploy canary failure
 
 1. `Verify deployment` runs `scripts/health-check.ts` with
-   `EXPECTED_RELEASE`; a release mismatch means the Worker secret/version did
-   not sync.
+   `EXPECTED_RELEASE`; it retries a release mismatch for a bounded propagation
+   window, so a failure means the Worker secret/version did not sync.
 2. Confirm `Sync release version to the Worker` succeeded.
 3. Re-run the check or redeploy; if `/api/health` 404s, confirm the Worker
    bundle actually updated.

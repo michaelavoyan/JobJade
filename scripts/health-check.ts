@@ -47,18 +47,35 @@ async function checkRoot(): Promise<void> {
 }
 
 async function checkHealth(): Promise<void> {
-  try {
-    const res = await get("/api/health");
-    const body = (await res.json().catch(() => null)) as { ok?: unknown; release?: unknown } | null;
-    const releaseOk = !expectedRelease || body?.release === expectedRelease;
-    const ok =
-      res.status === 200 &&
-      body?.ok === true &&
-      res.headers.get("cache-control") === "no-store" &&
-      releaseOk;
-    record("health", ok, `status=${res.status} release=${String(body?.release ?? "none")}${expectedRelease ? ` expected=${expectedRelease}` : ""}`);
-  } catch (error) {
-    record("health", false, (error as Error).message);
+  // A Worker secret update can take a few seconds to reach every edge. When
+  // deploy expects a specific release, retry within a bounded budget instead
+  // of failing on a stale edge that is about to settle.
+  const attempts = expectedRelease
+    ? Math.max(1, Math.floor(Number(process.env.HEALTH_RELEASE_ATTEMPTS ?? "15")))
+    : 1;
+  const retryMs = Math.max(0, Number(process.env.HEALTH_RELEASE_RETRY_MS ?? "2000"));
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const res = await get("/api/health");
+      const body = (await res.json().catch(() => null)) as { ok?: unknown; release?: unknown } | null;
+      const releaseOk = !expectedRelease || body?.release === expectedRelease;
+      const ok =
+        res.status === 200 &&
+        body?.ok === true &&
+        res.headers.get("cache-control") === "no-store" &&
+        releaseOk;
+      const detail = `status=${res.status} release=${String(body?.release ?? "none")}${expectedRelease ? ` expected=${expectedRelease}` : ""}`;
+      if (ok || attempt === attempts) {
+        record("health", ok, detail);
+        return;
+      }
+    } catch (error) {
+      if (attempt === attempts) {
+        record("health", false, (error as Error).message);
+        return;
+      }
+    }
+    if (retryMs > 0) await new Promise((resolve) => setTimeout(resolve, retryMs));
   }
 }
 
