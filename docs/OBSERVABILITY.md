@@ -96,7 +96,11 @@ are intentionally not collected.
 - `.github/workflows/monitor.yml` runs the synthetic check every 30 minutes and
   on manual dispatch. It is read-only and secret-free.
 - The deploy workflow runs the same check as a release canary after syncing
-  `APP_VERSION`, `SENTRY_DSN` and `SENTRY_DSN_US`.
+  `APP_VERSION`, `SENTRY_DSN` and `SENTRY_DSN_US`. When `EXPECTED_RELEASE` is
+  set, `/api/health` release mismatches retry within a bounded budget
+  (`HEALTH_RELEASE_ATTEMPTS` default 15, `HEALTH_RELEASE_RETRY_MS` default
+  2000ms) so a Worker secret propagating to edge nodes does not fail a healthy
+  deploy.
 
 ## Alerts
 
