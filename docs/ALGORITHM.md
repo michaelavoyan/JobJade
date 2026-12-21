@@ -44,6 +44,8 @@ RUN(db):
       probe names as below
   if COMPANY_LIST and market.country == "US":
       companies = GET Wikipedia US technology/software company categories
+      plus one bounded USAspending recipient page per segment by NAICS
+      much of the US sweep already carries segment labels from NAICS
       probe names as below
       (both lists are public; names are fetched at runtime and never committed)
   for each name not already in boards and not probed in the last 7 days:

@@ -269,6 +269,56 @@ export function mergeIndexIntoCatalog(
   );
 }
 
+/** Add labels without erasing another source's labels; total stays capped at 3. */
+export function addCompanySegments(
+  db: CatalogDb,
+  companyId: string,
+  segments: string[],
+  source = "usaspending",
+  at = defaultNow(),
+): string[] {
+  const normalized = normalizeSegmentIds(segments, 3).sort();
+  if (!normalized.length) return [];
+  const rows = db
+    .prepare(
+      "SELECT segment_id, source, confidence, classified_at FROM company_segments WHERE company_id = ?",
+    )
+    .all(companyId) as Row[];
+  const existing = new Map(
+    rows.map((row) => [
+      String(row.segment_id),
+      {
+        source: String(row.source),
+        confidence: row.confidence === null ? null : Number(row.confidence),
+        classifiedAt: String(row.classified_at),
+      },
+    ]),
+  );
+  const merged = normalizeSegmentIds([...existing.keys(), ...normalized], 3).sort();
+  db.exec("BEGIN");
+  try {
+    db.prepare("DELETE FROM company_segments WHERE company_id = ?").run(companyId);
+    const insert = db.prepare(
+      "INSERT INTO company_segments (company_id, segment_id, source, confidence, classified_at) VALUES (?, ?, ?, ?, ?)",
+    );
+    for (const segment of merged) {
+      const old = existing.get(segment);
+      insert.run(
+        companyId,
+        segment,
+        old?.source ?? source,
+        old?.confidence ?? null,
+        old?.classifiedAt ?? at,
+      );
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  return normalized;
+}
+
 export function saveCompanySegments(
   db: CatalogDb,
   companyId: string,

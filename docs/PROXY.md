@@ -60,7 +60,8 @@ design.
   in R2, signs a v2 payload with board `companyId`/`segments`, and uploads
   `companies/<code>/current.json`; the IL job also updates the legacy root
   `companies/current.json` during rollout and advances one bounded Israel
-  Corporations Authority registry window. A manual dispatch can pass one market
+  Corporations Authority registry window, while the US job advances one
+  bounded USAspending recipient page per segment. A manual dispatch can pass one market
   code to rebuild only that country.
 - **Sign:** Ed25519. The private key is the `INDEX_SIGNING_KEY` secret; the raw
   public key is the `INDEX_PUBLIC_KEY` repository variable, compiled into the

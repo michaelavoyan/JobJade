@@ -18,6 +18,7 @@ company.
 | IL | [israelhightech.com/directory](https://www.israelhightech.com/directory/) | each weekly build | public directory; names fetched at runtime |
 | IL | [Israel Corporations Authority companies register](https://data.gov.il/dataset/ica_companies) (`ica_companies`, CKAN resource `f004176c-b85f-4542-8901-7b3176f9a054`) | one bounded 32,000-row window per weekly build | data.gov.il "Other (Open)"; attribution stored with the source: contains information from the Israel Corporations Authority companies database, published on data.gov.il |
 | US | [Wikipedia US technology company categories](https://en.wikipedia.org/w/api.php) | each weekly build | public API |
+| US | [USAspending.gov recipient awards API](https://api.usaspending.gov/docs/endpoints?endpoint=/api/v2/search/spending_by_category/recipient/) | one 100-recipient page per segment per weekly build | U.S. federal government public data (public domain); attribution: contains data from USAspending.gov, U.S. Department of the Treasury |
 
 The registry adapter requests only active companies (`סטטוס חברה = פעילה`),
 ordered by company number `asc`, through the public CKAN `datastore_search`
@@ -28,6 +29,16 @@ read or stored.
 
 The JSON API is used instead of the CSV download (which returns 403 to
 datacentre addresses) and `datastore_search_sql` (disabled on the portal).
+
+For the US, the keyless USAspending recipient category endpoint is queried with
+NAICS codes mapped to every shared segment (`USASPENDING_SEGMENT_NAICS`). The
+response is a unique recipient page with name, UEI and recipient ID (no
+personal contacts); names already known are skipped, and verified ATS hits are
+stored with the source segment label attached. Each segment has its own page
+cursor in `sweep_state`, advancing while `page_metadata.hasNext` is true and
+wrapping to page 1 at the end; a failed discovery does not advance that
+segment's cursor. Coverage is federal award recipients (skewed toward
+contractors) rather than every US private employer, and no domain is returned.
 
 ## Catalog schema
 
@@ -84,7 +95,9 @@ dispatch, one matrix job per market:
 1. download `aggregation/<slug>/state.sqlite` from R2 (warn and start fresh if
    absent or credentials are unset);
 2. run the existing market scan (Israel high-tech directory / US Wikipedia);
-3. for Israel run one bounded registry window (`sweepIsraelRegistry`);
+3. for Israel run one bounded registry window (`sweepIsraelRegistry`); for the
+   US run one bounded USAspending recipient page per segment
+   (`sweepUsaSpending`);
 4. classify only unclassified boards when `OPENCODE_API_KEY` + `LLM_MODEL` are
    configured;
 5. sign and self-verify the v2 index, publish `companies/<slug>/current.json`

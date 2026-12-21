@@ -37,6 +37,7 @@ import {
 import { sampleBoardEvidence, type EvidenceOptions } from "./evidence.ts";
 import { classifyBoardSegments, type BoardEvidence, type ClassifyOptions } from "./classify.ts";
 import { sweepIsraelRegistry, type SweepInput } from "./sweep.ts";
+import { sweepUsaSpending } from "./usaspending.ts";
 
 export interface BuildMarketSpec {
   code: string;
@@ -53,6 +54,7 @@ export interface BuildMarketOptions {
   fetchIndex?: (market: string) => Promise<{ payload: string; signature: string } | null>;
   runScan?: typeof runScan;
   sweep?: typeof sweepIsraelRegistry;
+  usSweep?: typeof sweepUsaSpending;
   evidence?: (
     boards: IndexBoard[],
     market: Market,
@@ -173,12 +175,13 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
     );
 
     let sweepSummary: Record<string, unknown> | null = null;
+    let usSweepSummary: Record<string, unknown> | null = null;
+    const skip = new Set([
+      ...runtimeBoards.map((board) => keyOf(board.name)),
+      ...[...attemptedNames(db)].map(keyOf),
+    ]);
     if (code === "IL") {
       const sweepFn = options.sweep ?? sweepIsraelRegistry;
-      const skip = new Set([
-        ...runtimeBoards.map((board) => keyOf(board.name)),
-        ...[...attemptedNames(db)].map(keyOf),
-      ]);
       try {
         const sweepInput: SweepInput = {
           db: catalog,
@@ -205,6 +208,35 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
         );
       } catch (error) {
         warn(`IL registry sweep skipped: ${(error as Error).message}`);
+      }
+    }
+
+    if (code === "US") {
+      const usSweepFn = options.usSweep ?? sweepUsaSpending;
+      try {
+        const result = await usSweepFn({
+          db: catalog,
+          skip,
+          discover: async (request) =>
+            discoverFromList({
+              names: request.names,
+              limit: request.limit,
+            }),
+          now: () => now().toISOString(),
+        });
+        usSweepSummary = {
+          segments: result.segments,
+          fetched: result.fetched,
+          names: result.names,
+          probed: result.probed,
+          hits: result.hits,
+          errors: result.errors.length,
+        };
+        log(
+          `US free seeds: ${result.segments} segment(s) · ${result.names} name(s) checked · ${result.hits} hit(s)`,
+        );
+      } catch (error) {
+        warn(`US free seed sweep skipped: ${(error as Error).message}`);
       }
     }
 
@@ -278,6 +310,7 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       boards: exportBoards.length,
       classified,
       sweep: sweepSummary,
+      usSweep: usSweepSummary,
     }, at);
     return { index, payload, signature, publicKey, boards: exportBoards.length, classified };
   } finally {
