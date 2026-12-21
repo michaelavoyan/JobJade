@@ -500,10 +500,9 @@ test("the Adzuna proxy reports missing configuration and applies its daily limit
 
 test("the daily limiter keeps an independent Adzuna count", async () => {
   const day = new Date().toISOString().slice(0, 10);
-  let stored: { day: string; llm: number; search: number; adzuna?: number } = {
+  let stored: { day: string; llm: number; adzuna?: number } = {
     day,
     llm: 1,
-    search: 2,
   };
   const limiter = new RunLimit({
     storage: {
@@ -627,10 +626,9 @@ test("the Jooble proxy reports missing configuration and applies its daily limit
 
 test("the daily limiter keeps an independent Jooble count", async () => {
   const day = new Date().toISOString().slice(0, 10);
-  let stored: { day: string; llm: number; search: number; adzuna?: number; jooble?: number } = {
+  let stored: { day: string; llm: number; adzuna?: number; jooble?: number } = {
     day,
     llm: 1,
-    search: 2,
     adzuna: 3,
   };
   const limiter = new RunLimit({

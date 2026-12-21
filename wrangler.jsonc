@@ -18,10 +18,9 @@
   // needs a deploy, not a rebuild.
   "vars": {
     "DEBUG_UI": "true",
-    // Owner-funded abuse control. One full run is roughly 250 model calls and
-    // 640 searches; these allow a run or two per IP per day. Set 0 to disable.
+    // Owner-funded abuse control. One full run is roughly 250 model calls;
+    // these allow a run or two per IP per day. Set 0 to disable.
     "OWNER_LLM_DAILY": "1000",
-    "OWNER_SEARCH_DAILY": "1500",
     "OWNER_ADZUNA_DAILY": "300",
     "OWNER_JOOBLE_DAILY": "100"
   },

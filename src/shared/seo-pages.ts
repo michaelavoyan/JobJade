@@ -183,7 +183,7 @@ const AI_GUIDE_BODY = `
 
   <h2 id="evaluate-title">How to evaluate an AI job-search tool</h2>
   <ol class="steps">
-    <li><h3>Ask what leaves your browser</h3><p>A local-first tool should state which requests go to model and search providers, what is stored locally, and how to export or delete it. Look for a privacy notice, not a vague “we value privacy” line.</p></li>
+    <li><h3>Ask what leaves your browser</h3><p>A local-first tool should state which requests go to the model provider, what is stored locally, and how to export or delete it. Look for a privacy notice, not a vague “we value privacy” line.</p></li>
     <li><h3>Look for reasons, not just percentages</h3><p>A score without reasons cannot be checked. You want to see why a posting ranked where it did, and what was filtered before scoring.</p></li>
     <li><h3>Check what it searches</h3><p>Public ATS APIs and licensed feeds are legitimate. Scraping sites that forbid it puts your accounts and the operator at risk. Ask whether the tool logs into job boards.</p></li>
     <li><h3>Check control and reversibility</h3><p>You should be able to undo a Skipped or Applied decision, confirm any rule a tool proposes, export your data and clear everything in one place.</p></li>
