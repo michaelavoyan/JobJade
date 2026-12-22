@@ -257,7 +257,9 @@ test("an ica-only build skips the market scan and records cycle completion", asy
         scanned = true;
         return { added: 99, matchedRoles: 0, seconds: 1 };
       },
-      sweep: async ({ db }) => {
+      icaWindowRows: 16000,
+      sweep: async ({ db, limit }) => {
+        assert.equal(limit, 16000, "the backfill window override reaches the sweep");
         recordCatalogBoards(db, "IL", [
           { ats: "greenhouse", ident: "backfillco", name: "Backfill Co", openRoles: 2 },
         ]);

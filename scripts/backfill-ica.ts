@@ -27,8 +27,12 @@ export interface IcaBackfillOptions {
   privateKey: string;
   configuredPublicKey?: string;
   targetPath?: string;
+  /** Rows fetched from CKAN per run; defaults to 16,000 to stay under the timeout. */
+  windowRows?: number;
   build?: (options: BuildMarketOptions) => Promise<BuildMarketResult>;
 }
+
+export const DEFAULT_ICA_BACKFILL_WINDOW = 16_000;
 
 export interface IcaBackfillResult {
   skipped: boolean;
@@ -51,6 +55,10 @@ export async function runIcaBackfill(
     return { skipped: true, reason: `ICA backfill already complete at ${completed}` };
   }
 
+  const configuredWindow = options.windowRows ?? Number(process.env.ICA_BACKFILL_WINDOW ?? DEFAULT_ICA_BACKFILL_WINDOW);
+  const windowRows = Number.isFinite(configuredWindow)
+    ? Math.min(32_000, Math.max(1, Math.floor(configuredWindow)))
+    : DEFAULT_ICA_BACKFILL_WINDOW;
   const build = options.build ?? buildMarketIndex;
   const result = await build({
     market: { code: "IL", file: "market.il.yaml" },
@@ -60,6 +68,7 @@ export async function runIcaBackfill(
       : {}),
     statePath: options.statePath,
     icaOnly: true,
+    icaWindowRows: windowRows,
   });
   const target = options.targetPath ?? "dist/index-il.json";
   mkdirSync(dirname(target), { recursive: true });

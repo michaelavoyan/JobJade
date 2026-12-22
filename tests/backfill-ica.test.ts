@@ -64,6 +64,7 @@ test("an incomplete ICA backfill builds an ica-only index and writes the signed 
     assert.equal(result.boards, 4);
     assert.equal(result.classified, 2);
     assert.equal(seen?.icaOnly, true);
+    assert.equal(seen?.icaWindowRows, 16000);
     assert.deepEqual(seen?.market, { code: "IL", file: "market.il.yaml" });
     assert.deepEqual(JSON.parse(readFileSync(targetPath, "utf8")), {
       payload: "payload",

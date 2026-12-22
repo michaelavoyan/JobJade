@@ -193,11 +193,12 @@ test("the ICA backfill workflow runs hourly and serializes with the IL index job
   assert.deepEqual(wf.permissions, { contents: "read" });
   assert.equal(wf.jobs.backfill.concurrency.group, "company-index-il", "never races the weekly IL catalog write");
   assert.equal(wf.jobs.backfill.concurrency["cancel-in-progress"], false);
-  assert.equal(wf.jobs.backfill["timeout-minutes"], 60);
+  assert.equal(wf.jobs.backfill["timeout-minutes"], 120);
   const text = JSON.stringify(wf);
   assert.doesNotMatch(text, /pull_request/, "a fork must never reach the backfill secrets");
   assert.match(text, /backfill:ica/);
   assert.match(text, /AGGREGATION_STATE":"out\/aggregation\/state\.sqlite"/);
+  assert.match(text, /ICA_BACKFILL_WINDOW":"16000"/);
   assert.match(text, /aggregation\/il\/state\.sqlite/);
   assert.match(text, /companies\/il\/current\.json/);
   assert.match(text, /companies\/current\.json/);

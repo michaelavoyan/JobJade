@@ -19,7 +19,7 @@ jobs:
     concurrency:
       group: company-index-il
       cancel-in-progress: false
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -72,6 +72,7 @@ jobs:
           INDEX_PUBLIC_KEY: ${{ vars.INDEX_PUBLIC_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           LLM_MODEL: ${{ vars.LLM_MODEL }}
+          ICA_BACKFILL_WINDOW: "16000"
           AGGREGATION_STATE: out/aggregation/state.sqlite
         run: npm run backfill:ica
 

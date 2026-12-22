@@ -98,14 +98,15 @@ index job so only one writer updates the R2 catalog at a time. Each run:
 1. restores `aggregation/il/state.sqlite` from R2;
 2. exits as a fast no-op once `catalog_meta.ica_backfill_completed_at` is set;
 3. otherwise runs `npm run backfill:ica` (`scripts/backfill-ica.ts`) which runs
-   one bounded 32,000-row ICA window with `icaOnly`, skips the high-tech
+   one bounded 16,000-row ICA window with `icaOnly` (timeout 120 minutes;
+   override with `ICA_BACKFILL_WINDOW`), skips the high-tech
    directory scan, classifies new hits and signs the IL index;
 4. publishes `companies/il/current.json`, the legacy root key, and the updated
    catalog state when work was done.
 
 The sweep marks the cycle complete when its last window wraps the cursor back
 to 0; the backfill records that timestamp in the catalog. With ~400k active
-rows this takes about 13 hourly runs, after which the scheduled workflow remains
+rows this takes about 25 hourly runs, after which the scheduled workflow remains
 a fast no-op until the catalog marker is cleared.
 
 ### Weekly company index
