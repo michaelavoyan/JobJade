@@ -89,11 +89,13 @@ keeps relevance high without silently dropping unlabelled employers.
 
 ## Workflows
 
-### Hourly ICA backfill (one-time full-register pass)
+### Self-chaining ICA backfill (one-time full-register pass)
 
-`.github/workflows/ica-backfill.yml` runs every hour at :17 and can be dispatched
-manually. It shares the `company-index-il` concurrency group with the weekly IL
-index job so only one writer updates the R2 catalog at a time. Each run:
+`.github/workflows/ica-backfill.yml` is dispatched manually and then chains
+itself after every successful window; it has no hourly cron. It shares the
+`company-index-il` concurrency group with the weekly IL index job so only one
+writer updates the R2 catalog at a time, and the next queued run starts as soon
+as the current one finishes. Each run:
 
 1. restores `aggregation/il/state.sqlite` from R2;
 2. exits as a fast no-op once `catalog_meta.ica_backfill_completed_at` is set;
@@ -102,12 +104,15 @@ index job so only one writer updates the R2 catalog at a time. Each run:
    override with `ICA_BACKFILL_WINDOW`), skips the high-tech
    directory scan, classifies new hits and signs the IL index;
 4. publishes `companies/il/current.json`, the legacy root key, and the updated
-   catalog state when work was done.
+   catalog state to R2;
+5. dispatches the next run only when the catalog state was uploaded, the cursor
+   advanced, and the cycle is not complete.
 
 The sweep marks the cycle complete when its last window wraps the cursor back
 to 0; the backfill records that timestamp in the catalog. With ~400k active
-rows this takes about 25 hourly runs, after which the scheduled workflow remains
-a fast no-op until the catalog marker is cleared.
+rows this takes about 25 back-to-back windows (~12 hours) from one manual
+dispatch, after which the loop stops itself. A run that fails to advance the
+cursor does not dispatch a successor, avoiding an infinite failure loop.
 
 ### Weekly company index
 
