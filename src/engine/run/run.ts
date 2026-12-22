@@ -1,6 +1,7 @@
 import type { Db } from "../../storage/db.ts";
 import {
   listBoards,
+  listBoardsForSegments,
   finishRun,
   markEvaluated,
   recordLearningRun,
@@ -31,7 +32,6 @@ import {
 } from "../config.ts";
 import { collect, enabledSourceNames, SOURCES } from "../ingest/index.ts";
 import { loadPlan, planInputKey, planRun, savePlan } from "../plan.ts";
-import { boardsForSegments } from "../../shared/segments.ts";
 import { prefilterJobs } from "../filter/prefilter.ts";
 import { jobAllowedInMarket, jobMatchesRegions, selectedRegions } from "../filter/location.ts";
 import { boardToCompany } from "../discovery.ts";
@@ -246,7 +246,7 @@ export async function runFollow(
     await planReady;
     stopIfCancelled(options.signal);
     const plan = loadPlan();
-    const existing = boardsForSegments(listBoards(db, false), plan?.segments ?? []);
+    const existing = listBoardsForSegments(db, plan?.segments ?? [], false);
     if (existing.length) {
       d.events?.stage?.("existing");
       log(

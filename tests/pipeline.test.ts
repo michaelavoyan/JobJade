@@ -835,7 +835,7 @@ test("a failed run is recorded before the error is rethrown", async () => {
 test("shadow scoring moves on to postings that have no twin yet", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");
-  upsertJobs(db, [job("a", "Engineering Manager"), job("b", "Engineering Manager")]);
+  upsertJobs(db, [job("a", "Engineering Manager"), job("b", "Platform Manager")]);
 
   // "a" already has a baseline twin from an earlier run.
   saveShadowScores(
