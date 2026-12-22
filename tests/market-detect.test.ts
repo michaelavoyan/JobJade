@@ -4,6 +4,7 @@ import {
   countryFromLanguage,
   countryFromTimezone,
   pickAvailableMarket,
+  pickLaunchedMarket,
 } from "../src/shared/market-detect.ts";
 
 test("browser language regions are detected without guessing language-only tags", () => {
@@ -30,4 +31,10 @@ test("detected markets are used only when a matching template is available", () 
   assert.equal(pickAvailableMarket(null, ["il", "us"]), "il");
   assert.equal(pickAvailableMarket("DE", ["ca", "us"]), "ca");
   assert.equal(pickAvailableMarket("DE", []), "il");
+});
+
+test("the coming-soon US market is not auto-selected for visitors", () => {
+  assert.equal(pickLaunchedMarket("US", ["il", "us"]), "il");
+  assert.equal(pickLaunchedMarket("IL", ["il", "us"]), "il");
+  assert.equal(pickLaunchedMarket(null, ["il", "us"]), "il");
 });

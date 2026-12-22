@@ -191,7 +191,7 @@ const AI_GUIDE_BODY = `
   </ol>
 
   <h2 id="jobjade-title">How JobJade fits</h2>
-  <p>JobJade is a fixed pipeline, not an open-ended agent. The model plans the search from your CV and scores postings; code decides the order, filters obvious mismatches with a recorded reason, and keeps your data in your browser. It never submits applications. It is an early prototype for a hi-tech job search in Israel and the United States, free to use, with no account and no tracking cookies.</p>
+  <p>JobJade is a fixed pipeline, not an open-ended agent. The model plans the search from your CV and scores postings; code decides the order, filters obvious mismatches with a recorded reason, and keeps your data in your browser. It never submits applications. It is an early prototype for a hi-tech job search in Israel, free to use, with no account and no tracking cookies.</p>
   <p>Next: <a href="/guides/cv-job-matching/">how CV-to-job matching scores postings</a> or <a href="/guides/private-job-search/">private job search in practice</a>.</p>
 </section>
 

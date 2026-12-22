@@ -129,20 +129,27 @@ test("the country dropdown offers the configured markets and selects the active 
   expect(screen.getByText("ILS · salaries per month")).toBeTruthy();
 });
 
-test("the US market is available to visitors without owner diagnostics", async () => {
-  const server = fakeServer();
+test("the US market is disabled and marked coming soon unless owner diagnostics are on", async () => {
+  fakeServer();
   renderWithClient(<App />, { debug: false });
   const button = await screen.findByLabelText("Country");
   fireEvent.click(button);
   const options = within(screen.getByRole("listbox", { name: "Country" })).getAllByRole("option");
   expect(options).toHaveLength(2);
   expect(options[0].textContent).toContain("Israel");
-  expect(options[1].textContent).toContain("United States");
-  expect(options[1].textContent).not.toContain("coming soon");
-  expect((options[1] as HTMLButtonElement).disabled).toBe(false);
-  fireEvent.click(options[1]);
+  expect(options[1].textContent).toContain("United States (coming soon)");
+  expect((options[1] as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("a debug user can switch to the US market", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  const button = await screen.findByLabelText("Country");
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("option", { name: /United States/ }));
   await waitFor(() => expect(screen.getByText("USD · salaries per year")).toBeTruthy());
   expect(button.textContent).toContain("United States");
+  expect(screen.queryByRole("listbox")).toBeNull();
   expect(server.calls.some((call) => call.url.includes("/api/market") && call.body?.includes('"us"'))).toBe(true);
 });
 
