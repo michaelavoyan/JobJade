@@ -57,6 +57,7 @@ interface Options {
   failCv?: boolean;
   failRegions?: boolean;
   failRemoteAbroad?: boolean;
+  regionsGate?: Promise<void> | null;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -108,6 +109,7 @@ export function fakeServer(options: Options = {}) {
     failCv: options.failCv ?? false,
     failRegions: options.failRegions ?? false,
     failRemoteAbroad: options.failRemoteAbroad ?? false,
+    regionsGate: options.regionsGate ?? null,
     cvGate: null as Promise<void> | null,
     sharedBoards: options.sharedBoards ?? [],
     calls: [] as Call[],
@@ -253,6 +255,7 @@ export function fakeServer(options: Options = {}) {
       }
 
       if (url.includes("/api/regions")) {
+        if (server.regionsGate) await server.regionsGate;
         if (server.failRegions) return json({ error: "could not save regions" }, 500);
         const allowed = new Set(server.state.market?.regions ?? []);
         const groups = server.state.market?.groups ?? {};
