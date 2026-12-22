@@ -1,17 +1,19 @@
 name: ica-backfill
 
-# One bounded window of the open Israel Corporations Authority register per
-# hour until the full active register has been covered once. The catalog stores
-# `ica_backfill_completed_at` on the last window; later hourly runs become a
-# quick no-op and publish nothing. Serializes with the weekly IL index job so
-# the two writers never race on the same R2 catalog state.
+# One bounded window of the open Israel Corporations Authority register per run
+# until the full active register has been covered once. Each working run
+# publishes its catalog state, then dispatches the next run; the new run queues
+# in the same concurrency group and starts as soon as the current one finishes.
+# The catalog stores `ica_backfill_completed_at` on the last window, and the
+# loop stops there or when a window fails to advance the cursor. Serializes
+# with the weekly IL index job so the two writers never race on the same R2
+# catalog state.
 on:
-  schedule:
-    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   backfill:
@@ -66,6 +68,7 @@ jobs:
           fi
 
       - name: Run ICA backfill window
+        id: backfill
         if: steps.signing.outputs.ready == 'true'
         env:
           INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
@@ -77,6 +80,7 @@ jobs:
         run: npm run backfill:ica
 
       - name: Publish backfill result to R2
+        id: publish
         if: steps.signing.outputs.ready == 'true' && hashFiles('dist/index-il.json') != ''
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -85,6 +89,7 @@ jobs:
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::warning title=Publish skipped::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in repository secrets."
+            echo "uploaded=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           npx --yes wrangler@4.170.0 r2 object put \
@@ -96,3 +101,15 @@ jobs:
           npx --yes wrangler@4.170.0 r2 object put \
             "jobjade-companies/aggregation/il/state.sqlite" \
             --file out/aggregation/state.sqlite --remote
+          echo "uploaded=true" >> "$GITHUB_OUTPUT"
+
+      - name: Queue next ICA backfill window
+        if: >-
+          steps.signing.outputs.ready == 'true' &&
+          steps.backfill.outputs.complete == 'false' &&
+          steps.backfill.outputs.advanced == 'true' &&
+          steps.publish.outputs.uploaded == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run ica-backfill.yml --ref main
