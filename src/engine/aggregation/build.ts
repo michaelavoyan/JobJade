@@ -32,6 +32,7 @@ import {
   recordCatalogBoards,
   recordCatalogRun,
   saveCompanySegments,
+  setCatalogMeta,
   unclassifiedCatalogBoards,
 } from "./catalog.ts";
 import { sampleBoardEvidence, type EvidenceOptions } from "./evidence.ts";
@@ -51,6 +52,8 @@ export interface BuildMarketOptions {
   configuredPublicKey?: string;
   /** Durable SQLite catalog path; defaults to an in-memory catalog. */
   statePath?: string;
+  /** Hourly ICA backfill: only sweep the Israel registry and publish the catalog. */
+  icaOnly?: boolean;
   fetchIndex?: (market: string) => Promise<{ payload: string; signature: string } | null>;
   runScan?: typeof runScan;
   sweep?: typeof sweepIsraelRegistry;
@@ -101,6 +104,9 @@ export async function fetchPublishedIndex(
 
 export async function buildMarketIndex(options: BuildMarketOptions): Promise<BuildMarketResult> {
   const code = options.market.code.toUpperCase();
+  if (options.icaOnly && code !== "IL") {
+    throw new Error("icaOnly is only supported for the IL market");
+  }
   const log = options.log ?? ((message: string) => console.log(message));
   const warn = options.warn ?? ((message: string) => console.warn(message));
   const now = options.now ?? (() => new Date());
@@ -148,13 +154,15 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       })),
     );
 
-    const scanFn = options.runScan ?? runScan;
-    try {
-      await scanFn(db, {
-        options: { ...defaultOptions("scan") },
-      });
-    } catch (error) {
-      throw new Error(`${code} scan failed: ${(error as Error).message}`);
+    if (!options.icaOnly) {
+      const scanFn = options.runScan ?? runScan;
+      try {
+        await scanFn(db, {
+          options: { ...defaultOptions("scan") },
+        });
+      } catch (error) {
+        throw new Error(`${code} scan failed: ${(error as Error).message}`);
+      }
     }
 
     const runtimeBoards = listBoards(db, false);
@@ -191,6 +199,9 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
           now: () => now().toISOString(),
         };
         const result = await sweepFn(sweepInput);
+        if (options.icaOnly && result.cycleComplete) {
+          setCatalogMeta(catalog, "ica_backfill_completed_at", at);
+        }
         sweepSummary = {
           total: result.total,
           offset: result.offset,

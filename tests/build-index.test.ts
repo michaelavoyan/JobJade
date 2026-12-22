@@ -11,6 +11,7 @@ import { signIndex } from "../src/index/sign.ts";
 import { verifyIndex } from "../src/index/verify.ts";
 import {
   catalogBoards,
+  getCatalogMeta,
   openCatalog,
   recordCatalogBoards,
 } from "../src/engine/aggregation/catalog.ts";
@@ -220,6 +221,7 @@ test("the Israeli build runs the bounded registry sweep into the catalog", async
           hits: [{ name: "Registry Co", source: "lever", ident: "registryco", openRoles: 2 }],
           errors: [],
           nextCursor: 32000,
+          cycleComplete: false,
         };
       },
       classify: async () => new Map(),
@@ -234,6 +236,51 @@ test("the Israeli build runs the bounded registry sweep into the catalog", async
     assert.deepEqual(
       result.index.boards.find((board) => board.ident === "hitech")?.segments,
       ["tech"],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an ica-only build skips the market scan and records cycle completion", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-build-test-"));
+  const statePath = join(dir, "state.sqlite");
+  try {
+    let scanned = false;
+    const result = await buildMarketIndex({
+      market: { code: "IL", file: "market.il.yaml" },
+      privateKey: pem,
+      statePath,
+      fetchIndex: async () => null,
+      icaOnly: true,
+      runScan: async () => {
+        scanned = true;
+        return { added: 99, matchedRoles: 0, seconds: 1 };
+      },
+      sweep: async ({ db }) => {
+        recordCatalogBoards(db, "IL", [
+          { ats: "greenhouse", ident: "backfillco", name: "Backfill Co", openRoles: 2 },
+        ]);
+        return {
+          total: 400000,
+          offset: 384000,
+          names: 1,
+          probed: 1,
+          hits: [{ name: "Backfill Co", source: "greenhouse", ident: "backfillco", openRoles: 2 }],
+          errors: [],
+          nextCursor: 0,
+          cycleComplete: true,
+        };
+      },
+      classify: async () => new Map(),
+      now: () => new Date("2026-12-22T09:00:00.000Z"),
+    });
+
+    assert.equal(scanned, false, "ica-only skips the israelhightech market scan");
+    assert.deepEqual(result.index.boards.map((board) => board.ident), ["backfillco"]);
+    assert.equal(
+      getCatalogMeta(openCatalog(statePath), "ica_backfill_completed_at"),
+      "2026-12-22T09:00:00.000Z",
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

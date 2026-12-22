@@ -80,6 +80,10 @@ CREATE TABLE IF NOT EXISTS sweep_state (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (country, source)
 );
+CREATE TABLE IF NOT EXISTS catalog_meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS run_log (
   id      INTEGER PRIMARY KEY AUTOINCREMENT,
   country TEXT NOT NULL,
@@ -483,6 +487,20 @@ export function getDiscoverySource(db: CatalogDb, id: string): DiscoverySource |
     lastModified: row.last_modified ? String(row.last_modified) : null,
     updatedAt: String(row.updated_at),
   };
+}
+
+export function getCatalogMeta(db: CatalogDb, key: string): string | null {
+  const row = db.prepare("SELECT value FROM catalog_meta WHERE key = ?").get(key) as
+    | Row
+    | undefined;
+  return row ? String(row.value) : null;
+}
+
+export function setCatalogMeta(db: CatalogDb, key: string, value: string): void {
+  db.prepare(
+    `INSERT INTO catalog_meta (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+  ).run(key, value);
 }
 
 export function recordCatalogRun(

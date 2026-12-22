@@ -185,3 +185,25 @@ test("the company-index workflow runs one matrix job per market and never writes
   )?.run ?? "";
   assert.match(upload, /matrix\.market.*= "IL"/, "only IL updates the legacy root key");
 });
+
+test("the ICA backfill workflow runs hourly and serializes with the IL index job", () => {
+  const wf = read(".github/workflows/ica-backfill.yml");
+  assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"]);
+  assert.equal(wf.on.schedule[0].cron, "17 * * * *", "one bounded register window per hour");
+  assert.deepEqual(wf.permissions, { contents: "read" });
+  assert.equal(wf.jobs.backfill.concurrency.group, "company-index-il", "never races the weekly IL catalog write");
+  assert.equal(wf.jobs.backfill.concurrency["cancel-in-progress"], false);
+  assert.equal(wf.jobs.backfill["timeout-minutes"], 60);
+  const text = JSON.stringify(wf);
+  assert.doesNotMatch(text, /pull_request/, "a fork must never reach the backfill secrets");
+  assert.match(text, /backfill:ica/);
+  assert.match(text, /AGGREGATION_STATE":"out\/aggregation\/state\.sqlite"/);
+  assert.match(text, /aggregation\/il\/state\.sqlite/);
+  assert.match(text, /companies\/il\/current\.json/);
+  assert.match(text, /companies\/current\.json/);
+  assert.match(text, /hashFiles\('dist\/index-il\.json'\)/);
+  assert.match(text, /secrets\.INDEX_SIGNING_KEY/);
+  assert.match(text, /secrets\.OPENCODE_API_KEY/);
+  assert.match(text, /vars\.LLM_MODEL/);
+  assert.match(text, /secrets\.CLOUDFLARE_API_TOKEN/);
+});
