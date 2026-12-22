@@ -5,6 +5,7 @@ import type { CompanyIndex } from "../src/index/schema.ts";
 import {
   addCompanySegments,
   catalogBoards,
+  getCatalogMeta,
   getSweepState,
   getDiscoverySource,
   markBoardClassified,
@@ -12,6 +13,7 @@ import {
   openCatalog,
   recordCatalogBoards,
   saveCompanySegments,
+  setCatalogMeta,
   setSweepState,
   unclassifiedCatalogBoards,
 } from "../src/engine/aggregation/catalog.ts";
@@ -86,6 +88,13 @@ test("merging a signed index carries segments forward and preserves them on redi
     segments: ["tech"],
     roles: 7,
   });
+});
+
+test("catalog metadata is persisted across opens", () => {
+  const db = openCatalog(":memory:");
+  assert.equal(getCatalogMeta(db, "ica_backfill_completed_at"), null);
+  setCatalogMeta(db, "ica_backfill_completed_at", "2026-12-22T09:00:00.000Z");
+  assert.equal(getCatalogMeta(db, "ica_backfill_completed_at"), "2026-12-22T09:00:00.000Z");
 });
 
 test("sweep state is per country and source", () => {
@@ -243,6 +252,7 @@ test("the Israeli registry sweep advances its cursor and stores verified hits", 
   assert.equal(result.names, 1);
   assert.equal(result.hits.length, 1);
   assert.equal(result.nextCursor, 32000);
+  assert.equal(result.cycleComplete, false);
   assert.deepEqual(getSweepState(db, "IL", "ica_companies"), {
     cursor: 32000,
     updatedAt: "2026-12-21T03:00:00.000Z",
@@ -251,7 +261,7 @@ test("the Israeli registry sweep advances its cursor and stores verified hits", 
   assert.equal(catalogBoards(db, "IL")[0].ident, "acme");
 
   setSweepState(db, "IL", "ica_companies", 399000, "2026-12-21T03:00:00.000Z");
-  await sweepIsraelRegistry({
+  const finished = await sweepIsraelRegistry({
     db,
     discover: async (options) => ({ names: 0, probed: 0, hits: [], checked: options.names, errors: [] }),
     fetchWindow: async ({ offset }) => {
@@ -264,6 +274,7 @@ test("the Israeli registry sweep advances its cursor and stores verified hits", 
     now: () => "2026-12-21T04:00:00.000Z",
   });
   assert.equal(getSweepState(db, "IL", "ica_companies")?.cursor, 0, "the cursor wraps at the end");
+  assert.equal(finished.cycleComplete, true, "the last window completes the register cycle");
   assert.deepEqual(calls, [0, 399000]);
 });
 

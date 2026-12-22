@@ -51,6 +51,7 @@ export interface SweepResult {
   hits: BoardHit[];
   errors: { name: string; message: string }[];
   nextCursor: number;
+  cycleComplete: boolean;
   updatedAt?: string;
 }
 
@@ -118,8 +119,8 @@ export async function sweepIsraelRegistry(input: SweepInput): Promise<SweepResul
     updatedAt: at,
   });
 
-  const nextCursor =
-    window.total > 0 && window.nextOffset >= window.total ? 0 : window.nextOffset;
+  const cycleComplete = window.total > 0 && window.nextOffset >= window.total;
+  const nextCursor = cycleComplete ? 0 : window.nextOffset;
   setSweepState(db, "IL", SOURCE, nextCursor, at);
   return {
     total: window.total,
@@ -129,6 +130,7 @@ export async function sweepIsraelRegistry(input: SweepInput): Promise<SweepResul
     hits: found.hits,
     errors: found.errors,
     nextCursor,
+    cycleComplete,
     ...(meta?.lastModified ? { updatedAt: meta.lastModified } : {}),
   };
 }

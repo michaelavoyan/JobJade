@@ -87,7 +87,28 @@ unclassified boards. If the plan names no segments (e.g. a cross-industry
 profession) or no classified board matches, the whole directory is used. This
 keeps relevance high without silently dropping unlabelled employers.
 
-## Workflow
+## Workflows
+
+### Hourly ICA backfill (one-time full-register pass)
+
+`.github/workflows/ica-backfill.yml` runs every hour at :17 and can be dispatched
+manually. It shares the `company-index-il` concurrency group with the weekly IL
+index job so only one writer updates the R2 catalog at a time. Each run:
+
+1. restores `aggregation/il/state.sqlite` from R2;
+2. exits as a fast no-op once `catalog_meta.ica_backfill_completed_at` is set;
+3. otherwise runs `npm run backfill:ica` (`scripts/backfill-ica.ts`) which runs
+   one bounded 32,000-row ICA window with `icaOnly`, skips the high-tech
+   directory scan, classifies new hits and signs the IL index;
+4. publishes `companies/il/current.json`, the legacy root key, and the updated
+   catalog state when work was done.
+
+The sweep marks the cycle complete when its last window wraps the cursor back
+to 0; the backfill records that timestamp in the catalog. With ~400k active
+rows this takes about 13 hourly runs, after which the scheduled workflow remains
+a fast no-op until the catalog marker is cleared.
+
+### Weekly company index
 
 `.github/workflows/index.yml` runs weekly (Sunday 04:17 UTC) and on manual
 dispatch, one matrix job per market:

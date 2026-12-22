@@ -1,0 +1,97 @@
+name: ica-backfill
+
+# One bounded window of the open Israel Corporations Authority register per
+# hour until the full active register has been covered once. The catalog stores
+# `ica_backfill_completed_at` on the last window; later hourly runs become a
+# quick no-op and publish nothing. Serializes with the weekly IL index job so
+# the two writers never race on the same R2 catalog state.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: company-index-il
+      cancel-in-progress: false
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: mkdir -p dist
+
+      - name: Check signing key
+        id: signing
+        env:
+          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
+        run: |
+          if [ -z "$INDEX_SIGNING_KEY" ]; then
+            echo "::warning title=ICA backfill skipped::INDEX_SIGNING_KEY is not configured."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download aggregation state
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          mkdir -p out/aggregation
+          rm -f out/aggregation/state.sqlite
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning title=State skipped::Cloudflare credentials are not configured; starting a fresh catalog."
+            exit 0
+          fi
+          if npx --yes wrangler@4.170.0 r2 object get \
+            "jobjade-companies/aggregation/il/state.sqlite" \
+            --file out/aggregation/state.sqlite --remote; then
+            echo "Restored IL aggregation state"
+          else
+            echo "::warning title=State skipped::No IL aggregation state found; starting a fresh catalog."
+            rm -f out/aggregation/state.sqlite
+          fi
+
+      - name: Run ICA backfill window
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
+          INDEX_PUBLIC_KEY: ${{ vars.INDEX_PUBLIC_KEY }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          AGGREGATION_STATE: out/aggregation/state.sqlite
+        run: npm run backfill:ica
+
+      - name: Publish backfill result to R2
+        if: steps.signing.outputs.ready == 'true' && hashFiles('dist/index-il.json') != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning title=Publish skipped::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in repository secrets."
+            exit 0
+          fi
+          npx --yes wrangler@4.170.0 r2 object put \
+            "jobjade-companies/companies/il/current.json" \
+            --file "dist/index-il.json" --remote
+          npx --yes wrangler@4.170.0 r2 object put \
+            jobjade-companies/companies/current.json \
+            --file dist/index-il.json --remote
+          npx --yes wrangler@4.170.0 r2 object put \
+            "jobjade-companies/aggregation/il/state.sqlite" \
+            --file out/aggregation/state.sqlite --remote
