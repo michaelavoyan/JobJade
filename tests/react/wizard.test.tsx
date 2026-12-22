@@ -558,3 +558,35 @@ test("the Where step lets the user pick areas and saves them", async () => {
   await waitFor(() => expect(server.state.regions).toEqual([]));
   expect(center.getAttribute("aria-pressed")).toBe("false");
 });
+
+test("rapid Israel area toggles stay responsive and coalesce to the latest selection", async () => {
+  const server = fakeServer();
+  let release!: () => void;
+  server.regionsGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  renderWithClient(<App />);
+  await screen.findByLabelText("Country");
+
+  const areaGroup = screen.getByRole("group", { name: "Area" });
+  const center = within(areaGroup).getByRole("button", { name: "Center" });
+  const north = within(areaGroup).getByRole("button", { name: "North" });
+
+  fireEvent.click(center);
+  expect(center.getAttribute("aria-pressed")).toBe("true");
+  expect((north as HTMLButtonElement).disabled).toBe(false);
+
+  fireEvent.click(north);
+  expect(north.getAttribute("aria-pressed")).toBe("true");
+  expect((center as HTMLButtonElement).disabled).toBe(false);
+
+  fireEvent.click(center);
+  expect(center.getAttribute("aria-pressed")).toBe("false");
+  expect(north.getAttribute("aria-pressed")).toBe("true");
+
+  release();
+  await waitFor(() => expect(server.state.regions).toEqual(["north"]));
+  expect(center.getAttribute("aria-pressed")).toBe("false");
+  expect(north.getAttribute("aria-pressed")).toBe("true");
+  expect(server.calls.filter((call) => call.url.includes("/api/regions"))).toHaveLength(2);
+});

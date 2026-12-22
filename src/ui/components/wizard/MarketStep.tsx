@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client.ts";
 import { useBusy } from "../../hooks/useBusy.ts";
 import {
@@ -8,6 +8,7 @@ import {
   useRemoteAbroadSave,
 } from "../../hooks/useProfileMutations.ts";
 import { keys } from "../../state/queries.ts";
+import { useRunStore } from "../../state/run.ts";
 import { useI18n } from "../../i18n/index.ts";
 import { useDebugStore } from "../../state/debug.ts";
 import { trackEvent } from "../../analytics.ts";
@@ -25,6 +26,13 @@ export function MarketStep() {
   const saveRemoteAbroad = useRemoteAbroadSave();
   const { t } = useI18n();
   const busy = useBusy();
+  const running = useRunStore((store) => store.status === "running");
+  const otherProfileWrite =
+    useIsMutating({
+      mutationKey: ["profile"],
+      predicate: (mutation) => mutation.options.mutationKey?.[1] !== "regions",
+    }) > 0;
+  const areaBusy = running || otherProfileWrite;
   const debug = useDebugStore((store) => store.debug);
   const [open, setOpen] = useState(false);
   const [regionOpen, setRegionOpen] = useState(false);
@@ -42,8 +50,21 @@ export function MarketStep() {
   useEffect(() => setValue(current), [current]);
   const serverRegions = state.data?.regions;
   const [areas, setAreas] = useState<string[]>(serverRegions ?? []);
+  const savedAreas = useRef<string[]>(serverRegions ?? []);
+  const pendingAreas = useRef<string[] | null>(null);
+  const savingAreas = useRef(false);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
   useEffect(() => {
-    if (serverRegions) setAreas(serverRegions);
+    if (!serverRegions) return;
+    if (savingAreas.current || pendingAreas.current !== null) return;
+    savedAreas.current = serverRegions;
+    setAreas(serverRegions);
   }, [serverRegions]);
   const serverRemoteAbroad = state.data?.remoteAbroad;
   const [remoteAbroad, setRemoteAbroad] = useState(Boolean(serverRemoteAbroad));
@@ -58,16 +79,31 @@ export function MarketStep() {
       keys: keys.filter((child) => regionKeys.includes(child)),
     }))
     .filter((group) => group.keys.length > 0);
-  const saveAreas = (next: string[]) => {
-    const previous = areas;
-    setAreas(next);
-    saveRegions.mutate(next, {
-      onSuccess: () =>
+  const flushAreas = async () => {
+    if (savingAreas.current) return;
+    savingAreas.current = true;
+    while (pendingAreas.current !== null) {
+      const next = pendingAreas.current;
+      pendingAreas.current = null;
+      try {
+        const response = await saveRegions.mutateAsync(next);
+        savedAreas.current = response.regions;
         trackEvent("area_filter_used", {
-          result: next.length ? "selected" : "cleared",
-        }),
-      onError: () => setAreas(previous),
-    });
+          result: response.regions.length ? "selected" : "cleared",
+        });
+        if (pendingAreas.current === null && mounted.current) setAreas(response.regions);
+      } catch {
+        pendingAreas.current = null;
+        if (mounted.current) setAreas(savedAreas.current);
+        break;
+      }
+    }
+    savingAreas.current = false;
+  };
+  const saveAreas = (next: string[]) => {
+    setAreas(next);
+    pendingAreas.current = next;
+    void flushAreas();
   };
   const toggleArea = (key: string) => {
     const wanted = new Set(areas);
@@ -298,7 +334,7 @@ export function MarketStep() {
                 aria-expanded={regionOpen}
                 aria-controls={regionOpen ? "region-menu" : undefined}
                 aria-labelledby="region-heading region-trigger-label"
-                disabled={busy}
+                disabled={areaBusy}
                 onClick={toggleRegionMenu}
               >
                 <span id="region-trigger-label">{summaryLabel}</span>
@@ -340,7 +376,7 @@ export function MarketStep() {
                                     ? t("Clear {group}", { group: groupLabel })
                                     : t("Select all {group}", { group: groupLabel })
                                 }
-                                disabled={busy}
+                                disabled={areaBusy}
                                 onClick={() => toggleGroup(keys)}
                               >
                                 {allSelected ? t("Clear") : t("Select all")}
@@ -358,7 +394,7 @@ export function MarketStep() {
                                     id={`region-option-${key}`}
                                     type="checkbox"
                                     checked={checked}
-                                    disabled={busy}
+                                    disabled={areaBusy}
                                     onChange={() => toggleArea(key)}
                                   />
                                   <span className="region-option-name">{label}</span>
@@ -380,7 +416,7 @@ export function MarketStep() {
                       <button
                         type="button"
                         className="region-menu-clear"
-                        disabled={busy}
+                        disabled={areaBusy}
                         onClick={() => saveAreas([])}
                       >
                         {t("Clear areas")}
@@ -400,7 +436,7 @@ export function MarketStep() {
                           type="button"
                           aria-label={t("Remove {area}", { area: label })}
                           title={t("Remove")}
-                          disabled={busy}
+                          disabled={areaBusy}
                           onClick={() => toggleArea(key)}
                         >
                           <span aria-hidden="true">×</span>
@@ -421,7 +457,7 @@ export function MarketStep() {
                     type="button"
                     className={"region-chip" + (active ? " active" : "")}
                     aria-pressed={active}
-                    disabled={busy}
+                    disabled={areaBusy}
                     onClick={() => toggleArea(key)}
                   >
                     {areaLabel(key)}

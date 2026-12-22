@@ -48,7 +48,7 @@ export function useInterestsSave() {
 export function useRegionsSave() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationKey: ["profile"],
+    mutationKey: ["profile", "regions"],
     mutationFn: (regions: string[]) => api.setRegions(regions),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.state });
