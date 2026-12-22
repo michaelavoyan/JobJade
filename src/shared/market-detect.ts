@@ -66,6 +66,21 @@ export function countryFromTimezone(timeZone: string | undefined): string | null
   return TIMEZONE_COUNTRIES[timeZone] ?? null;
 }
 
+/** Markets open to the public; US stays owner-debug/coming soon for now. */
+export const LAUNCHED_MARKETS = ["il"] as const;
+
+/** Pick the detected market only when its template and launch gate allow it. */
+export function pickLaunchedMarket(
+  country: string | null,
+  available: readonly string[],
+  fallback = "il",
+): string {
+  const launched = available.filter((code) =>
+    (LAUNCHED_MARKETS as readonly string[]).includes(code.trim().toLowerCase()),
+  );
+  return pickAvailableMarket(country, launched, fallback);
+}
+
 /** Pick the detected market only when its template exists; otherwise fallback. */
 export function pickAvailableMarket(
   country: string | null,

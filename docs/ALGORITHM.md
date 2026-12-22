@@ -223,7 +223,7 @@ matches through its city alias. Older `market.yaml` files inherit
 legacy US config that saved Census regions as `location_regions` is migrated to
 the state-key shape. Adding a country needs only a `market.<cc>.yaml` with those
 fields and its place data; no UI code is country-specific. The US market,
-including its state areas, is available to visitors alongside Israel. The legacy
+including its state areas, stays owner-debug only (coming soon). The legacy
 `locations.allowed` commute radius still only feeds the scoring prompt when a
 CLI install fills it.
 

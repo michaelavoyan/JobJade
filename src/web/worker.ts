@@ -15,6 +15,7 @@ import {
   countryFromLanguage,
   countryFromTimezone,
   pickAvailableMarket,
+  pickLaunchedMarket,
 } from "../shared/market-detect.ts";
 import { Backend } from "./api.ts";
 
@@ -81,7 +82,7 @@ async function detectInitialMarket(): Promise<string> {
           : [];
     country = countryFromLanguage(languages) ?? countryFromTimezone(timeZone);
   }
-  return pickAvailableMarket(country, available);
+  return pickLaunchedMarket(country, available);
 }
 
 function backend(): Promise<Backend> {

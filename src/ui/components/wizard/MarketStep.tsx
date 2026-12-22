@@ -9,6 +9,7 @@ import {
 } from "../../hooks/useProfileMutations.ts";
 import { keys } from "../../state/queries.ts";
 import { useI18n } from "../../i18n/index.ts";
+import { useDebugStore } from "../../state/debug.ts";
 import { trackEvent } from "../../analytics.ts";
 
 function label(code: string): string {
@@ -24,6 +25,7 @@ export function MarketStep() {
   const saveRemoteAbroad = useRemoteAbroadSave();
   const { t } = useI18n();
   const busy = useBusy();
+  const debug = useDebugStore((store) => store.debug);
   const [open, setOpen] = useState(false);
   const [regionOpen, setRegionOpen] = useState(false);
   const [regionQuery, setRegionQuery] = useState("");
@@ -170,7 +172,9 @@ export function MarketStep() {
   const marketLabel = (code: string) =>
     code === "il" ? t("Israel") : code === "us" ? t("United States") : label(code);
   const markets = state.data?.markets ?? [];
-  const enabled = markets;
+  const enabled = markets.filter((code) => code !== "us" || debug);
+  const optionLabel = (code: string) =>
+    code === "us" && !debug ? t("United States (coming soon)") : marketLabel(code);
   const selected = markets.includes(value) ? value : current;
   const selectedLabel = selected ? marketLabel(selected) : t("Country");
 
@@ -248,6 +252,7 @@ export function MarketStep() {
             onKeyDown={onListKey}
           >
             {markets.map((code) => {
+              const disabled = code === "us" && !debug;
               const active = code === selected;
               return (
                 <li key={code} role="none">
@@ -259,10 +264,11 @@ export function MarketStep() {
                     role="option"
                     data-market={code}
                     aria-selected={active}
+                    disabled={disabled}
                     className={"market-option" + (active ? " active" : "")}
                     onClick={() => choose(code)}
                   >
-                    <span>{marketLabel(code)}</span>
+                    <span>{optionLabel(code)}</span>
                     {active ? (
                       <span className="market-check" aria-hidden="true">
                         ✓

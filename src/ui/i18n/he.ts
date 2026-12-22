@@ -285,6 +285,7 @@ export const he: Record<string, string> = {
   "Understanding your experience": "מבין את הניסיון שלך",
   "Undo": "החזר",
   "United States": "ארצות הברית",
+  "United States (coming soon)": "ארצות הברית (בקרוב)",
   "Voluntary support": "תמיכה מרצון",
   "What": "מה",
   "What leaves the browser. Two kinds of feature request, and only when the feature needs them: when you add a CV or score postings, the CV text, your profile and posting text go to the model provider; when you search for jobs or refresh companies, JobJade requests public job boards and company directories. The model provider is the one you configure in Settings, or the one this deployment supplies in owner mode. Its own privacy terms and retention policies apply, and processing may happen outside your country. Job-board and directory sites, or the Cloudflare relay for boards that block browser requests, receive the request and your IP address, but not your CV, profile or keys.": "מה יוצא מהדפדפן. שני סוגי בקשות של תכונות, ורק כשהתכונה זקוקה להם: כשמוסיפים קורות חיים או מנקדים משרות, טקסט קורות החיים, הפרופיל וטקסט המשרה נשלחים לספק המודל; כשמחפשים משרות או מרעננים חברות, JobJade פונה ללוחות משרות ציבוריים ולספריות חברות. ספק המודל הוא זה שמוגדר בהגדרות, או זה שהפריסה מספקת במצב בעלים. חלים תנאי הפרטיות ומדיניות השמירה שלו, והעיבוד עשוי להתרחש מחוץ למדינה שלך. אתרי לוחות משרות וספריות, או ממסר Cloudflare עבור לוחות שחוסמים בקשות דפדפן, מקבלים את הבקשה ואת כתובת ה-IP שלך, אך לא את קורות החיים, הפרופיל או המפתחות.",
