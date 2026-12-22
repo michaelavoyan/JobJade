@@ -54,6 +54,8 @@ export interface BuildMarketOptions {
   statePath?: string;
   /** Hourly ICA backfill: only sweep the Israel registry and publish the catalog. */
   icaOnly?: boolean;
+  /** Override the registry page size for bounded backfill runs (max 32,000). */
+  icaWindowRows?: number;
   fetchIndex?: (market: string) => Promise<{ payload: string; signature: string } | null>;
   runScan?: typeof runScan;
   sweep?: typeof sweepIsraelRegistry;
@@ -191,6 +193,7 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
         const sweepInput: SweepInput = {
           db: catalog,
           skip,
+          ...(options.icaWindowRows ? { limit: options.icaWindowRows } : {}),
           discover: async (request) =>
             discoverFromList({
               names: request.names,
