@@ -91,7 +91,10 @@ CREATE TABLE IF NOT EXISTS run_log (
   summary TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS boards_country ON boards(country, active);
+CREATE INDEX IF NOT EXISTS boards_country_order ON boards(country, active, ats, ident);
+CREATE INDEX IF NOT EXISTS boards_company ON boards(company_id);
 CREATE INDEX IF NOT EXISTS company_segments_segment ON company_segments(segment_id);
+CREATE INDEX IF NOT EXISTS company_segments_by_segment ON company_segments(segment_id, company_id);
 `;
 
 export interface CatalogBoardInput {

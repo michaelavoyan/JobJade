@@ -7,6 +7,36 @@ import type { Job, Lang, ScoredJob, Score, SourceError } from "../engine/types.t
 
 type Row = Record<string, unknown>;
 
+/** Bit order for boards.segments_mask; kept in sync with shared/segments.ts. */
+export const BOARD_SEGMENT_IDS = [
+  "tech",
+  "food",
+  "hospitality",
+  "healthcare",
+  "finance",
+  "retail",
+  "manufacturing",
+  "construction",
+  "education",
+  "public",
+  "logistics",
+  "media",
+  "energy",
+  "services",
+  "agriculture",
+  "nonprofit",
+] as const;
+
+export function segmentMaskFromIds(segments: readonly string[]): number {
+  let mask = 0;
+  for (const raw of segments) {
+    const id = raw.trim().toLowerCase();
+    const index = BOARD_SEGMENT_IDS.indexOf(id as (typeof BOARD_SEGMENT_IDS)[number]);
+    if (index >= 0) mask |= 1 << index;
+  }
+  return mask;
+}
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS jobs (
   id               TEXT PRIMARY KEY,
@@ -85,6 +115,19 @@ CREATE TABLE IF NOT EXISTS scores (
   PRIMARY KEY (job_id, track)
 );
 
+-- Read-optimized one-row-per-posting summary. Maintained by triggers so the
+-- Matches query never runs a correlated score subquery.
+CREATE TABLE IF NOT EXISTS job_best (
+  job_id        TEXT PRIMARY KEY,
+  track         TEXT NOT NULL,
+  score         INTEGER NOT NULL,
+  active        INTEGER NOT NULL,
+  remote        INTEGER NOT NULL,
+  title_lower   TEXT NOT NULL,
+  company_lower TEXT NOT NULL,
+  first_seen    TEXT NOT NULL
+);
+
 -- Constraints inferred from the user's own notes. Never applied until the
 -- user confirms them: a misread note must not narrow a search silently.
 CREATE TABLE IF NOT EXISTS learning_constraints (
@@ -145,6 +188,7 @@ CREATE TABLE IF NOT EXISTS boards (
   misses      INTEGER NOT NULL DEFAULT 0,
   enabled     INTEGER NOT NULL DEFAULT 1,
   segments    TEXT NOT NULL DEFAULT '[]',
+  segments_mask INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (ats, ident)
 );
 
@@ -170,6 +214,67 @@ CREATE TABLE IF NOT EXISTS runs (
 CREATE INDEX IF NOT EXISTS jobs_company ON jobs(company);
 CREATE INDEX IF NOT EXISTS jobs_first_seen ON jobs(first_seen);
 CREATE INDEX IF NOT EXISTS scores_track ON scores(track, score DESC);
+CREATE INDEX IF NOT EXISTS scores_job_score ON scores(job_id, score DESC);
+CREATE INDEX IF NOT EXISTS scores_score ON scores(score DESC);
+CREATE INDEX IF NOT EXISTS boards_enabled_roles ON boards(enabled, open_roles DESC);
+CREATE INDEX IF NOT EXISTS rejects_reason ON rejects(reason);
+CREATE INDEX IF NOT EXISTS job_best_open_score ON job_best(active, score DESC, job_id);
+
+CREATE TRIGGER IF NOT EXISTS jobs_best_ai AFTER INSERT ON jobs BEGIN
+  INSERT OR REPLACE INTO job_best
+    (job_id, track, score, active, remote, title_lower, company_lower, first_seen)
+  SELECT NEW.id, s.track, s.score, NEW.active, NEW.remote,
+         lower(NEW.title), lower(NEW.company), NEW.first_seen
+  FROM scores s WHERE s.job_id = NEW.id
+  ORDER BY s.score DESC, s.rowid ASC LIMIT 1;
+END;
+
+CREATE TRIGGER IF NOT EXISTS jobs_best_au AFTER UPDATE ON jobs BEGIN
+  UPDATE job_best SET
+    active = NEW.active,
+    remote = NEW.remote,
+    title_lower = lower(NEW.title),
+    company_lower = lower(NEW.company),
+    first_seen = NEW.first_seen
+  WHERE job_id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS jobs_best_ad AFTER DELETE ON jobs BEGIN
+  DELETE FROM job_best WHERE job_id = OLD.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS scores_best_ai AFTER INSERT ON scores BEGIN
+  DELETE FROM job_best WHERE job_id = NEW.job_id;
+  INSERT INTO job_best
+    (job_id, track, score, active, remote, title_lower, company_lower, first_seen)
+  SELECT j.id, s.track, s.score, j.active, j.remote,
+         lower(j.title), lower(j.company), j.first_seen
+  FROM jobs j JOIN scores s ON s.job_id = j.id
+  WHERE j.id = NEW.job_id
+  ORDER BY s.score DESC, s.rowid ASC LIMIT 1;
+END;
+
+CREATE TRIGGER IF NOT EXISTS scores_best_au AFTER UPDATE ON scores BEGIN
+  DELETE FROM job_best WHERE job_id = NEW.job_id;
+  INSERT INTO job_best
+    (job_id, track, score, active, remote, title_lower, company_lower, first_seen)
+  SELECT j.id, s.track, s.score, j.active, j.remote,
+         lower(j.title), lower(j.company), j.first_seen
+  FROM jobs j JOIN scores s ON s.job_id = j.id
+  WHERE j.id = NEW.job_id
+  ORDER BY s.score DESC, s.rowid ASC LIMIT 1;
+END;
+
+CREATE TRIGGER IF NOT EXISTS scores_best_ad AFTER DELETE ON scores BEGIN
+  DELETE FROM job_best WHERE job_id = OLD.job_id;
+  INSERT INTO job_best
+    (job_id, track, score, active, remote, title_lower, company_lower, first_seen)
+  SELECT j.id, s.track, s.score, j.active, j.remote,
+         lower(j.title), lower(j.company), j.first_seen
+  FROM jobs j JOIN scores s ON s.job_id = j.id
+  WHERE j.id = OLD.job_id
+  ORDER BY s.score DESC, s.rowid ASC LIMIT 1;
+END;
 `;
 
 export type Db = DatabaseSync;
@@ -211,6 +316,40 @@ function migrate(db: Db): void {
   const boardColumns = db.prepare("PRAGMA table_info(boards)").all() as Row[];
   if (!boardColumns.some((c) => String(c.name) === "segments")) {
     db.exec("ALTER TABLE boards ADD COLUMN segments TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!boardColumns.some((c) => String(c.name) === "segments_mask")) {
+    db.exec("ALTER TABLE boards ADD COLUMN segments_mask INTEGER NOT NULL DEFAULT 0");
+  }
+  const legacySegments = db
+    .prepare("SELECT rowid, segments FROM boards WHERE segments_mask = 0 AND segments <> '[]'")
+    .all() as Row[];
+  if (legacySegments.length) {
+    const updateMask = db.prepare("UPDATE boards SET segments_mask = ? WHERE rowid = ?");
+    for (const row of legacySegments) {
+      const ids = parseJsonArray(String(row.segments));
+      const mask = segmentMaskFromIds(ids);
+      if (mask) updateMask.run(mask, row.rowid as number);
+    }
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS jobs_active_evaluated ON jobs(active, evaluated, first_seen DESC)");
+  db.exec("CREATE INDEX IF NOT EXISTS boards_segments_mask ON boards(enabled, segments_mask)");
+  const readModel = db
+    .prepare("SELECT value FROM meta WHERE key = 'read_model.job_best'")
+    .get() as Row | undefined;
+  if (!readModel) {
+    db.exec("DELETE FROM job_best");
+    db.exec(
+      `INSERT INTO job_best
+         (job_id, track, score, active, remote, title_lower, company_lower, first_seen)
+       SELECT j.id, s.track, s.score, j.active, j.remote,
+              lower(j.title), lower(j.company), j.first_seen
+       FROM jobs j JOIN scores s ON s.job_id = j.id
+       WHERE s.rowid = (
+         SELECT s2.rowid FROM scores s2 WHERE s2.job_id = j.id
+         ORDER BY s2.score DESC, s2.rowid ASC LIMIT 1
+       )`,
+    );
+    db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('read_model.job_best', '1')").run();
   }
 }
 
@@ -350,6 +489,7 @@ export interface Board {
   misses: number;
   enabled: boolean;
   segments: string[];
+  segmentsMask: number;
 }
 
 /**
@@ -370,8 +510,8 @@ export function upsertBoards(
 ): number {
   if (!boards.length) return 0;
   const stmt = db.prepare(`
-    INSERT INTO boards (ats, ident, token, name, open_roles, verified_at, misses, enabled, segments)
-    VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?)
+    INSERT INTO boards (ats, ident, token, name, open_roles, verified_at, misses, enabled, segments, segments_mask)
+    VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?, ?)
     ON CONFLICT(ats, ident) DO UPDATE SET
       token = COALESCE(excluded.token, boards.token),
       name = excluded.name,
@@ -379,7 +519,8 @@ export function upsertBoards(
       verified_at = excluded.verified_at,
       misses = 0,
       enabled = 1,
-      segments = CASE WHEN excluded.segments <> '[]' THEN excluded.segments ELSE boards.segments END
+      segments = CASE WHEN excluded.segments <> '[]' THEN excluded.segments ELSE boards.segments END,
+      segments_mask = CASE WHEN excluded.segments_mask <> 0 THEN excluded.segments_mask ELSE boards.segments_mask END
   `);
   const at = nowIso();
   let n = 0;
@@ -395,6 +536,7 @@ export function upsertBoards(
         b.openRoles ?? null,
         at,
         JSON.stringify(segments),
+        segmentMaskFromIds(segments),
       );
       n++;
     }
@@ -418,13 +560,8 @@ export function setMeta(db: Db, key: string, value: string): void {
   ).run(key, value);
 }
 
-export function listBoards(db: Db, onlyEnabled = true): Board[] {
-  const rows = db
-    .prepare(
-      `SELECT * FROM boards ${onlyEnabled ? "WHERE enabled = 1" : ""} ORDER BY open_roles DESC`,
-    )
-    .all() as Row[];
-  return rows.map((r) => ({
+function rowToBoard(r: Row): Board {
+  return {
     ats: String(r.ats),
     ident: String(r.ident),
     token: r.token ? String(r.token) : undefined,
@@ -434,7 +571,50 @@ export function listBoards(db: Db, onlyEnabled = true): Board[] {
     misses: Number(r.misses),
     enabled: Number(r.enabled) === 1,
     segments: parseJsonArray(String(r.segments ?? "[]")),
-  }));
+    segmentsMask: Number(r.segments_mask ?? 0),
+  };
+}
+
+const BOARD_COLUMNS =
+  "ats, ident, token, name, open_roles, verified_at, misses, enabled, segments, segments_mask";
+
+export function listBoards(db: Db, onlyEnabled = true): Board[] {
+  const rows = db
+    .prepare(
+      `SELECT ${BOARD_COLUMNS} FROM boards ${onlyEnabled ? "WHERE enabled = 1" : ""} ORDER BY open_roles DESC`,
+    )
+    .all() as Row[];
+  return rows.map(rowToBoard);
+}
+
+/**
+ * Read-optimized segment selection: one query with bitmask, falling back to
+ * the whole directory when no classified board matches (same rule as
+ * shared/segments.ts boardsForSegments).
+ */
+export function listBoardsForSegments(
+  db: Db,
+  segments: readonly string[],
+  onlyEnabled = true,
+): Board[] {
+  const mask = segmentMaskFromIds(segments);
+  if (!mask) return listBoards(db, onlyEnabled);
+  const base = onlyEnabled ? "enabled = 1" : "1 = 1";
+  const matched = db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM boards
+       WHERE ${base} AND segments_mask <> 0 AND (segments_mask & ?) <> 0`,
+    )
+    .get(mask) as Row;
+  if (Number(matched.n ?? 0) === 0) return listBoards(db, onlyEnabled);
+  const rows = db
+    .prepare(
+      `SELECT ${BOARD_COLUMNS} FROM boards
+       WHERE ${base} AND (segments_mask = 0 OR (segments_mask & ?) <> 0)
+       ORDER BY open_roles DESC`,
+    )
+    .all(mask) as Row[];
+  return rows.map(rowToBoard);
 }
 
 /** A board that stops answering is retired rather than retried forever. */
@@ -562,29 +742,26 @@ export function countScored(
   eligible?: (job: Job) => boolean,
 ): number {
   const search = `%${query.trim().toLowerCase()}%`;
-  // A posting can be scored once per track; the page shows one card per
-  // posting, so the count is postings, not score rows.
   if (eligible) {
     const rows = db
       .prepare(
-        `SELECT DISTINCT j.* FROM scores s
-         JOIN jobs j ON j.id = s.job_id
-         LEFT JOIN decisions d ON d.job_id = s.job_id
-         WHERE s.score >= ? AND d.job_id IS NULL AND j.active = 1
-           AND (? = '%%' OR lower(j.title) LIKE ? OR lower(j.company) LIKE ?)
-           AND (? = 0 OR j.remote = 1)`,
+        `SELECT j.* FROM job_best jb
+         JOIN jobs j ON j.id = jb.job_id
+         LEFT JOIN decisions d ON d.job_id = jb.job_id
+         WHERE jb.score >= ? AND d.job_id IS NULL AND jb.active = 1
+           AND (? = '%%' OR jb.title_lower LIKE ? OR jb.company_lower LIKE ?)
+           AND (? = 0 OR jb.remote = 1)`,
       )
       .all(minScore, search, search, search, remote ? 1 : 0) as Row[];
     return rows.map(rowToJob).filter(eligible).length;
   }
   const row = db
     .prepare(
-      `SELECT COUNT(DISTINCT s.job_id) AS n FROM scores s
-       JOIN jobs j ON j.id = s.job_id
-       LEFT JOIN decisions d ON d.job_id = s.job_id
-       WHERE s.score >= ? AND d.job_id IS NULL AND j.active = 1
-         AND (? = '%%' OR lower(j.title) LIKE ? OR lower(j.company) LIKE ?)
-         AND (? = 0 OR j.remote = 1)`,
+      `SELECT COUNT(*) AS n FROM job_best jb
+       LEFT JOIN decisions d ON d.job_id = jb.job_id
+       WHERE jb.score >= ? AND d.job_id IS NULL AND jb.active = 1
+         AND (? = '%%' OR jb.title_lower LIKE ? OR jb.company_lower LIKE ?)
+         AND (? = 0 OR jb.remote = 1)`,
     )
     .get(minScore, search, search, search, remote ? 1 : 0) as Row;
   return Number(row.n);
@@ -1055,20 +1232,15 @@ export function topScored(db: Db, options: JobListOptions): ScoredJob[] {
   const search = `%${(options.query ?? "").trim().toLowerCase()}%`;
   const rows = db
     .prepare(
-      `SELECT s.track, s.score, s.reasons, s.flags, j.*
-       FROM jobs j
-       JOIN scores s ON s.job_id = j.id
-       LEFT JOIN decisions d ON d.job_id = j.id
-       WHERE s.score >= ? AND d.job_id IS NULL AND j.active = 1
-         AND (? = '%%' OR lower(j.title) LIKE ? OR lower(j.company) LIKE ?)
-         AND (? = 0 OR j.remote = 1)
-         AND s.rowid = (
-           SELECT s2.rowid FROM scores s2
-           WHERE s2.job_id = j.id
-           ORDER BY s2.score DESC, s2.rowid ASC
-           LIMIT 1
-         )
-       ORDER BY s.score DESC, j.id
+      `SELECT jb.track, jb.score, s.reasons, s.flags, j.*
+       FROM job_best jb
+       JOIN jobs j ON j.id = jb.job_id
+       JOIN scores s ON s.job_id = jb.job_id AND s.track = jb.track
+       LEFT JOIN decisions d ON d.job_id = jb.job_id
+       WHERE jb.score >= ? AND d.job_id IS NULL AND jb.active = 1
+         AND (? = '%%' OR jb.title_lower LIKE ? OR jb.company_lower LIKE ?)
+         AND (? = 0 OR jb.remote = 1)
+       ORDER BY jb.score DESC, jb.job_id
        LIMIT ?`,
     )
     .all(
