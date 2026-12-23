@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import App from "../../src/ui/App.tsx";
 import { renderWithClient, stateFixture } from "./helpers.tsx";
 import { fakeServer } from "./server.ts";
@@ -577,4 +577,34 @@ test("normal visitors never see the search diagnostics panel", async () => {
   await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
   FakeEventSource.last!.emit("log", { text: "stage times · total 2.0s\n" });
   expect(screen.queryByLabelText("Search diagnostics")).toBeNull();
+});
+
+test("the search diagnostics copy button copies the visible log", async () => {
+  fakeServer();
+  installStreams();
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+  try {
+    renderWithClient(<App />);
+    await screen.findByText("Mobile Team Lead");
+    fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+    await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
+    FakeEventSource.last!.emit("log", {
+      text: "collected 2 postings from 1 source(s)\nscoring summary: 2 posting(s) · 1 batch\n",
+    });
+    const details = (await screen.findByLabelText("Search diagnostics")) as HTMLDetailsElement;
+    details.open = true;
+    fireEvent.click(within(details).getByRole("button", { name: "Copy logs" }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        "collected 2 postings from 1 source(s)\nscoring summary: 2 posting(s) · 1 batch",
+      ),
+    );
+    expect(within(details).getByRole("button", { name: "Copied" })).toBeTruthy();
+  } finally {
+    delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+  }
 });

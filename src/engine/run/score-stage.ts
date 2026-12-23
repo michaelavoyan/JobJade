@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Db } from "../../storage/db.ts";
 import {
   listBoards,
@@ -36,6 +37,7 @@ import { boardToCompany } from "../discovery.ts";
 import { combineScoreOutcomes } from "../score/merge.ts";
 import { scoreJobs } from "../score/rerank.ts";
 import type { ScoreRequest } from "../score/rerank.ts";
+import { buildSystem, buildUser } from "../score/prompt.ts";
 import { provider } from "../score/llm.ts";
 import { discoverFromList } from "../discover-list.ts";
 import { BoundedQueue, withRetry } from "../run/queue.ts";
@@ -49,7 +51,7 @@ import { configureScheduler, scheduler } from "../concurrency.ts";
 import { buildLearning, hasLearning, LEARNING_VERSION, renderLearning } from "../learn.ts";
 import { renderDigest, writeDigest } from "../deliver/digest.ts";
 import { pushTelegram } from "../deliver/telegram.ts";
-import { configDir, log, nowIso, setRunSignal, warn } from "../util.ts";
+import { configDir, env, log, nowIso, setRunSignal, warn } from "../util.ts";
 import { backupIfNeeded } from "../../storage/backup.ts";
 import { join } from "node:path";
 import type { Score, SourceError } from "../types.ts";
@@ -95,18 +97,39 @@ export async function runScore(
   const scheduled = plan ? { ...profile, field: plan.field.id } : profile;
   const field = plan?.field;
   const pHash = profileHash(scheduled, tracks);
+  const samples = Math.min(3, Math.max(1, options.samples));
+  const learning = buildLearning(db, scheduled, tracks);
+  // Constraints or preferences alone are learning too: a confirmed note must
+  // reach the scorer even before there are enough labels for examples.
+  const usingLearning = hasLearning(learning, tracks.map((t) => t.key));
+  const providerNow = d.provider();
 
-  // No score reuse. Every run re-filters and re-scores the whole directory, so
-  // a profile, track or prompt change is reflected in the same run. The stored
-  // rows are this run's result, not a cache of an earlier one.
-  //
-  // The exception is the second pass of an early search: the profile, tracks and
-  // prompt are the same, only new postings arrived. Wiping there would pay for
-  // every posting twice and churn the list the visitor is already reading.
-  if (!(call.newOnly ?? options.scoreNew)) {
+  // The full scoring prompt identity: profile, tracks, plan field, learning,
+  // provider/model and sample count. A matching fingerprint means the stored
+  // scores answer the same question, so only new or changed postings need the
+  // model. Any change above invalidates and rescores everything once.
+  const promptKey = createHash("sha1")
+    .update(
+      JSON.stringify({
+        system: buildSystem(d.loadMarket().country, field?.label),
+        prompt: buildUser(scheduled, tracks, [], usingLearning ? learning : undefined, field),
+        provider: providerNow,
+        model: env("LLM_MODEL") ?? "",
+        samples,
+      }),
+    )
+    .digest("hex");
+  const incremental = call.newOnly ?? options.scoreNew;
+  const storedPromptKey = getMeta(db, "score.prompt_key");
+  const reuseScores = incremental || storedPromptKey === promptKey;
+  if (!reuseScores && providerNow) {
+    // A profile, track, prompt, model or learning change makes old scores
+    // stale: clear them and rescore the active postings once.
     db.prepare("DELETE FROM scores").run();
     db.prepare("DELETE FROM rejects").run();
     db.exec("UPDATE jobs SET evaluated = 0");
+  } else if (reuseScores && !incremental && storedPromptKey === promptKey) {
+    log("scores reused · profile, prompt, model and learning unchanged");
   }
 
   const jobs = unscoredJobs(db, 1_000_000);
@@ -152,6 +175,7 @@ export async function runScore(
   };
 
   if (!jobs.length) {
+    if (providerNow && !options.signal?.aborted) setMeta(db, "score.prompt_key", promptKey);
     log("nothing new to score");
     return summary;
   }
@@ -163,25 +187,19 @@ export async function runScore(
     tracks: tracks.map((track) => track.key),
   }));
 
-  markEvaluated(
-    db,
-    jobs.map((j) => j.id),
-  );
-
-  log(`evaluated ${summary.evaluated} posting(s) · every one is scored`);
-
-  if (!requests.length) return summary;
-
-  if (!d.provider()) {
+  if (!providerNow) {
     warn("no LLM key configured — filtering only, nothing scored.");
     warn("set ANTHROPIC_API_KEY or OPENAI_API_KEY in .env");
     return summary;
   }
 
-  const learning = buildLearning(db, scheduled, tracks);
-  // Constraints or preferences alone are learning too: a confirmed note must
-  // reach the scorer even before there are enough labels for examples.
-  const usingLearning = hasLearning(learning, tracks.map((t) => t.key));
+  log(`evaluated ${summary.evaluated} posting(s) · every one is scored`);
+
+  if (!requests.length) {
+    if (!options.signal?.aborted) setMeta(db, "score.prompt_key", promptKey);
+    return summary;
+  }
+
   if (usingLearning) {
     const parts: string[] = [];
     if (learning.applied || learning.skipped) {
@@ -195,7 +213,6 @@ export async function runScore(
 
   // One sample is the default. Two halves the model's run-to-run noise at
   // twice the cost, which is the user's trade to make, not a silent default.
-  const samples = Math.min(3, Math.max(1, options.samples));
   const scoreOptions = {
     // Every posting is scored, so the batching is what keeps a run finite.
     batchSize: options.batchSize,
@@ -238,6 +255,16 @@ export async function runScore(
   };
 
   const outcome = await scoreWithSamples(requests, scoreOptions);
+
+  // Only postings that actually got a verdict count as evaluated. A stopped
+  // run leaves the rest queued, and with the same prompt key the next search
+  // resumes them instead of losing them or paying for finished ones again.
+  const evaluatedIds = new Set(outcome.scores.map((score) => score.jobId));
+  if (!options.signal?.aborted) {
+    for (const failure of outcome.failed) evaluatedIds.add(failure.job.id);
+    setMeta(db, "score.prompt_key", promptKey);
+  }
+  if (evaluatedIds.size) markEvaluated(db, [...evaluatedIds]);
 
   // A bounded shadow pass: the same postings scored without learning, so the
   // comparison in `eval` has something to compare against. Off unless enabled,

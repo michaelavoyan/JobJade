@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { configDir, setConfigDir, setLogSink } from "../src/engine/util.ts";
 import { loadProfile, loadTracks } from "../src/engine/config.ts";
-import { scoreJobs } from "../src/engine/score/rerank.ts";
+import { effectiveBatchSize, scoreJobs } from "../src/engine/score/rerank.ts";
 import type { ScoreRequest } from "../src/engine/score/rerank.ts";
 import type { LearningProfile } from "../src/engine/learn.ts";
 import type { ChatResult } from "../src/engine/score/llm.ts";
@@ -258,4 +258,12 @@ test("scoring logs a summary with batch count, timing and retries", async () => 
   } finally {
     setLogSink(null);
   }
+});
+
+test("batch sizing caps a request to what the reply budget can hold", () => {
+  const fourTracks = Array.from({ length: 40 }, () => ({ tracks: ["a", "b", "c", "d"] }));
+  assert.equal(effectiveBatchSize(fourTracks, 40, 4096), 13);
+  assert.equal(effectiveBatchSize([{ tracks: ["a"] }], 40, 4096), 40, "one track still fits the requested batch");
+  assert.equal(effectiveBatchSize(fourTracks, 8, 4096), 8, "never raises the caller's batch size");
+  assert.equal(effectiveBatchSize(fourTracks, 40, 16000), 40, "a larger budget allows the requested batch");
 });

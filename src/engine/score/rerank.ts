@@ -3,7 +3,7 @@ import { fieldById, loadMarket } from "../config.ts";
 import { renderLearning } from "../learn.ts";
 import type { LearningProfile } from "../learn.ts";
 import type { Profile, Track } from "../config.ts";
-import { chat, estimateCost } from "./llm.ts";
+import { chat, estimateCost, maxOutputTokens } from "./llm.ts";
 import { buildSystem, buildUser } from "./prompt.ts";
 import type { Field } from "../fields.ts";
 import { extractJson } from "./json.ts";
@@ -105,6 +105,30 @@ export function parseBatch(payload: unknown, batch: ScoreRequest[]): ParsedBatch
   });
 
   return { scores, missing };
+}
+
+/** Estimated output tokens one track's verdict costs (score, reasons, flags). */
+export const OUTPUT_TOKENS_PER_TRACK = 65;
+/** Reserved for the JSON envelope and short safety margin. */
+export const OUTPUT_TOKENS_OVERHEAD = 512;
+
+/**
+ * Sized to the reply budget, not just the user's batch preference: a 40-job
+ * batch with four tracks cannot fit a 4096-token reply, so the provider stops
+ * at `length` and the whole prompt is paid for again when it is split.
+ * Capping up front avoids that wasted call.
+ */
+export function effectiveBatchSize(
+  requests: readonly { tracks: readonly string[] }[],
+  requestedBatchSize: number,
+  outputTokens: number,
+): number {
+  const requested = Math.max(1, Math.floor(requestedBatchSize));
+  if (!requests.length) return requested;
+  const maxTracks = Math.max(1, ...requests.map((request) => request.tracks.length));
+  const available = Math.max(64, Math.floor(outputTokens) - OUTPUT_TOKENS_OVERHEAD);
+  const capacity = Math.max(1, Math.floor(available / (maxTracks * OUTPUT_TOKENS_PER_TRACK)));
+  return Math.min(requested, capacity);
 }
 
 export interface ScoreOptions {
@@ -253,11 +277,19 @@ export async function scoreJobs(
     }
   };
 
+  const requestedBatchSize = Math.max(1, Math.floor(options.batchSize));
+  const batchSize = effectiveBatchSize(requests, requestedBatchSize, maxOutputTokens());
   const chunks: ScoreRequest[][] = [];
-  for (let i = 0; i < requests.length; i += options.batchSize) {
-    chunks.push(requests.slice(i, i + options.batchSize));
+  for (let i = 0; i < requests.length; i += batchSize) {
+    chunks.push(requests.slice(i, i + batchSize));
   }
   totalBatches = chunks.length;
+  if (batchSize < requestedBatchSize) {
+    log(
+      `scoring batch size: ${batchSize} (requested ${requestedBatchSize}) to fit ` +
+        `${maxOutputTokens()}-token replies for ${Math.max(1, ...requests.map((r) => r.tracks.length))} track(s)`,
+    );
+  }
 
   if (!options.signal?.aborted) {
     // Every batch is submitted; the keyed scheduler is the only limit on
@@ -280,7 +312,7 @@ export async function scoreJobs(
 
   const elapsed = Date.now() - startedAt;
   log(
-    `scoring summary: ${requests.length} posting(s) · ${chunks.length} batch(es) of ${options.batchSize}` +
+    `scoring summary: ${requests.length} posting(s) · ${chunks.length} batch(es) of ${batchSize}` +
       ` · concurrency ${Math.max(1, options.concurrency)} · ${(elapsed / 1000).toFixed(1)}s` +
       ` · slowest batch ${(maxBatchMs / 1000).toFixed(1)}s` +
       ` · ${attempts} call(s) · ${retries} retry(ies)` +

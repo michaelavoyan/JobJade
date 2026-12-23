@@ -791,6 +791,91 @@ test("editing the profile invalidates stored scores instead of keeping them", as
   assert.equal(rows.n, 1, "the old score is gone and the posting was scored again");
 });
 
+test("a stopped scoring pass leaves unfinished postings queued and the next search scores them", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertJobs(db, [job("a", "Engineering Manager")]);
+  let calls = 0;
+  await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () => {
+      await runScore(db, {
+        provider: () => "opencode",
+        scoreJobs: async (requests) => {
+          calls++;
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 })));
+        },
+      });
+      assert.equal(calls, 1);
+
+      upsertJobs(db, [job("b", "Platform Lead")]);
+      const controller = new AbortController();
+      const stopped = await runScore(db, {
+        provider: () => "opencode",
+        options: { ...defaultOptions("search"), signal: controller.signal },
+        scoreJobs: async (requests) => {
+          calls++;
+          controller.abort();
+          return outcome([], requests.map((r) => r.job));
+        },
+      });
+      assert.equal(stopped.scored, 0);
+
+      const asked: string[] = [];
+      const recovered = await runScore(db, {
+        provider: () => "opencode",
+        scoreJobs: async (requests) => {
+          asked.push(...requests.map((r) => r.job.title));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 70 })));
+        },
+      });
+      assert.deepEqual(asked, ["Platform Lead"], "the stopped posting is retried without rescoring the finished one");
+      assert.equal(recovered.scored, 1);
+      const count = db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number };
+      assert.equal(count.n, 2);
+    }),
+  );
+});
+
+test("an unchanged profile reuses stored scores and a model change invalidates them", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertJobs(db, [job("a", "Engineering Manager")]);
+  let calls = 0;
+  const run = () =>
+    runScore(db, {
+      provider: () => "opencode",
+      scoreJobs: async (requests) => {
+        calls++;
+        return outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 })));
+      },
+    });
+
+  await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () => {
+      const first = await run();
+      assert.equal(first.scored, 1);
+      assert.equal(calls, 1);
+
+      const second = await run();
+      assert.equal(calls, 1, "the unchanged prompt must not call the model again");
+      assert.equal(second.evaluated, 0);
+      assert.equal(second.scored, 0);
+      const count = db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number };
+      assert.equal(count.n, 1, "the stored score stays");
+    }),
+  );
+
+  await withEnv({ LLM_MODEL: "other-model" }, () =>
+    withConfig(dir, async () => {
+      const third = await run();
+      assert.equal(calls, 2, "a different model invalidates stored scores");
+      assert.equal(third.scored, 1);
+      const row = db.prepare("SELECT profile_hash FROM scores").get() as { profile_hash: string };
+      assert.match(row.profile_hash, /^[0-9a-f]{16}$/);
+    }),
+  );
+});
+
 test("a posting the model scores zero is kept out of the list", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");
