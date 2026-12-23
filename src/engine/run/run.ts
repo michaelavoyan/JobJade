@@ -73,6 +73,27 @@ import {
 import { collectBoards, growCompanyDirectory, runCollect } from "./collect-stage.ts";
 import { runScore } from "./score-stage.ts";
 
+/** Requests and throttling by host, the usual cause of a slow sweep. */
+function logSchedulerStats(): void {
+  const calls = scheduler.stats().filter((entry) => entry.peak > 0);
+  if (calls.length) {
+    log(
+      `calls · ${calls
+        .slice(0, 12)
+        .map((entry) => `${entry.key} ${entry.peak}/${entry.limit}`)
+        .join(" · ")}`,
+    );
+  }
+  const throttled = calls.filter((entry) => entry.throttled > 0);
+  if (throttled.length) {
+    log(
+      `throttled · ${throttled
+        .map((entry) => `${entry.key} limit ${entry.limit} after ${entry.throttled} pause(s)`)
+        .join(" · ")}`,
+    );
+  }
+}
+
 export async function runScan(
   db: Db,
   deps: Partial<PipelineDeps> = {},
@@ -86,6 +107,7 @@ export async function runScan(
     stopIfCancelled(options.signal);
     const before = listBoards(db, false).length;
     d.events?.stage?.("directory");
+    const directoryStarted = Date.now();
     const directoryErrors = await growCompanyDirectory(db, d, options);
     if (directoryErrors.length) {
       throw new Error(`Could not build the company list: ${directoryErrors[0]}`);
@@ -93,10 +115,15 @@ export async function runScan(
     stopIfCancelled(options.signal);
     const matchedRoles = 0;
     setMeta(db, "scan.at", nowIso());
+    const seconds = Math.round((Date.now() - started) / 100) / 10;
+    log(
+      `stage times · directory ${((Date.now() - directoryStarted) / 1000).toFixed(1)}s · total ${seconds.toFixed(1)}s`,
+    );
+    logSchedulerStats();
     return {
       added: Math.max(0, listBoards(db, false).length - before),
       matchedRoles,
-      seconds: Math.round((Date.now() - started) / 100) / 10,
+      seconds,
     };
   } finally {
     setRunSignal(null);
@@ -194,14 +221,17 @@ export async function runFollow(
     boards: { ats: string; ident: string; name: string; token?: string }[],
   ): Promise<number> => {
     if (!boards.length) return 0;
+    const startedMs = Date.now();
     const c = await collectBoards(db, d, boards);
     collected += c.fetched;
     inserted += c.inserted;
     errors.push(...c.errors);
     d.events?.batch?.({ companies: boards.length, postings: c.fetched, scored: 0 });
+    const slowest = Object.entries(c.perSourceMs ?? {}).sort((a, b) => b[1] - a[1])[0];
     log(
       `batch: ${boards.length} compan${boards.length === 1 ? "y" : "ies"} · ` +
-        `${c.fetched} posting(s)`,
+        `${c.fetched} posting(s) · ${((Date.now() - startedMs) / 1000).toFixed(1)}s` +
+        (slowest ? ` · slowest ${slowest[0]} ${(slowest[1] / 1000).toFixed(1)}s` : ""),
     );
     return c.fetched;
   };
@@ -274,7 +304,11 @@ export async function runFollow(
       });
 
     d.events?.stage?.("sweep");
+    let sweepMs = 0;
+    let collectorMs = 0;
+    let scorerMs = 0;
     const sweep = (async () => {
+      const startedMs = Date.now();
       try {
         const directoryErrors = await growCompanyDirectory(
           db,
@@ -289,10 +323,12 @@ export async function runFollow(
         for (const message of directoryErrors) errors.push({ source: "directory", message });
       } finally {
         queue.close();
+        sweepMs = Date.now() - startedMs;
       }
     })();
 
     const collector = (async () => {
+      const startedMs = Date.now();
       try {
         for (;;) {
           const batch = await queue.take();
@@ -315,26 +351,32 @@ export async function runFollow(
         }
       } finally {
         collectorDone = true;
+        collectorMs = Date.now() - startedMs;
         notify();
       }
     })();
 
     const scorer = (async () => {
-      for (;;) {
-        stopIfCancelled(options.signal);
-        if (unscoredJobs(db, 1).length) {
-          const before = scored;
-          await scoreNew();
-          if (overBudget()) {
-            warn("budget reached — remaining postings stay unscored.");
-            partial = true;
-            return;
+      const startedMs = Date.now();
+      try {
+        for (;;) {
+          stopIfCancelled(options.signal);
+          if (unscoredJobs(db, 1).length) {
+            const before = scored;
+            await scoreNew();
+            if (overBudget()) {
+              warn("budget reached — remaining postings stay unscored.");
+              partial = true;
+              return;
+            }
+            if (scored === before && !d.provider()) return;
+            continue;
           }
-          if (scored === before && !d.provider()) return;
-          continue;
+          if (collectorDone) return;
+          await waitForWork();
         }
-        if (collectorDone) return;
-        await waitForWork();
+      } finally {
+        scorerMs = Date.now() - startedMs;
       }
     })();
 
@@ -344,6 +386,12 @@ export async function runFollow(
     // The market sweep is a different action: it belongs to "find more
     // companies", not to a search of the companies already found.
     setMeta(db, "scan.at", nowIso());
+    const seconds = Math.round((Date.now() - started) / 100) / 10;
+    log(
+      `stage times · sweep ${(sweepMs / 1000).toFixed(1)}s · collector ${(collectorMs / 1000).toFixed(1)}s` +
+        ` · scorer ${(scorerMs / 1000).toFixed(1)}s · total ${seconds.toFixed(1)}s`,
+    );
+    logSchedulerStats();
     return {
       added: Math.max(0, listBoards(db, false).length - before),
       collected,
@@ -353,7 +401,7 @@ export async function runFollow(
       ...(failure ? { failure } : {}),
       errors,
       partial,
-      seconds: Math.round((Date.now() - started) / 100) / 10,
+      seconds,
     };
   } finally {
     setRunSignal(null);
@@ -538,23 +586,7 @@ export async function runAll(
     const seconds = ((Date.now() - startedAtMs) / 1000).toFixed(1);
     const parts = Object.entries(stage).map(([name, ms]) => `${name} ${(ms / 1000).toFixed(1)}s`);
     log(`\nstage times · ${parts.join(" · ")} · total ${seconds}s`);
-    const calls = scheduler.stats().filter((entry) => entry.peak > 0);
-    if (calls.length) {
-      log(
-        `calls · ${calls
-          .slice(0, 10)
-          .map((entry) => `${entry.key} ${entry.peak}/${entry.limit}`)
-          .join(" · ")}`,
-      );
-    }
-    const throttled = calls.filter((entry) => entry.throttled > 0);
-    if (throttled.length) {
-      log(
-        `throttled · ${throttled
-          .map((entry) => `${entry.key} limit ${entry.limit} after ${entry.throttled} pause(s)`)
-          .join(" · ")}`,
-      );
-    }
+    logSchedulerStats();
     log(
       `\nrun complete · ${st.jobs} postings known · ${st.scored} scores · ${st.decisions} labelled`,
     );

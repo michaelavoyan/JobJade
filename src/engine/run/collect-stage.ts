@@ -78,6 +78,7 @@ export interface CollectSummary {
   rescored: number;
   errors: SourceError[];
   perSource: Record<string, number>;
+  perSourceMs?: Record<string, number>;
 }
 
 export async function runCollect(
@@ -110,7 +111,7 @@ export async function runCollect(
   const sources = enabledSources(market).length;
   let done = 0;
   let postings = 0;
-  const { jobs, errors, perSource } = await d.collect(
+  const { jobs, errors, perSource, perSourceMs = {} } = await d.collect(
     companies,
     market,
     db,
@@ -128,7 +129,8 @@ export async function runCollect(
 
   log(`collected ${jobs.length} postings from ${Object.keys(perSource).length} source(s)`);
   for (const [name, count] of Object.entries(perSource)) {
-    log(`  ${name.padEnd(12)} ${count}`);
+    const ms = perSourceMs[name];
+    log(`  ${name.padEnd(12)} ${count}${ms !== undefined ? ` · ${(ms / 1000).toFixed(1)}s` : ""}`);
   }
   log(`  new ${inserted} · updated ${updated} · needs re-score ${rescored}`);
 
@@ -137,7 +139,7 @@ export async function runCollect(
     for (const e of errors.slice(0, 10)) warn(`  ${e.source}: ${e.message}`);
   }
 
-  return { fetched: jobs.length, inserted, updated, rescored, errors, perSource };
+  return { fetched: jobs.length, inserted, updated, rescored, errors, perSource, perSourceMs };
 }
 
 /** Collect from a known set of boards; the sweep uses it batch by batch. */
@@ -153,7 +155,7 @@ export async function collectBoards(
   const sources = enabledSources(market).length;
   let done = 0;
   let postings = 0;
-  const { jobs, errors, perSource } = await d.collect(
+  const { jobs, errors, perSource, perSourceMs = {} } = await d.collect(
     boards.map((board) => boardToCompany(board)),
     market,
     db,
@@ -165,7 +167,7 @@ export async function collectBoards(
     },
   );
   const { inserted, updated, rescored } = upsertJobs(db, jobs);
-  return { fetched: jobs.length, inserted, updated, rescored, errors, perSource };
+  return { fetched: jobs.length, inserted, updated, rescored, errors, perSource, perSourceMs };
 }
 
 export async function growCompanyDirectory(
@@ -182,6 +184,8 @@ export async function growCompanyDirectory(
     return [];
   }
   try {
+    const sweepStarted = Date.now();
+    const elapsed = () => `${((Date.now() - sweepStarted) / 1000).toFixed(1)}s`;
     log("company list: reading the public directory…");
     const listed = country === "US" ? await d.usCompanyList() : await d.companyList();
     const boards = listBoards(db, false);
@@ -194,7 +198,9 @@ export async function growCompanyDirectory(
     const names = listed
       .map((company) => company.name)
       .filter((name) => name && !skipped.has(normName(name)));
-    log(`company list: ${names.length} name(s) to check (${skipped.size} known already)`);
+    log(
+      `company list: ${names.length} name(s) to check · ${skipped.size} known · ${listed.length} listed · ${elapsed()}`,
+    );
     const domains = new Map(
       listed
         .filter((company) => company.domain)
@@ -239,7 +245,7 @@ export async function growCompanyDirectory(
             if (done === 1 || done % 25 === 0 || done === total) {
               log(
                 `company list: ${done}/${total} checked · ${foundSoFar} ` +
-                  `compan${foundSoFar === 1 ? "y" : "ies"} found`,
+                  `compan${foundSoFar === 1 ? "y" : "ies"} found · ${elapsed()}`,
               );
             }
           },
@@ -258,7 +264,9 @@ export async function growCompanyDirectory(
           fresh.map((h) => ({ ats: h.source, ident: h.ident, name: h.name })),
         );
       }
-      log(`company list: ${found.probed} checked · ${fresh.length} new board(s)`);
+      log(
+        `company list: ${found.probed} checked · ${fresh.length} new board(s) · ${elapsed()}`,
+      );
       if (found.errors.length) {
         warn(`company list: ${found.errors.length} name(s) failed to probe`);
       }

@@ -84,8 +84,11 @@ export function startRun(
 
   source.addEventListener("log", (event) => {
     const { text } = JSON.parse((event as MessageEvent).data) as { text: string };
-    const last = text.trim().split("\n").filter(Boolean).pop();
-    if (last) useRunStore.getState().log(last.replace(/^\s*/, ""));
+    const lines = text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    for (const line of lines) useRunStore.getState().log(line);
   });
 
   source.addEventListener("progress", (event) => {

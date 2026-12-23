@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Footer } from "./components/Footer.tsx";
 import { RunPanel } from "./components/RunPanel.tsx";
+import { SearchDiagnostics } from "./components/SearchDiagnostics.tsx";
 import { Header } from "./components/Header.tsx";
 import { Matches } from "./components/matches/Matches.tsx";
 import { PrivacyGate } from "./components/Privacy.tsx";
@@ -42,6 +43,7 @@ export default function App({
         <Matches />
       </main>
       <Footer version={version} supportUrl={supportEnabled ? (supportUrl || tipUrl) : undefined} />
+      <SearchDiagnostics />
       <RunPanel />
       <GuideGate />
       <PrivacyGate ownerMode={!settingsOn} />

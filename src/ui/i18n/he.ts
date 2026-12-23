@@ -46,6 +46,7 @@ export const he: Record<string, string> = {
   "{count} area selected": "{count} אזור נבחר",
   "{count} areas selected": "{count} אזורים נבחרו",
   "Search areas": "חיפוש אזורים",
+  "Search diagnostics": "אבחון חיפוש",
   "No matching areas": "אין אזורים תואמים",
   "Include remote roles outside my country and areas": "כלול משרות מרוחקות מחוץ למדינה ולאזורים שבחרתי",
   "could not save remote preference": "שמירת העדפת המשרות המרוחקות נכשלה",

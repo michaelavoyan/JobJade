@@ -8,6 +8,7 @@ import { buildSystem, buildUser } from "./prompt.ts";
 import type { Field } from "../fields.ts";
 import { extractJson } from "./json.ts";
 import { scheduler } from "../concurrency.ts";
+import { log } from "../util.ts";
 
 
 export { extractJson };
@@ -144,6 +145,12 @@ export async function scoreJobs(
   if (!requests.length || options.signal?.aborted) return outcome;
 
   const callChat = options.chatFn ?? chat;
+  const startedAt = Date.now();
+  let maxBatchMs = 0;
+  let completedBatches = 0;
+  let totalBatches = 0;
+  let attempts = 0;
+  let retries = 0;
   const briefs = tracks.filter((t) => requests.some((r) => r.tracks.includes(t.key)));
   const system = buildSystem(
     loadMarket().country,
@@ -157,78 +164,92 @@ export async function scoreJobs(
    */
   const processBatch = async (batch: ScoreRequest[]): Promise<void> => {
     if (!batch.length || options.signal?.aborted) return;
+    const batchStarted = Date.now();
+    try {
+      // Learning is per track: a batch of a track with nothing learned about it
+      // must not be marked as produced with learning.
+      const batchTracks = [...new Set(batch.flatMap((r) => r.tracks))];
+      const learningForBatch =
+        options.learning && renderLearning(options.learning, batchTracks) !== ""
+          ? options.learning
+          : undefined;
+      const user = buildUser(profile, briefs, batch, learningForBatch, options.field);
+      let parsed: ParsedBatch | null = null;
+      let issue = "unknown";
+      let truncated = false;
+      let feedback = "";
 
-    // Learning is per track: a batch of a track with nothing learned about it
-    // must not be marked as produced with learning.
-    const batchTracks = [...new Set(batch.flatMap((r) => r.tracks))];
-    const learningForBatch =
-      options.learning && renderLearning(options.learning, batchTracks) !== ""
-        ? options.learning
-        : undefined;
-    const user = buildUser(profile, briefs, batch, learningForBatch, options.field);
-    let parsed: ParsedBatch | null = null;
-    let issue = "unknown";
-    let truncated = false;
-    let feedback = "";
+      for (let attempt = 0; attempt < 2; attempt++) {
+        attempts++;
+        if (attempt > 0) retries++;
+        try {
+          const res = await callChat(system, attempt === 0 ? user : user + feedback);
+          outcome.tokensIn += res.tokensIn;
+          outcome.tokensOut += res.tokensOut;
+          outcome.model = res.model;
+          if (res.costUsd !== undefined) {
+            outcome.costUsd += res.costUsd;
+            anyReportedCost = true;
+          }
+          if (res.allowanceUsd !== undefined) outcome.allowanceUsd += res.allowanceUsd;
 
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await callChat(system, attempt === 0 ? user : user + feedback);
-        outcome.tokensIn += res.tokensIn;
-        outcome.tokensOut += res.tokensOut;
-        outcome.model = res.model;
-        if (res.costUsd !== undefined) {
-          outcome.costUsd += res.costUsd;
-          anyReportedCost = true;
+          if (res.finishReason === "length") {
+            truncated = true;
+            issue = "truncated";
+            break;
+          }
+
+          const payload = extractJson(res.text);
+          if (!payload) {
+            issue = "invalid_json";
+            feedback = "\n\nYour previous reply was not valid JSON. Return only the JSON object.";
+            continue;
+          }
+
+          const candidate = parseBatch(payload, batch);
+          parsed = candidate;
+          if (candidate.missing.length === 0) break;
+          issue = `missing_indices:${candidate.missing.join(",")}`;
+          feedback = `\n\nYour previous reply omitted job indices: ${candidate.missing.join(", ")}. Include every index.`;
+        } catch (err) {
+          issue = (err as Error).message.slice(0, 80);
+          feedback = `\n\nPrevious attempt failed with: ${(err as Error).message}`;
         }
-        if (res.allowanceUsd !== undefined) outcome.allowanceUsd += res.allowanceUsd;
-
-        if (res.finishReason === "length") {
-          truncated = true;
-          issue = "truncated";
-          break;
-        }
-
-        const payload = extractJson(res.text);
-        if (!payload) {
-          issue = "invalid_json";
-          feedback = "\n\nYour previous reply was not valid JSON. Return only the JSON object.";
-          continue;
-        }
-
-        const candidate = parseBatch(payload, batch);
-        parsed = candidate;
-        if (candidate.missing.length === 0) break;
-        issue = `missing_indices:${candidate.missing.join(",")}`;
-        feedback = `\n\nYour previous reply omitted job indices: ${candidate.missing.join(", ")}. Include every index.`;
-      } catch (err) {
-        issue = (err as Error).message.slice(0, 80);
-        feedback = `\n\nPrevious attempt failed with: ${(err as Error).message}`;
       }
-    }
 
-    if (truncated && batch.length > 1) {
-      const mid = Math.ceil(batch.length / 2);
-      await processBatch(batch.slice(0, mid));
-      await processBatch(batch.slice(mid));
-      return;
-    }
-
-    if (!parsed) {
-      // Never write 0: a fake zero would poison ranking and the eval set.
-      for (const req of batch) {
-        outcome.failed.push({ job: req.job, reason: `scoring_failed:${issue}` });
+      if (truncated && batch.length > 1) {
+        const mid = Math.ceil(batch.length / 2);
+        await processBatch(batch.slice(0, mid));
+        await processBatch(batch.slice(mid));
+        return;
       }
-      return;
-    }
 
-    outcome.scores.push(...parsed.scores);
-    options.onBatch?.(parsed.scores, outcome.model, Boolean(learningForBatch));
-    if (learningForBatch) {
-      for (const req of batch) outcome.learnedJobIds.add(req.job.id);
-    }
-    for (const i of parsed.missing) {
-      outcome.failed.push({ job: batch[i].job, reason: `scoring_incomplete:${issue}` });
+      if (!parsed) {
+        // Never write 0: a fake zero would poison ranking and the eval set.
+        for (const req of batch) {
+          outcome.failed.push({ job: req.job, reason: `scoring_failed:${issue}` });
+        }
+        return;
+      }
+
+      outcome.scores.push(...parsed.scores);
+      options.onBatch?.(parsed.scores, outcome.model, Boolean(learningForBatch));
+      if (learningForBatch) {
+        for (const req of batch) outcome.learnedJobIds.add(req.job.id);
+      }
+      for (const i of parsed.missing) {
+        outcome.failed.push({ job: batch[i].job, reason: `scoring_incomplete:${issue}` });
+      }
+    } finally {
+      const ms = Date.now() - batchStarted;
+      completedBatches++;
+      if (ms > maxBatchMs) maxBatchMs = ms;
+      if (ms >= 10_000) {
+        log(
+          `scoring slow batch: ${batch.length} posting(s) in ${(ms / 1000).toFixed(1)}s` +
+            (totalBatches ? ` · batch ${completedBatches}/${totalBatches}` : ""),
+        );
+      }
     }
   };
 
@@ -236,6 +257,7 @@ export async function scoreJobs(
   for (let i = 0; i < requests.length; i += options.batchSize) {
     chunks.push(requests.slice(i, i + options.batchSize));
   }
+  totalBatches = chunks.length;
 
   if (!options.signal?.aborted) {
     // Every batch is submitted; the keyed scheduler is the only limit on
@@ -255,6 +277,15 @@ export async function scoreJobs(
       }),
     );
   }
+
+  const elapsed = Date.now() - startedAt;
+  log(
+    `scoring summary: ${requests.length} posting(s) · ${chunks.length} batch(es) of ${options.batchSize}` +
+      ` · concurrency ${Math.max(1, options.concurrency)} · ${(elapsed / 1000).toFixed(1)}s` +
+      ` · slowest batch ${(maxBatchMs / 1000).toFixed(1)}s` +
+      ` · ${attempts} call(s) · ${retries} retry(ies)` +
+      ` · ${outcome.failed.length} failed`,
+  );
 
   if (!anyReportedCost) {
     outcome.costUsd = estimateCost(outcome.tokensIn, outcome.tokensOut);

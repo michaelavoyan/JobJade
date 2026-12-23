@@ -37,6 +37,8 @@ interface RunStore {
   counters: RunCounters;
   /** The start label, then the last log line, then the outcome. */
   label: string;
+  /** Recent engine log lines for the owner diagnostics panel. */
+  logs: string[];
   summary: RunSummary | null;
   /** A failed connection or a non-zero exit, for the status line's styling. */
   kind: "bad" | null;
@@ -66,12 +68,14 @@ export const useRunStore = create<RunStore>((set) => ({
   earlySearch: false,
   counters: { companies: 0, postings: 0, scored: 0 },
   label: "",
+  logs: [],
   summary: null,
   kind: null,
   start: (label) =>
     set({
       status: "running",
       label,
+      logs: [],
       summary: null,
       kind: null,
       progress: null,
@@ -103,7 +107,11 @@ export const useRunStore = create<RunStore>((set) => ({
         foundCompanies: Array.from(new Set([...state.foundCompanies, ...clean])).slice(-8),
       };
     }),
-  log: (line) => set({ label: line }),
+  log: (line) =>
+    set((state) => ({
+      label: line,
+      logs: [...state.logs, line].slice(-200),
+    })),
   finish: (message, summary, bad = false) =>
     set({
       status: "idle",

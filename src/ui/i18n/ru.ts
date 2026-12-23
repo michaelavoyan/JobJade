@@ -46,6 +46,7 @@ export const ru: Record<string, string> = {
   "{count} area selected": "Выбран {count} регион",
   "{count} areas selected": "Выбрано регионов: {count}",
   "Search areas": "Поиск регионов",
+  "Search diagnostics": "Диагностика поиска",
   "No matching areas": "Подходящих регионов нет",
   "Include remote roles outside my country and areas": "Включать удалённые вакансии за пределами выбранной страны и регионов",
   "could not save remote preference": "Не удалось сохранить настройку удалённых вакансий",

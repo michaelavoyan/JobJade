@@ -46,6 +46,7 @@ export const ka: Record<string, string> = {
   "{count} area selected": "არჩეულია {count} რეგიონი",
   "{count} areas selected": "არჩეულია {count} რეგიონი",
   "Search areas": "რეგიონების ძიება",
+  "Search diagnostics": "ძიების დიაგნოსტიკა",
   "No matching areas": "შესაბამისი რეგიონები არ არის",
   "Include remote roles outside my country and areas": "შეიყვანე დისტანციური ვაკანსიები არჩეული ქვეყნისა და რეგიონების გარეთ",
   "could not save remote preference": "დისტანციური ვაკანსიების პარამეტრის შენახვა ვერ მოხერხდა",
