@@ -27,6 +27,8 @@ export interface RunOptions {
   /* Tuning. Defaults live here; an entry point may override them. */
   batchSize: number;
   concurrency: number;
+  /** Ceiling for adaptive llm concurrency during scoring. */
+  maxConcurrency: number;
   samples: number;
   learningShadow: number;
   minScore: number;
@@ -49,6 +51,7 @@ export function defaultOptions(mode: RunMode): RunOptions {
     budget: {},
     batchSize: 40,
     concurrency: 4,
+    maxConcurrency: 12,
     samples: 1,
     learningShadow: 0,
     minScore: 65,

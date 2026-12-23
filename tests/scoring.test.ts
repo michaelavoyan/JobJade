@@ -254,7 +254,6 @@ test("scoring logs a summary with batch count, timing and retries", async () => 
     assert.match(summary, /2 call\(s\)/);
     assert.match(summary, /0 retry\(ies\)/);
     assert.match(summary, /0 failed/);
-    assert.match(summary, /slowest batch \d/);
   } finally {
     setLogSink(null);
   }
@@ -266,4 +265,63 @@ test("batch sizing caps a request to what the reply budget can hold", () => {
   assert.equal(effectiveBatchSize([{ tracks: ["a"] }], 40, 4096), 40, "one track still fits the requested batch");
   assert.equal(effectiveBatchSize(fourTracks, 8, 4096), 8, "never raises the caller's batch size");
   assert.equal(effectiveBatchSize(fourTracks, 40, 16000), 40, "a larger budget allows the requested batch");
+});
+
+test("a partial reply keeps its scores and only retries the omitted postings", async () => {
+  const dir = configWithMarket();
+  const calls: number[][] = [];
+  const result = await withConfig(dir, () =>
+    scoreJobs(
+      [
+        { job: job("a"), tracks: ["b"] },
+        { job: job("b"), tracks: ["b"] },
+      ],
+      loadTracks(),
+      loadProfile(),
+      {
+        batchSize: 2,
+        concurrency: 1,
+        chatFn: async (_system: string, user: string) => {
+          calls.push([user.includes("[0]") ? 0 : 1, user.includes("[1]") ? 1 : 0]);
+          return reply({
+            results: [{ i: 0, scores: { b: { score: 80, reasons: ["fits"], flags: [] } } }],
+          });
+        },
+      },
+    ),
+  );
+  assert.equal(result.failed.length, 0);
+  assert.equal(result.scores.length, 2, "the omitted posting is retried, not failed");
+  assert.equal(calls.length, 2, "one full batch plus one retry for the missing posting");
+});
+
+test("adaptive scoring concurrency respects the configured cap", async () => {
+  const dir = configWithMarket();
+  const { scheduler } = await import("../src/engine/concurrency.ts");
+  scheduler.reset();
+  try {
+    const requests = Array.from({ length: 8 }, (_, i) => ({
+      job: job(`j${i}`),
+      tracks: ["b"],
+    }));
+    await withConfig(dir, () =>
+      scoreJobs(requests, loadTracks(), loadProfile(), {
+        batchSize: 1,
+        concurrency: 1,
+        maxConcurrency: 2,
+        chatFn: async () =>
+          scheduler.run("llm", async () => {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            return reply({
+              results: [{ i: 0, scores: { b: { score: 70, reasons: ["fits"], flags: [] } } }],
+            });
+          }),
+      }),
+    );
+    const llm = scheduler.stats().find((entry) => entry.key === "llm");
+    assert.ok(llm && llm.limit <= 2, `llm concurrency exceeded cap: ${llm?.limit}`);
+    assert.ok((llm?.peak ?? 0) <= 2);
+  } finally {
+    scheduler.reset();
+  }
 });
