@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { configDir, setConfigDir } from "../src/engine/util.ts";
+import { configDir, setConfigDir, setLogSink } from "../src/engine/util.ts";
 import { loadProfile, loadTracks } from "../src/engine/config.ts";
 import { scoreJobs } from "../src/engine/score/rerank.ts";
 import type { ScoreRequest } from "../src/engine/score/rerank.ts";
@@ -221,4 +221,41 @@ test("a batch with nothing learned about its track is not marked as learned", as
   assert.equal(result.scores.length, 1);
   assert.equal(result.learnedJobIds.size, 0, "track b has no learned evidence");
   assert.doesNotMatch(calls[0], /WHAT THIS CANDIDATE HAS DECIDED/);
+});
+
+test("scoring logs a summary with batch count, timing and retries", async () => {
+  const dir = configWithMarket();
+  const logs: string[] = [];
+  setLogSink((line) => logs.push(line));
+  try {
+    await withConfig(dir, () =>
+      scoreJobs(
+        [
+          { job: job("a"), tracks: ["b"] },
+          { job: job("b"), tracks: ["b"] },
+        ],
+        loadTracks(),
+        loadProfile(),
+        {
+          batchSize: 1,
+          concurrency: 2,
+          chatFn: async () =>
+            reply({
+              results: [{ i: 0, scores: { b: { score: 80, reasons: ["fits"], flags: [] } } }],
+            }),
+        },
+      ),
+    );
+    const summary = logs.find((line) => line.startsWith("scoring summary:"));
+    assert.ok(summary, "scoring emits a summary log line");
+    assert.match(summary, /2 posting\(s\)/);
+    assert.match(summary, /2 batch\(es\) of 1/);
+    assert.match(summary, /concurrency 2/);
+    assert.match(summary, /2 call\(s\)/);
+    assert.match(summary, /0 retry\(ies\)/);
+    assert.match(summary, /0 failed/);
+    assert.match(summary, /slowest batch \d/);
+  } finally {
+    setLogSink(null);
+  }
 });

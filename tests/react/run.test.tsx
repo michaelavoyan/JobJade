@@ -545,3 +545,36 @@ test("a failed run names its reason instead of pointing at a log", async () => {
   const status = await screen.findByText("The run failed: no model key configured");
   expect(status.className).toMatch(/bad/);
 });
+
+test("owner diagnostics show engine search logs during and after a run", async () => {
+  fakeServer();
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText("Mobile Team Lead");
+
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
+  const source = FakeEventSource.last!;
+  source.emit("log", {
+    text: "\ncollecting\nstage times · plan 1.2s · collect 4.5s · total 6.0s\n",
+  });
+
+  const diagnostics = await screen.findByLabelText("Search diagnostics");
+  expect(diagnostics.textContent).toContain("stage times · plan 1.2s · collect 4.5s · total 6.0s");
+  expect(diagnostics.textContent).toContain("collecting");
+
+  source.emit("done", { code: 0, summary: { collected: 2, scored: 1 } });
+  expect(screen.getByLabelText("Search diagnostics").textContent).toContain("stage times");
+});
+
+test("normal visitors never see the search diagnostics panel", async () => {
+  fakeServer();
+  installStreams();
+  renderWithClient(<App />, { debug: false });
+  await screen.findByText("Mobile Team Lead");
+
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
+  FakeEventSource.last!.emit("log", { text: "stage times · total 2.0s\n" });
+  expect(screen.queryByLabelText("Search diagnostics")).toBeNull();
+});

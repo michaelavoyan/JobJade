@@ -39,24 +39,30 @@ export const smartrecruiters: Source = {
 
         const descriptions = new Map<string, string>();
         const wanted = postings.slice(0, DETAILS);
-        await scheduler.map(wanted, () => "company", async (posting) => {
-          const id = pick<string>(posting, ["id", "uuid"]) ?? "";
-          if (!id) return;
-          try {
-            const detail = (await getJson(
-              `${BASE}/${encodeURIComponent(slug)}/postings/${encodeURIComponent(id)}`,
-            )) as Record<string, unknown>;
-            const ad = pick<Record<string, unknown>>(detail, ["jobAd"]);
-            const sections = pick<Record<string, unknown>>(ad, ["sections"]);
-            const text = ["companyDescription", "jobDescription", "qualifications", "additionalInformation"]
-              .map((key) => pick<string>(pick(sections, [key]), ["text"]) ?? "")
-              .filter(Boolean)
-              .join("\n\n");
-            descriptions.set(id, text);
-          } catch {
-            /* the posting is still worth listing without its text */
-          }
-        });
+        // Detail calls are bounded by the scheduler's per-host key inside
+        // getJson. They must not re-enter the outer "company" key: when all
+        // company slots are held by boards waiting for their details, nested
+        // same-key tasks starve and the whole source deadlocks.
+        await Promise.all(
+          wanted.map(async (posting) => {
+            const id = pick<string>(posting, ["id", "uuid"]) ?? "";
+            if (!id) return;
+            try {
+              const detail = (await getJson(
+                `${BASE}/${encodeURIComponent(slug)}/postings/${encodeURIComponent(id)}`,
+              )) as Record<string, unknown>;
+              const ad = pick<Record<string, unknown>>(detail, ["jobAd"]);
+              const sections = pick<Record<string, unknown>>(ad, ["sections"]);
+              const text = ["companyDescription", "jobDescription", "qualifications", "additionalInformation"]
+                .map((key) => pick<string>(pick(sections, [key]), ["text"]) ?? "")
+                .filter(Boolean)
+                .join("\n\n");
+              descriptions.set(id, text);
+            } catch {
+              /* the posting is still worth listing without its text */
+            }
+          }),
+        );
 
         for (const posting of postings) {
           const title = pick<string>(posting, ["name", "title"]) ?? "";

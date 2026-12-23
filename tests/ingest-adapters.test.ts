@@ -401,6 +401,39 @@ test("SmartRecruiters maps a posting and reads its detail", async () => {
   }
 });
 
+test("SmartRecruiters does not deadlock when boards exceed the company scheduler limit", async (t) => {
+  t.mock.method(globalThis, "fetch", async (input: unknown) => {
+    const url = String(input);
+    if (url.includes("/postings/")) {
+      return respond({ jobAd: { sections: { jobDescription: { text: "Role details" } } } });
+    }
+    return respond({
+      totalFound: 1,
+      content: [
+        {
+          id: "1",
+          name: "Engineering Manager",
+          location: { fullLocation: "Tel Aviv, Israel" },
+        },
+      ],
+    });
+  });
+  const companies = Array.from({ length: 45 }, (_, i) => ({
+    name: `Example ${i}`,
+    source: "smartrecruiters",
+    slug: `example-${i}`,
+  }));
+  const result = await Promise.race([
+    smartrecruiters.fetch({ companies, market, warn: () => {} }),
+    new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), 2_000)),
+  ]);
+  assert.notEqual(result, "timeout", "detail fetches must not starve the outer company slots");
+  if (result !== "timeout") {
+    assert.equal(result.jobs.length, 45);
+    assert.equal(result.errors.length, 0);
+  }
+});
+
 /* ---------- Jooble ---------- */
 
 test("Jooble reads the plan's keywords for the market's country", async () => {

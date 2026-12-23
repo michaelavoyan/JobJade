@@ -33,6 +33,8 @@ export interface CollectResult {
   jobs: Job[];
   errors: SourceError[];
   perSource: Record<string, number>;
+  /** Wall time per source in milliseconds, for bottleneck diagnostics. */
+  perSourceMs?: Record<string, number>;
 }
 
 /** The adapters a run uses: every platform the market enables, plus the ones
@@ -70,28 +72,32 @@ export async function collect(
   const errors: SourceError[] = [];
   const jobs: Job[] = [];
   const perSource: Record<string, number> = {};
+  const perSourceMs: Record<string, number> = {};
 
   // Sources are independent: one dying must not take the run down.
   const results = await Promise.all(
     enabledSources.map(async (source) => {
+      const started = Date.now();
       try {
         const result = await source.fetch(ctx);
         onSource?.(source.name, result.jobs.length);
-        return { source, result };
+        return { source, result, ms: Date.now() - started };
       } catch (err) {
         onSource?.(source.name, 0);
         return {
           source,
           result: { jobs: [], errors: [{ source: source.name, message: (err as Error).message }] },
+          ms: Date.now() - started,
         };
       }
     }),
   );
 
-  for (const { source, result } of results) {
+  for (const { source, result, ms } of results) {
     jobs.push(...result.jobs);
     errors.push(...result.errors);
     perSource[source.name] = result.jobs.length;
+    perSourceMs[source.name] = ms;
 
     // Only company-scoped sources can infer removal from absence. A feed
     // returns a slice of the market, so an unseen posting is not a closed one.
@@ -101,5 +107,5 @@ export async function collect(
     }
   }
 
-  return { jobs, errors, perSource };
+  return { jobs, errors, perSource, perSourceMs };
 }

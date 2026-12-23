@@ -70,6 +70,11 @@ control.
   - `area_filter_used` — area chips are saved (`selected`) or cleared (`cleared`); no area value is sent
 - Cloudflare Web Analytics can provide cookieless Core Web Vitals/RUM when
   `ANALYTICS_TOKEN` is configured; no separate RUM SDK is used.
+- Owner diagnostics (`GET /debug` true via `DEBUG_UI` + `DEBUG_IPS`) show the
+  live engine search log in the page: per-source collection times, company-list
+  sweep elapsed time, scoring batch summaries/retries, stage times and host
+  throttling. The panel is hidden for normal visitors and keeps the last run's
+  lines so the slow stage can be inspected after completion.
 
 ### Product funnel
 

@@ -111,17 +111,22 @@ export const workday: Source = {
           const wanted = valid.slice(0, Math.max(0, details - detailsRead));
           detailsRead += wanted.length;
           const detailByPath = new Map<string, WorkdayDetail>();
-          await scheduler.map(wanted, () => "company", async (posting) => {
-            const path = pick<string>(posting, ["externalPath"]) ?? "";
-            try {
-              const data = (await atsJson(workdayDetailUrl(board, path))) as {
-                jobPostingInfo?: WorkdayDetail;
-              };
-              detailByPath.set(path, data.jobPostingInfo ?? {});
-            } catch {
-              /* the posting is still worth listing without its text */
-            }
-          });
+          // atsJson already bounds requests per host; do not nest the same
+          // "company" scheduler key inside an outer company task, or 40
+          // waiting boards starve their own detail calls.
+          await Promise.all(
+            wanted.map(async (posting) => {
+              const path = pick<string>(posting, ["externalPath"]) ?? "";
+              try {
+                const data = (await atsJson(workdayDetailUrl(board, path))) as {
+                  jobPostingInfo?: WorkdayDetail;
+                };
+                detailByPath.set(path, data.jobPostingInfo ?? {});
+              } catch {
+                /* the posting is still worth listing without its text */
+              }
+            }),
+          );
 
           for (const posting of valid) {
             const title = pick<string>(posting, ["title"]) ?? "";
