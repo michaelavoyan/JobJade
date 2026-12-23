@@ -79,6 +79,8 @@ export interface CollectSummary {
   errors: SourceError[];
   perSource: Record<string, number>;
   perSourceMs?: Record<string, number>;
+  /** New or description-changed posting ids, for incremental scoring. */
+  changedIds?: string[];
 }
 
 export async function runCollect(
@@ -166,8 +168,20 @@ export async function collectBoards(
       d.events?.progress?.({ stage: "collect", done, total: sources, postings });
     },
   );
-  const { inserted, updated, rescored } = upsertJobs(db, jobs);
-  return { fetched: jobs.length, inserted, updated, rescored, errors, perSource, perSourceMs };
+  const changedIds: string[] = [];
+  const { inserted, updated, rescored } = upsertJobs(db, jobs, (id) => {
+    changedIds.push(id);
+  });
+  return {
+    fetched: jobs.length,
+    inserted,
+    updated,
+    rescored,
+    errors,
+    perSource,
+    perSourceMs,
+    changedIds,
+  };
 }
 
 export async function growCompanyDirectory(

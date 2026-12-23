@@ -10,6 +10,7 @@ import {
   saveScores,
   dropScores,
   rejectSummary,
+  replaceRejects,
   clearDecision,
   listBoards,
   recordBoardMiss,
@@ -352,4 +353,37 @@ test("marking more than a few hundred postings evaluated uses chunked updates", 
   upsertJobs(db, jobs);
   markEvaluated(db, jobs.map((job) => job.id));
   assert.equal(unscoredJobs(db, 1_000).length, 0);
+});
+
+test("upsert reports newly inserted and changed postings for incremental scoring", () => {
+  const db = open(":memory:");
+  const changed: string[] = [];
+  upsertJobs(db, [makeJob({ id: "a" })], (id, kind) => changed.push(`${kind}:${id}`));
+  upsertJobs(db, [makeJob({ id: "a" })], (id, kind) => changed.push(`${kind}:${id}`));
+  upsertJobs(db, [makeJob({ id: "a", description: "New description text for the same posting." })], (id, kind) => changed.push(`${kind}:${id}`));
+  assert.deepEqual(changed, ["insert:a", "rescore:a"]);
+});
+
+test("replaceRejects stores exact counts and only management title samples", () => {
+  const db = open(":memory:");
+  const rejects = [
+    { jobId: "m1", track: "b", reason: "excluded-title", title: "Engineering Manager" },
+    ...Array.from({ length: 20 }, (_, i) => ({
+      jobId: `r${i}`,
+      track: "b",
+      reason: "other-country",
+      title: `Accountant ${i}`,
+    })),
+  ];
+  replaceRejects(db, rejects);
+  assert.deepEqual(rejectSummary(db, 5), [
+    { reason: "other-country", n: 20 },
+    { reason: "excluded-title", n: 1 },
+  ]);
+  const rows = db.prepare("SELECT job_id FROM rejects").all() as { job_id: string }[];
+  assert.deepEqual(rows.map((r) => r.job_id), ["m1"]);
+  replaceRejects(db, [
+    { jobId: "m2", track: "b", reason: "duplicate", title: "Sales Director" },
+  ]);
+  assert.deepEqual(rejectSummary(db, 5), [{ reason: "duplicate", n: 1 }]);
 });

@@ -18,7 +18,6 @@ import {
   startRun,
   stats,
   topScored,
-  unscoredJobs,
   upsertBoards,
   upsertJobs,
 } from "../../storage/db.ts";
@@ -217,6 +216,19 @@ export async function runFollow(
     return false;
   };
 
+  let collectorDone = false;
+  let pendingScore = false;
+  const pendingIds = new Set<string>();
+  let wake: (() => void) | null = null;
+  const notify = () => {
+    wake?.();
+    wake = null;
+  };
+  const waitForWork = () =>
+    new Promise<void>((resolve) => {
+      wake = resolve;
+    });
+
   const collectBatch = async (
     boards: { ats: string; ident: string; name: string; token?: string }[],
   ): Promise<number> => {
@@ -226,6 +238,10 @@ export async function runFollow(
     collected += c.fetched;
     inserted += c.inserted;
     errors.push(...c.errors);
+    if (c.changedIds?.length) {
+      for (const id of c.changedIds) pendingIds.add(id);
+      pendingScore = true;
+    }
     d.events?.batch?.({ companies: boards.length, postings: c.fetched, scored: 0 });
     const slowest = Object.entries(c.perSourceMs ?? {}).sort((a, b) => b[1] - a[1])[0];
     log(
@@ -233,10 +249,11 @@ export async function runFollow(
         `${c.fetched} posting(s) · ${((Date.now() - startedMs) / 1000).toFixed(1)}s` +
         (slowest ? ` · slowest ${slowest[0]} ${(slowest[1] / 1000).toFixed(1)}s` : ""),
     );
+    if (pendingScore) notify();
     return c.fetched;
   };
 
-  const scoreNew = async (): Promise<number> => {
+  const scoreNew = async (ids?: ReadonlySet<string>): Promise<number> => {
     if (!d.provider()) {
       warn("no LLM key configured — nothing scored.");
       return 0;
@@ -245,7 +262,10 @@ export async function runFollow(
       partial = true;
       return 0;
     }
-    const s = await runScore(db, d, { newOnly: true });
+    const s = await runScore(db, d, {
+      newOnly: true,
+      ...(ids ? { onlyIds: ids } : {}),
+    });
     scored += s.scored;
     failed += s.failed;
     if (s.failure && !failure) failure = s.failure;
@@ -284,7 +304,10 @@ export async function runFollow(
           "already found",
       );
       await collectBatch(existing);
-      await scoreNew();
+      const firstIds = new Set(pendingIds);
+      pendingIds.clear();
+      pendingScore = false;
+      await scoreNew(firstIds);
       stopIfCancelled(options.signal);
     }
 
@@ -292,17 +315,6 @@ export async function runFollow(
     const queue = new BoundedQueue<{ ats: string; ident: string; name: string; token?: string }[]>(
       4,
     );
-    let collectorDone = false;
-    let wake: (() => void) | null = null;
-    const notify = () => {
-      wake?.();
-      wake = null;
-    };
-    const waitForWork = () =>
-      new Promise<void>((resolve) => {
-        wake = resolve;
-      });
-
     d.events?.stage?.("sweep");
     let sweepMs = 0;
     let collectorMs = 0;
@@ -361,9 +373,12 @@ export async function runFollow(
       try {
         for (;;) {
           stopIfCancelled(options.signal);
-          if (unscoredJobs(db, 1).length) {
+          if (pendingScore) {
+            pendingScore = false;
+            const ids = new Set(pendingIds);
+            pendingIds.clear();
             const before = scored;
-            await scoreNew();
+            await scoreNew(ids);
             if (overBudget()) {
               warn("budget reached — remaining postings stay unscored.");
               partial = true;
