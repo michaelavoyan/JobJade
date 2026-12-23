@@ -944,6 +944,8 @@ button.ghost.quiet-danger:not(:disabled):hover {
   border-radius: var(--radius); padding: 8px 12px;
 }
 .search-diagnostics summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted); }
+.search-diagnostics-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
+.search-diagnostics-actions button { font-size: 12px; padding: 4px 9px; }
 .search-diagnostics pre {
   margin: 8px 0 0; font-size: 11px; line-height: 1.45; white-space: pre-wrap; word-break: break-word;
   color: var(--text); max-height: 260px; overflow: auto;

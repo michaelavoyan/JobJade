@@ -791,6 +791,51 @@ test("editing the profile invalidates stored scores instead of keeping them", as
   assert.equal(rows.n, 1, "the old score is gone and the posting was scored again");
 });
 
+test("a stopped scoring pass leaves unfinished postings queued and the next search scores them", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertJobs(db, [job("a", "Engineering Manager")]);
+  let calls = 0;
+  await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () => {
+      await runScore(db, {
+        provider: () => "opencode",
+        scoreJobs: async (requests) => {
+          calls++;
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 })));
+        },
+      });
+      assert.equal(calls, 1);
+
+      upsertJobs(db, [job("b", "Platform Lead")]);
+      const controller = new AbortController();
+      const stopped = await runScore(db, {
+        provider: () => "opencode",
+        options: { ...defaultOptions("search"), signal: controller.signal },
+        scoreJobs: async (requests) => {
+          calls++;
+          controller.abort();
+          return outcome([], requests.map((r) => r.job));
+        },
+      });
+      assert.equal(stopped.scored, 0);
+
+      const asked: string[] = [];
+      const recovered = await runScore(db, {
+        provider: () => "opencode",
+        scoreJobs: async (requests) => {
+          asked.push(...requests.map((r) => r.job.title));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 70 })));
+        },
+      });
+      assert.deepEqual(asked, ["Platform Lead"], "the stopped posting is retried without rescoring the finished one");
+      assert.equal(recovered.scored, 1);
+      const count = db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number };
+      assert.equal(count.n, 2);
+    }),
+  );
+});
+
 test("an unchanged profile reuses stored scores and a model change invalidates them", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");

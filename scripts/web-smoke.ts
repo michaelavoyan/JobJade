@@ -302,21 +302,34 @@ try {
     });
   });
 
+  let extraRemoteJob = false;
   await context.route("https://remoteok.com/api", async (route) => {
+    const postings = [
+      {
+        position: "Engineering Manager",
+        company: "Acme",
+        location: "Remote",
+        url: "https://example.com/1",
+        description: "Platform engineering leadership role. TypeScript.",
+        date: "2026-11-30",
+      },
+      ...(extraRemoteJob
+        ? [
+            {
+              position: "Director of Engineering",
+              company: "Acme",
+              location: "Remote",
+              url: "https://example.com/2",
+              description: "Platform engineering leadership role. TypeScript and Kotlin.",
+              date: "2026-11-30",
+            },
+          ]
+        : []),
+    ];
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify([
-        { legal: "notice" },
-        {
-          position: "Engineering Manager",
-          company: "Acme",
-          location: "Remote",
-          url: "https://example.com/1",
-          description: "Platform engineering leadership role. TypeScript.",
-          date: "2026-11-30",
-        },
-      ]),
+      body: JSON.stringify([{ legal: "notice" }, ...postings]),
     });
   });
 
@@ -613,6 +626,10 @@ try {
   const hidden = (await page.locator("#hiddenSummary").textContent())?.trim();
   if (hidden !== "1 hidden") throw new Error(`the decision did not survive a reload: ${hidden}`);
 
+  // A new posting forces a fresh scoring call: unchanged scores are reused, so
+  // the stop scenario below needs something new to send to the model.
+  extraRemoteJob = true;
+
   // Stop: a slow model call must be cancelled, not waited out. The route holds
   // every scoring request for eight seconds; a stop that works finishes first.
   let slowScoring = true;
@@ -621,15 +638,20 @@ try {
     if (slowScoring && body.includes("# JOBS")) {
       await new Promise((resolve) => setTimeout(resolve, 8_000));
     }
+    const content = contentFor(body);
+    const deepseek = route.request().url().includes("api.deepseek.com");
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({
-        text: contentFor(body),
-        model: "owner-model",
-        tokensIn: 100,
-        tokensOut: 50,
-      }),
+      body: JSON.stringify(
+        deepseek
+          ? {
+              choices: [{ message: { content }, finish_reason: "stop" }],
+              usage: { prompt_tokens: 100, completion_tokens: 50 },
+              model: "deepseek-chat",
+            }
+          : { text: content, model: "owner-model", tokensIn: 100, tokensOut: 50 },
+      ),
     });
   };
   // Both key modes: per-user calls the provider, owner mode the proxy.

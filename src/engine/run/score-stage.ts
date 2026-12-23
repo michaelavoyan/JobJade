@@ -175,7 +175,7 @@ export async function runScore(
   };
 
   if (!jobs.length) {
-    if (providerNow) setMeta(db, "score.prompt_key", promptKey);
+    if (providerNow && !options.signal?.aborted) setMeta(db, "score.prompt_key", promptKey);
     log("nothing new to score");
     return summary;
   }
@@ -193,15 +193,12 @@ export async function runScore(
     return summary;
   }
 
-  setMeta(db, "score.prompt_key", promptKey);
-  markEvaluated(
-    db,
-    jobs.map((j) => j.id),
-  );
-
   log(`evaluated ${summary.evaluated} posting(s) · every one is scored`);
 
-  if (!requests.length) return summary;
+  if (!requests.length) {
+    if (!options.signal?.aborted) setMeta(db, "score.prompt_key", promptKey);
+    return summary;
+  }
 
   if (usingLearning) {
     const parts: string[] = [];
@@ -258,6 +255,16 @@ export async function runScore(
   };
 
   const outcome = await scoreWithSamples(requests, scoreOptions);
+
+  // Only postings that actually got a verdict count as evaluated. A stopped
+  // run leaves the rest queued, and with the same prompt key the next search
+  // resumes them instead of losing them or paying for finished ones again.
+  const evaluatedIds = new Set(outcome.scores.map((score) => score.jobId));
+  if (!options.signal?.aborted) {
+    for (const failure of outcome.failed) evaluatedIds.add(failure.job.id);
+    setMeta(db, "score.prompt_key", promptKey);
+  }
+  if (evaluatedIds.size) markEvaluated(db, [...evaluatedIds]);
 
   // A bounded shadow pass: the same postings scored without learning, so the
   // comparison in `eval` has something to compare against. Off unless enabled,
