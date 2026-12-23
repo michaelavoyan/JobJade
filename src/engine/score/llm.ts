@@ -62,7 +62,7 @@ function temperature(): number {
  * answer. Too small a budget yields an empty reply, which looks like a broken
  * model rather than a truncated one.
  */
-function maxOutputTokens(): number {
+export function maxOutputTokens(): number {
   const n = Number(env("LLM_MAX_TOKENS") ?? 4096);
   return Number.isFinite(n) && n > 0 ? Math.min(32_000, Math.round(n)) : 4096;
 }
@@ -357,6 +357,6 @@ export function estimateCost(tokensIn: number, tokensOut: number): number {
   const inPrice = Number(env("LLM_PRICE_IN") ?? defaults.in);
   const outPrice = Number(env("LLM_PRICE_OUT") ?? defaults.out);
   const cost = (tokensIn / 1e6) * inPrice + (tokensOut / 1e6) * outPrice;
-  if (cost > 5) warn(`unusually high estimated cost for one batch: $${cost.toFixed(2)}`);
+  if (cost > 5) warn(`unusually high estimated scoring cost: $${cost.toFixed(2)}`);
   return cost;
 }
