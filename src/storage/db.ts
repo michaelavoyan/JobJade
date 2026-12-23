@@ -170,6 +170,14 @@ CREATE TABLE IF NOT EXISTS rejects (
   PRIMARY KEY (job_id, track)
 );
 
+-- Aggregate counts for every filter reason. The rejects table only keeps a
+-- bounded sample of rows (see recordRejects) so a run dropping ~30k postings
+-- does not write ~30k rows into the browser database.
+CREATE TABLE IF NOT EXISTS reject_stats (
+  reason TEXT PRIMARY KEY,
+  n      INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS decisions (
   job_id TEXT PRIMARY KEY,
   label  TEXT NOT NULL,
@@ -333,6 +341,12 @@ function migrate(db: Db): void {
   }
   db.exec("CREATE INDEX IF NOT EXISTS jobs_active_evaluated ON jobs(active, evaluated, first_seen DESC)");
   db.exec("CREATE INDEX IF NOT EXISTS boards_segments_mask ON boards(enabled, segments_mask)");
+  const rejectStats = db.prepare("SELECT COUNT(*) AS n FROM reject_stats").get() as Row;
+  if (Number(rejectStats.n) === 0) {
+    db.exec(
+      "INSERT OR IGNORE INTO reject_stats (reason, n) SELECT reason, COUNT(*) FROM rejects GROUP BY reason",
+    );
+  }
   const readModel = db
     .prepare("SELECT value FROM meta WHERE key = 'read_model.job_best'")
     .get() as Row | undefined;
@@ -468,10 +482,16 @@ export function unscoredJobs(db: Db, limit: number): Job[] {
  */
 export function markEvaluated(db: Db, ids: string[]): void {
   if (!ids.length) return;
-  const stmt = db.prepare("UPDATE jobs SET evaluated = 1 WHERE id = ?");
+  const unique = [...new Set(ids)];
   db.exec("BEGIN");
   try {
-    for (const id of ids) stmt.run(id);
+    // One statement per 400 ids instead of one per posting: the browser
+    // database is slow per statement and a large prefilter rejects ~30k rows.
+    for (let i = 0; i < unique.length; i += 400) {
+      const chunk = unique.slice(i, i + 400);
+      const placeholders = chunk.map(() => "?").join(",");
+      db.prepare(`UPDATE jobs SET evaluated = 1 WHERE id IN (${placeholders})`).run(...chunk);
+    }
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
@@ -654,18 +674,55 @@ function parseJsonArray(s: string): string[] {
   }
 }
 
+/** How many individual rejected postings per reason are kept for samples. */
+export const MAX_REJECT_SAMPLES_PER_REASON = 200;
+
+function managerLikeTitle(title: string | undefined): boolean {
+  if (!title) return false;
+  const lower = title.toLowerCase();
+  return ["manager", "lead", "director", "head ", "vp", "chief"].some((part) =>
+    lower.includes(part),
+  );
+}
+
 export function recordRejects(
   db: Db,
-  rejects: { jobId: string; track: string; reason: string }[],
+  rejects: { jobId: string; track: string; reason: string; title?: string }[],
 ): void {
   if (!rejects.length) return;
-  const stmt = db.prepare(
+  const at = nowIso();
+  const counts = new Map<string, number>();
+  const rowsByReason = new Map<string, typeof rejects>();
+  for (const r of rejects) {
+    counts.set(r.reason, (counts.get(r.reason) ?? 0) + 1);
+    const list = rowsByReason.get(r.reason) ?? [];
+    list.push(r);
+    rowsByReason.set(r.reason, list);
+  }
+  const insert = db.prepare(
     "INSERT OR REPLACE INTO rejects (job_id, track, reason, at) VALUES (?, ?, ?, ?)",
   );
-  const at = nowIso();
+  const upsertStats = db.prepare(
+    `INSERT INTO reject_stats (reason, n) VALUES (?, ?)
+     ON CONFLICT(reason) DO UPDATE SET n = n + excluded.n`,
+  );
+  const existing = db.prepare("SELECT COUNT(*) AS n FROM rejects WHERE reason = ?");
   db.exec("BEGIN");
   try {
-    for (const r of rejects) stmt.run(r.jobId, r.track, r.reason, at);
+    for (const [reason, n] of counts) upsertStats.run(reason, n);
+    for (const [reason, rows] of rowsByReason) {
+      const current = Number((existing.get(reason) as Row | undefined)?.n ?? 0);
+      const room = MAX_REJECT_SAMPLES_PER_REASON - current;
+      if (room <= 0) continue;
+      // Keep useful sample titles first: rejectTitles() looks for
+      // management-flavoured titles, and alphabetical samples are noise.
+      const ordered = rows.some((r) => r.title !== undefined)
+        ? [...rows].sort(
+            (a, b) => Number(managerLikeTitle(b.title)) - Number(managerLikeTitle(a.title)),
+          )
+        : rows;
+      for (const r of ordered.slice(0, room)) insert.run(r.jobId, r.track, r.reason, at);
+    }
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
@@ -1504,6 +1561,13 @@ export function stats(db: Db): {
 }
 
 export function rejectSummary(db: Db, limit = 20): { reason: string; n: number }[] {
+  const stats = db
+    .prepare("SELECT reason, n FROM reject_stats ORDER BY n DESC, reason LIMIT ?")
+    .all(limit) as Row[];
+  if (stats.length) {
+    return stats.map((r) => ({ reason: String(r.reason), n: Number(r.n) }));
+  }
+  // Legacy databases before reject_stats: read the full rejects table once.
   return (
     db
       .prepare(
