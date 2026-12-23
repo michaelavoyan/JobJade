@@ -105,6 +105,16 @@ const samplePlan: RunPlan = {
 };
 
 
+async function withPlan<T>(dir: string, fn: () => Promise<T>): Promise<T> {
+  return withConfig(dir, async () => {
+    savePlan({
+      ...samplePlan,
+      field: { ...samplePlan.field, excludeTitles: ["sales"] },
+    });
+    return fn();
+  });
+}
+
 test("collect reads companies from the directory, not a file", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");
@@ -789,6 +799,38 @@ test("editing the profile invalidates stored scores instead of keeping them", as
   assert.notEqual(second.profile_hash, first.profile_hash);
   const rows = db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number };
   assert.equal(rows.n, 1, "the old score is gone and the posting was scored again");
+});
+
+test("rejected postings stay out of the model without per-job evaluated writes", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertJobs(db, [job("sales", "Sales Manager")]);
+  await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () => {
+      await withPlan(dir, () =>
+        runScore(db, {
+          provider: () => "opencode",
+          scoreJobs: async (requests) => outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 }))),
+        }),
+      );
+      const row = db.prepare("SELECT evaluated FROM jobs WHERE id = 'sales'").get() as { evaluated: number };
+      assert.equal(Number(row.evaluated), 0, "rejected rows are not batch-updated");
+
+      upsertJobs(db, [job("eng", "Engineering Manager")]);
+      const asked: string[] = [];
+      const summary = await withPlan(dir, () =>
+        runScore(db, {
+          provider: () => "opencode",
+          scoreJobs: async (requests) => {
+            asked.push(...requests.map((r) => r.job.title));
+            return outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 })));
+          },
+        }),
+      );
+      assert.deepEqual(asked, ["Engineering Manager"], "the prior rejection is recomputed cheaply");
+      assert.equal(summary.scored, 1);
+    }),
+  );
 });
 
 test("a stopped scoring pass leaves unfinished postings queued and the next search scores them", async () => {

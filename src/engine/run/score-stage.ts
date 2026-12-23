@@ -3,14 +3,17 @@ import type { Db } from "../../storage/db.ts";
 import {
   listBoards,
   finishRun,
-  markEvaluated,
+  activeJobs,
+  jobsByIds,
   recordLearningRun,
   recordRejects,
+  replaceRejects,
   attemptedNames,
   recordAttempts,
   recordBoardYield,
   reviveProductiveBoards,
   saveScores,
+  scoredJobIds,
   getMeta,
   setMeta,
   saveShadowScores,
@@ -18,7 +21,6 @@ import {
   startRun,
   stats,
   topScored,
-  unscoredJobs,
   upsertBoards,
   upsertJobs,
 } from "../../storage/db.ts";
@@ -84,7 +86,7 @@ export interface ScoreSummary {
 export async function runScore(
   db: Db,
   deps: Partial<PipelineDeps> = {},
-  call: { newOnly?: boolean } = {},
+  call: { newOnly?: boolean; onlyIds?: ReadonlySet<string> } = {},
 ): Promise<ScoreSummary> {
   const d = withDeps(deps);
   const options = optionsOf(d, "search");
@@ -122,53 +124,52 @@ export async function runScore(
   const incremental = call.newOnly ?? options.scoreNew;
   const storedPromptKey = getMeta(db, "score.prompt_key");
   const reuseScores = incremental || storedPromptKey === promptKey;
+  const invalidated = !reuseScores;
   if (!reuseScores && providerNow) {
     // A profile, track, prompt, model or learning change makes old scores
-    // stale: clear them and rescore the active postings once.
+    // stale: clear them and rescore the active postings once. Jobs keep their
+    // rows; only the few scored rows and bounded reject samples are removed.
     db.prepare("DELETE FROM scores").run();
     db.prepare("DELETE FROM rejects").run();
     db.prepare("DELETE FROM reject_stats").run();
-    db.exec("UPDATE jobs SET evaluated = 0");
   } else if (reuseScores && !incremental && storedPromptKey === promptKey) {
     log("scores reused · profile, prompt, model and learning unchanged");
   }
 
-  const jobs = unscoredJobs(db, 1_000_000);
-
-  // Deterministic gates before any token is spent: impossible locations,
-  // titles the plan excludes, duplicates and known pay floors. Everything that
-  // survives is still judged by the model.
+  // Prefilter every active posting. It is deterministic and cheap, while
+  // writing an evaluated flag for ~30k rejected rows dominated browser SQLite
+  // time. Stored scores decide what still needs the model.
+  const scoped = call.onlyIds !== undefined;
+  const jobs = scoped
+    ? jobsByIds(db, [...(call.onlyIds ?? [])])
+    : activeJobs(db, 1_000_000);
   const { keep, rejected } = prefilterJobs(jobs, {
     plan,
     profile,
     market: d.loadMarket(),
     tracks,
   });
+  const rejectStarted = Date.now();
+  const rejectRows = rejected.map((entry) => ({
+    jobId: entry.job.id,
+    track: tracks[0]?.key ?? "field",
+    reason: entry.reason,
+    title: entry.job.title,
+  }));
+  if (scoped) recordRejects(db, rejectRows);
+  else replaceRejects(db, rejectRows);
   if (rejected.length) {
-    const track = tracks[0]?.key ?? "field";
-    const rejectStarted = Date.now();
-    recordRejects(
-      db,
-      rejected.map((entry) => ({
-        jobId: entry.job.id,
-        track,
-        reason: entry.reason,
-        title: entry.job.title,
-      })),
-    );
-    markEvaluated(
-      db,
-      rejected.map((entry) => entry.job.id),
-    );
     log(
       `prefilter: ${rejected.length} posting(s) dropped without the model · ` +
         `${((Date.now() - rejectStarted) / 1000).toFixed(1)}s`,
     );
   }
 
+  const scored = reuseScores ? scoredJobIds(db) : new Set<string>();
+  const pending = keep.filter((job) => !scored.has(job.id));
   const summary: ScoreSummary = {
-    evaluated: jobs.length,
-    eligible: keep.length,
+    evaluated: invalidated ? jobs.length : pending.length,
+    eligible: pending.length,
     scored: 0,
     failed: 0,
     tokensIn: 0,
@@ -186,25 +187,26 @@ export async function runScore(
     return summary;
   }
 
-  // Every posting is judged by the model. A score of 0 means "not for this
-  // candidate" and is dropped; anything above it is shown, best first.
-  const requests: ScoreRequest[] = keep.map((job) => ({
+  // Every pending posting is judged by the model. A score of 0 means "not for
+  // this candidate" and is dropped; anything above it is shown, best first.
+  const requests: ScoreRequest[] = pending.map((job) => ({
     job,
     tracks: tracks.map((track) => track.key),
   }));
 
-  if (!providerNow) {
+  if (!providerNow && requests.length) {
     warn("no LLM key configured — filtering only, nothing scored.");
     warn("set ANTHROPIC_API_KEY or OPENAI_API_KEY in .env");
     return summary;
   }
 
-  log(`evaluated ${summary.evaluated} posting(s) · every one is scored`);
-
   if (!requests.length) {
-    if (!options.signal?.aborted) setMeta(db, "score.prompt_key", promptKey);
+    if (providerNow && !options.signal?.aborted) setMeta(db, "score.prompt_key", promptKey);
+    log("nothing new to score");
     return summary;
   }
+
+  log(`evaluated ${summary.evaluated} posting(s) · every one is scored`);
 
   if (usingLearning) {
     const parts: string[] = [];
@@ -262,15 +264,10 @@ export async function runScore(
 
   const outcome = await scoreWithSamples(requests, scoreOptions);
 
-  // Only postings that actually got a verdict count as evaluated. A stopped
-  // run leaves the rest queued, and with the same prompt key the next search
-  // resumes them instead of losing them or paying for finished ones again.
-  const evaluatedIds = new Set(outcome.scores.map((score) => score.jobId));
-  if (!options.signal?.aborted) {
-    for (const failure of outcome.failed) evaluatedIds.add(failure.job.id);
-    setMeta(db, "score.prompt_key", promptKey);
-  }
-  if (evaluatedIds.size) markEvaluated(db, [...evaluatedIds]);
+  // A stopped run's finished batches are already saved by onBatch above;
+  // their scores make the next search skip them, while unfinished postings
+  // have no score and stay pending.
+  if (!options.signal?.aborted) setMeta(db, "score.prompt_key", promptKey);
 
   // A bounded shadow pass: the same postings scored without learning, so the
   // comparison in `eval` has something to compare against. Off unless enabled,

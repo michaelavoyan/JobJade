@@ -375,6 +375,7 @@ function contentHash(text: string): string {
 export function upsertJobs(
   db: Db,
   jobs: Job[],
+  onChanged?: (id: string, kind: "insert" | "rescore") => void,
 ): { inserted: number; updated: number; rescored: number } {
   const existing = new Map<string, { description_hash: string }>();
   for (const row of db.prepare("SELECT id, description_hash FROM jobs").all() as Row[]) {
@@ -429,12 +430,14 @@ export function upsertJobs(
       );
       if (!prev) {
         inserted++;
+        onChanged?.(j.id, "insert");
       } else {
         updated++;
         if (prev.description_hash !== dh) {
           dropScores.run(j.id);
           db.prepare("UPDATE jobs SET evaluated = 0 WHERE id = ?").run(j.id);
           rescored++;
+          onChanged?.(j.id, "rescore");
         }
       }
     }
@@ -473,6 +476,45 @@ export function unscoredJobs(db: Db, limit: number): Job[] {
     )
     .all(limit) as Row[];
   return rows.map(rowToJob);
+}
+
+/**
+ * Every active posting for a deterministic prefilter pass. The scorer decides
+ * what still needs the model from the stored scores, so rejected postings never
+ * need a per-row evaluated write.
+ */
+/** Active postings by id, loaded in bounded IN batches. */
+export function jobsByIds(db: Db, ids: readonly string[]): Job[] {
+  const unique = [...new Set(ids)];
+  const jobs: Job[] = [];
+  for (let i = 0; i < unique.length; i += 400) {
+    const chunk = unique.slice(i, i + 400);
+    const placeholders = chunk.map(() => "?").join(",");
+    const rows = db
+      .prepare(
+        `SELECT * FROM jobs WHERE active = 1 AND id IN (${placeholders})`,
+      )
+      .all(...chunk) as Row[];
+    jobs.push(...rows.map(rowToJob));
+  }
+  return jobs;
+}
+
+export function activeJobs(db: Db, limit: number): Job[] {
+  const rows = db
+    .prepare(
+      `SELECT * FROM jobs
+       WHERE active = 1
+       ORDER BY first_seen DESC LIMIT ?`,
+    )
+    .all(limit) as Row[];
+  return rows.map(rowToJob);
+}
+
+/** Posting ids that already have at least one stored score. */
+export function scoredJobIds(db: Db): Set<string> {
+  const rows = db.prepare("SELECT DISTINCT job_id FROM scores").all() as Row[];
+  return new Set(rows.map((row) => String(row.job_id)));
 }
 
 /**
@@ -722,6 +764,51 @@ export function recordRejects(
           )
         : rows;
       for (const r of ordered.slice(0, room)) insert.run(r.jobId, r.track, r.reason, at);
+    }
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+/** Replace exact reject counts and keep only useful management-title samples. */
+export function replaceRejects(
+  db: Db,
+  rejects: { jobId: string; track: string; reason: string; title?: string }[],
+): void {
+  const counts = new Map<string, number>();
+  const managerRows = new Map<string, typeof rejects>();
+  for (const r of rejects) {
+    counts.set(r.reason, (counts.get(r.reason) ?? 0) + 1);
+    if (!managerLikeTitle(r.title)) continue;
+    const list = managerRows.get(r.reason) ?? [];
+    list.push(r);
+    managerRows.set(r.reason, list);
+  }
+  const at = nowIso();
+  const insertStats = db.prepare("INSERT INTO reject_stats (reason, n) VALUES (?, ?)");
+  const insert = db.prepare(
+    "INSERT OR IGNORE INTO rejects (job_id, track, reason, at) VALUES (?, ?, ?, ?)",
+  );
+  const existing = db.prepare("SELECT job_id FROM rejects WHERE reason = ?");
+  db.exec("BEGIN");
+  try {
+    db.exec("DELETE FROM reject_stats");
+    for (const [reason, n] of counts) insertStats.run(reason, n);
+    for (const [reason, rows] of managerRows) {
+      const present = new Set(
+        (existing.all(reason) as Row[]).map((row) => String(row.job_id)),
+      );
+      let room = MAX_REJECT_SAMPLES_PER_REASON - present.size;
+      if (room <= 0) continue;
+      for (const r of rows) {
+        if (present.has(r.jobId)) continue;
+        insert.run(r.jobId, r.track, r.reason, at);
+        present.add(r.jobId);
+        room--;
+        if (room <= 0) break;
+      }
     }
     db.exec("COMMIT");
   } catch (err) {
