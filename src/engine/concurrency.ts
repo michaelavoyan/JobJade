@@ -53,6 +53,7 @@ const DEFAULTS: Record<string, KeyLimit> = {
   llm: { start: 4, min: 1, max: Number.POSITIVE_INFINITY },
   company: { start: 20, min: 1, max: 40 },
   directory: { start: 2, min: 1, max: 4 },
+  socrata: { start: 2, min: 1, max: 4 },
   notify: { start: 1, min: 1, max: 1 },
 };
 

@@ -39,6 +39,7 @@ import { sampleBoardEvidence, type EvidenceOptions } from "./evidence.ts";
 import { classifyBoardSegments, type BoardEvidence, type ClassifyOptions } from "./classify.ts";
 import { sweepIsraelRegistry, type SweepInput } from "./sweep.ts";
 import { sweepUsaSpending } from "./usaspending.ts";
+import { sweepUsRegistries } from "./us-registry.ts";
 
 export interface BuildMarketSpec {
   code: string;
@@ -56,10 +57,15 @@ export interface BuildMarketOptions {
   icaOnly?: boolean;
   /** Override the registry page size for bounded backfill runs (max 32,000). */
   icaWindowRows?: number;
+  /** Self-chaining US backfill: only sweep the state registries and publish. */
+  usBackfillOnly?: boolean;
+  /** Override the US registry page size for bounded backfill runs (max 32,000). */
+  usRegistryWindowRows?: number;
   fetchIndex?: (market: string) => Promise<{ payload: string; signature: string } | null>;
   runScan?: typeof runScan;
   sweep?: typeof sweepIsraelRegistry;
   usSweep?: typeof sweepUsaSpending;
+  usRegistrySweep?: typeof sweepUsRegistries;
   evidence?: (
     boards: IndexBoard[],
     market: Market,
@@ -109,6 +115,9 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
   if (options.icaOnly && code !== "IL") {
     throw new Error("icaOnly is only supported for the IL market");
   }
+  if (options.usBackfillOnly && code !== "US") {
+    throw new Error("usBackfillOnly is only supported for the US market");
+  }
   const log = options.log ?? ((message: string) => console.log(message));
   const warn = options.warn ?? ((message: string) => console.warn(message));
   const now = options.now ?? (() => new Date());
@@ -156,7 +165,7 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       })),
     );
 
-    if (!options.icaOnly) {
+    if (!options.icaOnly && !options.usBackfillOnly) {
       const scanFn = options.runScan ?? runScan;
       try {
         await scanFn(db, {
@@ -183,6 +192,7 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
 
     let sweepSummary: Record<string, unknown> | null = null;
     let usSweepSummary: Record<string, unknown> | null = null;
+    let usRegistrySweepSummary: Record<string, unknown> | null = null;
     const skip = new Set([
       ...runtimeBoards.map((board) => keyOf(board.name)),
       ...[...attemptedNames(db)].map(keyOf),
@@ -222,7 +232,44 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       }
     }
 
-    if (code === "US") {
+    if (code === "US" && options.usBackfillOnly) {
+      const usRegistrySweepFn = options.usRegistrySweep ?? sweepUsRegistries;
+      try {
+        const result = await usRegistrySweepFn({
+          db: catalog,
+          skip,
+          ...(options.usRegistryWindowRows
+            ? { limit: options.usRegistryWindowRows }
+            : {}),
+          discover: async (request) =>
+            discoverFromList({
+              names: request.names,
+              limit: request.limit,
+            }),
+          now: () => now().toISOString(),
+        });
+        if (result.cycleComplete) {
+          setCatalogMeta(catalog, "us_backfill_completed_at", at);
+        }
+        usRegistrySweepSummary = {
+          source: result.source,
+          fetched: result.fetched,
+          names: result.names,
+          probed: result.probed,
+          hits: result.hits,
+          errors: result.errors.length,
+          cycleComplete: result.cycleComplete,
+          cursor: result.cursor,
+        };
+        log(
+          `US registry${result.source ? ` (${result.source})` : ""}: ${result.names} name(s) checked · ${result.hits} hit(s)`,
+        );
+      } catch (error) {
+        warn(`US registry sweep skipped: ${(error as Error).message}`);
+      }
+    }
+
+    if (code === "US" && !options.usBackfillOnly) {
       const usSweepFn = options.usSweep ?? sweepUsaSpending;
       try {
         const result = await usSweepFn({
@@ -322,6 +369,7 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       classified,
       sweep: sweepSummary,
       usSweep: usSweepSummary,
+      usRegistrySweep: usRegistrySweepSummary,
     }, at);
     return { index, payload, signature, publicKey, boards: exportBoards.length, classified };
   } finally {

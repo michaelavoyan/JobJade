@@ -288,3 +288,56 @@ test("an ica-only build skips the market scan and records cycle completion", asy
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a US backfill-only build skips scan and USAspending and records registry completion", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-build-test-"));
+  const statePath = join(dir, "state.sqlite");
+  try {
+    let scanned = false;
+    let usaSpending = false;
+    const result = await buildMarketIndex({
+      market: { code: "US", file: "market.us.yaml" },
+      privateKey: pem,
+      statePath,
+      fetchIndex: async () => null,
+      usBackfillOnly: true,
+      runScan: async () => {
+        scanned = true;
+        return { added: 99, matchedRoles: 0, seconds: 1 };
+      },
+      usRegistryWindowRows: 16000,
+      usSweep: async () => {
+        usaSpending = true;
+        return { segments: 0, fetched: 0, names: 0, probed: 0, hits: 0, errors: [], next: {} };
+      },
+      usRegistrySweep: async ({ db, limit }) => {
+        assert.equal(limit, 16000, "the US registry window override reaches the sweep");
+        recordCatalogBoards(db, "US", [
+          { ats: "greenhouse", ident: "usbackfillco", name: "US Backfill Co", openRoles: 2 },
+        ]);
+        return {
+          source: "ny_corporations",
+          fetched: 16000,
+          names: 1,
+          probed: 1,
+          hits: 1,
+          errors: [],
+          cycleComplete: true,
+          cursor: "ny_corporations=done,tx_franchise=done",
+        };
+      },
+      classify: async () => new Map(),
+      now: () => new Date("2026-12-23T09:00:00.000Z"),
+    });
+
+    assert.equal(scanned, false, "usBackfillOnly skips the market scan");
+    assert.equal(usaSpending, false, "usBackfillOnly skips the weekly USAspending sweep");
+    assert.deepEqual(result.index.boards.map((board) => board.ident), ["usbackfillco"]);
+    assert.equal(
+      getCatalogMeta(openCatalog(statePath), "us_backfill_completed_at"),
+      "2026-12-23T09:00:00.000Z",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

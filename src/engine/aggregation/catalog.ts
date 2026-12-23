@@ -80,6 +80,13 @@ CREATE TABLE IF NOT EXISTS sweep_state (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (country, source)
 );
+CREATE TABLE IF NOT EXISTS sweep_text_state (
+  country    TEXT NOT NULL,
+  source     TEXT NOT NULL,
+  cursor     TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (country, source)
+);
 CREATE TABLE IF NOT EXISTS catalog_meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -444,6 +451,37 @@ export function setSweepState(
      VALUES (?, ?, ?, ?)
      ON CONFLICT(country, source) DO UPDATE SET cursor = excluded.cursor, updated_at = excluded.updated_at`,
   ).run(country.toUpperCase(), source, Math.max(0, Math.floor(cursor)), at);
+}
+
+export interface TextSweepState {
+  cursor: string;
+  updatedAt: string;
+}
+
+/** Keyset cursors (opaque ids) for sources that cannot use a numeric offset. */
+export function getTextSweepState(
+  db: CatalogDb,
+  country: string,
+  source: string,
+): TextSweepState | null {
+  const row = db
+    .prepare("SELECT cursor, updated_at FROM sweep_text_state WHERE country = ? AND source = ?")
+    .get(country.toUpperCase(), source) as Row | undefined;
+  return row ? { cursor: String(row.cursor), updatedAt: String(row.updated_at) } : null;
+}
+
+export function setTextSweepState(
+  db: CatalogDb,
+  country: string,
+  source: string,
+  cursor: string,
+  at = defaultNow(),
+): void {
+  db.prepare(
+    `INSERT INTO sweep_text_state (country, source, cursor, updated_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(country, source) DO UPDATE SET cursor = excluded.cursor, updated_at = excluded.updated_at`,
+  ).run(country.toUpperCase(), source, cursor, at);
 }
 
 export interface DiscoverySourceInput {
