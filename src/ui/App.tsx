@@ -43,8 +43,8 @@ export default function App({
         <Matches />
       </main>
       <Footer version={version} supportUrl={supportEnabled ? (supportUrl || tipUrl) : undefined} />
-      <RunPanel />
       <SearchDiagnostics />
+      <RunPanel />
       <GuideGate />
       <PrivacyGate ownerMode={!settingsOn} />
       <TermsGate />
