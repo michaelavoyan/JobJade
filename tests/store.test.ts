@@ -9,6 +9,7 @@ import {
   markEvaluated,
   saveScores,
   dropScores,
+  rejectSummary,
   clearDecision,
   listBoards,
   recordBoardMiss,
@@ -302,4 +303,53 @@ test("topScored and countScored apply an eligibility predicate before the limit"
     ["a"],
   );
   assert.equal(countScored(db, 1, "", false, eligible), 1);
+});
+
+test("reject recording keeps all counts but only bounded sample rows", () => {
+  const db = open(":memory:");
+  upsertJobs(db, [
+    makeJob({ id: "keep-title", title: "Platform Manager" }),
+    ...Array.from({ length: 250 }, (_, i) =>
+      makeJob({ id: `r${i}`, title: i === 249 ? "Engineering Director" : `Sales ${i}` }),
+    ),
+  ]);
+  const rejects = Array.from({ length: 250 }, (_, i) => ({
+    jobId: i === 0 ? "keep-title" : `r${i - 1}`,
+    track: "b_senior_em",
+    reason: "title_not_in_track",
+    title: i === 0 ? "Platform Manager" : i === 250 ? "Engineering Director" : `Sales ${i - 1}`,
+  }));
+  // Include the manager title late in the list: samples prioritise it.
+  rejects[249] = {
+    jobId: "r248",
+    track: "b_senior_em",
+    reason: "title_not_in_track",
+    title: "Engineering Director",
+  };
+  recordRejects(db, rejects);
+  assert.deepEqual(rejectSummary(db, 5), [{ reason: "title_not_in_track", n: 250 }]);
+  const rows = db.prepare("SELECT COUNT(*) AS n FROM rejects").get() as { n: number };
+  assert.equal(Number(rows.n), 200, "only a bounded sample is stored");
+  const manager = db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM rejects WHERE job_id IN ('keep-title', 'r248')",
+    )
+    .get() as { n: number };
+  assert.equal(Number(manager.n), 2, "manager-like titles are kept in the sample");
+});
+
+test("reject summary falls back to legacy rows when no stats exist", () => {
+  const db = open(":memory:");
+  db.prepare(
+    "INSERT INTO rejects (job_id, track, reason, at) VALUES (?, ?, ?, ?)",
+  ).run("legacy", "b_senior_em", "outside-region", "2026-12-23T00:00:00.000Z");
+  assert.deepEqual(rejectSummary(db, 5), [{ reason: "outside-region", n: 1 }]);
+});
+
+test("marking more than a few hundred postings evaluated uses chunked updates", () => {
+  const db = open(":memory:");
+  const jobs = Array.from({ length: 450 }, (_, i) => makeJob({ id: `j${i}` }));
+  upsertJobs(db, jobs);
+  markEvaluated(db, jobs.map((job) => job.id));
+  assert.equal(unscoredJobs(db, 1_000).length, 0);
 });

@@ -127,6 +127,7 @@ export async function runScore(
     // stale: clear them and rescore the active postings once.
     db.prepare("DELETE FROM scores").run();
     db.prepare("DELETE FROM rejects").run();
+    db.prepare("DELETE FROM reject_stats").run();
     db.exec("UPDATE jobs SET evaluated = 0");
   } else if (reuseScores && !incremental && storedPromptKey === promptKey) {
     log("scores reused · profile, prompt, model and learning unchanged");
@@ -145,19 +146,24 @@ export async function runScore(
   });
   if (rejected.length) {
     const track = tracks[0]?.key ?? "field";
+    const rejectStarted = Date.now();
     recordRejects(
       db,
       rejected.map((entry) => ({
         jobId: entry.job.id,
         track,
         reason: entry.reason,
+        title: entry.job.title,
       })),
     );
     markEvaluated(
       db,
       rejected.map((entry) => entry.job.id),
     );
-    log(`prefilter: ${rejected.length} posting(s) dropped without the model`);
+    log(
+      `prefilter: ${rejected.length} posting(s) dropped without the model · ` +
+        `${((Date.now() - rejectStarted) / 1000).toFixed(1)}s`,
+    );
   }
 
   const summary: ScoreSummary = {
