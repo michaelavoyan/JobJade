@@ -13,6 +13,7 @@ export function withEnvTuning(options: RunOptions): RunOptions {
     ...options,
     batchSize: numEnv("BATCH_SIZE", options.batchSize),
     concurrency: numEnv("LLM_CONCURRENCY", options.concurrency),
+    maxConcurrency: Math.max(1, numEnv("LLM_MAX_CONCURRENCY", options.maxConcurrency)),
     samples: Math.min(3, Math.max(1, numEnv("SCORE_SAMPLES", options.samples))),
     learningShadow: numEnv("LEARNING_SHADOW", options.learningShadow),
     minScore: numEnv("MIN_SCORE", options.minScore),

@@ -225,6 +225,7 @@ export async function runScore(
     // Every posting is scored, so the batching is what keeps a run finite.
     batchSize: options.batchSize,
     concurrency: options.concurrency,
+    maxConcurrency: options.maxConcurrency,
     learning: usingLearning ? learning : undefined,
     field,
     signal: options.signal,

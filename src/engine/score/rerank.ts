@@ -111,6 +111,8 @@ export function parseBatch(payload: unknown, batch: ScoreRequest[]): ParsedBatch
 export const OUTPUT_TOKENS_PER_TRACK = 65;
 /** Reserved for the JSON envelope and short safety margin. */
 export const OUTPUT_TOKENS_OVERHEAD = 512;
+/** Adaptive llm concurrency stops here unless the caller overrides it. */
+export const DEFAULT_MAX_LLM_CONCURRENCY = 12;
 
 /**
  * Sized to the reply budget, not just the user's batch preference: a 40-job
@@ -134,6 +136,8 @@ export function effectiveBatchSize(
 export interface ScoreOptions {
   batchSize: number;
   concurrency: number;
+  /** Ceiling for the adaptive llm scheduler; defaults to 12 (or concurrency if higher). */
+  maxConcurrency?: number;
   /** Stops between batches; the batch in flight is allowed to finish. */
   signal?: AbortSignal;
   /** Postings completed so far, for a long scoring stage. */
@@ -170,11 +174,8 @@ export async function scoreJobs(
 
   const callChat = options.chatFn ?? chat;
   const startedAt = Date.now();
-  let maxBatchMs = 0;
-  let completedBatches = 0;
-  let totalBatches = 0;
   let attempts = 0;
-  let retries = 0;
+  const retryCauses = new Map<string, number>();
   const briefs = tracks.filter((t) => requests.some((r) => r.tracks.includes(t.key)));
   const system = buildSystem(
     loadMarket().country,
@@ -182,98 +183,112 @@ export async function scoreJobs(
   );
   let anyReportedCost = false;
 
+  const causeOf = (issue: string): string => {
+    if (issue.startsWith("missing")) return "missing_indices";
+    if (issue.startsWith("invalid")) return "invalid_json";
+    if (issue.startsWith("truncated")) return "truncated";
+    return issue.slice(0, 40);
+  };
+
   /**
    * A batch that hits the output limit has not failed, it is simply too big.
    * Splitting it in half recovers the work instead of throwing it away.
    */
-  const processBatch = async (batch: ScoreRequest[]): Promise<void> => {
+  const processBatch = async (batch: ScoreRequest[], depth = 0): Promise<void> => {
     if (!batch.length || options.signal?.aborted) return;
-    const batchStarted = Date.now();
-    try {
-      // Learning is per track: a batch of a track with nothing learned about it
-      // must not be marked as produced with learning.
-      const batchTracks = [...new Set(batch.flatMap((r) => r.tracks))];
-      const learningForBatch =
-        options.learning && renderLearning(options.learning, batchTracks) !== ""
-          ? options.learning
-          : undefined;
-      const user = buildUser(profile, briefs, batch, learningForBatch, options.field);
-      let parsed: ParsedBatch | null = null;
-      let issue = "unknown";
-      let truncated = false;
-      let feedback = "";
 
-      for (let attempt = 0; attempt < 2; attempt++) {
-        attempts++;
-        if (attempt > 0) retries++;
-        try {
-          const res = await callChat(system, attempt === 0 ? user : user + feedback);
-          outcome.tokensIn += res.tokensIn;
-          outcome.tokensOut += res.tokensOut;
-          outcome.model = res.model;
-          if (res.costUsd !== undefined) {
-            outcome.costUsd += res.costUsd;
-            anyReportedCost = true;
-          }
-          if (res.allowanceUsd !== undefined) outcome.allowanceUsd += res.allowanceUsd;
+    // Learning is per track: a batch of a track with nothing learned about it
+    // must not be marked as produced with learning.
+    const batchTracks = [...new Set(batch.flatMap((r) => r.tracks))];
+    const learningForBatch =
+      options.learning && renderLearning(options.learning, batchTracks) !== ""
+        ? options.learning
+        : undefined;
+    const user = buildUser(profile, briefs, batch, learningForBatch, options.field);
+    let parsed: ParsedBatch | null = null;
+    let issue = "unknown";
+    let truncated = false;
+    let feedback = "";
 
-          if (res.finishReason === "length") {
-            truncated = true;
-            issue = "truncated";
-            break;
-          }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      attempts++;
+      if (attempt > 0) {
+        const cause = causeOf(issue);
+        retryCauses.set(cause, (retryCauses.get(cause) ?? 0) + 1);
+      }
+      try {
+        const res = await callChat(system, attempt === 0 ? user : user + feedback);
+        outcome.tokensIn += res.tokensIn;
+        outcome.tokensOut += res.tokensOut;
+        outcome.model = res.model;
+        if (res.costUsd !== undefined) {
+          outcome.costUsd += res.costUsd;
+          anyReportedCost = true;
+        }
+        if (res.allowanceUsd !== undefined) outcome.allowanceUsd += res.allowanceUsd;
 
-          const payload = extractJson(res.text);
-          if (!payload) {
-            issue = "invalid_json";
-            feedback = "\n\nYour previous reply was not valid JSON. Return only the JSON object.";
-            continue;
-          }
+        if (res.finishReason === "length") {
+          truncated = true;
+          issue = "truncated";
+          break;
+        }
 
-          const candidate = parseBatch(payload, batch);
+        const payload = extractJson(res.text);
+        if (!payload) {
+          issue = "invalid_json";
+          feedback = "\n\nYour previous reply was not valid JSON. Return only the JSON object.";
+          continue;
+        }
+
+        const candidate = parseBatch(payload, batch);
+        if (candidate.missing.length === 0) {
           parsed = candidate;
-          if (candidate.missing.length === 0) break;
-          issue = `missing_indices:${candidate.missing.join(",")}`;
-          feedback = `\n\nYour previous reply omitted job indices: ${candidate.missing.join(", ")}. Include every index.`;
-        } catch (err) {
-          issue = (err as Error).message.slice(0, 80);
-          feedback = `\n\nPrevious attempt failed with: ${(err as Error).message}`;
+          break;
         }
-      }
-
-      if (truncated && batch.length > 1) {
-        const mid = Math.ceil(batch.length / 2);
-        await processBatch(batch.slice(0, mid));
-        await processBatch(batch.slice(mid));
-        return;
-      }
-
-      if (!parsed) {
-        // Never write 0: a fake zero would poison ranking and the eval set.
-        for (const req of batch) {
-          outcome.failed.push({ job: req.job, reason: `scoring_failed:${issue}` });
+        issue = `missing_indices:${candidate.missing.join(",")}`;
+        if (candidate.missing.length < batch.length) {
+          // Keep the valid partial answer and retry only the omitted postings.
+          parsed = candidate;
+          break;
         }
-        return;
+        feedback = `\n\nYour previous reply omitted job indices: ${candidate.missing.join(", ")}. Include every index.`;
+      } catch (err) {
+        issue = (err as Error).message.slice(0, 80);
+        feedback = `\n\nPrevious attempt failed with: ${(err as Error).message}`;
       }
+    }
 
-      outcome.scores.push(...parsed.scores);
-      options.onBatch?.(parsed.scores, outcome.model, Boolean(learningForBatch));
-      if (learningForBatch) {
-        for (const req of batch) outcome.learnedJobIds.add(req.job.id);
+    if (truncated && batch.length > 1) {
+      const mid = Math.ceil(batch.length / 2);
+      await processBatch(batch.slice(0, mid), depth + 1);
+      await processBatch(batch.slice(mid), depth + 1);
+      return;
+    }
+
+    if (!parsed) {
+      // Never write 0: a fake zero would poison ranking and the eval set.
+      for (const req of batch) {
+        outcome.failed.push({ job: req.job, reason: `scoring_failed:${issue}` });
       }
-      for (const i of parsed.missing) {
-        outcome.failed.push({ job: batch[i].job, reason: `scoring_incomplete:${issue}` });
-      }
-    } finally {
-      const ms = Date.now() - batchStarted;
-      completedBatches++;
-      if (ms > maxBatchMs) maxBatchMs = ms;
-      if (ms >= 10_000) {
-        log(
-          `scoring slow batch: ${batch.length} posting(s) in ${(ms / 1000).toFixed(1)}s` +
-            (totalBatches ? ` · batch ${completedBatches}/${totalBatches}` : ""),
-        );
-      }
+      return;
+    }
+
+    outcome.scores.push(...parsed.scores);
+    options.onBatch?.(parsed.scores, outcome.model, Boolean(learningForBatch));
+    if (learningForBatch) {
+      for (const req of batch) outcome.learnedJobIds.add(req.job.id);
+    }
+
+    if (!parsed.missing.length) return;
+    if (batch.length > 1 && depth < 2) {
+      const missingBatch = parsed.missing.map((i) => batch[i]);
+      const cause = "partial_missing";
+      retryCauses.set(cause, (retryCauses.get(cause) ?? 0) + 1);
+      await processBatch(missingBatch, depth + 1);
+      return;
+    }
+    for (const i of parsed.missing) {
+      outcome.failed.push({ job: batch[i].job, reason: `scoring_incomplete:${issue}` });
     }
   };
 
@@ -283,7 +298,6 @@ export async function scoreJobs(
   for (let i = 0; i < requests.length; i += batchSize) {
     chunks.push(requests.slice(i, i + batchSize));
   }
-  totalBatches = chunks.length;
   if (batchSize < requestedBatchSize) {
     log(
       `scoring batch size: ${batchSize} (requested ${requestedBatchSize}) to fit ` +
@@ -292,12 +306,14 @@ export async function scoreJobs(
   }
 
   if (!options.signal?.aborted) {
-    // Every batch is submitted; the keyed scheduler is the only limit on
-    // model requests. Batch size still controls how many postings share one
-    // prompt.
+    // Every batch is submitted. The llm ceiling starts at the requested
+    // concurrency and adapts only up to the configured cap; unbounded growth
+    // caused provider throttling and full-batch retries on larger plans.
+    const maxConcurrency =
+      options.maxConcurrency ?? Math.max(Math.max(1, options.concurrency), DEFAULT_MAX_LLM_CONCURRENCY);
     scheduler.configure({
       limits: {
-        llm: { start: Math.max(1, options.concurrency), min: 1, max: Number.POSITIVE_INFINITY },
+        llm: { start: Math.max(1, options.concurrency), min: 1, max: Math.max(1, maxConcurrency) },
       },
     });
     let done = 0;
@@ -310,12 +326,19 @@ export async function scoreJobs(
     );
   }
 
+  const retries = Math.max(0, attempts - chunks.length);
+  const causes = [...retryCauses.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([cause, n]) => `${cause}=${n}`)
+    .join(", ");
   const elapsed = Date.now() - startedAt;
+  const llmStats = scheduler.stats().find((entry) => entry.key === "llm");
+  const peak = llmStats ? `, peak ${llmStats.peak}/${llmStats.limit}` : "";
   log(
     `scoring summary: ${requests.length} posting(s) · ${chunks.length} batch(es) of ${batchSize}` +
-      ` · concurrency ${Math.max(1, options.concurrency)} · ${(elapsed / 1000).toFixed(1)}s` +
-      ` · slowest batch ${(maxBatchMs / 1000).toFixed(1)}s` +
+      ` · concurrency ${Math.max(1, options.concurrency)}${peak} · ${(elapsed / 1000).toFixed(1)}s` +
       ` · ${attempts} call(s) · ${retries} retry(ies)` +
+      (causes ? ` (${causes})` : "") +
       ` · ${outcome.failed.length} failed`,
   );
 
