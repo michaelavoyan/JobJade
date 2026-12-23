@@ -19,6 +19,8 @@ company.
 | IL | [Israel Corporations Authority companies register](https://data.gov.il/dataset/ica_companies) (`ica_companies`, CKAN resource `f004176c-b85f-4542-8901-7b3176f9a054`) | one bounded 32,000-row window per weekly build | data.gov.il "Other (Open)"; attribution stored with the source: contains information from the Israel Corporations Authority companies database, published on data.gov.il |
 | US | [Wikipedia US technology company categories](https://en.wikipedia.org/w/api.php) | each weekly build | public API |
 | US | [USAspending.gov recipient awards API](https://api.usaspending.gov/docs/endpoints?endpoint=/api/v2/search/spending_by_category/recipient/) | one 100-recipient page per segment per weekly build | U.S. federal government public data (public domain); attribution: contains data from USAspending.gov, U.S. Department of the Treasury |
+| US | [New York State active corporations](https://data.ny.gov/Economic-Development/Active-Corporations-Beginning-1800/n9v6-gdp6) (`n9v6-gdp6`) | one bounded 16,000-row keyset window per US backfill run | data.ny.gov OPEN-NY Terms of Use; attribution: New York State Department of State |
+| US | [Texas active franchise taxpayers](https://data.texas.gov/dataset/Active-Franchise-Taxpayers/9cir-efmm) (`9cir-efmm`) | one bounded 16,000-row keyset window per US backfill run | Public Domain; attribution: Texas Comptroller of Public Accounts |
 
 The registry adapter requests only active companies (`סטטוס חברה = פעילה`),
 ordered by company number `asc`, through the public CKAN `datastore_search`
@@ -40,6 +42,19 @@ wrapping to page 1 at the end; a failed discovery does not advance that
 segment's cursor. Coverage is federal award recipients (skewed toward
 contractors) rather than every US private employer, and no domain is returned.
 
+For the US state-registry backfill, the keyless Socrata SODA API pages active
+New York corporations (`n9v6-gdp6`, ordered by `dos_id`) and Texas active
+franchise taxpayers (`9cir-efmm`, ordered by `taxpayer_number`) with keyset
+queries (`$where=<id> > '<last>'&$order=<id>&$limit=...`). Only registry id and
+company name are read; personal/contact columns are never requested or stored.
+Names are deduplicated per window, checked against already-known names, and
+verified ATS hits are stored in the US catalog for segment classification. Each
+source has a text cursor in `sweep_text_state` (id or `done`); the backfill
+moves from New York to Texas when a short page completes a source and records
+`us_backfill_completed_at` once both are done. This is a one-time seed pass:
+with ~4.3M NY and ~3.6M TX rows it is expected to run for days across
+self-chained bounded windows (about 16k rows each), not a weekly job.
+
 ## Catalog schema
 
 `AGGREGATION_STATE` points to the SQLite file (default
@@ -55,7 +70,8 @@ after publishing the signed index.
 | `boards` | ATS board ident, company, open roles, first/last seen, active state |
 | `board_classification` | Cache of classification attempts, including explicit empty results |
 | `discovery_sources` | Source URL, licence, attribution, `last_modified` |
-| `sweep_state` | Per country/source registry cursor |
+| `sweep_state` | Per country/source numeric registry cursor |
+| `sweep_text_state` | Per country/source opaque keyset cursor (US state registries) |
 | `run_log` | Build summaries for auditability |
 
 Company IDs are deterministic (`<cc>:<normalized_name>`). The previous signed
@@ -113,6 +129,30 @@ to 0; the backfill records that timestamp in the catalog. With ~400k active
 rows this takes about 25 back-to-back windows (~12 hours) from one manual
 dispatch, after which the loop stops itself. A run that fails to advance the
 cursor does not dispatch a successor, avoiding an infinite failure loop.
+
+### Self-chaining US registry backfill (one-time seed pass)
+
+`.github/workflows/us-backfill.yml` mirrors the ICA loop for the US state
+registries and has no cron. It is dispatched manually, shares the
+`company-index-us` concurrency group with the weekly US index job, and restores
+`aggregation/us/state.sqlite` from R2. Each run:
+
+1. exits as a fast no-op once `catalog_meta.us_backfill_completed_at` is set;
+2. otherwise runs `npm run backfill:us` (`scripts/backfill-us.ts`) with
+   `usBackfillOnly` and one bounded 16,000-row registry window (timeout 120
+   minutes; override with `US_BACKFILL_WINDOW`), skipping the Wikipedia scan and
+   the weekly USAspending page;
+3. classifies new hits, signs the US index and publishes
+   `companies/us/current.json` plus the updated catalog state to R2;
+4. dispatches the next run only when the state was uploaded, the cursor
+   advanced, and the cycle is not complete.
+
+The sweep advances New York (`ny_corporations`) first, then Texas
+(`tx_franchise`); a short page marks that source `done` and the next run moves
+to the next source. The loop stops when both sources are `done` or if a run
+fails to advance, avoiding an infinite failure loop. New York/Texas are free
+public registries; the US market stays gated as **United States (coming soon)**
+for normal visitors while this seed pass runs.
 
 ### Weekly company index
 

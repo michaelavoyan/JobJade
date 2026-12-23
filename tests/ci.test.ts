@@ -211,3 +211,28 @@ test("the ICA backfill workflow self-chains windows and serializes with the IL i
   assert.match(text, /vars\.LLM_MODEL/);
   assert.match(text, /secrets\.CLOUDFLARE_API_TOKEN/);
 });
+
+test("the US backfill workflow self-chains registry windows and serializes with the US index job", () => {
+  const wf = read(".github/workflows/us-backfill.yml");
+  assert.deepEqual(Object.keys(wf.on).sort(), ["workflow_dispatch"], "the loop replaces any cron");
+  assert.deepEqual(wf.permissions, { contents: "read", actions: "write" });
+  assert.equal(wf.jobs.backfill.concurrency.group, "company-index-us", "never races the weekly US catalog write");
+  assert.equal(wf.jobs.backfill.concurrency["cancel-in-progress"], false);
+  assert.equal(wf.jobs.backfill["timeout-minutes"], 120);
+  const text = JSON.stringify(wf);
+  assert.doesNotMatch(text, /pull_request/, "a fork must never reach the backfill secrets");
+  assert.match(text, /backfill:us/);
+  assert.match(text, /AGGREGATION_STATE":"out\/aggregation\/state\.sqlite"/);
+  assert.match(text, /US_BACKFILL_WINDOW":"16000"/);
+  assert.match(text, /aggregation\/us\/state\.sqlite/);
+  assert.match(text, /companies\/us\/current\.json/);
+  assert.match(text, /hashFiles\('dist\/index-us\.json'\)/);
+  assert.match(text, /steps\.backfill\.outputs\.complete == 'false'/);
+  assert.match(text, /steps\.backfill\.outputs\.advanced == 'true'/);
+  assert.match(text, /steps\.publish\.outputs\.uploaded == 'true'/);
+  assert.match(text, /gh workflow run us-backfill\.yml --ref main/);
+  assert.match(text, /secrets\.INDEX_SIGNING_KEY/);
+  assert.match(text, /secrets\.OPENCODE_API_KEY/);
+  assert.match(text, /vars\.LLM_MODEL/);
+  assert.match(text, /secrets\.CLOUDFLARE_API_TOKEN/);
+});
