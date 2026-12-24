@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { anySignal, env, getRunSignal, sleep, warn } from "../util.ts";
+import { anySignal, env, getRunSignal, numEnv, sleep, warn } from "../util.ts";
 import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
 import { marketHeader } from "../config.ts";
 
@@ -72,9 +72,23 @@ function requestSignal(extra?: AbortSignal): AbortSignal | undefined {
   return anySignal(extra, getRunSignal());
 }
 
-/** One model request occupies an `llm` slot; retry sleeps do not. */
+/**
+ * One model request occupies an `llm` slot; retry sleeps do not. The timeout
+ * starts only when the slot is acquired: creating it before the scheduler
+ * queue charged queued requests for queue time and aborted them in bursts.
+ */
 function llmFetch(input: string, init: RequestInit): Promise<Response> {
-  return scheduler.run("llm", () => fetch(input, init), getRunSignal());
+  const external = init.signal ?? undefined;
+  const cancel = anySignal(external, getRunSignal());
+  return scheduler.run(
+    "llm",
+    () => {
+      const timeoutMs = Math.max(1, numEnv("LLM_TIMEOUT_MS", 120_000));
+      const signal = anySignal(AbortSignal.timeout(timeoutMs), external, getRunSignal());
+      return fetch(input, { ...init, signal });
+    },
+    cancel,
+  );
 }
 
 /** OpenCode Go reasoning models can spend an entire JSON budget on hidden
@@ -130,7 +144,7 @@ export async function chat(
             ...marketHeader(),
           },
           body: JSON.stringify({ system, user, maxTokens: budget }),
-          signal: anySignal(AbortSignal.timeout(120_000), opts.signal, getRunSignal()),
+          signal: opts.signal,
         }),
       );
       if (!res.ok) {
@@ -250,7 +264,7 @@ async function anthropic(
         system,
         messages: [{ role: "user", content: user }],
       }),
-      signal: anySignal(AbortSignal.timeout(120_000), extraSignal, getRunSignal()),
+      signal: extraSignal,
     }),
   );
   if (!res.ok) {
@@ -301,7 +315,7 @@ async function openAiCompatible(opts: {
         authorization: `Bearer ${opts.apiKey}`,
         ...(opts.extraHeaders ?? {}),
       },
-      signal: anySignal(AbortSignal.timeout(120_000), opts.signal, getRunSignal()),
+      signal: opts.signal,
       body: JSON.stringify({
         model: opts.model,
         max_tokens: opts.maxTokens,
