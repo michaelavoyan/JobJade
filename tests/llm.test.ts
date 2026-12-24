@@ -4,6 +4,7 @@ import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chat, provider, requireModel } from "../src/engine/score/llm.ts";
+import { scheduler } from "../src/engine/concurrency.ts";
 import { configDir, setConfigDir, templatesDir } from "../src/engine/util.ts";
 
 const KEYS = [
@@ -286,4 +287,32 @@ test("the model timeout starts when the request gets its concurrency slot", asyn
     scheduler.reset();
     scheduler.configure({ limits: { llm: { start: 4, min: 1, max: Number.POSITIVE_INFINITY } } });
   }
+});
+
+test("an HTTP 429 inside llmFetch reaches the scheduler backoff", async (t) => {
+  await withEnvAsync(
+    { LLM_MODEL: "test-model", OPENCODE_API_KEY: "test-key" },
+    async () => {
+      scheduler.reset();
+      scheduler.configure({ limits: { llm: { start: 4, min: 1, max: 12 } } });
+      let calls = 0;
+      t.mock.method(globalThis, "fetch", async () => {
+        calls++;
+        return new Response(JSON.stringify({ error: "rate limited" }), {
+          status: 429,
+          headers: { "content-type": "application/json" },
+        });
+      });
+      try {
+        await assert.rejects(() => chat("system", "user", 100), /429|rate/i);
+        const stats = scheduler.stats().find((entry) => entry.key === "llm");
+        assert.ok(calls >= 2);
+        assert.ok(stats && stats.throttled > 0, "the scheduler records the 429 failures");
+        assert.ok(stats && stats.limit < 4, "the llm concurrency limit backs off after 429s");
+      } finally {
+        scheduler.reset();
+        scheduler.configure({ limits: { llm: { start: 4, min: 1, max: Number.POSITIVE_INFINITY } } });
+      }
+    },
+  );
 });

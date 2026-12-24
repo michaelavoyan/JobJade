@@ -189,6 +189,8 @@ export async function scoreJobs(
     if (issue.startsWith("missing")) return "missing_indices";
     if (issue.startsWith("invalid")) return "invalid_json";
     if (issue.startsWith("truncated")) return "truncated";
+    const status = /\bHTTP\s*(\d{3})\b/i.exec(issue);
+    if (status) return `http_${status[1]}`;
     return issue.slice(0, 40);
   };
 
