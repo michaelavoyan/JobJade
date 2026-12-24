@@ -229,11 +229,13 @@ test("a scoring run sends every posting to the model", async () => {
   upsertJobs(db, [job("a", "Engineering Manager"), job("b", "Sales Manager")]);
 
   const asked: string[] = [];
+  const descriptions: string[] = [];
   const summary = await withConfig(dir, async () =>
     runScore(db, {
       provider: () => "opencode",
       scoreJobs: async (requests) => {
         asked.push(...requests.map((r) => r.job.title));
+        descriptions.push(...requests.map((r) => r.job.description));
         return outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 })));
       },
     }),
@@ -243,6 +245,8 @@ test("a scoring run sends every posting to the model", async () => {
   assert.equal(summary.eligible, 2, "no title gate sits in front of the model");
   assert.equal(summary.scored, 2);
   assert.deepEqual(asked.sort(), ["Engineering Manager", "Sales Manager"]);
+  assert.ok(descriptions.every((text) => text === "Lead the team."), "kept postings are loaded with descriptions");
+  assert.ok(descriptions.length === 2);
 
   const scores = db.prepare("SELECT job_id FROM scores ORDER BY job_id").all() as {
     job_id: string;

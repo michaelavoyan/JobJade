@@ -3,6 +3,7 @@ import type { Db } from "../../storage/db.ts";
 import {
   listBoards,
   finishRun,
+  activeJobCandidates,
   activeJobs,
   jobsByIds,
   recordLearningRun,
@@ -140,13 +141,18 @@ export async function runScore(
   // writing an evaluated flag for ~30k rejected rows dominated browser SQLite
   // time. Stored scores decide what still needs the model.
   const scoped = call.onlyIds !== undefined;
+  const market = d.loadMarket();
+  const needsDescription =
+    Boolean(profile.authorization_must_pass) && (market.clearance_patterns ?? []).length > 0;
   const jobs = scoped
     ? jobsByIds(db, [...(call.onlyIds ?? [])])
-    : activeJobs(db, 1_000_000);
+    : needsDescription
+      ? activeJobs(db, 1_000_000)
+      : activeJobCandidates(db, 1_000_000);
   const { keep, rejected } = prefilterJobs(jobs, {
     plan,
     profile,
-    market: d.loadMarket(),
+    market,
     tracks,
   });
   const rejectStarted = Date.now();
@@ -166,7 +172,16 @@ export async function runScore(
   }
 
   const scored = reuseScores ? scoredJobIds(db) : new Set<string>();
-  const pending = keep.filter((job) => !scored.has(job.id));
+  const pendingLite = keep.filter((job) => !scored.has(job.id));
+  const fullById = new Map(
+    pendingLite.length
+      ? jobsByIds(
+          db,
+          pendingLite.map((job) => job.id),
+        ).map((job) => [job.id, job])
+      : [],
+  );
+  const pending = pendingLite.map((job) => fullById.get(job.id) ?? job);
   const summary: ScoreSummary = {
     evaluated: invalidated ? jobs.length : pending.length,
     eligible: pending.length,
