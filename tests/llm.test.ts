@@ -14,6 +14,7 @@ const KEYS = [
   "LLM_MODEL",
   "LLM_THINKING",
   "LLM_PROXY",
+  "LLM_TIMEOUT_MS",
 ] as const;
 
 function withEnv(vars: Partial<Record<(typeof KEYS)[number], string>>, fn: () => void): void {
@@ -240,4 +241,49 @@ test("the owner proxy retries an empty truncated reply with a larger budget", as
     assert.equal(result.text, "{}");
     assert.deepEqual(budgets, [100, 200]);
   });
+});
+
+test("the model timeout starts when the request gets its concurrency slot", async (t) => {
+  const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+  for (const key of KEYS) delete process.env[key];
+  process.env.LLM_MODEL = "test-model";
+  process.env.DEEPSEEK_API_KEY = "test-key";
+  process.env.LLM_TIMEOUT_MS = "120";
+  const { scheduler } = await import("../src/engine/concurrency.ts");
+  scheduler.reset();
+  scheduler.configure({ limits: { llm: { start: 1, min: 1, max: 1 } } });
+  t.mock.method(globalThis, "fetch", async (_url: string, init?: RequestInit) => {
+    const signal = init?.signal;
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(resolve, 80);
+      signal?.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(timer);
+          reject(signal.reason ?? new Error("aborted"));
+        },
+        { once: true },
+      );
+    });
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: "{}" }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 1, completion_tokens: 1 },
+        model: "test-model",
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  });
+  try {
+    const results = await Promise.all([chat("system", "user"), chat("system", "user")]);
+    assert.equal(results.length, 2, "a queued call must not spend its timeout waiting for a slot");
+  } finally {
+    for (const key of KEYS) {
+      const value = saved[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    scheduler.reset();
+    scheduler.configure({ limits: { llm: { start: 4, min: 1, max: Number.POSITIVE_INFINITY } } });
+  }
 });
