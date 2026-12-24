@@ -483,6 +483,23 @@ export function unscoredJobs(db: Db, limit: number): Job[] {
  * what still needs the model from the stored scores, so rejected postings never
  * need a per-row evaluated write.
  */
+/**
+ * Active postings for the deterministic prefilter without copying every large
+ * description out of SQLite. Callers fetch full rows only for kept postings.
+ */
+export function activeJobCandidates(db: Db, limit: number): Job[] {
+  const rows = db
+    .prepare(
+      `SELECT id, source, company, title, url, locations, remote, '' AS description,
+              posted_at, comp, lang, country
+       FROM jobs
+       WHERE active = 1
+       ORDER BY first_seen DESC LIMIT ?`,
+    )
+    .all(limit) as Row[];
+  return rows.map(rowToJob);
+}
+
 /** Active postings by id, loaded in bounded IN batches. */
 export function jobsByIds(db: Db, ids: readonly string[]): Job[] {
   const unique = [...new Set(ids)];
