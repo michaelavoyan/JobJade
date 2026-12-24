@@ -54,7 +54,7 @@ import { pushTelegram } from "../deliver/telegram.ts";
 import { configDir, log, nowIso, setRunSignal, warn } from "../util.ts";
 import { backupIfNeeded } from "../../storage/backup.ts";
 import { join } from "node:path";
-import type { Score, SourceError } from "../types.ts";
+import type { Job, Score, SourceError } from "../types.ts";
 
 /**
  * The seams the run path is built from. Production passes nothing and gets the
@@ -81,6 +81,8 @@ export interface CollectSummary {
   perSourceMs?: Record<string, number>;
   /** New or description-changed posting ids, for incremental scoring. */
   changedIds?: string[];
+  /** The full postings fetched in this pass, reusable by the scorer. */
+  jobs?: Job[];
 }
 
 export async function runCollect(
@@ -124,7 +126,10 @@ export async function runCollect(
       d.events?.progress?.({ stage: "collect", done, total: sources, postings });
     },
   );
-  const { inserted, updated, rescored } = upsertJobs(db, jobs);
+  const changedIds: string[] = [];
+  const { inserted, updated, rescored } = upsertJobs(db, jobs, (id) => {
+    changedIds.push(id);
+  });
   if (jobs.length || companies.length) {
     d.events?.batch?.({ companies: companies.length, postings: jobs.length, scored: 0 });
   }
@@ -141,7 +146,17 @@ export async function runCollect(
     for (const e of errors.slice(0, 10)) warn(`  ${e.source}: ${e.message}`);
   }
 
-  return { fetched: jobs.length, inserted, updated, rescored, errors, perSource, perSourceMs };
+  return {
+    fetched: jobs.length,
+    inserted,
+    updated,
+    rescored,
+    errors,
+    perSource,
+    perSourceMs,
+    changedIds,
+    jobs,
+  };
 }
 
 /** Collect from a known set of boards; the sweep uses it batch by batch. */

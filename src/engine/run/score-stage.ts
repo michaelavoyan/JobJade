@@ -5,6 +5,7 @@ import {
   finishRun,
   activeJobCandidates,
   activeJobs,
+  activeJobsForSources,
   jobsByIds,
   recordLearningRun,
   recordRejects,
@@ -57,7 +58,7 @@ import { pushTelegram } from "../deliver/telegram.ts";
 import { configDir, env, log, nowIso, setRunSignal, warn } from "../util.ts";
 import { backupIfNeeded } from "../../storage/backup.ts";
 import { join } from "node:path";
-import type { Score, SourceError } from "../types.ts";
+import type { Job, Score, SourceError } from "../types.ts";
 
 /**
  * The seams the run path is built from. Production passes nothing and gets the
@@ -87,7 +88,14 @@ export interface ScoreSummary {
 export async function runScore(
   db: Db,
   deps: Partial<PipelineDeps> = {},
-  call: { newOnly?: boolean; onlyIds?: ReadonlySet<string> } = {},
+  call: {
+    newOnly?: boolean;
+    onlyIds?: ReadonlySet<string>;
+    /** Latest collected postings, avoiding a full active-row read. */
+    candidates?: readonly Job[];
+    /** New or description-changed posting ids for an incremental pass. */
+    changedIds?: readonly string[];
+  } = {},
 ): Promise<ScoreSummary> {
   const d = withDeps(deps);
   const options = optionsOf(d, "search");
@@ -140,15 +148,31 @@ export async function runScore(
   // Prefilter every active posting. It is deterministic and cheap, while
   // writing an evaluated flag for ~30k rejected rows dominated browser SQLite
   // time. Stored scores decide what still needs the model.
-  const scoped = call.onlyIds !== undefined;
   const market = d.loadMarket();
+  const scopedIds =
+    call.onlyIds ?? (!invalidated && call.changedIds ? new Set(call.changedIds) : undefined);
+  const scoped = scopedIds !== undefined;
+  const useCandidates = invalidated && call.candidates !== undefined;
   const needsDescription =
     Boolean(profile.authorization_must_pass) && (market.clearance_patterns ?? []).length > 0;
-  const jobs = scoped
-    ? jobsByIds(db, [...(call.onlyIds ?? [])])
-    : needsDescription
-      ? activeJobs(db, 1_000_000)
-      : activeJobCandidates(db, 1_000_000);
+  let jobs: Job[];
+  let jobsFull = scoped || useCandidates;
+  if (scoped) {
+    jobs = jobsByIds(db, [...(scopedIds ?? [])]);
+  } else if (useCandidates) {
+    const collected = call.candidates ?? [];
+    const seen = new Set(collected.map((job) => job.id));
+    const feedNames = SOURCES.filter(
+      (source) => source.feed && enabledSourceNames(market).includes(source.name),
+    ).map((source) => source.name);
+    const carried = activeJobsForSources(db, feedNames).filter((job) => !seen.has(job.id));
+    jobs = [...collected, ...carried];
+  } else if (needsDescription) {
+    jobs = activeJobs(db, 1_000_000);
+  } else {
+    jobs = activeJobCandidates(db, 1_000_000);
+    jobsFull = false;
+  }
   const { keep, rejected } = prefilterJobs(jobs, {
     plan,
     profile,
@@ -174,14 +198,16 @@ export async function runScore(
   const scored = reuseScores ? scoredJobIds(db) : new Set<string>();
   const pendingLite = keep.filter((job) => !scored.has(job.id));
   const fullById = new Map(
-    pendingLite.length
+    !jobsFull && pendingLite.length
       ? jobsByIds(
           db,
           pendingLite.map((job) => job.id),
         ).map((job) => [job.id, job])
       : [],
   );
-  const pending = pendingLite.map((job) => fullById.get(job.id) ?? job);
+  const pending = jobsFull
+    ? pendingLite
+    : pendingLite.map((job) => fullById.get(job.id) ?? job);
   const summary: ScoreSummary = {
     evaluated: invalidated ? jobs.length : pending.length,
     eligible: pending.length,
