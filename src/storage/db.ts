@@ -1307,21 +1307,44 @@ export function recordBoardYield(
   const fetchedStmt = db.prepare(
     "SELECT COUNT(*) AS n FROM jobs WHERE source = ? AND company = ? AND last_seen >= ?",
   );
-  // Lifetime scores, not this run's: a stable board with a good match must not
-  // look empty just because the match was scored last week.
-  const eligibleStmt = db.prepare(
-    `SELECT COUNT(DISTINCT s.job_id) AS n FROM scores s JOIN jobs j ON j.id = s.job_id
-     WHERE j.source = ? AND j.company = ?`,
-  );
-  const matchedStmt = db.prepare(
-    `SELECT COUNT(DISTINCT s.job_id) AS n FROM scores s JOIN jobs j ON j.id = s.job_id
-     WHERE j.source = ? AND j.company = ? AND s.score >= ?`,
-  );
+  // Lifetime scores, not this run's, in one grouped pass: per-board JOINs over
+  // 31k jobs made yield recording finish the run very slowly.
+  const scoreRows = db
+    .prepare(
+      `SELECT j.source AS source, lower(trim(j.company)) AS company,
+              COUNT(DISTINCT s.job_id) AS eligible,
+              COUNT(DISTINCT CASE WHEN s.score >= ? THEN s.job_id END) AS matched
+       FROM scores s JOIN jobs j ON j.id = s.job_id
+       GROUP BY j.source, lower(trim(j.company))`,
+    )
+    .all(options.threshold) as Row[];
+  const scoresByKey = new Map<string, { eligible: number; matched: number }>();
+  for (const row of scoreRows) {
+    scoresByKey.set(`${String(row.source)}\u0000${String(row.company)}`, {
+      eligible: Number(row.eligible),
+      matched: Number(row.matched),
+    });
+  }
+  // History without per-board queries. The current row is added in the loop;
+  // keep-1 prior rows are enough to decide retirement.
+  const historyRows = db
+    .prepare(
+      `SELECT ats, ident, fetched FROM (
+         SELECT ats, ident, fetched,
+                ROW_NUMBER() OVER (PARTITION BY ats, ident ORDER BY at DESC) AS rn
+         FROM board_yield
+       ) WHERE rn <= ?`,
+    )
+    .all(Math.max(0, keep - 1)) as Row[];
+  const historyByBoard = new Map<string, number[]>();
+  for (const row of historyRows) {
+    const key = `${String(row.ats)}\u0000${String(row.ident)}`;
+    const list = historyByBoard.get(key) ?? [];
+    list.push(Number(row.fetched));
+    historyByBoard.set(key, list);
+  }
   const insert = db.prepare(
     "INSERT OR REPLACE INTO board_yield (ats, ident, at, fetched, eligible, matched) VALUES (?, ?, ?, ?, ?, ?)",
-  );
-  const recent = db.prepare(
-    "SELECT fetched FROM board_yield WHERE ats = ? AND ident = ? ORDER BY at DESC LIMIT ?",
   );
   const retire = db.prepare("UPDATE boards SET enabled = 0 WHERE ats = ? AND ident = ?");
 
@@ -1330,25 +1353,24 @@ export function recordBoardYield(
   db.exec("BEGIN");
   try {
     for (const board of boards) {
+      const boardKey = `${board.ats}\u0000${board.name.trim().toLowerCase()}`;
       const fetched = options.fetched
-        ? options.fetched[`${board.ats}\u0000${board.name.trim().toLowerCase()}`] ?? 0
+        ? options.fetched[boardKey] ?? 0
         : Number(
             (fetchedStmt.get(board.ats, board.name, options.runStart) as { n: number }).n ?? 0,
           );
-      const eligible = Number(
-        (eligibleStmt.get(board.ats, board.name) as { n: number }).n ?? 0,
-      );
-      const matched = Number(
-        (matchedStmt.get(board.ats, board.name, options.threshold) as { n: number }).n ?? 0,
-      );
+      const score = scoresByKey.get(boardKey);
+      const eligible = score?.eligible ?? 0;
+      const matched = score?.matched ?? 0;
       insert.run(board.ats, board.ident, options.at, fetched, eligible, matched);
       rows.push({ ats: board.ats, ident: board.ident, name: board.name, fetched, eligible, matched });
 
-      if (options.scored && board.enabled) {
+      if (options.scored && board.enabled && fetched === 0) {
         // A dead feed retires; a board that keeps returning postings is only
         // quiet, and retiring it deletes the employer from every future run.
-        const history = recent.all(board.ats, board.ident, keep) as { fetched: number }[];
-        if (history.length >= keep && history.every((h) => Number(h.fetched) === 0)) {
+        const previous = historyByBoard.get(`${board.ats}\u0000${board.ident}`) ?? [];
+        const history = [fetched, ...previous].slice(0, keep);
+        if (history.length >= keep && history.every((value) => value === 0)) {
           retire.run(board.ats, board.ident);
           retired.push(board.name);
         }
