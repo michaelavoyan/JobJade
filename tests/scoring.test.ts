@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { configDir, setConfigDir, setLogSink } from "../src/engine/util.ts";
 import { loadProfile, loadTracks } from "../src/engine/config.ts";
-import { buildUser } from "../src/engine/score/prompt.ts";
+import { buildUser, DESCRIPTION_CHARS } from "../src/engine/score/prompt.ts";
 import { effectiveBatchSize, scoreJobs } from "../src/engine/score/rerank.ts";
 import type { ScoreRequest } from "../src/engine/score/rerank.ts";
 import type { LearningProfile } from "../src/engine/learn.ts";
@@ -327,17 +327,16 @@ test("adaptive scoring concurrency respects the configured cap", async () => {
   }
 });
 
-test("the scoring prompt honors the configured description character limit", async () => {
+test("the scoring prompt uses the fixed 800-character description excerpt", async () => {
   const dir = configWithMarket();
   const long = "experience ".repeat(300);
   await withConfig(dir, async () => {
     const profile = loadProfile();
     const tracks = loadTracks();
     const item = { job: { ...job("a"), description: long }, tracks: ["b"] };
-    const short = buildUser(profile, tracks, [item], undefined, undefined, 800);
-    const longPrompt = buildUser(profile, tracks, [item], undefined, undefined, 1200);
-    assert.ok(short.length < longPrompt.length, "800-char excerpt is shorter than 1200");
-    assert.ok(!short.includes(long), "the full posting is not sent");
-    assert.ok(short.includes("…"), "the excerpt is marked as shortened");
+    const prompt = buildUser(profile, tracks, [item]);
+    assert.equal(DESCRIPTION_CHARS, 800);
+    assert.ok(!prompt.includes(long), "the full posting is not sent");
+    assert.ok(prompt.includes("…"), "the excerpt is marked as shortened");
   });
 });

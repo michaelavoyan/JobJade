@@ -47,8 +47,6 @@ export const he: Record<string, string> = {
   "{count} areas selected": "{count} אזורים נבחרו",
   "Search areas": "חיפוש אזורים",
   "Search diagnostics": "אבחון חיפוש",
-  "Description characters": "תווי תיאור",
-  "Apply": "החל",
   "Copy logs": "העתק יומן",
   "Copied": "הועתק",
   "Copy failed": "ההעתקה נכשלה",
@@ -234,7 +232,6 @@ export const he: Record<string, string> = {
   "Returns it to the list and clears Applied/Skipped": "מחזיר את המשרה לרשימה ומנקה את הסימון \"הוגש\"/\"דולג\"",
   "Roles you accept mention {terms} more often.": "במשרות שאתה מאשר מופיעים {terms} לעתים קרובות יותר.",
   "Save note": "שמור הערה",
-  "Saved": "נשמר",
   "Saving…": "שומר…",
   "Saving your profile": "שומר את הפרופיל",
   "Scored both ways on {labelled} labelled postings; needs {needed} before the two can be compared.": "הוערכו בשתי השיטות ב-{labelled} משרות מסומנות; נדרשות עוד {needed} כדי להשוות ביניהן.",
@@ -384,4 +381,5 @@ export const he: Record<string, string> = {
   "Add your CV to begin": "הוסף את קורות החיים שלך כדי להתחיל",
   "Look again for companies hiring in your field and update the list.": "חפש שוב חברות שמגייסות לתחום שלך ועדכן את הרשימה.",
   "Configuration error: {error}": "שגיאת הגדרות: {error}",
+  "Saved": "נשמר",
 };

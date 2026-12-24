@@ -138,8 +138,6 @@ export interface ScoreOptions {
   concurrency: number;
   /** Ceiling for the adaptive llm scheduler; defaults to 12 (or concurrency if higher). */
   maxConcurrency?: number;
-  /** Characters of each posting description included in the scoring prompt. */
-  descriptionChars?: number;
   /** Stops between batches; the batch in flight is allowed to finish. */
   signal?: AbortSignal;
   /** Postings completed so far, for a long scoring stage. */
@@ -214,7 +212,6 @@ export async function scoreJobs(
       batch,
       learningForBatch,
       options.field,
-      options.descriptionChars,
     );
     let parsed: ParsedBatch | null = null;
     let issue = "unknown";

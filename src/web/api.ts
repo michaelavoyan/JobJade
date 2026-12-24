@@ -84,7 +84,6 @@ import {
   today,
 } from "../engine/util.ts";
 import {
-  clampDescriptionChars,
   loadSettings,
   saveSettings,
   settingsView,
@@ -190,13 +189,6 @@ export class Backend {
       const current = loadSettings();
       const incoming = body as Settings;
       const next: Settings = { ...current, ...incoming };
-      if (body.descriptionChars !== undefined) {
-        const clamped = clampDescriptionChars(body.descriptionChars);
-        if (clamped === undefined) {
-          return { status: 400, body: { error: "descriptionChars must be a number" } };
-        }
-        next.descriptionChars = clamped;
-      }
       // Changing the provider without a new key would pair the old key with a
       // new provider; drop it and let the page ask for one.
       if (incoming.provider && incoming.provider !== current.provider && !incoming.llmKey) {

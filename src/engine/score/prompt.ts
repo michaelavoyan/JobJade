@@ -7,9 +7,8 @@ import { fieldById } from "../fields.ts";
 import { renderLearning } from "../learn.ts";
 import type { LearningProfile } from "../learn.ts";
 
-export const DEFAULT_DESCRIPTION_CHARS = 1200;
-export const MIN_DESCRIPTION_CHARS = 200;
-export const MAX_DESCRIPTION_CHARS = 2000;
+/** Characters of each posting description shown to the scoring prompt. */
+export const DESCRIPTION_CHARS = 800;
 
 export const RUBRIC = `
 Score each posting 0-100 against the candidate profile, per track.
@@ -121,12 +120,7 @@ export function buildUser(
   items: { job: Job; tracks: string[] }[],
   learning?: LearningProfile,
   field?: Field,
-  descriptionChars = DEFAULT_DESCRIPTION_CHARS,
 ): string {
-  const excerptChars = Math.min(
-    MAX_DESCRIPTION_CHARS,
-    Math.max(MIN_DESCRIPTION_CHARS, Math.round(descriptionChars)),
-  );
   const parts: string[] = [];
 
   parts.push("# CANDIDATE PROFILE\n" + buildProfileBlock(profile, field));
@@ -157,7 +151,7 @@ export function buildUser(
             `[${i}] ${j.company} — ${j.title}`,
             `    ${meta.join(" | ")}`,
             `    tracks: ${item.tracks.join(", ")}`,
-            `    ${excerpt(j.description, excerptChars)}`,
+            `    ${excerpt(j.description, DESCRIPTION_CHARS)}`,
           ].join("\n");
         })
         .join("\n\n"),

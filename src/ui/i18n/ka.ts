@@ -47,8 +47,6 @@ export const ka: Record<string, string> = {
   "{count} areas selected": "არჩეულია {count} რეგიონი",
   "Search areas": "რეგიონების ძიება",
   "Search diagnostics": "ძიების დიაგნოსტიკა",
-  "Description characters": "აღწერის სიმბოლოები",
-  "Apply": "გამოყენება",
   "Copy logs": "ლოგის კოპირება",
   "Copied": "დაკოპირდა",
   "Copy failed": "კოპირება ვერ მოხერხდა",
@@ -234,7 +232,6 @@ export const ka: Record<string, string> = {
   "Returns it to the list and clears Applied/Skipped": "აბრუნებს მას სიაში და წაშლის „გაგზავნილია“/„გამოტოვებულია“ ნიშნებს",
   "Roles you accept mention {terms} more often.": "ვაკანსიებში, რომლებსაც ირჩევთ, უფრო ხშირად გვხვდება: {terms}.",
   "Save note": "შენიშვნის შენახვა",
-  "Saved": "შენახულია",
   "Saving…": "ინახება…",
   "Saving your profile": "პროფილი ინახება",
   "Scored both ways on {labelled} labelled postings; needs {needed} before the two can be compared.": "ორივე მიმართულებით შეფასდა {labelled} მონიშნულ ვაკანსიაზე; შედარებისთვის საჭიროა კიდევ {needed}.",
@@ -384,4 +381,5 @@ export const ka: Record<string, string> = {
   "Add your CV to begin": "დაამატეთ რეზიუმე დასაწყებად",
   "Look again for companies hiring in your field and update the list.": "კიდევ მოძებნეთ კომპანიები, რომლებიც თქვენს სფეროში ასაქმებენ, და განაახლეთ სია.",
   "Configuration error: {error}": "კონფიგურაციის შეცდომა: {error}",
+  "Saved": "შენახულია",
 };
