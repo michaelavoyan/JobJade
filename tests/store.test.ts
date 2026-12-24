@@ -407,3 +407,11 @@ test("an unchanged upsert skips rewriting the row and its triggers", () => {
   };
   assert.notEqual(changed.last_seen, "2020-01-01T00:00:00.000Z", "changed row is written");
 });
+
+test("the jobs table has a source/active index for per-source ownership checks", () => {
+  const db = open(":memory:");
+  const index = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'jobs_source_active'")
+    .get() as { name?: string } | undefined;
+  assert.equal(index?.name, "jobs_source_active");
+});

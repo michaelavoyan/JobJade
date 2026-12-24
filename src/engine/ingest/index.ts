@@ -35,6 +35,8 @@ export interface CollectResult {
   perSource: Record<string, number>;
   /** Wall time per source in milliseconds, for bottleneck diagnostics. */
   perSourceMs?: Record<string, number>;
+  /** Fetch and deactivation wall times, for bottleneck diagnostics. */
+  timings?: { fetchMs: number; deactivateMs: number };
 }
 
 /** The adapters a run uses: every platform the market enables, plus the ones
@@ -75,6 +77,7 @@ export async function collect(
   const perSourceMs: Record<string, number> = {};
 
   // Sources are independent: one dying must not take the run down.
+  const fetchStarted = Date.now();
   const results = await Promise.all(
     enabledSources.map(async (source) => {
       const started = Date.now();
@@ -93,6 +96,8 @@ export async function collect(
     }),
   );
 
+  const fetchMs = Date.now() - fetchStarted;
+  const deactivateStarted = Date.now();
   for (const { source, result, ms } of results) {
     jobs.push(...result.jobs);
     errors.push(...result.errors);
@@ -106,6 +111,7 @@ export async function collect(
       if (ids.length) deactivateMissing(db, source.name, ids);
     }
   }
+  const deactivateMs = Date.now() - deactivateStarted;
 
-  return { jobs, errors, perSource, perSourceMs };
+  return { jobs, errors, perSource, perSourceMs, timings: { fetchMs, deactivateMs } };
 }

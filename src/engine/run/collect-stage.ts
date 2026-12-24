@@ -85,6 +85,7 @@ export interface CollectSummary {
   jobs?: Job[];
   /** Counts of fetched postings by source + lowercased company, for board yield. */
   fetchedBoards?: Record<string, number>;
+  timings?: { fetchMs?: number; deactivateMs?: number; upsertMs?: number };
 }
 
 export async function runCollect(
@@ -117,7 +118,8 @@ export async function runCollect(
   const sources = enabledSources(market).length;
   let done = 0;
   let postings = 0;
-  const { jobs, errors, perSource, perSourceMs = {} } = await d.collect(
+  const collectStarted = Date.now();
+  const collected = await d.collect(
     companies,
     market,
     db,
@@ -128,15 +130,23 @@ export async function runCollect(
       d.events?.progress?.({ stage: "collect", done, total: sources, postings });
     },
   );
+  const { jobs, errors, perSource, perSourceMs = {}, timings: collectTimings } = collected;
   const changedIds: string[] = [];
   const fetchedBoards: Record<string, number> = {};
   for (const job of jobs) {
     const key = `${job.source}\u0000${job.company.trim().toLowerCase()}`;
     fetchedBoards[key] = (fetchedBoards[key] ?? 0) + 1;
   }
+  const upsertStarted = Date.now();
   const { inserted, updated, rescored } = upsertJobs(db, jobs, (id) => {
     changedIds.push(id);
   });
+  const upsertMs = Date.now() - upsertStarted;
+  log(
+    `collect db: sources ${((collectTimings?.fetchMs ?? 0) / 1000).toFixed(1)}s · ` +
+      `deactivate ${((collectTimings?.deactivateMs ?? 0) / 1000).toFixed(1)}s · ` +
+      `upsert ${(upsertMs / 1000).toFixed(1)}s · wall ${((Date.now() - collectStarted) / 1000).toFixed(1)}s`,
+  );
   if (jobs.length || companies.length) {
     d.events?.batch?.({ companies: companies.length, postings: jobs.length, scored: 0 });
   }
@@ -164,6 +174,11 @@ export async function runCollect(
     changedIds,
     jobs,
     fetchedBoards,
+    timings: {
+      fetchMs: collectTimings?.fetchMs,
+      deactivateMs: collectTimings?.deactivateMs,
+      upsertMs,
+    },
   };
 }
 

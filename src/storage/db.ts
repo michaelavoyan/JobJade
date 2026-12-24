@@ -340,6 +340,7 @@ function migrate(db: Db): void {
     }
   }
   db.exec("CREATE INDEX IF NOT EXISTS jobs_active_evaluated ON jobs(active, evaluated, first_seen DESC)");
+  db.exec("CREATE INDEX IF NOT EXISTS jobs_source_active ON jobs(source, active)");
   db.exec("CREATE INDEX IF NOT EXISTS boards_segments_mask ON boards(enabled, segments_mask)");
   const rejectStats = db.prepare("SELECT COUNT(*) AS n FROM reject_stats").get() as Row;
   if (Number(rejectStats.n) === 0) {
