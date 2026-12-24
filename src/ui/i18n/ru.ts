@@ -47,8 +47,6 @@ export const ru: Record<string, string> = {
   "{count} areas selected": "Выбрано регионов: {count}",
   "Search areas": "Поиск регионов",
   "Search diagnostics": "Диагностика поиска",
-  "Description characters": "Символы описания",
-  "Apply": "Применить",
   "Copy logs": "Копировать журнал",
   "Copied": "Скопировано",
   "Copy failed": "Не удалось скопировать",
@@ -234,7 +232,6 @@ export const ru: Record<string, string> = {
   "Returns it to the list and clears Applied/Skipped": "Возвращает вакансию в список и сбрасывает «Откликнулся»/«Пропущено»",
   "Roles you accept mention {terms} more often.": "В вакансиях, которым вы отдаёте предпочтение, чаще встречаются: {terms}.",
   "Save note": "Сохранить заметку",
-  "Saved": "Сохранено",
   "Saving…": "Сохранение…",
   "Saving your profile": "Сохранение профиля",
   "Scored both ways on {labelled} labelled postings; needs {needed} before the two can be compared.": "Оценено в обоих вариантах на {labelled} размеченных вакансиях; для сравнения нужно ещё {needed}.",
@@ -384,4 +381,5 @@ export const ru: Record<string, string> = {
   "Add your CV to begin": "Добавьте свое резюме, чтобы начать",
   "Look again for companies hiring in your field and update the list.": "Снова поискать компании, нанимающие в вашей сфере, и обновить список.",
   "Configuration error: {error}": "Ошибка конфигурации: {error}",
+  "Saved": "Сохранено",
 };

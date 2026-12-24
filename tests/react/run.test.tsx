@@ -609,20 +609,15 @@ test("the search diagnostics copy button copies the visible log", async () => {
   }
 });
 
-test("owner diagnostics manage the scoring description length", async () => {
+test("owner diagnostics no longer expose the removed description length control", async () => {
   const server = fakeServer();
   renderWithClient(<App />);
   const details = (await screen.findByLabelText("Search diagnostics")) as HTMLDetailsElement;
   details.open = true;
-  const input = (await within(details).findByLabelText("Description characters")) as HTMLInputElement;
-  await waitFor(() => expect(input.value).toBe("1200"));
-  fireEvent.change(input, { target: { value: "800" } });
-  fireEvent.click(within(details).getByRole("button", { name: "Apply" }));
-  await waitFor(() => expect(server.descriptionChars).toBe(800));
+  expect(within(details).queryByLabelText("Description characters")).toBeNull();
   expect(
     server.calls.some(
-      (call) => call.url.includes("/api/settings") && call.body?.includes('"descriptionChars":800'),
+      (call) => call.url.includes("/api/settings") && call.body?.includes("descriptionChars"),
     ),
-  ).toBe(true);
-  await waitFor(() => expect(within(details).getByRole("button", { name: "Saved" })).toBeTruthy());
+  ).toBe(false);
 });

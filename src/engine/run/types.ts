@@ -29,8 +29,6 @@ export interface RunOptions {
   concurrency: number;
   /** Ceiling for adaptive llm concurrency during scoring. */
   maxConcurrency: number;
-  /** Characters of each posting description sent to the scoring prompt. */
-  descriptionChars: number;
   samples: number;
   learningShadow: number;
   minScore: number;
@@ -54,7 +52,6 @@ export function defaultOptions(mode: RunMode): RunOptions {
     batchSize: 40,
     concurrency: 4,
     maxConcurrency: 12,
-    descriptionChars: 1200,
     samples: 1,
     learningShadow: 0,
     minScore: 65,
