@@ -112,6 +112,7 @@ export function fakeServer(options: Options = {}) {
     regionsGate: options.regionsGate ?? null,
     cvGate: null as Promise<void> | null,
     sharedBoards: options.sharedBoards ?? [],
+    descriptionChars: 1200,
     calls: [] as Call[],
   };
 
@@ -162,6 +163,12 @@ export function fakeServer(options: Options = {}) {
       if (url.includes("/api/decisions")) return json({ decisions: server.decisions });
 
       if (url.includes("/api/settings")) {
+        if (method === "POST") {
+          const body = bodyOf(init);
+          if (typeof body.descriptionChars === "number") {
+            server.descriptionChars = body.descriptionChars;
+          }
+        }
         return json({
           provider: null,
           model: null,
@@ -169,6 +176,7 @@ export function fakeServer(options: Options = {}) {
           hasLlmKey: false,
           hasSearchKey: false,
           googleCx: null,
+          descriptionChars: server.descriptionChars,
         });
       }
 

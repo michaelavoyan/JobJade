@@ -247,6 +247,8 @@ export interface SettingsView {
   provider: "anthropic" | "opencode" | "deepseek" | "openai" | null;
   model: string | null;
   hasLlmKey: boolean;
+  /** Owner debug: characters of each posting description sent to scoring. */
+  descriptionChars: number;
 }
 
 /* ---------- profile changes ---------- */

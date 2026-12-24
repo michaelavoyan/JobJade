@@ -608,3 +608,21 @@ test("the search diagnostics copy button copies the visible log", async () => {
     delete (navigator as unknown as { clipboard?: unknown }).clipboard;
   }
 });
+
+test("owner diagnostics manage the scoring description length", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  const details = (await screen.findByLabelText("Search diagnostics")) as HTMLDetailsElement;
+  details.open = true;
+  const input = (await within(details).findByLabelText("Description characters")) as HTMLInputElement;
+  await waitFor(() => expect(input.value).toBe("1200"));
+  fireEvent.change(input, { target: { value: "800" } });
+  fireEvent.click(within(details).getByRole("button", { name: "Apply" }));
+  await waitFor(() => expect(server.descriptionChars).toBe(800));
+  expect(
+    server.calls.some(
+      (call) => call.url.includes("/api/settings") && call.body?.includes('"descriptionChars":800'),
+    ),
+  ).toBe(true);
+  await waitFor(() => expect(within(details).getByRole("button", { name: "Saved" })).toBeTruthy());
+});

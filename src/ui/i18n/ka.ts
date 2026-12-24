@@ -47,6 +47,8 @@ export const ka: Record<string, string> = {
   "{count} areas selected": "არჩეულია {count} რეგიონი",
   "Search areas": "რეგიონების ძიება",
   "Search diagnostics": "ძიების დიაგნოსტიკა",
+  "Description characters": "აღწერის სიმბოლოები",
+  "Apply": "გამოყენება",
   "Copy logs": "ლოგის კოპირება",
   "Copied": "დაკოპირდა",
   "Copy failed": "კოპირება ვერ მოხერხდა",

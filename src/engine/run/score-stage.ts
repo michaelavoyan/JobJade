@@ -41,7 +41,7 @@ import { boardToCompany } from "../discovery.ts";
 import { combineScoreOutcomes } from "../score/merge.ts";
 import { scoreJobs } from "../score/rerank.ts";
 import type { ScoreRequest } from "../score/rerank.ts";
-import { buildSystem, buildUser } from "../score/prompt.ts";
+import { buildSystem, buildUser, DEFAULT_DESCRIPTION_CHARS } from "../score/prompt.ts";
 import { provider } from "../score/llm.ts";
 import { discoverFromList } from "../discover-list.ts";
 import { BoundedQueue, withRetry } from "../run/queue.ts";
@@ -127,6 +127,7 @@ export async function runScore(
         provider: providerNow,
         model: env("LLM_MODEL") ?? "",
         samples,
+        descriptionChars: options.descriptionChars ?? DEFAULT_DESCRIPTION_CHARS,
       }),
     )
     .digest("hex");
@@ -269,6 +270,7 @@ export async function runScore(
     batchSize: options.batchSize,
     concurrency: options.concurrency,
     maxConcurrency: options.maxConcurrency,
+    descriptionChars: options.descriptionChars,
     learning: usingLearning ? learning : undefined,
     field,
     signal: options.signal,
@@ -334,6 +336,7 @@ export async function runScore(
         // A shadow twin is a comparison sample, not a full pass.
         batchSize: 6,
         concurrency: 1,
+        descriptionChars: options.descriptionChars,
       };
       const baseline = await scoreWithSamples(shadowRequests, shadowOptions);
 
