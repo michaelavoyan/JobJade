@@ -48,7 +48,6 @@ CREATE TABLE IF NOT EXISTS jobs (
   remote           INTEGER NOT NULL DEFAULT 0,
   description      TEXT NOT NULL,
   description_hash TEXT NOT NULL,
-  content_hash     TEXT NOT NULL DEFAULT '',
   posted_at        TEXT,
   comp             TEXT,
   lang             TEXT NOT NULL DEFAULT 'und',
@@ -57,6 +56,13 @@ CREATE TABLE IF NOT EXISTS jobs (
   last_seen        TEXT NOT NULL,
   active           INTEGER NOT NULL DEFAULT 1,
   evaluated        INTEGER NOT NULL DEFAULT 0
+);
+
+-- Content fingerprints live outside jobs so seeding them never rewrites a
+-- posting row or fires the jobs update trigger.
+CREATE TABLE IF NOT EXISTS job_hashes (
+  job_id       TEXT PRIMARY KEY,
+  content_hash TEXT NOT NULL
 );
 
 -- Append-only. The decisions table holds the current state; this holds what
@@ -304,56 +310,6 @@ function migrate(db: Db): void {
   if (!columns.some((c) => String(c.name) === "evaluated")) {
     db.exec("ALTER TABLE jobs ADD COLUMN evaluated INTEGER NOT NULL DEFAULT 0");
   }
-  if (!columns.some((c) => String(c.name) === "content_hash")) {
-    db.exec("ALTER TABLE jobs ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''");
-  }
-  const hashMigrated = db
-    .prepare("SELECT value FROM meta WHERE key = 'schema.jobs_content_hash'")
-    .get() as Row | undefined;
-  if (!hashMigrated) {
-    const rows = db
-      .prepare(
-        `SELECT id, source, company, title, url, locations, remote, description_hash,
-                posted_at, comp, lang, country, active
-         FROM jobs WHERE content_hash = ''`,
-      )
-      .all() as Row[];
-    if (rows.length) {
-      const updateHash = db.prepare("UPDATE jobs SET content_hash = ? WHERE id = ?");
-      db.exec("BEGIN");
-      try {
-        for (const row of rows) {
-          updateHash.run(
-            jobContentHash({
-              source: String(row.source),
-              company: String(row.company),
-              title: String(row.title),
-              url: String(row.url),
-              locations: String(row.locations),
-              remote: Number(row.remote),
-              description_hash: String(row.description_hash),
-              posted_at:
-                row.posted_at === null || row.posted_at === undefined
-                  ? null
-                  : String(row.posted_at),
-              comp: row.comp === null || row.comp === undefined ? null : String(row.comp),
-              lang: String(row.lang),
-              country: String(row.country),
-              active: Number(row.active),
-            }),
-            String(row.id),
-          );
-        }
-        db.exec("COMMIT");
-      } catch (err) {
-        db.exec("ROLLBACK");
-        throw err;
-      }
-    }
-    db.prepare(
-      "INSERT OR REPLACE INTO meta (key, value) VALUES ('schema.jobs_content_hash', '1')",
-    ).run();
-  }
   const decisionColumns = db.prepare("PRAGMA table_info(decisions)").all() as Row[];
   if (!decisionColumns.some((c) => String(c.name) === "updated_at")) {
     db.exec("ALTER TABLE decisions ADD COLUMN updated_at TEXT");
@@ -472,35 +428,79 @@ export function upsertJobs(
   jobs: Job[],
   onChanged?: (id: string, kind: "insert" | "rescore") => void,
 ): { inserted: number; updated: number; rescored: number } {
+  const hashes = new Map<string, string>();
+  for (const row of db.prepare("SELECT job_id, content_hash FROM job_hashes").all() as Row[]) {
+    hashes.set(String(row.job_id), String(row.content_hash));
+  }
+
   const existing = new Map<string, ExistingJobRow>();
-  const existingRows = db
-    .prepare("SELECT id, description_hash, content_hash, active FROM jobs")
-    .all() as Row[];
-  for (const row of existingRows) {
-    existing.set(String(row.id), {
+  let missingHash = false;
+  for (const row of db.prepare("SELECT id, description_hash, active FROM jobs").all() as Row[]) {
+    const id = String(row.id);
+    const contentHash = hashes.get(id) ?? "";
+    if (!contentHash) missingHash = true;
+    existing.set(id, {
       description_hash: String(row.description_hash),
-      content_hash: String(row.content_hash),
+      content_hash: contentHash,
       active: Number(row.active),
     });
   }
 
+  // Legacy rows predate job_hashes. Fingerprint them from the full row so the
+  // first upsert can seed hashes without rewriting jobs (which would fire the
+  // job_best trigger for every row on startup).
+  const hashBackfills: Array<[string, string]> = [];
+  if (missingHash) {
+    const legacyRows = db
+      .prepare(
+        `SELECT id, source, company, title, url, locations, remote, description_hash,
+                posted_at, comp, lang, country, active
+         FROM jobs`,
+      )
+      .all() as Row[];
+    for (const row of legacyRows) {
+      const id = String(row.id);
+      const prev = existing.get(id);
+      if (!prev || prev.content_hash) continue;
+      const storedHash = jobContentHash({
+        source: String(row.source),
+        company: String(row.company),
+        title: String(row.title),
+        url: String(row.url),
+        locations: String(row.locations),
+        remote: Number(row.remote),
+        description_hash: String(row.description_hash),
+        posted_at:
+          row.posted_at === null || row.posted_at === undefined ? null : String(row.posted_at),
+        comp: row.comp === null || row.comp === undefined ? null : String(row.comp),
+        lang: String(row.lang),
+        country: String(row.country),
+        active: Number(row.active),
+      });
+      prev.content_hash = storedHash;
+      hashBackfills.push([id, storedHash]);
+    }
+  }
+
   const insert = db.prepare(`
     INSERT INTO jobs (id, source, company, title, url, locations, remote, description,
-                      description_hash, content_hash, posted_at, comp, lang, country,
-                      first_seen, last_seen, active)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                      description_hash, posted_at, comp, lang, country, first_seen, last_seen, active)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
     ON CONFLICT(id) DO UPDATE SET
       url = excluded.url,
       locations = excluded.locations,
       remote = excluded.remote,
       description = excluded.description,
       description_hash = excluded.description_hash,
-      content_hash = excluded.content_hash,
       posted_at = excluded.posted_at,
       comp = excluded.comp,
       lang = excluded.lang,
       last_seen = excluded.last_seen,
       active = 1
+  `);
+  const saveHash = db.prepare(`
+    INSERT INTO job_hashes (job_id, content_hash) VALUES (?, ?)
+    ON CONFLICT(job_id) DO UPDATE SET content_hash = excluded.content_hash
   `);
   const dropScores = db.prepare("DELETE FROM scores WHERE job_id = ?");
 
@@ -511,6 +511,7 @@ export function upsertJobs(
 
   db.exec("BEGIN");
   try {
+    for (const [id, hash] of hashBackfills) saveHash.run(id, hash);
     for (const j of jobs) {
       const dh = contentHash(j.description);
       const prev = existing.get(j.id);
@@ -546,7 +547,6 @@ export function upsertJobs(
         j.remote ? 1 : 0,
         j.description,
         dh,
-        ch,
         j.postedAt ?? null,
         compJson,
         j.lang,
@@ -554,6 +554,7 @@ export function upsertJobs(
         ts,
         ts,
       );
+      saveHash.run(j.id, ch);
       if (!prev) {
         inserted++;
         onChanged?.(j.id, "insert");
