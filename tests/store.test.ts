@@ -421,7 +421,7 @@ test("the jobs table has a source/active index for per-source ownership checks",
   assert.equal(index?.name, "jobs_source_active");
 });
 
-test("opening a legacy jobs table backfills content_hash so unchanged rows stay skipped", () => {
+test("first upsert backfills legacy job hashes without rewriting rows on open", () => {
   const dir = mkdtempSync(join(tmpdir(), "jobjade-content-hash-"));
   const path = join(dir, "jobs.db");
   const description = "A description long enough to be hashed and compared across runs.";
@@ -480,16 +480,20 @@ test("opening a legacy jobs table backfills content_hash so unchanged rows stay 
 
   const db = open(path);
   try {
-    const row = db.prepare("SELECT content_hash FROM jobs WHERE id = 'legacy'").get() as {
-      content_hash: string;
-    };
-    assert.ok(row.content_hash.length > 0, "legacy row content hash is backfilled");
+    const before = db.prepare("SELECT COUNT(*) AS n FROM job_hashes").get() as { n: number };
+    assert.equal(Number(before.n), 0, "opening does not backfill or rewrite job rows");
     db.prepare("UPDATE jobs SET last_seen = ? WHERE id = 'legacy'").run(ts);
-    upsertJobs(db, [makeJob({ id: "legacy" })]);
+    const result = upsertJobs(db, [makeJob({ id: "legacy" })]);
+    assert.equal(result.inserted, 0);
+    assert.equal(result.updated, 1);
+    const hashRow = db
+      .prepare("SELECT content_hash FROM job_hashes WHERE job_id = 'legacy'")
+      .get() as { content_hash: string } | undefined;
+    assert.ok(hashRow && hashRow.content_hash.length > 0, "legacy hash is seeded on first upsert");
     const after = db.prepare("SELECT last_seen FROM jobs WHERE id = 'legacy'").get() as {
       last_seen: string;
     };
-    assert.equal(after.last_seen, ts, "unchanged legacy row is not rewritten after migration");
+    assert.equal(after.last_seen, ts, "unchanged legacy row is not rewritten");
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });
