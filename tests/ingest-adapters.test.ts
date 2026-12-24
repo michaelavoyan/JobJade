@@ -603,3 +603,42 @@ test("every platform the market enables is read", () => {
     "workday",
   ]);
 });
+
+test("SmartRecruiters skips detail requests for postings outside the market", async (t) => {
+  const detailUrls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: unknown) => {
+    const url = String(input);
+    if (url.includes("/postings/")) {
+      detailUrls.push(url);
+      return respond({ jobAd: { sections: { jobDescription: { text: "Role details" } } } });
+    }
+    return respond({
+      totalFound: 3,
+      content: [
+        {
+          id: "1",
+          name: "Engineering Manager",
+          location: { fullLocation: "Tel Aviv, Israel" },
+        },
+        {
+          id: "2",
+          name: "Sales Manager",
+          location: { fullLocation: "London, England, UK" },
+        },
+        {
+          id: "3",
+          name: "Remote Manager",
+          location: { fullLocation: "London, England, UK", remote: true },
+        },
+      ],
+    });
+  });
+  const result = await smartrecruiters.fetch(ctx("smartrecruiters", "example-name"));
+  assert.equal(result.errors.length, 0);
+  assert.equal(detailUrls.length, 2);
+  assert.ok(detailUrls.some((url) => url.endsWith("/1")), "in-market posting detail is fetched");
+  assert.ok(detailUrls.some((url) => url.endsWith("/3")), "remote posting detail is fetched");
+  assert.ok(!detailUrls.some((url) => url.endsWith("/2")), "foreign posting detail is skipped");
+  const foreign = result.jobs.find((job) => job.title === "Sales Manager");
+  assert.equal(foreign?.description, "");
+});
