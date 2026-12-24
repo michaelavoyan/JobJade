@@ -82,10 +82,22 @@ function llmFetch(input: string, init: RequestInit): Promise<Response> {
   const cancel = anySignal(external, getRunSignal());
   return scheduler.run(
     "llm",
-    () => {
+    async () => {
       const timeoutMs = Math.max(1, numEnv("LLM_TIMEOUT_MS", 120_000));
       const signal = anySignal(AbortSignal.timeout(timeoutMs), external, getRunSignal());
-      return fetch(input, { ...init, signal });
+      const res = await fetch(input, { ...init, signal });
+      if (!res.ok) {
+        // Throwing inside the scheduled task lets the scheduler see 429/5xx,
+        // halve this key's limit and pause it instead of treating the HTTP
+        // error response as a success and hammering the provider.
+        const body = (await res.text()).slice(0, 300);
+        throw new HttpError(
+          res.status,
+          `HTTP ${res.status}: ${body}`,
+          retryAfterMs(res.headers.get("retry-after")),
+        );
+      }
+      return res;
     },
     cancel,
   );
