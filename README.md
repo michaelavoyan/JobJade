@@ -152,6 +152,21 @@ lists the full details.
 Changed your mind? **Undo**, or restore from **hidden**. Your choice stays
 counted in the record either way.
 
+## Optional US source for local runs
+
+To search The [Jobs API](https://thejobsapi.com/) alongside other sources, add
+`thejobsapi: { enabled: true }` under `sources` in the US `config/market.yaml`.
+Choose a mode in your local `.env` and run `npm run collect`.
+
+- **Try with free sample jobs.** Set `THEJOBSAPI_MODE=preview`. No login or key
+  is needed. The 500 shared US jobs refresh daily at midnight UTC.
+- **Connect your account.** Set `THEJOBSAPI_MODE=account` and supply your own
+  `THEJOBSAPI_KEY`. Requests and jobs returned count toward your account limits.
+
+Collection reads one page of up to 100 jobs by default. Set `THEJOBSAPI_PAGES`
+to a number from 1 to 5 to adjust the page budget. The feed sends no CV,
+profile or search terms. It uses the local engine without a hosted proxy.
+
 ## 🛠 For contributors
 
 Seven packages — `ui`, `web`, `worker`, `shared`, `server`, `engine`, `storage` —

@@ -9,6 +9,7 @@ import { remoteok } from "./remoteok.ts";
 import { workable } from "./workable.ts";
 import { hibob } from "./hibob.ts";
 import { adzuna } from "./adzuna.ts";
+import { thejobsapi } from "./thejobsapi.ts";
 import { jooble } from "./jooble.ts";
 import { smartrecruiters } from "./smartrecruiters.ts";
 import { workday } from "./workday.ts";
@@ -22,6 +23,7 @@ export const SOURCES: Source[] = [
   ashby,
   adzuna,
   jooble,
+  thejobsapi,
   remoteok,
   workable,
   hibob,
