@@ -221,6 +221,8 @@ export async function runScore(
 
   // One sample is the default. Two halves the model's run-to-run noise at
   // twice the cost, which is the user's trade to make, not a silent default.
+  const savedScoreKeys = new Set<string>();
+  const scoreKey = (score: Score): string => `${score.jobId}\u0000${score.track}`;
   const scoreOptions = {
     // Every posting is scored, so the batching is what keeps a run finite.
     batchSize: options.batchSize,
@@ -247,6 +249,7 @@ export async function runScore(
       } else {
         saveScores(db, scores, model, pHash);
       }
+      for (const score of scores) savedScoreKeys.add(scoreKey(score));
       if (scores.length) d.events?.batch?.({ companies: 0, postings: 0, scored: scores.length });
     } : undefined,
   };
@@ -308,9 +311,12 @@ export async function runScore(
 
   if (outcome.scores.length) {
     // Split the run: a batch whose prompt carried no learned evidence is a
-    // baseline score and must not be counted in the comparison.
-    const learnedScores = outcome.scores.filter((s) => outcome.learnedJobIds.has(s.jobId));
-    const baselineScores = outcome.scores.filter((s) => !outcome.learnedJobIds.has(s.jobId));
+    // baseline score and must not be counted in the comparison. Scores already
+    // saved by onBatch are not rewritten (each save updates job_best triggers).
+    const allLearned = outcome.scores.filter((s) => outcome.learnedJobIds.has(s.jobId));
+    const unsaved = outcome.scores.filter((s) => !savedScoreKeys.has(scoreKey(s)));
+    const learnedScores = unsaved.filter((s) => outcome.learnedJobIds.has(s.jobId));
+    const baselineScores = unsaved.filter((s) => !outcome.learnedJobIds.has(s.jobId));
     if (baselineScores.length) {
       saveScores(db, baselineScores, outcome.model, pHash);
     }
@@ -322,7 +328,7 @@ export async function runScore(
       });
     }
 
-    if (learnedScores.length) {
+    if (allLearned.length) {
       // The exact block that reached the model, so a past score can be
       // explained rather than guessed at.
       recordLearningRun(db, {
