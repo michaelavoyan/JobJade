@@ -47,6 +47,8 @@ export const ru: Record<string, string> = {
   "{count} areas selected": "Выбрано регионов: {count}",
   "Search areas": "Поиск регионов",
   "Search diagnostics": "Диагностика поиска",
+  "Description characters": "Символы описания",
+  "Apply": "Применить",
   "Copy logs": "Копировать журнал",
   "Copied": "Скопировано",
   "Copy failed": "Не удалось скопировать",

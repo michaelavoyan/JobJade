@@ -123,6 +123,7 @@ export const api = {
     provider?: string;
     llmKey?: string;
     model?: string;
+    descriptionChars?: number;
   }): Promise<SettingsView> => postJson("/api/settings", settings),
 
   exportData: async (): Promise<Blob> => {

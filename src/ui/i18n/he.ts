@@ -47,6 +47,8 @@ export const he: Record<string, string> = {
   "{count} areas selected": "{count} אזורים נבחרו",
   "Search areas": "חיפוש אזורים",
   "Search diagnostics": "אבחון חיפוש",
+  "Description characters": "תווי תיאור",
+  "Apply": "החל",
   "Copy logs": "העתק יומן",
   "Copied": "הועתק",
   "Copy failed": "ההעתקה נכשלה",
