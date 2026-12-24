@@ -592,6 +592,7 @@ export async function runAll(
       runStart: startedAt,
       threshold: options.minScore,
       scored: scored > 0,
+      fetched: c.fetchedBoards,
     });
     if (yields.retired.length) {
       warn(

@@ -387,3 +387,23 @@ test("replaceRejects stores exact counts and only management title samples", () 
   ]);
   assert.deepEqual(rejectSummary(db, 5), [{ reason: "duplicate", n: 1 }]);
 });
+
+test("an unchanged upsert skips rewriting the row and its triggers", () => {
+  const db = open(":memory:");
+  upsertJobs(db, [makeJob({ id: "same" })]);
+  db.prepare("UPDATE jobs SET last_seen = ? WHERE id = ?").run("2020-01-01T00:00:00.000Z", "same");
+  const again = upsertJobs(db, [makeJob({ id: "same" })]);
+  assert.equal(again.updated, 1);
+  assert.equal(again.rescored, 0);
+  const row = db.prepare("SELECT last_seen FROM jobs WHERE id = 'same'").get() as { last_seen: string };
+  assert.equal(row.last_seen, "2020-01-01T00:00:00.000Z", "unchanged row was not rewritten");
+
+  const changedResult = upsertJobs(db, [
+    makeJob({ id: "same", description: "A materially different posting description with new requirements." }),
+  ]);
+  assert.equal(changedResult.rescored, 1);
+  const changed = db.prepare("SELECT last_seen FROM jobs WHERE id = 'same'").get() as {
+    last_seen: string;
+  };
+  assert.notEqual(changed.last_seen, "2020-01-01T00:00:00.000Z", "changed row is written");
+});

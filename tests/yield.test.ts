@@ -232,3 +232,22 @@ test("a disabled board with stored postings is re-enabled", () => {
   reviveProductiveBoards(db);
   assert.ok(listBoards(db, false).find((b) => b.ident === "b")?.enabled, "and again next run");
 });
+
+test("board yield can use this run's collected counts without last_seen writes", () => {
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "a", name: "Acme" },
+    { ats: "lever", ident: "b", name: "Beta" },
+  ]);
+  upsertJobs(db, [job("one", "Acme"), job("two", "Acme")]);
+  db.prepare("UPDATE jobs SET last_seen = ?").run("2020-01-01T00:00:00.000Z");
+  const result = recordBoardYield(db, {
+    at: new Date().toISOString(),
+    runStart: new Date().toISOString(),
+    threshold: 65,
+    scored: true,
+    fetched: { "greenhouse\u0000acme": 2 },
+  });
+  assert.equal(result.rows.find((r) => r.name === "Acme")?.fetched, 2);
+  assert.equal(result.rows.find((r) => r.name === "Beta")?.fetched, 0);
+});

@@ -83,6 +83,8 @@ export interface CollectSummary {
   changedIds?: string[];
   /** The full postings fetched in this pass, reusable by the scorer. */
   jobs?: Job[];
+  /** Counts of fetched postings by source + lowercased company, for board yield. */
+  fetchedBoards?: Record<string, number>;
 }
 
 export async function runCollect(
@@ -127,6 +129,11 @@ export async function runCollect(
     },
   );
   const changedIds: string[] = [];
+  const fetchedBoards: Record<string, number> = {};
+  for (const job of jobs) {
+    const key = `${job.source}\u0000${job.company.trim().toLowerCase()}`;
+    fetchedBoards[key] = (fetchedBoards[key] ?? 0) + 1;
+  }
   const { inserted, updated, rescored } = upsertJobs(db, jobs, (id) => {
     changedIds.push(id);
   });
@@ -156,6 +163,7 @@ export async function runCollect(
     perSourceMs,
     changedIds,
     jobs,
+    fetchedBoards,
   };
 }
 
