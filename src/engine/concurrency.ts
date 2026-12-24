@@ -47,7 +47,7 @@ export interface SchedulerOptions {
 
 const DEFAULTS: Record<string, KeyLimit> = {
   search: { start: 4, min: 1, max: 8 },
-  ats: { start: 4, min: 1, max: 6 },
+  ats: { start: 4, min: 1, max: 10 },
   workday: { start: 2, min: 1, max: 3 },
   // No key-specific ceiling: the global cap is the real limit.
   llm: { start: 4, min: 1, max: Number.POSITIVE_INFINITY },
@@ -337,7 +337,7 @@ export function configureScheduler(): void {
     global: global > 0 ? global : Number.POSITIVE_INFINITY,
     limits: {
       search: { start: clamp("SEARCH_CONCURRENCY", 4, 1, 8), min: 1, max: 8 },
-      ats: { start: clamp("ATS_CONCURRENCY", 4, 1, 6), min: 1, max: 6 },
+      ats: { start: clamp("ATS_CONCURRENCY", 4, 1, 10), min: 1, max: 10 },
       workday: { start: clamp("WORKDAY_CONCURRENCY", 2, 1, 3), min: 1, max: 3 },
       llm: { start: clamp("LLM_CONCURRENCY", 4, 1, 32), min: 1, max: Number.POSITIVE_INFINITY },
       company: { start: clamp("COMPANY_CONCURRENCY", 20, 1, 40), min: 1, max: 40 },

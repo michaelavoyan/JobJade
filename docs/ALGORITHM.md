@@ -121,7 +121,7 @@ RUN(db):
 - **Scoring:** one model call per 40 active postings, four starting calls in flight. Every
   survivor of the deterministic prefilter is scored, every run.
 
-Knobs: `SEARCH_CONCURRENCY` (1–8), `ATS_CONCURRENCY` (per host, 1–6),
+Knobs: `SEARCH_CONCURRENCY` (1–8), `ATS_CONCURRENCY` (per host, 1–10),
 `WORKDAY_CONCURRENCY` (per tenant, 1–3), `COMPANY_CONCURRENCY`, `LLM_CONCURRENCY`
 (start only; there is no key ceiling), `GLOBAL_CONCURRENCY` (0 or unset = no fuse), `COMPANY_LIST`,
 `COMPANY_LIST_TTL_DAYS`, `SKIP_COMPANY_LIST`, `DISCOVER_ON_RUN`, `BATCH_SIZE`,
