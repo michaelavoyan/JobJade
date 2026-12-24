@@ -566,7 +566,10 @@ export async function runAll(
     sourcesRead = c.perSource;
 
     stopIfCancelled(options.signal);
-    const s = await runScore(db, d);
+    const s = await runScore(db, d, {
+      candidates: c.jobs,
+      changedIds: c.changedIds,
+    });
     lap("score");
     filtered = s.evaluated - s.eligible;
     evaluated = s.evaluated;

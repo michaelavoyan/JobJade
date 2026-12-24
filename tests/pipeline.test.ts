@@ -805,6 +805,39 @@ test("editing the profile invalidates stored scores instead of keeping them", as
   assert.equal(rows.n, 1, "the old score is gone and the posting was scored again");
 });
 
+test("the run scorer accepts collected candidates and only changed ids for incremental passes", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertJobs(db, [job("a", "Engineering Manager")]);
+  await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () => {
+      const firstAsked: string[] = [];
+      await runScore(db, {
+        provider: () => "opencode",
+        scoreJobs: async (requests) => {
+          firstAsked.push(...requests.map((r) => r.job.title));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 })));
+        },
+      });
+      assert.deepEqual(firstAsked, ["Engineering Manager"]);
+
+      const added = job("b", "Platform Lead");
+      upsertJobs(db, [added]);
+      const secondAsked: string[] = [];
+      const summary = await runScore(db, {
+        provider: () => "opencode",
+        changedIds: [added.id],
+        scoreJobs: async (requests) => {
+          secondAsked.push(...requests.map((r) => r.job.title));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 90 })));
+        },
+      });
+      assert.deepEqual(secondAsked, ["Platform Lead"], "unchanged postings are not loaded or re-prefiltered");
+      assert.equal(summary.scored, 1);
+    }),
+  );
+});
+
 test("rejected postings stay out of the model without per-job evaluated writes", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");

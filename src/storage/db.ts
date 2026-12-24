@@ -500,6 +500,19 @@ export function activeJobCandidates(db: Db, limit: number): Job[] {
   return rows.map(rowToJob);
 }
 
+/** Active postings from a small set of feed sources (kept across runs). */
+export function activeJobsForSources(db: Db, sources: readonly string[], limit = 10_000): Job[] {
+  if (!sources.length) return [];
+  const placeholders = sources.map(() => "?").join(",");
+  const rows = db
+    .prepare(
+      `SELECT * FROM jobs WHERE active = 1 AND source IN (${placeholders})
+       ORDER BY first_seen DESC LIMIT ?`,
+    )
+    .all(...sources, limit) as Row[];
+  return rows.map(rowToJob);
+}
+
 /** Active postings by id, loaded in bounded IN batches. */
 export function jobsByIds(db: Db, ids: readonly string[]): Job[] {
   const unique = [...new Set(ids)];
