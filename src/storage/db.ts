@@ -372,14 +372,49 @@ function contentHash(text: string): string {
   return createHash("sha1").update(text).digest("hex").slice(0, 24);
 }
 
+interface ExistingJobRow {
+  source: string;
+  company: string;
+  title: string;
+  url: string;
+  locations: string;
+  remote: number;
+  description_hash: string;
+  posted_at: string | null;
+  comp: string | null;
+  lang: string;
+  country: string;
+  active: number;
+}
+
 export function upsertJobs(
   db: Db,
   jobs: Job[],
   onChanged?: (id: string, kind: "insert" | "rescore") => void,
 ): { inserted: number; updated: number; rescored: number } {
-  const existing = new Map<string, { description_hash: string }>();
-  for (const row of db.prepare("SELECT id, description_hash FROM jobs").all() as Row[]) {
-    existing.set(String(row.id), { description_hash: String(row.description_hash) });
+  const existing = new Map<string, ExistingJobRow>();
+  const existingRows = db
+    .prepare(
+      `SELECT id, source, company, title, url, locations, remote, description_hash,
+              posted_at, comp, lang, country, active
+       FROM jobs`,
+    )
+    .all() as Row[];
+  for (const row of existingRows) {
+    existing.set(String(row.id), {
+      source: String(row.source),
+      company: String(row.company),
+      title: String(row.title),
+      url: String(row.url),
+      locations: String(row.locations),
+      remote: Number(row.remote),
+      description_hash: String(row.description_hash),
+      posted_at: row.posted_at === null || row.posted_at === undefined ? null : String(row.posted_at),
+      comp: row.comp === null || row.comp === undefined ? null : String(row.comp),
+      lang: String(row.lang),
+      country: String(row.country),
+      active: Number(row.active),
+    });
   }
 
   const insert = db.prepare(`
@@ -411,13 +446,33 @@ export function upsertJobs(
       const dh = contentHash(j.description);
       const prev = existing.get(j.id);
       const compJson = j.comp ? JSON.stringify(j.comp) : null;
+      const locationsJson = JSON.stringify(j.locations);
+      if (prev) {
+        updated++;
+        const unchanged =
+          prev.active === 1 &&
+          prev.source === j.source &&
+          prev.company === j.company &&
+          prev.title === j.title &&
+          prev.url === j.url &&
+          prev.locations === locationsJson &&
+          prev.remote === (j.remote ? 1 : 0) &&
+          prev.description_hash === dh &&
+          prev.posted_at === (j.postedAt ?? null) &&
+          prev.comp === compJson &&
+          prev.lang === j.lang &&
+          prev.country === j.country;
+        // Untouched postings need no write; rewriting 31k rows and their
+        // job_best trigger in browser SQLite dominated repeat-run collection.
+        if (unchanged) continue;
+      }
       insert.run(
         j.id,
         j.source,
         j.company,
         j.title,
         j.url,
-        JSON.stringify(j.locations),
+        locationsJson,
         j.remote ? 1 : 0,
         j.description,
         dh,
@@ -431,14 +486,11 @@ export function upsertJobs(
       if (!prev) {
         inserted++;
         onChanged?.(j.id, "insert");
-      } else {
-        updated++;
-        if (prev.description_hash !== dh) {
-          dropScores.run(j.id);
-          db.prepare("UPDATE jobs SET evaluated = 0 WHERE id = ?").run(j.id);
-          rescored++;
-          onChanged?.(j.id, "rescore");
-        }
+      } else if (prev.description_hash !== dh) {
+        dropScores.run(j.id);
+        db.prepare("UPDATE jobs SET evaluated = 0 WHERE id = ?").run(j.id);
+        rescored++;
+        onChanged?.(j.id, "rescore");
       }
     }
     db.exec("COMMIT");
@@ -1237,7 +1289,15 @@ export function reviveProductiveBoards(db: Db): void {
 
 export function recordBoardYield(
   db: Db,
-  options: { at: string; runStart: string; threshold: number; scored: boolean; keep?: number },
+  options: {
+    at: string;
+    runStart: string;
+    threshold: number;
+    scored: boolean;
+    keep?: number;
+    /** Counts from this run's collected postings, keyed by source + company. */
+    fetched?: Readonly<Record<string, number>>;
+  },
 ): { rows: YieldRow[]; retired: string[] } {
   const keep = options.keep ?? 14;
   const boards = listBoards(db, false);
@@ -1269,9 +1329,11 @@ export function recordBoardYield(
   db.exec("BEGIN");
   try {
     for (const board of boards) {
-      const fetched = Number(
-        (fetchedStmt.get(board.ats, board.name, options.runStart) as { n: number }).n ?? 0,
-      );
+      const fetched = options.fetched
+        ? options.fetched[`${board.ats}\u0000${board.name.trim().toLowerCase()}`] ?? 0
+        : Number(
+            (fetchedStmt.get(board.ats, board.name, options.runStart) as { n: number }).n ?? 0,
+          );
       const eligible = Number(
         (eligibleStmt.get(board.ats, board.name) as { n: number }).n ?? 0,
       );

@@ -65,6 +65,7 @@ export async function executePlan(
   const runId = startRun(db);
   log(`backup: ${d.backup(db)}`);
   let newJobs = 0;
+  let fetchedBoards: Record<string, number> | undefined;
   let filtered = 0;
   let tokensIn = 0;
   let tokensOut = 0;
@@ -94,6 +95,7 @@ export async function executePlan(
         const summary = await d.runCollect(db);
         result.collected = summary.fetched;
         newJobs = summary.inserted;
+        fetchedBoards = summary.fetchedBoards;
       } else if (action.kind === "score") {
         const summary = await d.runScore(db);
         result.scored = summary.scored;
@@ -111,6 +113,7 @@ export async function executePlan(
       runStart: startedAt,
       threshold: numEnv("MIN_SCORE", 65),
       scored: result.scored > 0,
+      fetched: fetchedBoards,
     });
     if (yields.retired.length) {
       log(`retired ${yields.retired.length} board(s): ${yields.retired.slice(0, 5).join(", ")}`);
@@ -138,6 +141,7 @@ export async function executePlan(
       runStart: startedAt,
       threshold: numEnv("MIN_SCORE", 65),
       scored: result.scored > 0,
+      fetched: fetchedBoards,
     });
     if (yields.retired.length) {
       log(`retired ${yields.retired.length} board(s): ${yields.retired.slice(0, 5).join(", ")}`);
