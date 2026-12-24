@@ -1,5 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import {
   open,
   upsertJobs,
@@ -414,4 +419,79 @@ test("the jobs table has a source/active index for per-source ownership checks",
     .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'jobs_source_active'")
     .get() as { name?: string } | undefined;
   assert.equal(index?.name, "jobs_source_active");
+});
+
+test("opening a legacy jobs table backfills content_hash so unchanged rows stay skipped", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-content-hash-"));
+  const path = join(dir, "jobs.db");
+  const description = "A description long enough to be hashed and compared across runs.";
+  const descriptionHash = createHash("sha1").update(description).digest("hex").slice(0, 24);
+  const ts = "2026-12-24T00:00:00.000Z";
+  const legacy = new DatabaseSync(path);
+  try {
+    legacy.exec(`
+      CREATE TABLE jobs (
+        id TEXT PRIMARY KEY,
+        source TEXT NOT NULL,
+        company TEXT NOT NULL,
+        title TEXT NOT NULL,
+        url TEXT NOT NULL,
+        locations TEXT NOT NULL,
+        remote INTEGER NOT NULL DEFAULT 0,
+        description TEXT NOT NULL,
+        description_hash TEXT NOT NULL,
+        posted_at TEXT,
+        comp TEXT,
+        lang TEXT NOT NULL DEFAULT 'und',
+        country TEXT NOT NULL DEFAULT '',
+        first_seen TEXT NOT NULL,
+        last_seen TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        evaluated INTEGER NOT NULL DEFAULT 0
+      )
+    `);
+    legacy
+      .prepare(
+        `INSERT INTO jobs (id, source, company, title, url, locations, remote, description,
+                           description_hash, posted_at, comp, lang, country, first_seen, last_seen, active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        "legacy",
+        "test",
+        "Acme",
+        "Engineering Manager",
+        "https://example.com/1",
+        JSON.stringify(["Tel Aviv"]),
+        0,
+        description,
+        descriptionHash,
+        null,
+        null,
+        "en",
+        "IL",
+        ts,
+        ts,
+        1,
+      );
+  } finally {
+    legacy.close();
+  }
+
+  const db = open(path);
+  try {
+    const row = db.prepare("SELECT content_hash FROM jobs WHERE id = 'legacy'").get() as {
+      content_hash: string;
+    };
+    assert.ok(row.content_hash.length > 0, "legacy row content hash is backfilled");
+    db.prepare("UPDATE jobs SET last_seen = ? WHERE id = 'legacy'").run(ts);
+    upsertJobs(db, [makeJob({ id: "legacy" })]);
+    const after = db.prepare("SELECT last_seen FROM jobs WHERE id = 'legacy'").get() as {
+      last_seen: string;
+    };
+    assert.equal(after.last_seen, ts, "unchanged legacy row is not rewritten after migration");
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

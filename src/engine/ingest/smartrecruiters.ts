@@ -2,11 +2,33 @@ import type { Job } from "../types.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
+import { canonicalLocation } from "../enrich/location.ts";
+import { locationsInMarket } from "../filter/location.ts";
 import { scheduler } from "../concurrency.ts";
 
 const BASE = "https://api.smartrecruiters.com/v1/companies";
 /** Postings per company whose detail is fetched; the list is cheap, details are not. */
 const DETAILS = 60;
+
+function postingPlace(posting: Record<string, unknown>): { where: string; remote: boolean } {
+  const location = pick<Record<string, unknown>>(posting, ["location"]);
+  const where =
+    pick<string>(location, ["fullLocation"]) ??
+    [pick<string>(location, ["city"]), pick<string>(location, ["region"]), pick<string>(location, ["country"])]
+      .filter(Boolean)
+      .join(", ");
+  const remote = pick<boolean>(location, ["remote"]) === true || /\bremote\b/i.test(where);
+  return { where, remote };
+}
+
+/** True when the posting could survive the location filter, so its detail is worth requesting. */
+function inMarket(posting: Record<string, unknown>, market: IngestCtx["market"]): boolean {
+  const { where, remote } = postingPlace(posting);
+  if (remote) return true;
+  const canonical = canonicalLocation(where ? [where] : [], market.city_aliases);
+  if (canonical.remote) return true;
+  return locationsInMarket(canonical.cities, market);
+}
 
 /**
  * SmartRecruiters publishes every company's postings at a public API. The list
@@ -38,7 +60,9 @@ export const smartrecruiters: Source = {
         }
 
         const descriptions = new Map<string, string>();
-        const wanted = postings.slice(0, DETAILS);
+        // A posting outside the market is dropped after collection; fetching
+        // its description first only spent a detail request on it.
+        const wanted = postings.filter((posting) => inMarket(posting, ctx.market)).slice(0, DETAILS);
         // Detail calls are bounded by the scheduler's per-host key inside
         // getJson. They must not re-enter the outer "company" key: when all
         // company slots are held by boards waiting for their details, nested
@@ -69,13 +93,7 @@ export const smartrecruiters: Source = {
           const id = pick<string>(posting, ["id", "uuid"]) ?? "";
           if (!title || !id) continue;
 
-          const location = pick<Record<string, unknown>>(posting, ["location"]);
-          const where =
-            pick<string>(location, ["fullLocation"]) ??
-            [pick<string>(location, ["city"]), pick<string>(location, ["region"]), pick<string>(location, ["country"])]
-              .filter(Boolean)
-              .join(", ");
-          const remote = pick<boolean>(location, ["remote"]) === true || /\bremote\b/i.test(where);
+          const { where, remote } = postingPlace(posting);
 
           out.push(
             buildJob(

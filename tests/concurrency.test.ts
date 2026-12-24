@@ -196,3 +196,11 @@ test("a zero global setting removes the fuse; per-key limits still hold", async 
   assert.ok(peak > 5, `the global fuse still capped at ${peak}`);
   assert.ok(peak <= 10, "each key stayed under its own five");
 });
+
+test("ATS hosts start at 10 concurrent calls and ramp to 16", () => {
+  const scheduler = new KeyedScheduler();
+  scheduler.report("ats:example.com", "ok");
+  assert.equal(scheduler.stats().find((s) => s.key === "ats:example.com")?.limit, 10);
+  for (let i = 0; i < 200; i++) scheduler.report("ats:example.com", "ok");
+  assert.equal(scheduler.stats().find((s) => s.key === "ats:example.com")?.limit, 16);
+});
