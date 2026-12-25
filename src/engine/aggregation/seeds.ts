@@ -55,6 +55,9 @@ export function loadSeedBoards(market: string, path = seedFilePath(market)): Cat
     if (ats === "workday" && !workdayIdentValid(ident)) {
       throw new Error(`${path}[${index}]: workday ident must be host/site`);
     }
+    if (ats === "hibob" && !/^[a-z0-9][a-z0-9-]*$/i.test(ident)) {
+      throw new Error(`${path}[${index}]: hibob ident must be a tenant slug`);
+    }
     const key = `${ats}:${ident}`;
     if (seen.has(key)) throw new Error(`${path}[${index}]: duplicate board ${key}`);
     seen.add(key);

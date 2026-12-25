@@ -43,6 +43,9 @@ test("seed validation rejects malformed, duplicate or tokenless Comeet entries",
     );
     assert.throws(() => loadSeedBoards("IL", file), /duplicate board/);
 
+    writeFileSync(file, JSON.stringify([{ ats: "hibob", ident: "bad slug", name: "Bad" }]));
+    assert.throws(() => loadSeedBoards("IL", file), /tenant slug/);
+
     writeFileSync(file, JSON.stringify([{ ats: "unknown", ident: "x", name: "X" }]));
     assert.throws(() => loadSeedBoards("IL", file), /unknown ats/);
   } finally {

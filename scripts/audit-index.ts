@@ -12,7 +12,12 @@ import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import type { CatalogDb } from "../src/engine/aggregation/catalog.ts";
 import { defaultSeedSearchText } from "../src/engine/aggregation/seed-health.ts";
-import { checkSeedBoards, type SeedHealthReport } from "../src/engine/aggregation/seed-health.ts";
+import {
+  checkSeedBoards,
+  isDefinitelyUnhealthySeed,
+  type SeedHealthReport,
+} from "../src/engine/aggregation/seed-health.ts";
+import { ATS_NAMES } from "../src/index/schema.ts";
 import type { CompanyIndex } from "../src/index/schema.ts";
 import { parseIndex } from "../src/index/schema.ts";
 import { verifyIndex } from "../src/index/verify.ts";
@@ -112,6 +117,8 @@ export interface AuditCli {
   reportDir: string;
   minScore: number;
   verifySeeds: boolean;
+  strictSeeds: boolean;
+  seedAts?: string[];
   catalog?: string;
   runtimeDb?: string;
 }
@@ -525,6 +532,8 @@ export function parseAuditArgs(
   let minScore = Number(env.MIN_SCORE ?? 65);
   if (!Number.isInteger(minScore) || minScore < 0) minScore = 65;
   let verifySeeds = false;
+  let strictSeeds = false;
+  let seedAts: string[] | undefined;
   let catalog: string | undefined;
   let runtimeDb: string | undefined;
 
@@ -554,7 +563,16 @@ export function parseAuditArgs(
       if (!Number.isInteger(value) || value < 0) throw new Error("--min-score must be a non-negative integer");
       minScore = value;
     } else if (arg === "--verify-seeds") verifySeeds = true;
-    else throw new Error(`unknown argument "${arg}"`);
+    else if (arg === "--strict-seeds") strictSeeds = true;
+    else if (arg === "--seed-ats" || arg.startsWith("--seed-ats=")) {
+      const raw = arg === "--seed-ats" ? valueAfter(i++, "--seed-ats") : arg.slice("--seed-ats=".length);
+      const values = [...new Set(raw.split(",").map((value) => value.trim().toLowerCase()).filter(Boolean))];
+      if (!values.length || values.some((value) => !(ATS_NAMES as readonly string[]).includes(value as (typeof ATS_NAMES)[number]))) {
+        throw new Error("--seed-ats must list known ATS names");
+      }
+      seedAts = values;
+      verifySeeds = true;
+    } else throw new Error(`unknown argument "${arg}"`);
   }
   market = market.trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(market)) throw new Error(`market must be a two-letter code, got "${market}"`);
@@ -564,6 +582,8 @@ export function parseAuditArgs(
     reportDir,
     minScore,
     verifySeeds,
+    strictSeeds,
+    ...(seedAts ? { seedAts } : {}),
     ...(catalog ? { catalog } : {}),
     ...(runtimeDb ? { runtimeDb } : {}),
   };
@@ -666,7 +686,10 @@ async function main(): Promise<void> {
     }
   }
   const seeds = cli.verifySeeds
-    ? await checkSeedBoards(cli.market, { searchText: defaultSeedSearchText(cli.market) })
+    ? await checkSeedBoards(cli.market, {
+        searchText: defaultSeedSearchText(cli.market),
+        ...(cli.seedAts ? { ats: cli.seedAts } : {}),
+      })
     : undefined;
 
   const report: AuditReport = {
@@ -684,6 +707,15 @@ async function main(): Promise<void> {
   writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n", "utf8");
   console.log(formatAuditSummary(report));
   console.log(`report: ${reportPath}`);
+  if (cli.strictSeeds && report.seeds) {
+    const dead = report.seeds.entries.filter(isDefinitelyUnhealthySeed);
+    if (dead.length) {
+      for (const entry of dead) {
+        console.error(`unhealthy seed: ${entry.ats}:${entry.ident} (${entry.error ?? "unhealthy"})`);
+      }
+      process.exitCode = 1;
+    }
+  }
 }
 
 const isMain =
