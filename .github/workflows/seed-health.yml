@@ -1,11 +1,11 @@
 name: seed-health
 
-# Hourly read-only check of curated ATS seed endpoints (Comeet, Workday,
+# Daily read-only check of curated ATS seed endpoints (Comeet, Workday,
 # HiBob). No secrets or stored data; definitive dead/empty seeds fail their
 # matrix job, while transient 429/network errors stay green with a warning.
 on:
   schedule:
-    - cron: "23 * * * *"
+    - cron: "23 6 * * *"
   workflow_dispatch:
 
 permissions:
