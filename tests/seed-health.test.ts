@@ -103,3 +103,30 @@ test("seed health checks a supplied board list and counts results", async () => 
   assert.equal(report.healthy, 2);
   assert.equal(report.unhealthy, 0);
 });
+
+test("seed health verifies HiBob tenants and filters by ATS", async () => {
+  const urls: string[] = [];
+  const fetchFn = (async (input: string, init?: RequestInit) => {
+    const url = String(input);
+    urls.push(url);
+    if (url.includes("example.careers.hibob.com")) {
+      assert.equal(new Headers(init?.headers).get("companyidentifier"), "example");
+      return json({ jobAdDetails: [{}, {}] });
+    }
+    return json([{}]);
+  }) as unknown as typeof fetch;
+  const bob = await checkSeedBoard({ ats: "hibob", ident: "example", name: "Example" }, { fetchFn });
+  assert.deepEqual(bob, { ats: "hibob", ident: "example", name: "Example", ok: true, roles: 2 });
+
+  const report = await checkSeedBoards("IL", {
+    fetchFn,
+    ats: ["hibob"],
+    boards: [
+      { ats: "hibob", ident: "example", name: "Example" },
+      { ats: "comeet", ident: "38.00A", name: "AT&T Israel", token: "public-token" },
+    ],
+  });
+  assert.equal(report.total, 1);
+  assert.equal(report.entries[0]?.ats, "hibob");
+  assert.ok(urls.every((url) => url.includes("hibob.com")));
+});

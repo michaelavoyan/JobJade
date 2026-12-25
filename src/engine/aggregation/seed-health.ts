@@ -25,6 +25,8 @@ export interface SeedHealthOptions {
   fetchFn?: typeof fetch;
   timeoutMs?: number;
   searchText?: string;
+  /** Only check these ATS names; omitted checks every seed. */
+  ats?: string[];
 }
 
 export interface SeedHealthReport {
@@ -75,6 +77,24 @@ export async function checkSeedBoard(
         ? { ...base, ok: true, roles }
         : { ...base, roles: 0, error: "returned 0 positions" };
     }
+    if (board.ats === "hibob") {
+      const slug = board.ident.trim().toLowerCase();
+      const url = `https://${encodeURIComponent(slug)}.careers.hibob.com/api/job-ad`;
+      const res = await fetchFn(url, {
+        headers: {
+          accept: "application/json",
+          "user-agent": "JobJade/0.1",
+          companyidentifier: slug,
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) return { ...base, status: res.status, error: `HTTP ${res.status}` };
+      const data = (await responseJson(res)) as { jobAdDetails?: unknown } | null;
+      const rows = Array.isArray(data?.jobAdDetails) ? data.jobAdDetails : [];
+      return rows.length > 0
+        ? { ...base, ok: true, roles: rows.length }
+        : { ...base, roles: 0, error: "returned 0 postings" };
+    }
     if (board.ats === "workday") {
       const parsed = parseWorkdaySlug(board.ident);
       if (!parsed) return { ...base, error: "bad workday host/site" };
@@ -115,7 +135,10 @@ export async function checkSeedBoards(
   market: string,
   options: SeedHealthOptions & { boards?: CatalogBoardInput[] } = {},
 ): Promise<SeedHealthReport> {
-  const boards = options.boards ?? loadSeedBoards(market);
+  const allBoards = options.boards ?? loadSeedBoards(market);
+  const boards = options.ats?.length
+    ? allBoards.filter((board) => options.ats!.includes(board.ats))
+    : allBoards;
   const entries: SeedHealthEntry[] = [];
   for (const board of boards) {
     entries.push(await checkSeedBoard(board, options));

@@ -1,0 +1,59 @@
+name: seed-health
+
+# Hourly read-only check of curated ATS seed endpoints (Comeet, Workday,
+# HiBob). No secrets or stored data; definitive dead/empty seeds fail their
+# matrix job, while transient 429/network errors stay green with a warning.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seed-health
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        market: [IL]
+        ats: [comeet, workday, hibob]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check ${{ matrix.market }} ${{ matrix.ats }} seeds
+        env:
+          MARKET: ${{ matrix.market }}
+          ATS: ${{ matrix.ats }}
+        run: npm run audit:index -- --market "$MARKET" --verify-seeds --seed-ats "$ATS" --strict-seeds --report-dir out/audit
+      - name: Write seed health summary
+        if: always()
+        env:
+          MARKET: ${{ matrix.market }}
+          ATS: ${{ matrix.ats }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { existsSync, readFileSync, appendFileSync } from "node:fs";
+          const file = `out/audit/${process.env.MARKET.toLowerCase()}.json`;
+          if (!existsSync(file)) {
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### ${process.env.MARKET} ${process.env.ATS}\nNo report was written.\n`);
+            process.exit(0);
+          }
+          const report = JSON.parse(readFileSync(file, "utf8"));
+          const seeds = report.seeds ?? { total: 0, healthy: 0, unhealthy: 0, entries: [] };
+          const lines = [`### ${process.env.MARKET} ${process.env.ATS} seed health`, "", `Healthy: ${seeds.healthy}/${seeds.total} · unhealthy: ${seeds.unhealthy}`, ""];
+          for (const entry of seeds.entries) {
+            lines.push(`- ${entry.ok ? "ok" : "FAIL"} \`${entry.ats}:${entry.ident}\` ${entry.roles !== undefined ? `${entry.roles} roles` : ""}${entry.error ? ` — ${entry.error}` : ""}`);
+          }
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          NODE

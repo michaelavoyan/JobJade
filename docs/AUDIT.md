@@ -46,9 +46,17 @@ parsing; otherwise the report says `signatureVerified: false`.
   collected jobs, active jobs, scored jobs and jobs with a score at or above
   the threshold.
 - **Seeds (optional):** live health of every entry in the market seed file —
-  Comeet positions count, Workday postings count, HTTP status/error. A 401/403/
-  404/410 or a valid response with zero roles is treated as definitely dead by
-  the build; 429/network errors are transient and never drop a seed.
+  Comeet positions count, Workday postings count, HiBob job count, HTTP
+  status/error. A 401/403/404/410 or a valid response with zero roles is treated
+  as definitely dead by the build; 429/network errors are transient and never
+  drop a seed.
+
+`npm run audit:index -- --verify-seeds --seed-ats comeet,workday` filters the
+live checks by ATS; `--strict-seeds` exits non-zero only for definitely dead or
+empty seeds. The hourly `.github/workflows/seed-health.yml` workflow runs one
+read-only, secret-free matrix job per ATS (`comeet`, `workday`, `hibob`) and
+writes each job summary to GitHub Actions. It intentionally does not collect
+jobs or store data.
 
 An explicit-empty classification is a cached model answer of "no segment
 matches"; it is not the same as an unclassified pending board.

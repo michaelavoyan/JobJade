@@ -177,15 +177,22 @@ test("audit CLI parses bounds and validates market or arguments", () => {
       reportDir: "out/custom",
       minScore: 65,
       verifySeeds: false,
+      strictSeeds: false,
       catalog: "state.sqlite",
       runtimeDb: "jobs.db",
     },
   );
-  const flags = parseAuditArgs(["--min-score", "70", "--verify-seeds"], { MIN_SCORE: "60" });
+  const flags = parseAuditArgs(
+    ["--min-score", "70", "--verify-seeds", "--strict-seeds", "--seed-ats", "comeet,workday"],
+    { MIN_SCORE: "60" },
+  );
   assert.equal(flags.minScore, 70);
   assert.equal(flags.verifySeeds, true);
+  assert.equal(flags.strictSeeds, true);
+  assert.deepEqual(flags.seedAts, ["comeet", "workday"]);
   assert.equal(parseAuditArgs([], { MIN_SCORE: "72" }).minScore, 72);
   assert.throws(() => parseAuditArgs(["--min-score", "-1"], {}), /non-negative/);
+  assert.throws(() => parseAuditArgs(["--seed-ats", "unknown"], {}), /known ATS/);
   assert.throws(() => parseAuditArgs(["--market", "ISR"], {}), /two-letter/);
   assert.throws(() => parseAuditArgs(["--unknown"], {}), /unknown argument/);
 });

@@ -236,3 +236,23 @@ test("the US backfill workflow self-chains registry windows and serializes with 
   assert.match(text, /vars\.LLM_MODEL/);
   assert.match(text, /secrets\.CLOUDFLARE_API_TOKEN/);
 });
+
+test("seed health runs hourly per market and ATS without secrets", () => {
+  const wf = read(".github/workflows/seed-health.yml");
+  assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"]);
+  assert.equal(wf.on.schedule[0].cron, "23 * * * *", "hourly check");
+  assert.deepEqual(wf.permissions, { contents: "read" });
+  assert.equal(wf.concurrency.group, "seed-health");
+  assert.equal(wf.concurrency["cancel-in-progress"], false);
+  assert.equal(wf.jobs.check.strategy["fail-fast"], false);
+  assert.deepEqual(wf.jobs.check.strategy.matrix.market, ["IL"]);
+  assert.deepEqual(wf.jobs.check.strategy.matrix.ats, ["comeet", "workday", "hibob"]);
+  const text = JSON.stringify(wf);
+  assert.doesNotMatch(text, /pull_request/, "a fork cannot reach it");
+  assert.doesNotMatch(text, /secrets\./, "seed health is read-only and secret-free");
+  assert.match(text, /audit:index/);
+  assert.match(text, /--verify-seeds/);
+  assert.match(text, /--seed-ats/);
+  assert.match(text, /--strict-seeds/);
+  assert.match(text, /GITHUB_STEP_SUMMARY/, "each matrix job records its health summary");
+});
