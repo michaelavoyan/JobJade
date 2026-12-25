@@ -60,46 +60,62 @@ src/
     index.html             Vite entry
     main.tsx               QueryClient + <App/>
     App.tsx
+    env.ts                 build flags exposed to the page
+    analytics.ts           optional cookieless funnel events
+    storage.ts             browser storage helpers
+    theme.ts               appearance: system, light or dark
     api/client.ts          the only place that calls fetch
     state/
       queries.ts           keys, defaults, invalidation set
       run.ts               the live run
       results.ts           whether the scored cards predate the current CV
       debug.ts             diagnostics: on only for the owner's address
-      theme.ts             appearance: system, light or dark
       guide.ts             How it works popup open state
-      results.ts           whether scores predate the current CV
       privacy.ts           whether the privacy notice is open
       terms.ts             terms dialog
       support.ts           support card/prompt and enabled flag
       toast.ts             one toast with optional Undo
+    run/
+      session.ts           one EventSource session per page
     hooks/
+      useBusy.ts           disables conflicting controls during writes/runs
       useFeedback.ts       optimistic decision, rollback, Undo
       useDecisions.ts      hidden rows, restore, stage change
       useLearning.ts       learning read and constraint writes
-      useProfileMutations.ts  CV, field, market, interests, company
-      useRunStream.ts      EventSource lifecycle
+      useProfileMutations.ts  CV, field, market, regions, interests
+      useRunStream.ts      run start/stop wiring
       useElapsed.ts        ticking timer for the run panel
       useMasonry.ts        row spans so cards flow under the wizard
+      useScrollRestoration.ts  restores the page scroll position
       useDialogFocus.ts    dialog focus, restore and Escape
     components/
-      Header.tsx           title, status, the Settings button
-      Footer.tsx           copyright, version, Privacy, GitHub/LinkedIn/Facebook/Medium
+      Header.tsx           title, status, language menu, Settings
+      Footer.tsx           copyright, version, links and dialogs
+      BrandMark.tsx        the shared vector mark
+      Guide.tsx            inline guide, on-demand dialog and gate
+      progressText.ts      plain progress and stage sentences
+      Privacy.tsx          Privacy notice dialog
+      Terms.tsx            Terms dialog
+      Support.tsx          support dialog and prompt
+      SupportHeart.tsx     support heart icon
+      Toast.tsx
+      RunControls.tsx      Find jobs / early search and live status
+      RunPanel.tsx         page-level progress, Stop and elapsed timer
+      ProgressPanel.tsx    stage-by-stage panel for a run and a CV read
+      SearchDiagnostics.tsx  owner diagnostics panel
+      SettingsDialog.tsx   settings sections, import/export/clear
       SettingsPanel.tsx    the key fields (autosaved) and .env import
       ResetDialog.tsx      the destructive confirmation
-      Guide.tsx            inline guide content, on-demand dialog and Gate
-      progressText.ts      plain progress and stage sentences
-      Privacy.tsx          your-data notice, opened from the CV step and footer
-      Toast.tsx
-      RunControls.tsx      Find jobs and the live run status
-      ProgressPanel.tsx    stage-by-stage panel for a run and a CV read
-      SettingsDialog.tsx   keys, data (export/import/clear) and the tour
-      wizard/              Cv, Field, Market, Interests
+      Loading.tsx          skeleton placeholders
+      LanguageMenu.tsx     header language picker
+      wizard/              CvStep, FieldStep, MarketStep, InterestsStep, Wizard,
+                           HowItWorks
       matches/             Matches, JobCard
       hidden/              HiddenPanel, HiddenRow
       learning/            LearningPanel, ConstraintRow
-    styles.css             the stylesheet, unchanged
-src/web/                   the worker, browser shims and site entry
+    i18n/                  en, he, ru, ka dictionaries
+    styles.css             the two theme palettes and all component styles
+src/web/                   the browser worker, bridge and site entry
 dist/web/                  build output, gitignored
 vite.web.config.ts
 ```
@@ -130,7 +146,7 @@ The decision is **which state belongs to whom**:
 |---|---|---|
 | server data (jobs, decisions, learning, state) | the database | TanStack Query |
 | a live run (SSE) | the session | Zustand |
-| the toast | the session | Zustand, one toast by design |
+| small UI flags (dialog, guide, diagnostics, toast) | the session | Zustand stores |
 
 | form input not yet saved | the component | `useState` |
 

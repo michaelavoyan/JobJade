@@ -72,7 +72,13 @@ The deploy also syncs the owner values from GitHub to the Worker:
 | `OWNER_LLM_KEY` | secret `OPENCODE_API_KEY` |
 
 So rotating the GitHub secret is enough; the next deploy updates the Worker.
-The sync runs only when `IS_SETTINGS_ON=false`.
+The owner-LLM sync runs only when `IS_SETTINGS_ON=false`.
+
+The Adzuna secrets `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` and the Jooble secret
+`JOOBLE_KEY` are also synced to Worker secrets in either settings mode for the
+`/api/adzuna` and `/api/jooble` proxies; a missing key prints a warning and that
+feed skips. The current `JOOBLE_KEY` is US-only; IL needs a key issued for
+`il.jooble.org` plus per-market secret selection (see [`PROXY.md`](./PROXY.md)).
 
 `ANALYTICS_ON` (optional, default off) and `ANALYTICS_TOKEN` (optional public
 Cloudflare Web Analytics token) are repository **variables** read by the deploy

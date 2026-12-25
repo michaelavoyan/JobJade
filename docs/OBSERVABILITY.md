@@ -1,7 +1,7 @@
 # Observability
 
 How JobJade observes its static site, browser Worker engine and Cloudflare
-Worker without collecting CV, job, profile, search-query, decision or API-key
+Worker without collecting CV, job, profile, filter-text, decision or API-key
 content.
 
 ## Principles
@@ -41,7 +41,8 @@ control.
   duration per route.
 - `src/worker/index.ts` writes sanitized JSON lines to Workers Logs through
   `logEvent()`:
-  - `worker_error` on caught LLM/search/ATS/top-level exceptions
+  - `worker_error` on caught LLM, ATS, Adzuna, Jooble and top-level fetch
+    exceptions
   - `upstream_error` on provider failures (provider, status, upstream status)
   - `daily_limit` when the owner-funded daily limit returns 429
   - `index_unavailable` when the R2 company index read fails
@@ -82,8 +83,8 @@ control.
 to Cloudflare Workers Analytics Engine `jobjade_events`. Full event and privacy
 contract: [`ANALYTICS.md`](./ANALYTICS.md).
 
-Decision events (Applied/Skipped), job views, query text and per-user history
-are intentionally not collected.
+Decision events (Applied/Skipped), job views, match-filter text and per-user
+history are intentionally not collected.
 
 ### Company index and workflows
 

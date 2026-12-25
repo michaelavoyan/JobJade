@@ -28,15 +28,16 @@ and explained. No keyword lists to maintain, no filters to tune.
 
 | | Step | What happens |
 |---|---|---|
-| 1 | **Plan** | The model reads the CV and decides the field, the tracks, the roles to exclude and the queries. The plan is reused until the CV or the market changes. |
-| 2 | **Find companies** | JobJade starts from a signed company directory rebuilt weekly. If no directory is available yet, one explicit scan searches every city in the market against the ATS platforms plus the public company lists for Israel and the United States (US remains owner-debug/coming soon); no jobs are fetched or scored. You can refresh the directory whenever you want. |
-| 3 | **Fetch** | **Find jobs** reads every company in the list, whatever its current titles. Nothing is dropped by a title rule. |
+| 1 | **Plan** | The model reads the CV and decides the field, the tracks, the segments, the roles to exclude and the filter policies. The plan is reused until the CV or the market changes. |
+| 2 | **Find companies** | JobJade starts from a signed company directory rebuilt weekly. If no directory is available yet, one explicit scan probes the public company lists and ATS slugs; curated Comeet and Workday seeds are carried in the weekly signed index; no jobs are fetched or scored. You can refresh the directory whenever you want. The US market remains owner-debug/coming soon. |
+| 3 | **Fetch** | **Find jobs** reads every stored company and its open postings. Collection does not drop by title; the deterministic prefilter decides what reaches the model. |
 | 4 | **Score** | A deterministic prefilter drops wrong-country, excluded-title, clearance/citizenship-required, duplicate and below-floor postings first (each with a recorded reason). Every survivor goes to the model, 0–100 against your profile, with reasons in plain words. A score of 0 means "not for this candidate": stored, never shown. Everything above 0 is listed, best first. Cards flow in three columns on desktop, under the form once it ends; search, min fit and Remote only stay in the address bar. |
 | 5 | **Learn** | Your **Applied** and **Skip** decisions become calibration: the next run is scored against your own choices. |
 
-The plan is the model's, not a config file: no field catalog and no keyword
-list. The scoring rubric is prose in the prompt, and the model decides every
-number; no rule in the code filters postings in front of it.
+The plan is the model's, not a config file: no forced field catalog and no
+keyword list. The scoring rubric is prose in the prompt, and the model decides
+every score; the deterministic prefilter only removes obvious mismatches before
+the prompt.
 
 This makes a run cost model calls in proportion to the directory, not to a
 shortlist. Expect minutes and a real token bill, not seconds.
@@ -59,16 +60,25 @@ Company career pages, read from their public APIs — never scraped:
 | 🔎 | **Jooble** | a licensed aggregated feed |
 | 🌍 | **RemoteOK** | a global remote-jobs feed |
 
-A company-list scan probes the public name lists and ATS slugs (no search key is needed). **Start setup and search** imports the signed weekly index when available and only scans if none is ready; **Settings → Your data → Refresh company list** runs a fresh scan, and an early search continues the sweep it started. LinkedIn
-and Indeed are out of scope by design: neither offers a public search API, and
-scraping breaches their terms. Aggregated reach comes from licensed feeds
-(Adzuna, Jooble), not a scraper.
+Comeet and Workday boards come from curated public seeds in
+[`seeds/il-boards.json`](seeds/il-boards.json) where name probing cannot reach
+them; Workable and RemoteOK are global posting feeds.
 
-An Israeli run also reads a public company directory,
-[israelhightech.com/directory](https://www.israelhightech.com/directory/); a US
-run reads public Wikipedia US technology and software company categories. Both
-probe every name they do not already have against the platforms that accept a
-company slug.
+A company-list scan probes the public name lists and ATS slugs (no search key
+is needed). **Start setup and search** imports the signed weekly index when
+available and only scans if none is ready; **Settings → Your data → Refresh
+company list** runs a fresh scan, and an early search continues the sweep it
+started. LinkedIn and Indeed are out of scope by design: neither offers a
+public search API, and scraping breaches their terms. Aggregated reach comes
+from licensed feeds (Adzuna, Jooble), not a scraper.
+
+An Israeli run reads
+[israelhightech.com/directory](https://www.israelhightech.com/directory/); the
+weekly IL index build also advances a bounded window of the Israel Corporations
+Authority register and includes curated Comeet/Workday seeds. A US run reads
+public Wikipedia US technology and software company categories; the weekly US
+build adds USAspending recipients. Name probes target the platforms that accept
+a company slug.
 
 ## 🔁 It learns you
 
@@ -114,10 +124,10 @@ Support is voluntary and changes nothing: the full product stays free. See
 build time.
 
 Company names come from the weekly signed index (Israeli high-tech directory,
-Israel Corporations Authority registry, US Wikipedia categories and
-USAspending recipients), the public name lists probed by a scan, the global
-RemoteOK feed, or a careers URL added with `npm run discover -- <url>`. No web
-search key is required.
+Israel Corporations Authority registry, US Wikipedia categories and USAspending
+recipients, plus curated Comeet/Workday seeds), the public name lists probed by a
+scan, or a careers URL added with `npm run discover -- <url>`. RemoteOK and
+Workable are posting feeds, not directory seeds. No web-search key is required.
 
 To build the public pages and the app: `npm run build:web`, then run
 `npm run preview:web` locally or serve `dist/web` from a host that sets
@@ -132,9 +142,9 @@ engine's tests: [`docs/SERVER.md`](docs/SERVER.md).
 
 Your CV, jobs and decisions stay in the browser that opened the site. What
 leaves is limited to what a feature needs: CV, profile and posting text go to
-the model provider; company search queries go to the search provider; public
-job boards and company directories receive requests. In owner mode a Cloudflare
-Worker proxies model and search calls so the key stays in a secret. When
+the model provider; public job boards, ATS APIs and company directories receive
+requests. The Cloudflare Worker relays allowlisted ATS/feed calls in every mode
+and proxies model calls in owner mode so the key stays in a secret. When
 enabled, anonymous aggregate analytics and sanitized error reports also go to
 Cloudflare and Sentry without CV, job or profile content; the privacy notice
 lists the full details.
@@ -201,9 +211,9 @@ development through [GitHub Sponsors](https://github.com/sponsors/michaelavoyan)
 or send a one-time tip without a GitHub account via
 [Ko-fi](https://ko-fi.com/michaelavoyan).
 
-Donations help cover model and search API costs and hosting. They are voluntary:
-they buy no credits, priority or extra features, are not a purchase, and are not
-a charitable donation. The site shows **Support** in the footer and Settings only
+Donations help cover model, feed and hosting costs. They are voluntary: they
+buy no credits, priority or extra features, are not a purchase, and are not a
+charitable donation. The site shows **Support** in the footer and Settings only
 when `SUPPORT_URL` is set at build time.
 
 ## 📄 License

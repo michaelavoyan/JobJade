@@ -32,9 +32,10 @@ The worker hosts the engine against browser storage and answers the same
 `dist/web`, may import the engine, storage, UI and shared code, and never the
 server. SQLite lives in OPFS, config in IndexedDB.
 
-**`worker/`** — the Cloudflare Worker. It serves `dist/web` and, in owner mode,
-proxies model and search requests so the keys stay in Worker secrets. It holds
-no domain logic: it forwards, it does not filter or score.
+**`worker/`** — the Cloudflare Worker. It serves `dist/web`, relays allowlisted
+ATS/feed requests in every mode, and proxies model requests in owner mode so
+keys stay in Worker secrets. It holds no domain logic: it forwards, it does not
+filter or score.
 
 **`server/`** — the optional local HTTP server, SSE, static files, request
 validation. It may read config and call the engine. It must not contain domain
@@ -79,7 +80,7 @@ suite.
 |---|---|
 | A new job source | `engine/ingest/<name>.ts`, registered in `engine/ingest/index.ts` |
 | A new filter rule | `engine/filter/rules.ts` |
-| A new field (beyond hi-tech) | `engine/fields.ts`, one entry |
+| A new starter field preset | `engine/fields.ts`, one entry |
 | A new scoring rule or prompt change | `engine/score/` |
 | A new screen or control | `src/ui/components/` and, if it needs data, a route in `src/server/` |
 | A request or response shape | `src/shared/api.ts`, imported by both sides |
@@ -106,7 +107,7 @@ suite.
 The repository is public. Never put a real employer or customer name in
 documentation, screenshots, examples, tests, commit messages or pull-request
 text. Use **Example Name** and **example name**. Integration providers (ATS
-platforms, search and model vendors) are named only where a document cannot be
+platforms, feeds and model vendors) are named only where a document cannot be
 accurate without them.
 
 ## Branching and delivery (trunk-based)

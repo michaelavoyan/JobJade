@@ -48,15 +48,15 @@ live on its own.
 A flagged change is mergeable before it is complete. The flag is the contract:
 
 ```bash
-DISCOVER_ON_RUN=1      # search before collect
-COMPANY_LIST=1         # probe the public Israeli company directory
+DISCOVER_ON_RUN=1      # probe unseen company names before collect
+COMPANY_LIST=1         # probe the market's public company list
 COMPANY_LIST_TTL_DAYS=7 # re-probe a name that found no board after a week
 SKIP_COMPANY_LIST=1    # one run without the company-list sweep
-SEARCH_CONCURRENCY=4   # search calls in flight, 1-8
 ATS_CONCURRENCY=10     # per ATS host, 1-16
 WORKDAY_CONCURRENCY=2  # per Workday tenant, 1-3
 COMPANY_CONCURRENCY=20 # names/companies fetched at once
-LLM_CONCURRENCY=4      # model calls to start with; no per-key ceiling
+LLM_CONCURRENCY=4      # model calls to start with
+LLM_MAX_CONCURRENCY=12 # adaptive ceiling; no per-key ceiling
 GLOBAL_CONCURRENCY=0   # 0 or unset = no global fuse; a number caps all calls
 SUPPORT_URL=           # optional external support page; unset hides it
 SCORE_SAMPLES=2        # average repeated scores
@@ -95,7 +95,7 @@ migrations.
 
 ## Releases
 
-- A release is a tag on trunk: `v0.17.21`. The tag also deploys the site; see
+- A release is a tag on trunk: `v0.9.86`. The tag also deploys the site; see
   [`DEPLOY.md`](./DEPLOY.md).
 - No release branch, no cherry-picks, no hotfix branch. A bug on a released
   version is fixed on trunk and released again.

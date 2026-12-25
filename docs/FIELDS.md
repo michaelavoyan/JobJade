@@ -1,7 +1,9 @@
 # Target and tracks
 
-The target is planned from the CV. There is no shipped field catalog, no track
-template and no field selector.
+The target is planned from the CV. There is no field selector. The shipped
+starter presets (`FIELDS`) and `templates/tracks.yaml` are only fallbacks and
+defaults for no-plan/hand-written paths; a planned run uses the plan's field,
+tracks, segments and filter policies.
 
 ## The run plan
 
@@ -15,21 +17,21 @@ After a CV is read, one model call proposes a plan:
   A title passes a track when it carries a level token plus a domain or function
   token, so a senior title in another function — VP Finance, Director of
   Marketing — does not pass on its level word alone.
+- **segments** — 0–3 employer industries from the shared taxonomy; they narrow
+  which catalog boards are collected
 - **filters** — location, seniority and pay policy, in prose
 - **sources** — recorded as the adapters the build implements. The model cannot
   choose a subset: a plan naming one platform would silently skip the rest
-- **discovery queries** — up to eight extra web queries, added to the full
-  city × ATS sweep every run
 
+Web-search discovery was removed; the plan no longer contains discovery queries.
 The reply is validated: usable tracks only, 2–20 phrases per list, clamped
-weights, sources restricted to implemented adapters, queries capped, and any
-track exclusion contained in one of its own include phrases dropped. Plans are
-written to `config/run-plan.json`. A run generates a plan when the CV or the
-market changed since the last one, and reuses it otherwise — the prompt would be
-identical, so asking again only adds a minute. "The market" means the country,
-the currency and period, the country names, the cities and which adapters are
-enabled: all of them change the prompt or the queries. `REPLAN=1` forces a fresh
-plan.
+weights, sources restricted to implemented adapters, segments limited to the
+shared taxonomy, and any track exclusion contained in one of its own include
+phrases dropped. Plans are written to `config/run-plan.json`. A run generates a
+plan when the CV or the market changed since the last one, and reuses it
+otherwise — the prompt would be identical, so asking again only adds a minute.
+"The market" means the country, the currency and period, the country names, the
+cities and which adapters are enabled. `REPLAN=1` forces a fresh plan.
 The stored plan is both the input and the audit record.
 
 The plan is built at the start of a run, not at CV upload: an upload is one
@@ -45,11 +47,11 @@ plan. The merged list is shown under **What** when diagnostics are on.
 
 | Stage | Uses |
 |---|---|
-| Discovery | the plan's tracks decide which companies are kept |
-| Scoring | every fetched posting, for every track |
+| Collection scope | plan segments select matching catalog boards (plus unclassified boards; all boards fallback) |
+| Keyword feeds | plan field and track labels drive Jooble-style feeds |
+| Scoring | every prefilter survivor, for every enabled track |
 | Scoring prompt | plan field label and context; plan track briefs |
 | Learning scope | plan tracks |
-| Automatic discovery | plan field/track matcher and plan queries, added to the full city × ATS sweep |
 | Sources | every adapter the market enables; the plan records them, it cannot narrow them |
 
 ## What remains deterministic
@@ -58,7 +60,7 @@ The plan defines policy; the code executes it.
 
 - ATS adapters and parsers — the model cannot invent a new one at runtime
 - the plan schema and validation
-- hard caps on queries, boards and tokens
+- hard caps on boards, batches and tokens
 - location, seniority and pay gates, in code
 - the scoring rubric
 

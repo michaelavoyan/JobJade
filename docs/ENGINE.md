@@ -12,13 +12,13 @@ package rules see [`../AGENTS.md`](../AGENTS.md); for learning see
    profile.yaml · market.yaml
             │
             ▼
-   plan.ts ──▶ model ──▶ run-plan.json      field · tracks · exclusions · queries
+   plan.ts ──▶ model ──▶ run-plan.json      field · tracks · segments · filters · sources
             │                              reused while its input key matches
             ▼
-   storage/backup.ts ──▶ config/backups/jobs-<stamp>.db   (one, when decisions change or weekly)
+   storage/backup.ts ──▶ config/backups/jobs-<stamp>.db   (one, when decisions/rules change or weekly)
                                      │
                                      ▼
-   discoverBeforeRun ──▶ boards     every run · every city × ATS + plan queries
+   directory ──▶ boards              stored boards + curated seeds; scan actions refresh names
                                      │
                                      ▼
    ingest/            adapters, one per platform, plus the global feeds
@@ -27,10 +27,10 @@ package rules see [`../AGENTS.md`](../AGENTS.md); for learning see
    enrich/            clean html · language · salary · city
                                      │
                                      ▼
-   storage/           upsert · dedupe by description hash · queue pending
+   storage/           upsert · content-hash skip · score reuse by prompt key
                                      │
                                      ▼
-   score/             every posting · batches · temperature 0 · strict JSON
+   score/             prefilter · survivors scored · samples · strict JSON
                                      │
                                      ├────────▶ a 0 is stored, never listed
                                      ▼
@@ -44,9 +44,10 @@ package rules see [`../AGENTS.md`](../AGENTS.md); for learning see
 ```
 
 The plan comes first because everything downstream is scoped by it: which titles
-are in a track, which functions are excluded, which extra queries to add.
-`pipeline.ts` owns this order. Nothing else decides it. Every collaborator is
-injected through `PipelineDeps`, so the order is testable without a model.
+are in a track, which functions are excluded, which segments narrow collection
+and which filter policies apply. `pipeline.ts` owns this order. Nothing else
+decides it. Every collaborator is injected through `PipelineDeps`, so the order
+is testable without a model.
 
 ---
 
@@ -75,55 +76,48 @@ cannot disagree.
 
 ## 3. Discovery
 
-Three inputs, one directory. The public company list does not depend on a search
-key: it runs in both cases.
+Name lists, registry sweeps and curated seeds all feed one directory. No search
+provider or credential is involved.
 
 ```
-   COMPANY_LIST (IL)        COMPANY_LIST (US)        manual discover
-   ──────────               ─────────────            ─────────────────
-   Wikipedia categories     USAspending.gov          israelhightech.com
-        │                        │                         │
-        ▼                        ▼                         ▼
-   ATS urls                company names             company names
-        │                        │                         │
-        │                        └───────────┬─────────────┘
-        │                                    ▼
-        │                              slug candidates
-        │                              (name and website)
-        ▼                                    │
-   GET the board ──────────────┬─────────────┘
-                               │
-                               ▼
-                    identity check: the board must
-                    name the company we asked for
-                               │
-                               ▼
-                    boards with ≥1 open role
-                               │
-                               ▼
-                          the directory
+   scan/follow                         build:index (weekly)             manual discover
+   ───────────                         ─────────────────────            ───────────────
+   IL: israelhightech.com              same public seeds                careers URL
+   US: Wikipedia categories            + IL ICA registry window         (Greenhouse, Lever,
+                                       + US USAspending/page           Ashby, Comeet, Workday)
+                                       + curated Comeet/Workday seeds
+        │                                   │                               │
+        └───────────────────────────────────┴───────────────────────────────┘
+                                            │
+                                            ▼
+                                   slug candidates (name/domain)
+                                            │
+                                            ▼
+                         identity check + public endpoint response
+                                            │
+                                            ▼
+                               boards with ≥1 open role → storage.boards
 ```
 
-- Company discovery uses the public name lists; web-search discovery was removed.
-  every city in the market against every ATS domain; the plan's queries are
-  added, never substituted, so a narrow plan cannot hide the rest of the market.
-- Queries run through one keyed scheduler (`search` key, `SEARCH_CONCURRENCY`
-  start, optional global fuse): results are stored by query position, so the candidate set
-  and its order are unchanged. A 429 halves the search limit and pauses only
-  that key; a failure stops queued queries and the ones in flight finish.
-- Search finds boards by query; it is precise and needs a credential.
-- The name-probing path guesses slugs and verifies them. Measured yield on the
-  three original platforms: about one board per fifteen names.
-- `discover-list` remembers every Wikipedia name it probed, so a daily run does
-  not ask the same companies again.
-- `COMPANY_LIST=1` adds a public company list for the market: Israel reads its
-  ~900-name public directory, and the US reads Wikipedia US technology/software
-  company categories. Names are read in full on every scan; names already in
-  the directory are skipped and the rest are probed against the platforms that
-  accept a company slug (Greenhouse, Ashby, Lever, SmartRecruiters, Workable,
-  HiBob; Workday and Comeet cannot be addressed by name). A name that produced
-  no board is remembered for seven days (`COMPANY_LIST_TTL_DAYS`), so later
-  runs only probe new names.
+- Web-search discovery was removed; `discover-web`, `/api/search` and search keys
+  no longer exist. Discovery uses public name lists, registries and curated
+  seeds only.
+- `COMPANY_LIST=1` adds the market's public names: Israel reads the
+  israelhightech.com directory (~900 names with domains), the US reads Wikipedia
+  US technology/software categories. Names already stored or attempted within
+  `COMPANY_LIST_TTL_DAYS` (7) are skipped; slug guesses are verified against the
+  board's own identity (Greenhouse, Ashby, Lever, SmartRecruiters, HiBob).
+- Workday and Comeet cannot be found from a company name alone; their public
+  board locators live in `seeds/il-boards.json` (Workday `host/site`, Comeet UID
+  + public token) and are health-checked and included in the signed weekly
+  index. A scan without an imported index only probes the public company lists.
+- The weekly `company-index` build (`.github/workflows/index.yml`) additionally
+  sweeps a bounded Israel Corporations Authority registry window for IL and a
+  bounded USAspending recipient page per segment for US; curated seeds are
+  merged before classification.
+- `discover-list` remembers every name it probed so later runs do not repeat
+  failed guesses; `npm run discover -- <url>` detects supported ATS/Workday/
+  Comeet URLs manually.
 - Each adapter fetches its companies in parallel under the `company` key; the
   `ats:<host>` keys keep one employer's platform from being hammered.
 - `collect` reads `boards` from storage. There is no company file.

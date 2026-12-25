@@ -44,7 +44,7 @@ Worker.
 |---|---|
 | `src/shared/seo-routes.ts` | Pure route lists and redirect helper shared by Worker, build and preview server |
 | `src/shared/seo-pages.ts` | Page content, metadata, JSON-LD and HTML rendering |
-| `src/shared/legal.ts` | Privacy and terms paragraphs shared by the dialogs and static legal pages |
+| `src/shared/legal.ts` | Privacy and terms paragraphs shared by the app dialogs (the old static legal pages are retired) |
 | `scripts/build-seo.ts` | Cleans `dist/web`, writes every page to `dist/web/<route>/index.html`, `sitemap.xml`, `404.html`, and copies `src/web/public` |
 | `scripts/serve-web.ts` | Local production-like server over `dist/web` used by `preview:web` and the browser smoke test |
 | `src/web/public/` | `robots.txt`, `manifest.webmanifest`, `site.css`, icons, Open Graph image and `_headers` |
@@ -75,13 +75,11 @@ Every indexable page includes:
   `/og/jobjade-1200x630.png` (1200×630);
 - theme color `#0b0d0e`, SVG favicon, 32px PNG icon, 180px Apple touch icon
   and web manifest;
-- JSON-LD: `WebSite`, `SoftwareApplication` and `FAQPage` on the home page;
-  `Article` + `BreadcrumbList` on guides; `Person` + breadcrumb on About;
-  `WebPage` + breadcrumb elsewhere.
+- JSON-LD: `CollectionPage` + `BreadcrumbList` on `/guides/`; `Article` +
+  `BreadcrumbList` on each guide; translated landing pages carry no JSON-LD.
 
 No aggregate ratings, review counts, invented job counts, fake employers or
-salary data are emitted. The home FAQ JSON-LD is generated from the same array
-as the visible FAQ.
+salary data are emitted.
 
 ## Internationalization
 
@@ -161,10 +159,9 @@ are in [`ANALYTICS.md`](./ANALYTICS.md).
 These items are outside the repository and were not performed by the code
 change:
 
-- Verify `jobjade.com` in Google Search Console (Domain property via DNS TXT),
-  submit `https://jobjade.com/sitemap.xml` and request indexing for `/guides/`,
-  its three guides, and `/he/`, `/ru/`, `/ka/`. The app root is deliberately
-  `noindex`.
+- Done (2026-12-25): verified `jobjade.com` in Google Search Console (Domain
+  property via DNS TXT) and submitted `https://jobjade.com/sitemap.xml`
+  (7 discovered pages). The app root is deliberately `noindex`.
 - Verify the domain in Bing Webmaster Tools and Yandex Webmaster (for Russian)
   and submit the same sitemap.
 - Run Lighthouse mobile on `/guides/` and the app root `/`; target Performance
@@ -203,7 +200,7 @@ Automated checks cover:
 
 Owner confirmed that all languages were reviewed and approved (2026-12-18;
 expanded 2026-12-19 UI strings confirmed 2026-12-20); individual reviewer names
-are not recorded in this repository. Not verified
-here: live Search Console/Bing/Yandex indexing, Lighthouse scores and
-social-debugger previews. Localized guides beyond the `/he/`, `/ru/` and `/ka/`
-landing pages are not written yet.
+are not recorded in this repository. Not verified here: live Bing/Yandex
+verification and indexing, Google indexing status beyond the submitted sitemap,
+Lighthouse scores and social-debugger previews. Localized guides beyond the
+`/he/`, `/ru/` and `/ka/` landing pages are not written yet.

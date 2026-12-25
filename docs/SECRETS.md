@@ -43,7 +43,7 @@ classification.
 | `OWNER_LLM_PROVIDER`, `OWNER_LLM_MODEL` | owner-mode provider and model | Worker secrets | Cloudflare |
 | `OWNER_LLM_KEY` | owner-mode model key | Worker secret | Cloudflare |
 | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Adzuna US job feed via `/api/adzuna` proxy | `deploy` -> Worker secrets | **yes** (when Adzuna is enabled) |
-| `JOOBLE_KEY` | Jooble US keyword feed via `/api/jooble` proxy | `deploy` -> Worker secret | **yes** (when Jooble is enabled) |
+| `JOOBLE_KEY` | Jooble US keyword feed via `/api/jooble` proxy (an IL key must be issued for `il.jooble.org` and needs per-market worker selection) | `deploy` -> Worker secret | **yes** (when Jooble is enabled) |
 | `DEBUG_IPS` | addresses allowed to see diagnostics | Worker secret | Cloudflare |
 | `DEBUG_UI` | whether diagnostics exist at all | Worker variable, `wrangler.jsonc` | no |
 | `INDEX_SIGNING_KEY` | signs the weekly company index | `company-index` workflow | **yes** |
@@ -77,8 +77,10 @@ to read them.
   analytics, and the Sentry DSNs route sanitized errors by market — see
   [`ANALYTICS.md`](./ANALYTICS.md))
 - Workflows reading them: **`company-index`** (signing/R2 state and model key,
-  weekly/manual), **`integration`** (model key, weekly/manual) and
-  **`deploy`** (Cloudflare token and the owner-key sync, tags/manual)
+  weekly/manual), **`integration`** (model key, weekly/manual),
+  **`validate-market`** (model and optional source keys, weekly/manual) and
+  **`deploy`** (Cloudflare token and the owner-key sync, tags/manual).
+  **`seed-health`** and **`monitor`** are read-only and secret-free.
 - CI needs none: the suite is offline
 - Release needs none: `GITHUB_TOKEN` is provided per job
 
@@ -142,7 +144,7 @@ Rules for the job:
 - pass secrets through `env:` for one step, not job-wide
 - no `set -x`, no `printenv`, no writing them to files or artifacts
 - GitHub masks exact values in logs; do not transform them first
-- keep the run small: a discovery query and one batch, not a full scan
+- keep the run small: one tiny model call, not a full run
 
 ---
 
@@ -181,8 +183,8 @@ Worker route reads them.
 These are repository settings, not code:
 
 - **Secret scanning** and **push protection** — blocks a key before it lands.
-- **Require approval for the `integration` environment**, if that workflow is
-  added.
+- **Environment approval for `integration`** — optional; not configured
+  because the job runs only in this repository and on manual dispatch.
 - **Renovate digest pinning** — already configured, so an action tag cannot
   change what runs.
 
