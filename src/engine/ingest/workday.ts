@@ -5,6 +5,7 @@ import { atsJson, atsPost } from "./ats-fetch.ts";
 import { buildJob } from "../enrich/index.ts";
 import { numEnv } from "../util.ts";
 import { scheduler } from "../concurrency.ts";
+import { locationsInMarket } from "../filter/location.ts";
 
 /** Workday caps a page at 20 postings; a larger limit is rejected. */
 const PAGE = 20;
@@ -53,16 +54,36 @@ interface WorkdayPosting {
   postedOn?: string;
 }
 
+function marketSearchText(market: IngestCtx["market"]): string {
+  return market.country_names?.[0]?.trim() ?? "";
+}
+
+/**
+ * A Workday board is global. Skip detail requests for postings whose list
+ * location is outside the selected market; unknown or remote locations still
+ * fetch details because the full location may differ from the list summary.
+ */
+function postingCouldBeInMarket(
+  posting: WorkdayPosting,
+  market: IngestCtx["market"],
+): boolean {
+  const where = pick<string>(posting, ["locationsText"]) ?? "";
+  if (!where.trim()) return true;
+  if (/\bremote\b/i.test(where)) return true;
+  return locationsInMarket([where], market);
+}
+
 /** One page of the public posting list. The endpoint is POST-only. */
 export async function workdayPage(
   board: WorkdayBoard,
   offset: number,
+  searchText = "",
 ): Promise<{ total: number; postings: WorkdayPosting[] }> {
   const data = (await atsPost(workdayListUrl(board), {
     appliedFacets: {},
     limit: PAGE,
     offset,
-    searchText: "",
+    searchText,
   })) as { total?: number; jobPostings?: unknown[] };
   return {
     total: Number(data.total ?? 0),
@@ -88,6 +109,7 @@ export const workday: Source = {
     const targets = ctx.companies.filter((c) => c.source === "workday" && c.slug);
     const pages = Math.max(1, numEnv("WORKDAY_PAGES", 1));
     const details = Math.max(0, numEnv("WORKDAY_DETAILS", 20));
+    const searchText = marketSearchText(ctx.market);
 
     const results = await scheduler.map(targets, () => "company", async (company) => {
       const out: Job[] = [];
@@ -101,12 +123,15 @@ export const workday: Source = {
       let detailsRead = 0;
       try {
         for (let page = 0; page < pages; page++) {
-          const { total, postings } = await workdayPage(board, page * PAGE);
+          const { total, postings } = await workdayPage(board, page * PAGE, searchText);
           if (!postings.length) break;
           seen += postings.length;
 
           const valid = postings.filter(
-            (posting) => pick<string>(posting, ["title"]) && pick<string>(posting, ["externalPath"]),
+            (posting) =>
+              pick<string>(posting, ["title"]) &&
+              pick<string>(posting, ["externalPath"]) &&
+              postingCouldBeInMarket(posting, ctx.market),
           );
           const wanted = valid.slice(0, Math.max(0, details - detailsRead));
           detailsRead += wanted.length;

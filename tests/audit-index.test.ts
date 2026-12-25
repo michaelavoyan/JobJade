@@ -4,6 +4,7 @@ import {
   auditCatalog,
   auditCompanyIndex,
   auditRuntimeBoards,
+  auditSourceFunnel,
   formatAuditSummary,
   loadAuditIndex,
   parseAuditArgs,
@@ -17,7 +18,7 @@ import {
   setCatalogMeta,
   setSweepState,
 } from "../src/engine/aggregation/catalog.ts";
-import { open, upsertBoards } from "../src/storage/db.ts";
+import { open, saveScores, upsertBoards, upsertJobs } from "../src/storage/db.ts";
 
 const at = "2026-12-25T00:00:00.000Z";
 
@@ -174,10 +175,17 @@ test("audit CLI parses bounds and validates market or arguments", () => {
       market: "IL",
       baseUrl: "https://example.test",
       reportDir: "out/custom",
+      minScore: 65,
+      verifySeeds: false,
       catalog: "state.sqlite",
       runtimeDb: "jobs.db",
     },
   );
+  const flags = parseAuditArgs(["--min-score", "70", "--verify-seeds"], { MIN_SCORE: "60" });
+  assert.equal(flags.minScore, 70);
+  assert.equal(flags.verifySeeds, true);
+  assert.equal(parseAuditArgs([], { MIN_SCORE: "72" }).minScore, 72);
+  assert.throws(() => parseAuditArgs(["--min-score", "-1"], {}), /non-negative/);
   assert.throws(() => parseAuditArgs(["--market", "ISR"], {}), /two-letter/);
   assert.throws(() => parseAuditArgs(["--unknown"], {}), /unknown argument/);
 });
@@ -214,4 +222,38 @@ test("audit summary prints the key counts", () => {
   assert.match(text, /IL index: 1 board\(s\) · 2 role\(s\)/);
   assert.match(text, /platforms: lever 1/);
   assert.match(text, /1 labeled · 0 unlabeled/);
+});
+
+test("audit funnel reports jobs, scored and matches by source", () => {
+  const db = open(":memory:");
+  const base = {
+    company: "Acme",
+    title: "Engineering Manager",
+    url: "https://example.com/1",
+    locations: ["Tel Aviv"],
+    remote: false,
+    description: "A description long enough for a posting.",
+    lang: "en" as const,
+    country: "IL",
+  };
+  upsertJobs(db, [
+    { ...base, id: "j1", source: "greenhouse" },
+    { ...base, id: "j2", source: "greenhouse" },
+    { ...base, id: "j3", source: "lever" },
+  ]);
+  saveScores(
+    db,
+    [
+      { jobId: "j1", track: "b", score: 80, reasons: [], flags: [] },
+      { jobId: "j2", track: "b", score: 50, reasons: [], flags: [] },
+    ],
+    "m",
+    "h",
+  );
+  const funnel = auditSourceFunnel(db, 65);
+  assert.equal(funnel.threshold, 65);
+  assert.deepEqual(funnel.bySource, {
+    greenhouse: { jobs: 2, active: 2, scored: 2, matched: 1 },
+    lever: { jobs: 1, active: 1, scored: 0, matched: 0 },
+  });
 });

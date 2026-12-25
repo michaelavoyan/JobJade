@@ -115,11 +115,20 @@ reviewed seed file: `seeds/il-boards.json` (rules in
   `nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite`).
 
 `loadSeedBoards(market)` validates every entry (known ATS, no duplicates,
-Comeet token present, Workday `host/site` shape); the index build records the
-seeds before scanning and classifies them like any other board. The serving
-index carries an optional signed `token` field for Comeet; the browser imports
-it into `boards.token` so the Comeet adapter can call the public API. Manual
+Comeet token present, Workday `host/site` shape). When seeds are auto-loaded the
+index build also runs `checkSeedBoards` against their public endpoints: a
+definitive 401/403/404/410 or zero-role response drops the seed with a warning,
+while transient 429/network errors keep it. The seeds are recorded before
+scanning and classified like any other board. The serving index carries an
+optional signed `token` field for Comeet; the browser imports it into
+`boards.token` so the Comeet adapter can call the public API. Manual
 `discover -- <url>` also parses `*.myworkdayjobs.com` URLs directly.
+
+Workday collection now sends the market's country name in the board request's
+`searchText` (e.g. `Israel`) and skips detail requests for postings whose list
+location is clearly outside the market; remote/unknown locations still fetch
+details. This surfaces Israel roles on large global boards without scanning
+every global posting.
 
 Workable is **not** a board-based source: its adapter reads the global country
 feed (`jobs.workable.com/api/v1/jobs?location=...`), so no Workable boards are

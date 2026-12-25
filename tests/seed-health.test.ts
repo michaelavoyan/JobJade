@@ -1,0 +1,105 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  checkSeedBoard,
+  checkSeedBoards,
+  defaultSeedSearchText,
+  isDefinitelyUnhealthySeed,
+} from "../src/engine/aggregation/seed-health.ts";
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+test("seed health verifies Comeet positions and Workday market search", async () => {
+  const calls: { url: string; body?: string }[] = [];
+  const fetchFn = (async (input: string, init?: RequestInit) => {
+    const url = String(input);
+    calls.push({ url, body: typeof init?.body === "string" ? init.body : undefined });
+    if (url.includes("comeet.co")) return json([{}, {}, {}]);
+    if (url.includes("myworkdayjobs.com")) return json({ total: 5, jobPostings: [{}] });
+    return json({}, 404);
+  }) as unknown as typeof fetch;
+
+  const comeet = await checkSeedBoard(
+    { ats: "comeet", ident: "38.00A", name: "AT&T Israel", token: "public-token" },
+    { fetchFn },
+  );
+  assert.deepEqual(comeet, {
+    ats: "comeet",
+    ident: "38.00A",
+    name: "AT&T Israel",
+    ok: true,
+    roles: 3,
+  });
+
+  const workday = await checkSeedBoard(
+    {
+      ats: "workday",
+      ident: "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+      name: "NVIDIA",
+    },
+    { fetchFn, searchText: "Israel" },
+  );
+  assert.deepEqual(workday, {
+    ats: "workday",
+    ident: "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+    name: "NVIDIA",
+    ok: true,
+    roles: 5,
+  });
+  assert.deepEqual(JSON.parse(calls[1].body ?? "{}"), {
+    appliedFacets: {},
+    limit: 1,
+    offset: 0,
+    searchText: "Israel",
+  });
+  assert.equal(defaultSeedSearchText("IL"), "Israel");
+  assert.equal(defaultSeedSearchText("US"), "United States");
+});
+
+test("seed health distinguishes dead seeds from transient rate limits", async () => {
+  const fetchFn = (async (input: string) => {
+    const url = String(input);
+    if (url.includes("gone")) return json({}, 404);
+    if (url.includes("limited")) return json({}, 429);
+    if (url.includes("empty")) return json({ total: 0, jobPostings: [] });
+    return json({ total: 2, jobPostings: [{}] });
+  }) as unknown as typeof fetch;
+
+  const gone = await checkSeedBoard(
+    { ats: "workday", ident: "gone.wd1.myworkdayjobs.com/Site", name: "Gone" },
+    { fetchFn },
+  );
+  const limited = await checkSeedBoard(
+    { ats: "workday", ident: "limited.wd1.myworkdayjobs.com/Site", name: "Limited" },
+    { fetchFn },
+  );
+  const empty = await checkSeedBoard(
+    { ats: "workday", ident: "empty.wd1.myworkdayjobs.com/Site", name: "Empty" },
+    { fetchFn },
+  );
+  assert.equal(gone.status, 404);
+  assert.equal(isDefinitelyUnhealthySeed(gone), true);
+  assert.equal(limited.status, 429);
+  assert.equal(isDefinitelyUnhealthySeed(limited), false, "429 must not drop a healthy seed");
+  assert.equal(empty.roles, 0);
+  assert.equal(isDefinitelyUnhealthySeed(empty), true);
+});
+
+test("seed health checks a supplied board list and counts results", async () => {
+  const fetchFn = (async () => json({ total: 4, jobPostings: [{}] })) as unknown as typeof fetch;
+  const report = await checkSeedBoards("IL", {
+    fetchFn,
+    boards: [
+      { ats: "workday", ident: "a.wd1.myworkdayjobs.com/Site", name: "A" },
+      { ats: "workday", ident: "b.wd1.myworkdayjobs.com/Site", name: "B" },
+    ],
+  });
+  assert.equal(report.total, 2);
+  assert.equal(report.healthy, 2);
+  assert.equal(report.unhealthy, 0);
+});

@@ -11,6 +11,8 @@ import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import type { CatalogDb } from "../src/engine/aggregation/catalog.ts";
+import { defaultSeedSearchText } from "../src/engine/aggregation/seed-health.ts";
+import { checkSeedBoards, type SeedHealthReport } from "../src/engine/aggregation/seed-health.ts";
 import type { CompanyIndex } from "../src/index/schema.ts";
 import { parseIndex } from "../src/index/schema.ts";
 import { verifyIndex } from "../src/index/verify.ts";
@@ -88,6 +90,11 @@ export interface RuntimeBoardAudit {
   } | null;
 }
 
+export interface SourceFunnelAudit {
+  threshold: number;
+  bySource: Record<string, { jobs: number; active: number; scored: number; matched: number }>;
+}
+
 export interface AuditReport {
   generatedAt: string;
   market: string;
@@ -95,12 +102,16 @@ export interface AuditReport {
   index: CompanyIndexAudit;
   catalog?: CatalogAudit;
   yield?: RuntimeBoardAudit;
+  funnel?: SourceFunnelAudit;
+  seeds?: SeedHealthReport;
 }
 
 export interface AuditCli {
   market: string;
   baseUrl: string;
   reportDir: string;
+  minScore: number;
+  verifySeeds: boolean;
   catalog?: string;
   runtimeDb?: string;
 }
@@ -465,6 +476,45 @@ export function auditRuntimeBoards(db: Db): RuntimeBoardAudit {
   };
 }
 
+/** Per-source collection/scoring funnel from the local runtime database. */
+export function auditSourceFunnel(db: Db, threshold = 65): SourceFunnelAudit {
+  if (!tableExists(db, "jobs")) return { threshold, bySource: {} };
+  const hasScores = tableExists(db, "scores");
+  const rows = hasScores
+    ? (db
+        .prepare(
+          `SELECT j.source AS source,
+                  COUNT(*) AS jobs,
+                  SUM(CASE WHEN j.active = 1 THEN 1 ELSE 0 END) AS active,
+                  COUNT(sc.job_id) AS scored,
+                  SUM(CASE WHEN sc.score >= ? THEN 1 ELSE 0 END) AS matched
+           FROM jobs j
+           LEFT JOIN (
+             SELECT job_id, MAX(score) AS score FROM scores GROUP BY job_id
+           ) sc ON sc.job_id = j.id
+           GROUP BY j.source
+           ORDER BY jobs DESC`,
+        )
+        .all(threshold) as Row[])
+    : (db
+        .prepare(
+          `SELECT source, COUNT(*) AS jobs,
+                  SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS active
+           FROM jobs GROUP BY source ORDER BY jobs DESC`,
+        )
+        .all() as Row[]);
+  const bySource: SourceFunnelAudit["bySource"] = {};
+  for (const row of rows) {
+    bySource[String(row.source)] = {
+      jobs: Number(row.jobs ?? 0),
+      active: Number(row.active ?? 0),
+      scored: Number(row.scored ?? 0),
+      matched: Number(row.matched ?? 0),
+    };
+  }
+  return { threshold, bySource: sortedRecord(bySource) };
+}
+
 export function parseAuditArgs(
   args: readonly string[],
   env: Record<string, string | undefined> = process.env,
@@ -472,6 +522,9 @@ export function parseAuditArgs(
   let market = env.AUDIT_MARKET ?? "IL";
   let baseUrl = env.AUDIT_BASE_URL ?? "https://jobjade.com";
   let reportDir = env.AUDIT_REPORT_DIR ?? "out/audit";
+  let minScore = Number(env.MIN_SCORE ?? 65);
+  if (!Number.isInteger(minScore) || minScore < 0) minScore = 65;
+  let verifySeeds = false;
   let catalog: string | undefined;
   let runtimeDb: string | undefined;
 
@@ -492,6 +545,15 @@ export function parseAuditArgs(
     else if (arg.startsWith("--catalog=")) catalog = arg.slice("--catalog=".length);
     else if (arg === "--runtime-db") runtimeDb = valueAfter(i++, "--runtime-db");
     else if (arg.startsWith("--runtime-db=")) runtimeDb = arg.slice("--runtime-db=".length);
+    else if (arg === "--min-score") {
+      const value = Number(valueAfter(i++, "--min-score"));
+      if (!Number.isInteger(value) || value < 0) throw new Error("--min-score must be a non-negative integer");
+      minScore = value;
+    } else if (arg.startsWith("--min-score=")) {
+      const value = Number(arg.slice("--min-score=".length));
+      if (!Number.isInteger(value) || value < 0) throw new Error("--min-score must be a non-negative integer");
+      minScore = value;
+    } else if (arg === "--verify-seeds") verifySeeds = true;
     else throw new Error(`unknown argument "${arg}"`);
   }
   market = market.trim().toUpperCase();
@@ -500,6 +562,8 @@ export function parseAuditArgs(
     market,
     baseUrl: baseUrl.replace(/\/+$/, ""),
     reportDir,
+    minScore,
+    verifySeeds,
     ...(catalog ? { catalog } : {}),
     ...(runtimeDb ? { runtimeDb } : {}),
   };
@@ -560,6 +624,18 @@ export function formatAuditSummary(report: AuditReport): string {
       `  runtime: ${report.yield.boards} boards · ${report.yield.disabled} retired · ${y.alwaysEmpty.length} always empty · ${y.last14Empty.length} last-14 empty`,
     );
   }
+  if (report.funnel) {
+    lines.push(
+      `  funnel (>=${report.funnel.threshold}): ${Object.entries(report.funnel.bySource)
+        .map(([source, value]) => `${source} ${value.jobs}/${value.scored}/${value.matched}`)
+        .join(" · ")} (jobs/scored/matches)`,
+    );
+  }
+  if (report.seeds) {
+    lines.push(
+      `  seeds: ${report.seeds.healthy}/${report.seeds.total} healthy · ${report.seeds.unhealthy} unhealthy`,
+    );
+  }
   return lines.join("\n");
 }
 
@@ -579,14 +655,19 @@ async function main(): Promise<void> {
     }
   }
   let runtime: RuntimeBoardAudit | undefined;
+  let funnel: SourceFunnelAudit | undefined;
   if (cli.runtimeDb) {
     const db = new DatabaseSync(resolve(cli.runtimeDb), { readOnly: true });
     try {
       runtime = auditRuntimeBoards(db);
+      funnel = auditSourceFunnel(db, cli.minScore);
     } finally {
       db.close();
     }
   }
+  const seeds = cli.verifySeeds
+    ? await checkSeedBoards(cli.market, { searchText: defaultSeedSearchText(cli.market) })
+    : undefined;
 
   const report: AuditReport = {
     generatedAt: new Date().toISOString(),
@@ -595,6 +676,8 @@ async function main(): Promise<void> {
     index: auditCompanyIndex(loaded.index),
     ...(catalog ? { catalog } : {}),
     ...(runtime ? { yield: runtime } : {}),
+    ...(funnel ? { funnel } : {}),
+    ...(seeds ? { seeds } : {}),
   };
   mkdirSync(cli.reportDir, { recursive: true });
   const reportPath = resolve(cli.reportDir, `${cli.market.toLowerCase()}.json`);
