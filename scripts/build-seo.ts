@@ -4,7 +4,7 @@
  * dist/web before Vite builds.
  */
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
   SEO_PAGES,
@@ -79,8 +79,23 @@ if (existsSync(appIndex)) {
   if (versioned !== html) writeFileSync(appIndex, versioned, "utf8");
 }
 
+// Production hardening: never publish source maps or source-map references.
+const assetsDir = join(OUT, "assets");
+if (existsSync(assetsDir)) {
+  const files = readdirSync(assetsDir);
+  const maps = files.filter((file) => file.endsWith(".map"));
+  const references = files
+    .filter((file) => file.endsWith(".js"))
+    .filter((file) => readFileSync(join(assetsDir, file), "utf8").includes("sourceMappingURL"));
+  if (maps.length || references.length) {
+    throw new Error(
+      `production bundle contains source maps or references: ${[...maps, ...references].join(", ")}`,
+    );
+  }
+}
+
 const indexable = pages.filter((page) => page.indexable && page.reviewed);
 const drafts = pages.filter((page) => !(page.indexable && page.reviewed));
 console.log(
-  `seo: wrote ${indexable.length} indexable pages and ${drafts.length} noindex drafts, sitemap.xml and 404.html into dist/web`,
+  `seo: wrote ${indexable.length} indexable pages and ${drafts.length} noindex drafts, sitemap.xml and 404.html into dist/web (no source maps)`,
 );
