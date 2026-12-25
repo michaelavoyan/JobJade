@@ -27,6 +27,8 @@ export interface IndexBoard {
   name: string;
   /** Stable company key shared by boards of the same employer. */
   companyId?: string;
+  /** Public tenant token for boards that need one (Comeet). */
+  token?: string;
   /** Employer segments from the shared taxonomy. */
   segments?: string[];
   roles?: number;
@@ -69,6 +71,7 @@ export function parseIndex(value: unknown): CompanyIndex {
     seen.add(key);
     const roles = Number(board.roles);
     const companyId = typeof board.companyId === "string" ? board.companyId.trim().slice(0, 100) : "";
+    const token = typeof board.token === "string" ? board.token.trim().slice(0, 200) : "";
     let segments: string[] | undefined;
     if (board.segments !== undefined) {
       if (!Array.isArray(board.segments)) throw new Error("index board segments must be an array");
@@ -85,6 +88,7 @@ export function parseIndex(value: unknown): CompanyIndex {
       ident,
       name,
       ...(companyId ? { companyId } : {}),
+      ...(token ? { token } : {}),
       ...(segments ? { segments } : {}),
       ...(Number.isFinite(roles) && roles > 0 ? { roles: Math.round(roles) } : {}),
     });
@@ -102,6 +106,7 @@ export function canonicalIndex(index: CompanyIndex): string {
         ident: board.ident,
         name: board.name,
         ...(board.companyId ? { companyId: board.companyId } : {}),
+        ...(board.token ? { token: board.token } : {}),
         ...(segments.length ? { segments } : {}),
         ...(board.roles ? { roles: board.roles } : {}),
       };

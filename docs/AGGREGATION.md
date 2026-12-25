@@ -104,17 +104,40 @@ profession) or no classified board matches, the whole directory is used. This
 keeps relevance high without silently dropping unlabelled employers.
 
 
+## Curated public board seeds
+
+ATS platforms that cannot be discovered from a company name alone use a small,
+reviewed seed file: `seeds/il-boards.json` (rules in
+[`seeds/README.md`](../seeds/README.md)).
+
+- **Comeet:** company UID + the employer's public Careers API token.
+- **Workday:** public `host/site` pair (for example
+  `nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite`).
+
+`loadSeedBoards(market)` validates every entry (known ATS, no duplicates,
+Comeet token present, Workday `host/site` shape); the index build records the
+seeds before scanning and classifies them like any other board. The serving
+index carries an optional signed `token` field for Comeet; the browser imports
+it into `boards.token` so the Comeet adapter can call the public API. Manual
+`discover -- <url>` also parses `*.myworkdayjobs.com` URLs directly.
+
+Workable is **not** a board-based source: its adapter reads the global country
+feed (`jobs.workable.com/api/v1/jobs?location=...`), so no Workable boards are
+needed in the index. Discovery no longer probes Workable widgets, which were
+unused by the collector.
+
+Jooble for IL stays disabled until an IL-domain key and per-market secret
+support exist.
+
 ## Audit
 
 Run `npm run audit:index -- --market IL` for a read-only summary of the signed
 index (boards, roles, segments, companies, duplicate names), optionally with
 `--catalog <state.sqlite>` for the aggregation catalog and `--runtime-db
 <jobs.db>` for local board-yield history. See [`AUDIT.md`](./AUDIT.md) for the
-report schema, commands and the 2026-12-25 IL baseline. In that baseline the
-signed index has 1,699 boards across Ashby, Greenhouse, HiBob, Lever and
-SmartRecruiters only; Comeet, Workday and Workable still have no shared-index
-boards and need a public-API seed or another verified source. Jooble for IL
-stays disabled until an IL-domain key and per-market domain support exist.
+report schema, commands and the 2026-12-25 IL baseline. The baseline was taken
+before the curated seeds were published; the next build adds Comeet and
+Workday boards to the signed index.
 
 ## Workflows
 

@@ -47,7 +47,7 @@ sources:
     note: "Per-tenant public API. Browser-readable, no header."
   workday:
     enabled: true
-    note: "Per-tenant POST through the Worker route; discovery reads *.myworkdayjobs.com."
+    note: "Per-tenant POST through the Worker route; curated public host/site seeds live in seeds/il-boards.json."
   jooble:
     enabled: false
     note: "Aggregated keyword feed. A jooble.org key covers the US only; Israel needs a key issued for il.jooble.org. Local CLI can use it as JOOBLE_KEY; hosted Worker needs a per-market secret."

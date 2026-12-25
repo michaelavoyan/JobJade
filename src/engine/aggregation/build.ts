@@ -34,7 +34,9 @@ import {
   saveCompanySegments,
   setCatalogMeta,
   unclassifiedCatalogBoards,
+  type CatalogBoardInput,
 } from "./catalog.ts";
+import { loadSeedBoards } from "./seeds.ts";
 import { sampleBoardEvidence, type EvidenceOptions } from "./evidence.ts";
 import { classifyBoardSegments, type BoardEvidence, type ClassifyOptions } from "./classify.ts";
 import { sweepIsraelRegistry, type SweepInput } from "./sweep.ts";
@@ -53,6 +55,8 @@ export interface BuildMarketOptions {
   configuredPublicKey?: string;
   /** Durable SQLite catalog path; defaults to an in-memory catalog. */
   statePath?: string;
+  /** Override curated board seeds; default loads seeds/<market>-boards.json. */
+  seedBoards?: CatalogBoardInput[];
   /** Hourly ICA backfill: only sweep the Israel registry and publish the catalog. */
   icaOnly?: boolean;
   /** Override the registry page size for bounded backfill runs (max 32,000). */
@@ -153,6 +157,12 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       }
     }
 
+    const curated = options.seedBoards ?? loadSeedBoards(code);
+    if (curated.length) {
+      recordCatalogBoards(catalog, code, curated, at);
+      log(`${code} curated seeds: ${curated.length} board(s)`);
+    }
+
     const seed = catalogBoards(catalog, code);
     upsertBoards(
       db,
@@ -160,6 +170,7 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
         ats: board.ats,
         ident: board.ident,
         name: board.name,
+        ...(board.token ? { token: board.token } : {}),
         ...(board.roles ? { openRoles: board.roles } : {}),
         segments: board.segments,
       })),
@@ -184,6 +195,7 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
         ats: board.ats,
         ident: board.ident,
         name: board.name,
+        ...(board.token ? { token: board.token } : {}),
         ...(board.openRoles && board.openRoles > 0 ? { openRoles: board.openRoles } : {}),
         ...(board.segments.length ? { segments: board.segments } : {}),
       })),
@@ -348,6 +360,7 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       ident: board.ident,
       name: board.name,
       companyId: board.companyId,
+      ...(board.token ? { token: board.token } : {}),
       ...(board.segments.length ? { segments: board.segments } : {}),
       ...(board.roles ? { roles: board.roles } : {}),
     }));

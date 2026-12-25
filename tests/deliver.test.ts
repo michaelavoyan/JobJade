@@ -78,7 +78,7 @@ test("digest renders a markdown link", () => {
   assert.ok(md.includes("[Apply](https://example.com)"));
 });
 
-test("detect parses the four supported ATS hosts", async () => {
+test("detect parses supported ATS hosts, including Workday", async () => {
   const gh = await detect("https://boards.greenhouse.io/acme", "Acme");
   assert.equal(gh.company.source, "greenhouse");
   assert.equal(gh.company.slug, "acme");
@@ -88,6 +88,12 @@ test("detect parses the four supported ATS hosts", async () => {
 
   const ashby = await detect("https://jobs.ashbyhq.com/acme");
   assert.equal(ashby.company.source, "ashby");
+
+  const workday = await detect(
+    "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/Israel/Engineer_JR1",
+  );
+  assert.equal(workday.company.source, "workday");
+  assert.equal(workday.company.slug, "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite");
 });
 
 test("detect refuses unsupported hosts with a clear message", async () => {
