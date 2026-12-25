@@ -37,6 +37,12 @@ import {
   type CatalogBoardInput,
 } from "./catalog.ts";
 import { loadSeedBoards } from "./seeds.ts";
+import {
+  checkSeedBoards,
+  defaultSeedSearchText,
+  isDefinitelyUnhealthySeed,
+  type SeedHealthReport,
+} from "./seed-health.ts";
 import { sampleBoardEvidence, type EvidenceOptions } from "./evidence.ts";
 import { classifyBoardSegments, type BoardEvidence, type ClassifyOptions } from "./classify.ts";
 import { sweepIsraelRegistry, type SweepInput } from "./sweep.ts";
@@ -57,6 +63,10 @@ export interface BuildMarketOptions {
   statePath?: string;
   /** Override curated board seeds; default loads seeds/<market>-boards.json. */
   seedBoards?: CatalogBoardInput[];
+  /** Verify live seed endpoints before recording (default true for auto-loaded seeds). */
+  verifySeeds?: boolean;
+  /** Injectable seed health checker for tests. */
+  seedHealth?: (market: string) => Promise<SeedHealthReport>;
   /** Hourly ICA backfill: only sweep the Israel registry and publish the catalog. */
   icaOnly?: boolean;
   /** Override the registry page size for bounded backfill runs (max 32,000). */
@@ -157,7 +167,29 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       }
     }
 
-    const curated = options.seedBoards ?? loadSeedBoards(code);
+    const loadedSeeds = options.seedBoards ?? loadSeedBoards(code);
+    let curated = loadedSeeds;
+    const verifySeeds = options.verifySeeds ?? options.seedBoards === undefined;
+    if (loadedSeeds.length && verifySeeds) {
+      const health = options.seedHealth
+        ? await options.seedHealth(code)
+        : await checkSeedBoards(code, {
+            boards: loadedSeeds,
+            searchText: defaultSeedSearchText(code),
+          });
+      const unhealthy = new Map(
+        health.entries.filter(isDefinitelyUnhealthySeed).map((entry) => [`${entry.ats}:${entry.ident}`, entry]),
+      );
+      for (const entry of health.entries) {
+        if (unhealthy.has(`${entry.ats}:${entry.ident}`)) {
+          warn(`seed skipped: ${entry.ats}:${entry.ident} (${entry.error ?? "unhealthy"})`);
+        } else if (!entry.ok) {
+          warn(`seed check transient: ${entry.ats}:${entry.ident} (${entry.error ?? "unknown"})`);
+        }
+      }
+      curated = loadedSeeds.filter((board) => !unhealthy.has(`${board.ats}:${board.ident}`));
+      log(`${code} seed health: ${health.healthy}/${health.total} healthy · ${curated.length} published`);
+    }
     if (curated.length) {
       recordCatalogBoards(catalog, code, curated, at);
       log(`${code} curated seeds: ${curated.length} board(s)`);

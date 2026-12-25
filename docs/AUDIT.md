@@ -24,10 +24,11 @@ npm run audit:index -- --market IL \
 
 Options: `--market <CC>` (default `IL`), `--base-url <url>` (default
 `https://jobjade.com`), `--report-dir <dir>` (default `out/audit`), optional
-`--catalog <state.sqlite>`, optional `--runtime-db <jobs.db>`. The command
-writes `out/audit/<cc>.json` and prints a concise summary. If
-`INDEX_PUBLIC_KEY` is set, the signature is verified before parsing; otherwise
-the report says `signatureVerified: false`.
+`--catalog <state.sqlite>`, optional `--runtime-db <jobs.db>`, optional
+`--verify-seeds` (live public seed checks) and `--min-score <n>` (default 65 /
+`MIN_SCORE`). The command writes `out/audit/<cc>.json` and prints a concise
+summary. If `INDEX_PUBLIC_KEY` is set, the signature is verified before
+parsing; otherwise the report says `signatureVerified: false`.
 
 ## What the report covers
 
@@ -41,7 +42,13 @@ the report says `signatureVerified: false`.
 - **Runtime (optional):** enabled/retired boards by ATS and yield history:
   boards never fetched, boards with all-zero fetched history, and boards whose
   last 14 runs all fetched zero. This is the owner's local runtime history, not
-  the shared catalog.
+  the shared catalog. The runtime report also includes a per-source funnel:
+  collected jobs, active jobs, scored jobs and jobs with a score at or above
+  the threshold.
+- **Seeds (optional):** live health of every entry in the market seed file —
+  Comeet positions count, Workday postings count, HTTP status/error. A 401/403/
+  404/410 or a valid response with zero roles is treated as definitely dead by
+  the build; 429/network errors are transient and never drop a seed.
 
 An explicit-empty classification is a cached model answer of "no segment
 matches"; it is not the same as an unclassified pending board.
@@ -83,3 +90,15 @@ Signed index built `2026-12-23T05:55:18.937Z` (52.4h old at audit time):
 This baseline is also why the monitor's index-age default was aligned to the
 weekly build cadence (8 days / 192h), allowing one missed weekly build instead
 of flagging a normal week as stale.
+
+### Post-seed snapshot — 2026-12-25 12:49 UTC
+
+The rebuilt signed IL index now has **1,727 boards · 62,218 roles · 1,723
+companies**: Ashby 671, Greenhouse 503, SmartRecruiters 372, Lever 154, HiBob 4,
+Comeet 9 (all with public tokens), Workday 14. Segments: 1,270 labeled,
+457 explicit-empty, 0 pending. Catalog: 1,727 active boards, 5,423 companies,
+0 inactive. The 23 curated seeds are all present and classified. A live
+`--verify-seeds` check on 2026-12-25 found all 9 Comeet seeds healthy; Workday
+returned rate-limit 429 from the local network for most boards (transient) and
+200 with 10 Israel postings for Salesforce, so Workday checks should be read as
+"healthy unless definitive 4xx/zero".

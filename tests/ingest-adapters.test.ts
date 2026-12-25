@@ -642,3 +642,51 @@ test("SmartRecruiters skips detail requests for postings outside the market", as
   const foreign = result.jobs.find((job) => job.title === "Sales Manager");
   assert.equal(foreign?.description, "");
 });
+
+test("Workday asks for the market country and skips foreign details", async () => {
+  const real = globalThis.fetch;
+  const posts: string[] = [];
+  const details: string[] = [];
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (method === "POST") {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { searchText?: string };
+      assert.equal(body.searchText, "Israel");
+      return respond({
+        total: 3,
+        jobPostings: [
+          { title: "Engineering Manager", externalPath: "/job/Tel-Aviv/Manager_1", locationsText: "Tel Aviv, Israel" },
+          { title: "Foreign Role", externalPath: "/job/London/Foreign_1", locationsText: "London, United Kingdom" },
+          { title: "Remote Role", externalPath: "/job/Remote/Remote_1", locationsText: "Remote, United States" },
+        ],
+      });
+    }
+    details.push(url);
+    return respond({
+      jobPostingInfo: {
+        title: "Engineering Manager",
+        jobDescription: "<p>Lead the platform team.</p>",
+        location: "Tel Aviv, Israel",
+        startDate: "2026-12-01",
+        externalUrl: "https://example.wd5.myworkdayjobs.com/ExampleCareers/job/Manager_1",
+      },
+    });
+  }) as typeof fetch;
+  try {
+    const marketWithNames = { ...market, country_names: ["Israel"] };
+    const result = await workday.fetch({
+      ...ctx("workday", "example.wd5.myworkdayjobs.com/ExampleCareers"),
+      market: marketWithNames,
+    });
+    assert.equal(result.errors.length, 0);
+    assert.equal(result.jobs.length, 2, "foreign posting is not emitted");
+    assert.deepEqual(result.jobs.map((job) => job.title), ["Engineering Manager", "Remote Role"]);
+    assert.equal(details.length, 2, "details were fetched only for in-market and remote postings");
+    assert.ok(!details.some((url) => url.includes("Foreign_1")));
+    assert.ok(details.some((url) => url.includes("Manager_1")));
+    assert.ok(details.some((url) => url.includes("Remote_1")));
+  } finally {
+    globalThis.fetch = real;
+  }
+});

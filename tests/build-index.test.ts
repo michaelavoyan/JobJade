@@ -391,3 +391,51 @@ test("curated Comeet and Workday seeds enter the signed index with their public 
   });
   assert.equal(verified.boards.find((board) => board.ats === "comeet")?.token, "PUBLIC-TOKEN");
 });
+
+test("a definitely unhealthy seed is skipped during a verified build", async () => {
+  const warnings: string[] = [];
+  const result = await buildMarketIndex({
+    market: { code: "IL", file: "market.il.yaml" },
+    privateKey: pem,
+    fetchIndex: async () => null,
+    seedBoards: [
+      { ats: "comeet", ident: "38.00A", name: "AT&T Israel", token: "PUBLIC-TOKEN" },
+      { ats: "workday", ident: "gone.wd1.myworkdayjobs.com/Site", name: "Gone" },
+    ],
+    verifySeeds: true,
+    seedHealth: async () => ({
+      total: 2,
+      healthy: 1,
+      unhealthy: 1,
+      entries: [
+        { ats: "comeet", ident: "38.00A", name: "AT&T Israel", ok: true, roles: 5 },
+        {
+          ats: "workday",
+          ident: "gone.wd1.myworkdayjobs.com/Site",
+          name: "Gone",
+          ok: false,
+          status: 404,
+          error: "HTTP 404",
+        },
+      ],
+    }),
+    runScan: async () => ({ added: 0, matchedRoles: 0, seconds: 0.1 }),
+    sweep: async () => ({
+      total: 0,
+      offset: 0,
+      names: 0,
+      probed: 0,
+      hits: [],
+      errors: [],
+      nextCursor: 0,
+      cycleComplete: false,
+    }),
+    classify: async () => new Map(),
+    warn: (message) => warnings.push(message),
+    now: () => new Date("2026-12-25T12:00:00.000Z"),
+  });
+  assert.deepEqual(result.index.boards.map((board) => `${board.ats}:${board.ident}`), [
+    "comeet:38.00A",
+  ]);
+  assert.match(warnings.join(" "), /seed skipped: workday:gone\.wd1\.myworkdayjobs\.com\/Site/);
+});
