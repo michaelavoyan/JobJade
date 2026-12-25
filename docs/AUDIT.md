@@ -25,9 +25,9 @@ npm run audit:index -- --market IL \
 Options: `--market <CC>` (default `IL`), `--base-url <url>` (default
 `https://jobjade.com`), `--report-dir <dir>` (default `out/audit`), optional
 `--catalog <state.sqlite>`, optional `--runtime-db <jobs.db>`, optional
-`--verify-seeds` (live public seed checks) and `--min-score <n>` (default 65 /
-`MIN_SCORE`). The command writes `out/audit/<cc>.json` and prints a concise
-summary. If `INDEX_PUBLIC_KEY` is set, the signature is verified before
+`--verify-seeds` (live public seed checks), `--seed-ats <list>` (filter seed
+checks by ATS) and `--min-score <n>` (default 65 / `MIN_SCORE`). The command
+writes `out/audit/<cc>.json` and prints a concise summary. If `INDEX_PUBLIC_KEY` is set, the signature is verified before
 parsing; otherwise the report says `signatureVerified: false`.
 
 ## What the report covers
@@ -84,16 +84,15 @@ Signed index built `2026-12-23T05:55:18.937Z` (52.4h old at audit time):
   checkout, 212 enabled and 10 retired; one board always fetched zero
   (`lever:gostudion`, 22 runs) and 10 boards had 14 consecutive empty runs.
   This reflects one local database, not the shared catalog.
-- **Coverage note:** this baseline predates `seeds/il-boards.json`. The signed
-  index had boards only on the five ATS platforms above; curated seeds now add
-  verified public Comeet (UID + public company token) and Workday (`host/site`)
-  boards on the next index build, carried as signed `token` fields where
-  required. Workable is covered by its global country feed and does not need
-  shared-index boards. Jooble for IL remains disabled: a `jooble.org` key covers
-  the US only, and a key issued for `il.jooble.org` is required. The endpoint
-  path stays `https://jooble.org/api/{key}`; local CLI can use an IL key as
-  `JOOBLE_KEY`, while the hosted Worker needs a separate per-market secret
-  selection.
+- **Coverage note:** this baseline predates `seeds/il-boards.json`; the rebuilt
+  index below includes the curated seeds. Curated public Comeet (UID + public
+  company token) and Workday (`host/site`) boards are carried as signed `token`
+  fields where required. Workable is covered by its global country feed and
+  does not need shared-index boards. Jooble for IL remains disabled: a
+  `jooble.org` key covers the US only, and a key issued for `il.jooble.org` is
+  required. The endpoint path stays `https://jooble.org/api/{key}`; local CLI
+  can use an IL key as `JOOBLE_KEY`, while the hosted Worker needs a separate
+  per-market secret selection.
 
 This baseline is also why the monitor's index-age default was aligned to the
 weekly build cadence (8 days / 192h), allowing one missed weekly build instead

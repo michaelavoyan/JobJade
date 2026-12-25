@@ -32,29 +32,30 @@ RUN(db):
      OR no snapshot exists:
        VACUUM INTO one snapshot; keep only the newest
 
-  ── 3. GROW THE DIRECTORY (scan action, or a full run) ───
+  ── 3. GROW THE DIRECTORY (scan/follow action, not a plain search) ──
   if DISCOVER_ON_RUN:
-      names = Wikipedia categories
+      names = next bounded unseen names from the public Wikipedia IL categories
       probe unseen names; add verified boards; remember attempts
 
   if COMPANY_LIST and market.country == "IL":
       companies = GET israelhightech.com/directory   # anon key read from its bundle
-      plus one bounded weekly window of the Israel Corporations Authority
-      active company register on data.gov.il (English-named rows, cursored)
       probe names as below
   if COMPANY_LIST and market.country == "US":
       companies = GET Wikipedia US technology/software company categories
-      plus one bounded USAspending recipient page per segment by NAICS
-      much of the US sweep already carries segment labels from NAICS
       probe names as below
       (both lists are public; names are fetched at runtime and never committed)
   for each name not already in boards and not probed in the last 7 days:
-      probe Greenhouse, Ashby, Lever, SmartRecruiters, Workable, HiBob
+      probe Greenhouse, Ashby, Lever, SmartRecruiters, HiBob
       store each board as it is found (batches of 10), so a sweep stopped
       early still leaves a usable directory
       using slug candidates from the name and its domain
       add boards that report at least one open role
       remember the attempt
+
+  # Curated Comeet/Workday seeds arrive through the signed weekly index.
+  # The weekly build also advances the ICA register window (IL) and the
+  # USAspending recipient page by NAICS (US), then signs the index.
+  # A name probe never scans postings and never needs a search credential.
 
   ── 4. COLLECT ───────────────────────────────────────────
   COLLECT():
@@ -79,22 +80,32 @@ RUN(db):
           new id   → insert
       return counts and source errors
 
-  ── 5. SCORE EVERY POSTING ───────────────────────────────
+  ── 5. SCORE PENDING POSTINGS ────────────────────────────
   SCORE():
 
-      DELETE scores, rejects                 # no reuse: this run's judgement only
-      jobs = every active posting
+      promptKey = hash(system prompt, profile, tracks, learning, provider,
+                       model, samples, description length = 800)
+      if PROMPT_KEY unchanged or incremental (follow) run:
+          keep stored scores; pending = prefilter survivors without a score
+      else:
+          DELETE scores, rejects
+          pending = all prefilter survivors of every active posting
 
-      for batches of 40 jobs, 4 batches in flight:
+      # A deterministic prefilter drops wrong-country postings, plan-excluded
+      # titles, duplicates, clearance/citizenship requirements and below-floor
+      # pay before the model, recording each reason in `rejects` and
+      # `reject_stats`. Survivors are ordered best-signal first.
+      # New/changed ids are the candidates on an incremental run.
+
+      for batches of up to 40 pending jobs (capped by tracks and reply budget),
+      four starting calls in flight:
           prompt = rubric + contract + profile + tracks + learning + jobs
           reply  = MODEL(prompt)
           for each job × track:
               store score 0..100 + reasons + flags
 
-      # A deterministic prefilter drops wrong-country postings, plan-excluded
-      # titles, duplicates and below-floor pay before the model, recording each
-      # reason in `rejects`. Survivors are ordered best-signal first.
       # 0 = "not for this candidate": stored, never listed
+      # A failed score is never stored as 0.
 
   ── 6. DIGEST (optional output) ──────────────────────────
   matches = active, undecided jobs with score ≥ MIN_SCORE (default 65)
@@ -111,23 +122,26 @@ RUN(db):
 
 ## What a run costs
 
-- **Discovery:** about 632 search calls (every city × eight ATS domains) plus the
-  plan's extra queries, four in flight.
+- **Discovery:** no web-search calls. A scan reads one public company list and
+  probes each unseen name against the slug-addressable ATS platforms; the weekly
+  build and signed index add registries and curated Comeet/Workday seeds.
 - **Company directory:** one request for the public list, then a probe per unseen
   name against every platform the market enables (the page names them); roughly
   six minutes.
 - **Collection:** one request per board, plus description requests for Workday
-  and SmartRecruiters.
-- **Scoring:** one model call per 40 active postings, four starting calls in flight. Every
-  survivor of the deterministic prefilter is scored, every run.
+  and SmartRecruiters; Workable and RemoteOK page their country/global feeds.
+- **Scoring:** one model call per batch of up to 40 pending postings, four
+  starting calls in flight. Every prefilter survivor is scored on a full pass;
+  a repeat run with the same prompt identity scores only new or changed
+  postings.
 
-Knobs: `SEARCH_CONCURRENCY` (1–8), `ATS_CONCURRENCY` (per host, 1–16; starts at 10),
-`WORKDAY_CONCURRENCY` (per tenant, 1–3), `COMPANY_CONCURRENCY`, `LLM_CONCURRENCY`
-(start only; there is no key ceiling), `GLOBAL_CONCURRENCY` (0 or unset = no fuse), `COMPANY_LIST`,
-`COMPANY_LIST_TTL_DAYS`, `SKIP_COMPANY_LIST`, `DISCOVER_ON_RUN`, `BATCH_SIZE`,
-`SCORE_SAMPLES`, `MIN_SCORE`, `REPLAN`. The early search runs `follow`:
-collect existing boards while the plan is prepared, then sweep + collector +
-scorer concurrently; only new postings are scored.
+Knobs: `ATS_CONCURRENCY` (per host, 1–16; starts at 10), `WORKDAY_CONCURRENCY`
+(per tenant, 1–3), `COMPANY_CONCURRENCY`, `LLM_CONCURRENCY` (start only),
+`LLM_MAX_CONCURRENCY` (ceiling, default 12), `GLOBAL_CONCURRENCY` (0 or unset =
+no fuse), `COMPANY_LIST`, `COMPANY_LIST_TTL_DAYS`, `SKIP_COMPANY_LIST`,
+`DISCOVER_ON_RUN`, `BATCH_SIZE`, `SCORE_SAMPLES`, `MIN_SCORE`, `REPLAN`. The
+early search runs `follow`: collect existing boards while the plan is prepared,
+then sweep + collector + scorer concurrently; only new postings are scored.
 
 Every outbound call goes through one keyed scheduler. A 429 halves that key's
 limit and pauses only that key; successes raise it again. The scheduler never
@@ -149,7 +163,8 @@ LIST(min = 1, q = "", remote = false):
 Two invariants:
 
 1. The plan comes from the model, never from a field or keyword catalog.
-2. Every fetched posting reaches the model; only a score of 0 hides it.
+2. Every prefilter survivor reaches the model; a deterministic drop is recorded
+   in `rejects` with its reason, and only a score of 0 hides a scored posting.
 
 ### Fields
 

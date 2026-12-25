@@ -41,8 +41,8 @@ for every Hebrew, Russian or Georgian string change.
   English. “Matches” is შესაბამისობები (not მატჩები, sports matches), and
   “Applied” is გაგზავნილია (not გამოყენებული, used/applied science).
 - Do not translate legal paragraphs by changing only one side: `src/shared/legal.ts`
-  strings are dictionaries keys too. Update both `he.ts` and `ru.ts` and keep
-  the shared privacy/terms pages and dialogs in sync.
+  strings are dictionary keys too. Update `he.ts`, `ru.ts` and `ka.ts` together
+  and keep the shared privacy/terms dialogs in sync.
 - Do not overwrite a translation a native reviewer has signed off on with
   generated copy. If a key changes meaning, flag it for review.
 

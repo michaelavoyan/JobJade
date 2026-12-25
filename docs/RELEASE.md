@@ -70,19 +70,22 @@ A note that only lists features is incomplete.
 | `test-next` | no | Node 26, early warning |
 | `web` | no | real-browser smoke of static docs pages and app at `/` |
 | `audit` | no | `npm audit --omit=dev --audit-level=high` |
+| `size` | no | PR diff size warning (excludes tests, docs and lockfiles) |
 
 The workflows run with read-only token permissions; only `release` gets
-`contents: write`. Both can be started by hand with `workflow_dispatch`.
+`contents: write`. `test` and `release` can also be started by hand with
+`workflow_dispatch`.
 
 ### Secrets
 
 Neither CI nor the release workflow needs a repository secret. Tests are
 offline, and publishing uses the built-in `GITHUB_TOKEN` with `contents: write`.
 
-If a live integration workflow is added later, its keys belong in **repository
-secrets** and it must run on `workflow_dispatch` or `main` only — never on
-`pull_request`, where a fork could read them. The full policy is in
-[`SECRETS.md`](./SECRETS.md).
+The live `integration` workflow (weekly model smoke) and `validate-market`
+(weekly bounded end-to-end check) read provider keys from **repository
+secrets** and run only on schedule or `workflow_dispatch` — never on
+`pull_request`, where a fork could read them. The full inventory and policy are
+in [`SECRETS.md`](./SECRETS.md).
 
 ### Rules
 
@@ -95,6 +98,10 @@ secrets** and it must run on `workflow_dispatch` or `main` only — never on
 ---
 
 ## History
+
+In-repo notes exist for every release from `v0.1.0` through `v0.9.86` (110
+files under [`docs/releases/`](./releases/)). The table below preserves the
+early milestones; later notes are the release pages themselves.
 
 | Tag | Date | What it was |
 |---|---|---|
@@ -109,8 +116,11 @@ secrets** and it must run on `workflow_dispatch` or `main` only — never on
 | `v0.4.3` | 2026-12-17 | CV greeting uses punctuation: “Welcome, {name}!”. |
 | `v0.5.0` | 2026-12-17 | Skeleton loading bars for the header subtitle, wizard widgets and match results on reload; no empty-template flash. |
 
-Each release page carries the full notes:
-<https://github.com/michaelavoyan/JobJade/releases>
+Each release page carries the full notes, also published at
+<https://github.com/michaelavoyan/JobJade/releases>. Recent milestones include
+the weekly signed index and aggregation catalog, Web-search discovery removal,
+curated Comeet/Workday seeds, Workday market filtering, daily seed health, and
+the FSL/NOTICE/CLA licensing package (v0.9.82–v0.9.86).
 
 ---
 

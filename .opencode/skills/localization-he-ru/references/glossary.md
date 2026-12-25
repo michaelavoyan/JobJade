@@ -20,8 +20,11 @@ context and add it here once settled.
 | Privacy | פרטיות | Конфиденциальность | კონფიდენციალურობა | Privacy notice. |
 | Terms | תנאים | Условия | პირობები | Terms of use. |
 | model key | מפתח דגם | ключ модели | მოდელის გასაღები | BYOK provider key. |
-| search key | מפתח חיפוש | ключ поиска | საძიებო გასაღები | Company-discovery search provider key. |
 | run / scan / search | ריצה / סריקה / חיפוש | запуск / сканирование / поиск | გაშვება / სკანირება / ძიება | Keep the stage meanings distinct. |
+
+Web-search discovery was removed (decision 108): there is no discovery search
+provider key or search-query UI string to translate. The remaining “search”
+wording refers to Find jobs / the matches filter.
 
 ## Known literal-translation traps
 

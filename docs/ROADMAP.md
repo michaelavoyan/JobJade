@@ -10,8 +10,8 @@ Decisions taken for this plan:
 - **Budgets.** No hard cap by default; `RunOptions.budget` can set a token or
   cost ceiling, and a run that hits it stops and reports `partial`. Cost is
   always reported.
-- **Company index.** Built in CI, signed with Ed25519, served by the Worker from
-  R2/KV. No route lets a browser write it.
+- **Company index.** Built weekly in CI, signed with Ed25519, served by the
+  Worker from R2. No route lets a browser write it.
 - **Prefilter.** A posting may be dropped before the model only for a
   deterministic reason: wrong country, a title the plan excludes, or a duplicate.
   Plausible titles still get a model verdict.
@@ -178,7 +178,7 @@ that finishes a scan. It is advisory by construction.
 
 ### Target design
 
-- **Build in CI**, scheduled daily: directory probe plus market sweep, boards
+- **Build in CI**, scheduled weekly: directory probe plus market sweep, boards
   verified with open roles, written as a versioned artifact
   `{version, builtAt, market, boards:[{ats,ident,name,roles}]}`.
 - **Sign with Ed25519** in CI; the public key ships in the app. Clients verify
@@ -231,7 +231,7 @@ write it.
       panel maps stage names to steps, and a batch invalidates the job list.
       The 4-second poll is gone. The final event carries structured `RunProgress` (`directory`/`collect`/`score`, done/total, found/postings), the visitor status renders plain sentences, the elapsed timer lives only in the panel, and the follow run starts collecting existing companies while the plan is generated.
 - [x] 4. Company index — schema, Ed25519 signing, browser verification, a
-      Worker route that only reads R2, and a daily CI build. The unauthenticated
+      Worker route that only reads R2, and a weekly CI build. The unauthenticated
       write route is gone. Requires the one-time bucket, key and variable setup
       in `docs/PROXY.md`; until then the route answers `{payload:null}` and the
       page scans as before.

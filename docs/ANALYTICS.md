@@ -19,7 +19,7 @@ sanitized error reporting to Sentry is described below.
 - No cookies, localStorage IDs, user IDs or session IDs.
 - Events are a fixed allowlist; only coarse dimensions are allowed.
 - Never collected: name, email, CV text or filename, job titles, company names,
-  search queries, interests, locations, notes, application decisions or API
+  match-filter text, interests, locations, notes, application decisions or API
   keys. The endpoint rejects unknown fields with HTTP 400; nothing is
   "sanitized" into storage.
 - The Worker endpoint checks the same origin when an `Origin` header is present,
@@ -151,8 +151,8 @@ from `/api/state` and `/api/market`; proxied engine requests carry the coarse
 Only sanitized error type/message, parsed stack frames (URL queries stripped),
 release, environment and coarse context labels (`source`, `operation`, `phase`,
 `route`, `market`) are sent. Bearer tokens, JWTs, API-key patterns and email
-addresses are redacted before sending; CV text, job text, profiles, search
-queries and keys are never attached. User-cancelled/aborted errors are skipped.
+addresses are redacted before sending; CV text, job text, profiles, filter text
+and keys are never attached. User-cancelled/aborted errors are skipped.
 
 Leave both DSN variables unset to disable all error reporting. The privacy
 notice (`src/shared/legal.ts` and translations) discloses this behavior.

@@ -31,11 +31,11 @@ override; the local dev and preview servers answer `/debug` with true instead.
 
 The second mode uses the Worker proxy in `src/worker/`. The browser calls
 `/api/llm`; the Worker adds the key and forwards to the provider. Web-search
-discovery and the owner search proxy were removed, so the Worker no longer
-exposes `/api/search`. The Adzuna and Jooble feeds use the same pattern in every hosted mode:
-`GET /api/geo` returns the coarse Cloudflare `CF-IPCountry` value (or `null`)
-with `no-store`/`noindex` for first-run market selection; it is not logged or
-sent to analytics. `GET /api/adzuna?country=<cc>&page=<n>` validates country/page and calls the
+discovery and the owner search proxy were removed, so the Worker exposes no
+`/api/search`. The Adzuna and Jooble feeds use the same key-hiding pattern in
+every hosted mode: `GET /api/geo` returns the coarse Cloudflare `CF-IPCountry`
+value (or `null`) with `no-store`/`noindex` for first-run market selection; it
+is not logged or sent to analytics. `GET /api/adzuna?country=<cc>&page=<n>` validates country/page and calls the
 fixed Adzuna endpoint with `ADZUNA_APP_ID` / `ADZUNA_APP_KEY`;
 `POST /api/jooble` validates a JSON body of `keywords`, `location` and `page`
 and calls the fixed Jooble endpoint with `JOOBLE_KEY` hidden in the upstream
@@ -201,7 +201,8 @@ npx wrangler dev
 
 ## What this changes
 
-- The site is no longer serverless-only: the Worker proxies model and search
-  calls in owner mode and the allowlisted ATS hosts in every mode.
+- The site is no longer serverless-only: the Worker proxies model calls in
+  owner mode and the allowlisted ATS hosts plus Adzuna/Jooble feed endpoints in
+  every mode.
 - Owner mode has no per-user quota; add Access/rate limits or accept the cost.
 - Per-user mode is unchanged: Settings visible, direct provider calls.

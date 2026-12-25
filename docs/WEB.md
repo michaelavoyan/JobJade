@@ -1,9 +1,9 @@
 # The local-first site
 
 The app is a static site at `/`. There is no JobJade application server, no
-account and no database outside the browser; owner mode uses a Cloudflare
-Worker proxy for model and search calls. Everything the product knows lives in the
-browser profile that opened it. The site opens directly in the app; static docs
+account and no database outside the browser; the Cloudflare Worker relays
+allowlisted ATS/feed requests in every mode and proxies model calls in owner
+mode. Everything the product knows lives in the browser profile that opened it. The site opens directly in the app; static docs
 pages (`/guides/`, its three guides and the translated landing pages `/he/`,
 `/ru/`, `/ka/`) remain at their own paths with no app bundle, and only a tiny
 `/theme.js` applies the shared theme before paint. The how-it-works guide,
@@ -71,8 +71,9 @@ The icon (`favicon-mirror.svg`, `docs/icon.svg`) is the chosen graphite tile wit
 Before a CV, the page shows the **How it works** guide inline (instead of a separate “What happens next” block): a compact CSS-only pipeline animation (CV → Country → Companies → Matches, reduced-motion aware), four plain-language steps — add your CV, choose where to work, use the weekly company directory (keep the tab open while a run is in progress), then search, score and choose — and a plain note that data stays in the browser and scores are suggestions. The popup does not open automatically; the same content remains available on demand from the footer **How it works** button or **Settings → About → How it works**, where **Get started**, Escape or the backdrop dismisses it. The page also explains itself where the visitor is: the first-run panel when a CV exists but no directory does, and the live progress panel while a run is in flight.
 
 The **What** step is read-only: the target and its tracks come from the run
-plan, which the model derives from the CV. There is no selector and no shipped
-catalog; a profile without a CV has no target and cannot run. The target is
+plan, which the model derives from the CV. There is no selector and no forced
+catalog (starter presets remain fallback defaults only); a profile without a CV
+has no target and cannot run. The target is
 planned at the start of a run, so a fresh CV has no plan until the first run. A
 new CV rewrites the profile, so the scored cards are marked **outdated** until
 the next run replaces them.
@@ -174,29 +175,27 @@ denied regions. **United States (coming soon)** is shown disabled in production
 for normal visitors: `MarketStep` enables it only when the owner diagnostics
 flag from `GET /debug` is active (`DEBUG_UI=true` and the caller is in
 `DEBUG_IPS`). Selecting it uses the same collector/scoring pipeline as Israel.
-The weekly signed index carries
-separate `companies/il/current.json` and `companies/us/current.json` objects;
-for the US the directory seed comes from public Wikipedia technology and
-software company categories, read at runtime and probed against the ATS
-platforms without needing a search key. Web-search discovery was removed.
-Adzuna is enabled for the US and runs
-through the Worker proxy (server-side secrets) in hosted mode or `.env`
-credentials in local CLI; it skips with a warning when unconfigured. Jooble is
-enabled for the US as well (US key from `jooble.org/api/about`), using the same
-Worker-proxy pattern; Comeet stays off for the US.
+The weekly signed index carries separate `companies/il/current.json` and
+`companies/us/current.json` objects; for the US the seed comes from public
+Wikipedia technology and software company categories, probed against the ATS
+platforms, and the weekly US build also sweeps one bounded USAspending
+recipient page per segment. Web-search discovery was removed. Adzuna is enabled for the US
+and runs through the Worker proxy (server-side secrets) in hosted mode or
+`.env` credentials in local CLI; it skips with a warning when unconfigured.
+Jooble is enabled for the US as well (a key issued for `jooble.org`), using the
+same Worker-proxy pattern; Comeet stays off for the US.
 
 ## Companies
 
 The page has no company management, and it does not need one. The signed
 weekly index supplies the directory when available; otherwise **a scan builds
-it**: it asks the configured search provider for company career pages on the
-eight ATS domains, probes each board and keeps the ones that have open roles,
-and also probes the public company lists. Every city in the market is searched
-against every ATS domain, plus up to eight queries from the plan — about 632
-searches per scan. `Find jobs` then collects from the stored boards and skips
-discovery; the first-run setup imports the signed index and scans only when no
-boards exist. There is no separate scan button: the prerequisite is part of
-the first search.
+it**: it probes the market's public company list against the ATS platforms that
+accept a slug and keeps boards that report open roles. Curated Comeet and
+Workday seeds are carried in the weekly signed index; web-search discovery was
+removed. `Find jobs` then
+collects from the stored boards and skips discovery; the first-run setup
+imports the signed index and scans only when no boards exist. There is no
+separate scan button: the prerequisite is part of the first search.
 
 A run is owned by the page, not by the component that starts it. The progress
 panel and **Stop** live above the wizard, so a scan started from Settings keeps
@@ -205,24 +204,26 @@ progress. **Stop** aborts the request in flight, not only the next stage.
 
 **Settings → Your data** holds **Refresh company list**, which runs the same market sweep on demand. The directory count and platform list are no longer shown in Settings; one plain note says "Look again for companies hiring in your field and update the list." It reports companies added and roles found, and the run panel shows progress.
 
-For Israel the run also reads a public company directory
+For Israel a scan reads a public company directory
 ([israelhightech.com/directory](https://www.israelhightech.com/directory/));
 the weekly build additionally advances one bounded window of the Israel
 Corporations Authority active company register from data.gov.il (32,000 rows,
 ordered by company number, English-named rows only) and persists the cursor in
 the R2 aggregation catalog. For the US it reads public Wikipedia
 technology/software company categories and, in the weekly build, one bounded
-USAspending recipient page per segment filtered by NAICS. All sources skip names already in the
-directory and probe the rest against every platform that can be addressed by a
-slug. The Israeli site's public anon key is read from its own bundle on each
-run; no key is stored in this repository. The shared signed index v2 carries
-employer segments, so a CV plan can narrow collection to matching segments
-(with unclassified boards still eligible and a full-directory fallback).
+USAspending recipient page per segment filtered by NAICS. Curated Comeet and
+Workday seeds in `seeds/il-boards.json` are merged into the weekly IL catalog.
+All sources skip names already in the directory and probe the rest against
+every platform that can be addressed by a slug. The Israeli site's public anon
+key is read from its own bundle on each run; no key is stored in this
+repository. The shared signed index v2 carries employer segments and optional
+Comeet tokens, so a CV plan can narrow collection to matching segments (with
+unclassified boards still eligible and a full-directory fallback).
 
-Owner mode has only the model proxy; search discovery is removed. A per-user
-install falls back to the global RemoteOK feed; the CLI can still build a
-directory (`discover-list`, `discover -- <url>`) and **Import data** brings it
-in. Import lives in Settings in both modes, so owner mode has it too.
+There is no search provider or search proxy. RemoteOK and Workable are global
+posting feeds available in every mode; the CLI can still build a directory
+(`discover-list`, `discover -- <url>`) and **Import data** brings it in. Import
+lives in Settings in both modes, so owner mode has it too.
 
 ## Where the data lives
 
@@ -251,8 +252,8 @@ nobody reads. Two places carry it:
   sends the text to the model provider;
 - **Privacy** in the footer, which opens the same dialog as
   **Settings → About**: the controller and contact, what is stored locally,
-  the model, search and public job-board/directory requests and when they
-  happen, that Cloudflare processes
+  the model and public job-board/directory requests and when they happen, that
+  Cloudflare processes
   request metadata and may set a security cookie during a bot challenge, that
   there are no advertising or tracking cookies, that optional cookieless
   analytics counts page views and anonymous aggregate funnel events without
@@ -350,10 +351,10 @@ is a set of CSS variables; no rule is duplicated.
 
 ## Settings
 
-One panel, opened from the header, with five sections:
+One panel, opened from the header, with four sections:
 
 - Fixed title and footer around a scrolling body; Close and the save status are always visible. Escape closes Settings; from Clear data it closes only the reset dialog; focus returns to the opener.
-- **Model** — visible label, Saved badge and Show/Hide toggle for the key; text fields save on blur, selects on change; the footer says **Saving…** then **Saved**. Owner mode has no fields.
+- **Model and search** — visible label, Saved badge and Show/Hide toggle for the key; text fields save on blur, selects on change; the footer says **Saving…** then **Saved**. The label is legacy; only the model key remains, with no web-search fields. Owner mode has no fields.
 - **Appearance** — System, Light or Dark (the only theme control in the app).
 - **Your data** — export, import (with its own confirmation and clean navigation), red-tinted clear, and **Refresh company list** for a later market sweep.
 - **About** — **How it works**, privacy notice, terms, support.
@@ -373,12 +374,13 @@ Cloudflare Worker, which adds the owner key; see
 - OpenAI, Anthropic, DeepSeek: CORS allowed; Anthropic needs its
   direct-browser header, which the client sends
 
-Adzuna and Jooble need keys that Settings does not collect. Both are enabled
-for the US and proxied by the Worker with server-side secrets (or use `.env`
-keys for CLI/self-hosted runs); Adzuna has no Israeli coverage and the current
-Jooble adapter targets `jooble.org` (US). There is no JobJade application
-server; the Worker relays model, Adzuna, Jooble and the allowlisted ATS hosts,
-and stores nothing.
+Adzuna and Jooble need keys that Settings does not collect. Adzuna is enabled
+for the US only (no Israeli coverage); Jooble is enabled for the US with a key
+issued for `jooble.org` and disabled for IL (an `il.jooble.org` key is required,
+and hosted IL also needs per-market secret selection). Both are proxied by the
+Worker with server-side secrets (or use `.env` keys for CLI/self-hosted runs).
+There is no JobJade application server; the Worker relays model, Adzuna, Jooble
+and the allowlisted ATS hosts, and stores nothing.
 
 ## Importing a `.env`
 
@@ -394,10 +396,9 @@ It imports:
 
 Other names are reported and ignored. Search keys (`SERPER_API_KEY`,
 `BRAVE_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_CSE_ID`) and the Adzuna/Jooble keys
-are among them: web-search discovery was removed and those providers are not
-available from a browser origin. If several
-model keys are present, the highest-precedence one is used and the others are
-named in the note.
+are among them: web-search discovery was removed, and the proxy-only feed keys
+are not available from a browser origin. If several model keys are present, the
+highest-precedence one is used and the others are named in the note.
 
 The values are stored in this browser, like keys typed by hand.
 

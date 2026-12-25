@@ -11,17 +11,16 @@ Snapshots live in `config/backups/`.
 ## 1. Tables
 
 ```
-┌────────────────────────┐         ┌────────────────────────┐
-│         jobs           │         │        boards          │
-│                        │         │                        │
-│ id             hash PK │         │ ats + ident      PK    │
-│ source · company       │         │ token                  │
-│ title · url            │         │ name · open_roles      │
-│ locations · remote     │         │ verified_at · misses   │
-│ description            │         │ enabled                │
-│ description_hash       │         └────────────────────────┘
-│ comp · lang · country  │           the tenant directory:
-│ first_seen · last_seen │           no company file exists
+┌────────────────────────┐      ┌────────────────────────┐
+│         jobs           │      │       job_hashes       │
+│ id             hash PK │      │ job_id           PK    │
+│ source · company       │      │ content_hash           │
+│ title · url            │      └────────────────────────┘
+│ locations · remote     │        compact fingerprint for
+│ description            │        the unchanged-row check
+│ description_hash       │
+│ comp · lang · country  │
+│ first_seen · last_seen │
 │ active · evaluated     │
 └───────────┬────────────┘
             │
@@ -34,9 +33,9 @@ Snapshots live in `config/backups/`.
 │ track   ┘PK│  │ track   ┘PK│  │ label (stage)   │  │ at · outcome  │
 │ score      │  │ reason     │  │ note            │  └───────────────┘
 │ reasons    │  │ at         │  │ at · updated_at │   names already
-│ flags      │  └────────────┘  └────────┬────────┘   probed by keyless
-│ model      │   why it was              │            discovery
-│ profile_   │   dropped                 ▼
+│ flags      │  └────────────┘  └────────┬────────┘   probed or skipped
+│ model      │   bounded sample          │            by a company-list
+│ profile_   │                           ▼            sweep
 │  hash      │                  ┌─────────────────┐
 │ scored_at  │                  │  decision_log   │
 │ variant    │                  │ id · job_id     │
@@ -47,6 +46,18 @@ Snapshots live in `config/backups/`.
 └────────────┘                   append-only
 
 ┌──────────────────────┐  ┌──────────────────────┐  ┌──────────────────────┐
+│     job_best         │  │      boards          │  │    reject_stats      │
+│ job_id PK            │  │ ats + ident PK       │  │ reason PK            │
+│ track · score        │  │ token                │  │ n                    │
+│ active · remote      │  │ name · open_roles    │  └──────────────────────┘
+│ title_lower          │  │ verified_at · misses │   exact counts per
+│ company_lower        │  │ enabled              │   filter reason
+│ first_seen           │  │ segments · mask      │
+└──────────────────────┘  └──────────────────────┘
+ trigger-maintained best   the tenant directory:
+ score per posting         no company file exists
+
+┌──────────────────────┐  ┌──────────────────────┐  ┌──────────────────────┐
 │    shadow_scores     │  │    learning_runs     │  │ learning_constraints │
 │ job_id + track   PK  │  │ id PK                │  │ id PK                │
 │ score · model        │  │ at · labels          │  │ kind · value · note  │
@@ -54,23 +65,39 @@ Snapshots live in `config/backups/`.
 └──────────────────────┘  └──────────────────────┘  └──────────────────────┘
  the same posting scored    what derivations went    proposed → confirmed
  without learning          into a score             → rejected
+
+┌──────────────────────┐  ┌──────────────────────┐  ┌──────────────────────┐
+│     board_yield      │  │     policy_runs      │  │        runs          │
+│ ats + ident + at PK  │  │ id PK                │  │ id PK                │
+│ fetched · eligible   │  │ at · version · plan  │  │ started · finished   │
+│ matched              │  │ result · run_id      │  │ collected · new_jobs │
+└──────────────────────┘  └──────────────────────┘  │ filtered · scored    │
+ what each board produced   what the agent planned    │ tokens · cost · errs │
+ per run                    and what happened         └──────────────────────┘
+
+┌──────────────────────┐
+│         meta         │  key/value state: score.prompt_key, backup.at,
+│ key PK · value       │  backup.data, read_model.job_best
+└──────────────────────┘
 ```
 
-`runs` records every session: `id · started · finished · collected · new_jobs ·
-scored · tokens_in · tokens_out · cost_usd · errors`.
+`runs` records every session; `meta` holds the score prompt fingerprint and
+backup state beside the indexed tables.
 
 ---
 
 ## 2. What owns what
 
 ```
-  engine/ingest     ──writes──▶  jobs · boards (open_roles)
-  engine/score      ──writes──▶  scores           one row per job per track
-                                shadow_scores    the baseline twin
-                                learning_runs    the block that was shown
+  engine/ingest     ──writes──▶  jobs · job_hashes · boards (open_roles)
+  engine/filter     ──writes──▶  rejects · reject_stats
+  engine/score      ──writes──▶  scores · shadow_scores · learning_runs
+                                meta (score.prompt_key)
   engine/learn      ──writes──▶  learning_constraints   proposals only
-  engine/pipeline   ──writes──▶  runs
-  server/cli        ──writes──▶  decisions · decision_log · boards · attempts
+  engine/run        ──writes──▶  runs · board_yield · policy_runs · meta
+  engine/run/score  ──writes──▶  job_best (via jobs/scores triggers)
+  server/cli        ──writes──▶  decisions · decision_log · boards ·
+                                discovery_attempts · meta (backup)
 ```
 
 Each table has one owning module. The two exceptions are deliberate, and both go
@@ -82,41 +109,50 @@ through the same storage functions: decisions are written by the page and by
 ## 3. The job lifecycle
 
 ```
-  discovered ──▶ stored                evaluated = 0
+  collected ──▶ stored                       active = 1
                    │
                    ▼
-             score every track
+        deterministic prefilter (every active posting)
                    │
-        ┌──────────┴───────────┐
-        │ score = 0            │ score > 0
-        ▼                      ▼
-   stored, never listed    scores row
-                           evaluated = 1
-                                │
-                                ▼
-                        appears in the list
-                   │
-        ┌──────────┴───────────┐
-        │ applied / skipped    │ nothing yet
-        ▼                      ▼
-   decisions row          stays visible
-   hidden from lists      list is filtered at read time
-        │
-        │ undo
-        ▼
-   decisions row deleted
-   decision_log keeps "cleared: <label>"
+        ┌──────────┴────────────────────────────┐
+        │ dropped                               │ kept
+        ▼                                       ▼
+  rejects sample + reject_stats         has a stored score?
+  reason recorded; never scored         ├─ no  ──▶ score every track
+                                        └─ yes ──▶ keep score
+                                                   │
+                                    ┌──────────────┴──────────────┐
+                                    │ score = 0                   │ score > 0
+                                    ▼                             ▼
+                          stored, never listed           job_best row
+                                                         appears in the list
+                                                              │
+                                             ┌────────────────┴───────────┐
+                                             │ applied / skipped          │ nothing yet
+                                             ▼                            ▼
+                                      decisions row                 stays visible
+                                      hidden from lists
+                                             │ undo
+                                             ▼
+                                      decisions row deleted
+                                      decision_log keeps "cleared: <label>"
 ```
 
 Two things to notice:
 
 - a **score of 0** is stored and never listed, so the model's "not for this
-  candidate" is auditable without appearing in the list
+  candidate" is auditable without appearing in the list; a **failed score** is
+  never stored as zero
 - a decision **hides** the posting at read time, and undo deletes the row — but
   `decision_log` is append-only, so the fact that a choice was made survives
 - undo also **withdraws unconfirmed constraints** proposed from that decision's
   note, in the same transaction; a rule the user confirmed stays, because it is
   their statement rather than the decision's
+
+The `evaluated` column remains for legacy readers, but pending scoring is
+derived from the stored `scores` rows (`scoredJobIds`) rather than a per-job
+flag: a full pass prefilters all active postings and scores only those with no
+stored score, so rejected rows are never rewritten one by one.
 
 ---
 
@@ -124,10 +160,15 @@ Two things to notice:
 
 ```
    description text changed   ──▶ description_hash differs
-                                  └─▶ scores dropped, evaluated = 0
+                                  └─▶ job row updated, its scores dropped,
+                                      evaluated = 0, rescored on the next pass
 
-   profile or tracks changed  ──▶ profile_hash differs
-                                  └─▶ scores dropped, evaluated = 0
+   another tracked field      ──▶ content_hash differs
+   changed                        └─▶ job row updated; scores kept unless text changed
+
+   profile, tracks, prompt,   ──▶ meta score.prompt_key differs
+   model or learning changed       └─▶ scores, rejects, reject_stats cleared once,
+                                       every active posting rescored (800-char excerpt)
 
    learning rules changed     ──▶ learning_version differs
                                   └─▶ old shadow pairs reported as stale,
@@ -136,30 +177,43 @@ Two things to notice:
    posting gone from source   ──▶ active = 0
                                   └─▶ still on record, never listed
 
+   unchanged posting          ──▶ content_hash matches
+                                  └─▶ no row write
+
    board silent 14 times      ──▶ boards.enabled = 0
-                                  └─▶ revived if discovered again
+                                  └─▶ revived if productive again or discovered again
 ```
 
-Change detection is a hash comparison, which is why re-running a collection does
-not duplicate rows: unchanged text produces the same hash. Scoring is separate:
-every run re-scores every posting in the directory.
+Change detection is a hash comparison over the tracked fields in
+`job_hashes`, which is why re-running a collection does not duplicate rows or
+rewrite unchanged ones. Scoring is separate: a repeat run with the same prompt
+identity and unchanged profile/tracks/model/learning reuses stored scores and
+only sends new or changed postings to the model; any identity change invalidates
+once and rescores the survivors.
 
 ---
 
 ## 5. The queries that matter
 
 ```
-  collection queue                    the shortlist
-  ────────────────                    ─────────────
-  SELECT * FROM jobs                  SELECT s.score, j.*
-  WHERE active = 1                      FROM scores s
-    AND evaluated = 0                   JOIN jobs j ON j.id = s.job_id
-  ORDER BY first_seen DESC              LEFT JOIN decisions d
-                                          ON d.job_id = s.job_id
-  "what has never been                WHERE s.score >= ?
-  looked at"                          AND d.job_id IS NULL   ← hides decided
-                                      ORDER BY s.score DESC
-                                      "what is worth reading"
+  the shortlist                       prefilter candidates
+  ─────────────                       ────────────────────
+  SELECT jb.track, jb.score,          SELECT id, source, company, title,
+         s.reasons, s.flags, j.*        url, locations, remote,
+    FROM job_best jb                    '' AS description, posted_at,
+    JOIN jobs j ON j.id = jb.job_id     comp, lang, country
+    JOIN scores s                       FROM jobs
+      ON s.job_id = jb.job_id           WHERE active = 1
+     AND s.track = jb.track             ORDER BY first_seen DESC
+    LEFT JOIN decisions d
+      ON d.job_id = jb.job_id          "what is active, without
+    WHERE jb.score >= ?                 copying descriptions"
+      AND d.job_id IS NULL
+      AND jb.active = 1                pending for the model
+    ORDER BY jb.score DESC,             ───────────────────
+             jb.job_id                 SELECT DISTINCT job_id FROM scores
+  "what is worth reading"              kept postings minus scored ids;
+                                       full rows loaded by id only for those
 
   shadow pairs                        discovery memory
   ────────────                        ────────────────
@@ -167,11 +221,17 @@ every run re-scores every posting in the directory.
   ON job_id + track                   discovery_attempts
   WHERE versions match                "do not probe again"
   "learned vs baseline, same rules"
+
+  reject counts                       reject sample
+  ─────────────                       ─────────────
+  SELECT reason, n FROM reject_stats  SELECT ... FROM rejects
+  ORDER BY n DESC                     bounded sample per reason
 ```
 
 The left join is what makes a decision disappear from every future list without
 deleting anything. The version equality is what keeps a comparison honest when
-the learning rules change.
+the learning rules change. `job_best` holds the best score per posting and is
+kept current by triggers on `jobs` and `scores`.
 
 ---
 
@@ -180,13 +240,22 @@ the learning rules change.
 | Index | Serves |
 |---|---|
 | `jobs_company` | grouping and diagnostics |
-| `jobs_first_seen` | the collection queue's ordering |
+| `jobs_first_seen` | candidate ordering |
+| `jobs_active_evaluated` | legacy pending readers and activity filters |
+| `jobs_source_active` | per-source deactivation on collection |
 | `scores_track` | ranking within a track |
+| `scores_job_score` | best score per posting |
+| `scores_score` | score distribution and yield scans |
+| `boards_enabled_roles` | enabled-board directory listing |
+| `boards_segments_mask` | segment-filtered collection |
+| `rejects_reason` | reject diagnostics |
+| `job_best_open_score` | the shortlist query |
 
-`jobs.id`, `boards (ats, ident)`, `scores (job_id, track)`, `shadow_scores
-(job_id, track)`, `rejects (job_id, track)`, `decisions.job_id`,
-`discovery_attempts.name` and the two learning tables' ids are primary keys, so
-they are indexed by definition.
+`jobs.id`, `boards (ats, ident)`, `scores (job_id, track)`, `job_best.job_id`,
+`shadow_scores (job_id, track)`, `rejects (job_id, track)`,
+`decisions.job_id`, `discovery_attempts.name`, `job_hashes.job_id`,
+`reject_stats.reason`, `meta.key` and the learning/policy ids are primary keys,
+so they are indexed by definition.
 
 ---
 
@@ -207,7 +276,8 @@ Jobs are refetched, scores recomputed and boards rediscovered, so copying those
 on every run was mostly waste. The signature that decides a snapshot covers the
 `decisions` rows (count and `updated_at`) and each `learning_constraints` row
 with its status — a confirmed rule changes the signature even though its `at`
-does not move.
+does not move. `meta` stores `backup.data` and `backup.at` so unchanged
+installations only snapshot on the weekly floor.
 
 `VACUUM INTO` is used rather than copying the file: the database is in WAL mode,
 so a plain copy can miss the last transactions. A snapshot is consistent by

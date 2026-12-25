@@ -92,11 +92,12 @@ the default is the full shared list.
 
 ## Serving index v2
 
-The signed index carries `version: 2`, optional `companyId` and `segments` on
-each board. Segment ids are sorted/deduplicated in canonical bytes; unknown
-segment ids fail schema validation. The browser verifies the signature, stores
-segments on imported boards (`boards.segments`), and the CV planner returns 0–3
-segment ids from the CV.
+The signed index carries `version: 2` and optional `companyId`, `segments` and
+`token` fields on each board. Segment ids are sorted/deduplicated in canonical
+bytes; unknown segment ids fail schema validation. The browser verifies the
+signature, stores segments and Comeet tokens on imported boards
+(`boards.segments`, `boards.token`), and the CV planner returns 0–3 segment ids
+from the CV.
 
 At collection time boards are narrowed to boards matching those segments plus
 unclassified boards. If the plan names no segments (e.g. a cross-industry
@@ -135,8 +136,9 @@ feed (`jobs.workable.com/api/v1/jobs?location=...`), so no Workable boards are
 needed in the index. Discovery no longer probes Workable widgets, which were
 unused by the collector.
 
-Jooble for IL stays disabled until an IL-domain key and per-market secret
-support exist.
+Jooble for IL stays disabled until a key issued for `il.jooble.org` and
+per-market secret selection for the hosted Worker exist (the request endpoint
+remains `https://jooble.org/api/{key}`).
 
 ## Audit
 
@@ -144,9 +146,8 @@ Run `npm run audit:index -- --market IL` for a read-only summary of the signed
 index (boards, roles, segments, companies, duplicate names), optionally with
 `--catalog <state.sqlite>` for the aggregation catalog and `--runtime-db
 <jobs.db>` for local board-yield history. See [`AUDIT.md`](./AUDIT.md) for the
-report schema, commands and the 2026-12-25 IL baseline. The baseline was taken
-before the curated seeds were published; the next build adds Comeet and
-Workday boards to the signed index.
+report schema, commands and the 2026-12-25 IL baseline plus post-seed
+snapshot. The rebuilt index includes the curated Comeet and Workday boards.
 
 ## Workflows
 

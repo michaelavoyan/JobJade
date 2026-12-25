@@ -13,10 +13,10 @@ three capabilities it does not have — **outcomes**, **choices**, **autonomy** 
 in that order. Autonomy first would produce a machine that searches more and
 knows less.
 
-> **Status (2026-12-09).** A0–A4 are implemented: stage outcomes, a board-yield
-> ledger with retirement, holdout evaluation, search-driven discovery, and a
-> planner that ships in the site as the run plan. A5 needs outcomes that do not
-> exist yet; A6 waits on it.
+> **Status (2026-12-25).** A0–A4 are implemented: stage outcomes, a board-yield
+> ledger with retirement, holdout evaluation, public-seed discovery (web-search
+> discovery was removed in v0.9.54), and a rule-based planner. A5 needs outcomes
+> that do not exist yet; A6 waits on it.
 
 ---
 
@@ -26,7 +26,7 @@ Measurable, not rhetorical:
 
 1. **It records outcomes**, not just clicks: applied → screening → interview →
    offer / rejected, per posting.
-2. **It chooses** each day: where to search, what to retire, whether to spend.
+2. **It chooses** each day: where to probe for companies, what to retire, whether to spend.
 3. **It improves**, and can prove it: a change is adopted only when an
    **out-of-sample** comparison supports it.
 4. **It explains** every choice, and one command undoes the policy.
@@ -41,8 +41,8 @@ An agent that cannot demonstrate (3) is a scheduler with opinions.
 | Claim | Measurement | Verdict |
 |---|---|---|
 | ranking beats a plain profile | 32 labelled pairs, in-sample: precision@10 learned 70% vs baseline 80%; AUC 0.65 (95% CI 0.45–0.83) | **not supported** |
-| discovery can run without a key | 199 public names, ~1 board per 15 | works, bounded |
-| discovery can scale | search-driven discovery runs every city × ATS host, plus the plan's queries; the directory grows without a human list | works; about 632 searches per run |
+| discovery can run without a key | public company lists, registries and curated seeds; no search provider | works, bounded |
+| discovery can scale | weekly signed index builds the shared directory from public seeds; a scan probes one public list at a time | works without metered search quota; coverage depends on seed sources |
 | it can learn from feedback | sample gates open at 5/10 labels; labelled postings are fed back with their scores | mechanism runs, value unproven |
 | the funnel works | 0 interviews, 0 offers recorded | **no outcome data at all** |
 
@@ -91,12 +91,10 @@ The first and last rows are the reason for this plan.
 
 ## 5. Data model
 
-Two new tables, two columns. Nothing is rewritten.
+Tables added for A0–A4. Nothing is rewritten.
 
 ```sql
 -- the funnel is already in decision_log: (job_id, label, action, at)
--- add the index the projections need
-CREATE INDEX decision_log_job ON decision_log(job_id, at);
 
 -- what a board produced, so a dead one can be retired
 CREATE TABLE board_yield (
@@ -119,18 +117,8 @@ CREATE TABLE policy_runs (
   run_id  TEXT               -- the pipeline run it triggered
 );
 
--- a prompt or threshold variant under test
-CREATE TABLE experiments (
-  id       TEXT PRIMARY KEY,
-  kind     TEXT NOT NULL,     -- 'prompt' | 'threshold'
-  variant  TEXT NOT NULL,
-  started  TEXT NOT NULL,
-  ended    TEXT,
-  notes    TEXT
-);
-
--- scores remember which arm produced them
-ALTER TABLE scores ADD COLUMN arm TEXT;
+-- A5 will add experiment assignment (scores.arm and an experiments table);
+-- neither is in the schema yet.
 ```
 
 **Why not store the funnel in a new table.** `decision_log` is append-only and
@@ -145,8 +133,8 @@ cannot.
 |---|---|---|
 | outcome capture | `src/ui/components/hidden/HiddenRow.tsx`, `src/server/server.ts` | change a decided posting's stage; existing `/api/feedback` already accepts every stage |
 | funnel projection | `src/engine/report.ts` | qualified applications, interview rate, cost per interview |
-| board yield | `src/engine/pipeline.ts`, `src/storage/db.ts` | write `board_yield` at the end of a run |
-| experiment assignment | `src/engine/score/rerank.ts` | stamp `scores.arm`; deterministic assignment by job id |
+| board yield | `src/storage/db.ts`, `src/engine/run/` | write `board_yield` at the end of a run |
+| experiment assignment | planned for A5 | stamp `scores.arm`; deterministic assignment by job id (not implemented) |
 | holdout eval | `src/engine/report.ts` | `eval --holdout 30d`: tune on older labels, test on newer |
 | planner | `src/engine/agent/plan.ts` | pure `planDay(state, policy) → Plan` |
 | executor | `src/engine/agent/execute.ts` | turn a plan into the existing commands; log `policy_runs` |
@@ -210,14 +198,21 @@ candidate.
 
 **Status:** done. `npm run agent -- --dry` prints the plan; the real run records `policy_runs`, a run row and the board yield. `npm run agent-status` reports the plan, spend, yield and outcomes. Existing schedulers need `npm run schedule -- install` once to switch from `run` to `agent`.
 
-A pure function with four rules, all off by default until measured:
+A pure function with a version fingerprint and conservative rules:
 
 ```
-if matches in the last 7 days < 3      → discover: next 40 unseen names
-if a board has 0 eligible for 14 runs  → retire it
-if spend this month > MONTHLY_CAP      → skip scoring, collect only
-otherwise                              → collect, score, digest
+if directory is empty or matches in the last 7 days < AGENT_MIN_MATCHES (3)
+                                       → discover: next AGENT_DISCOVERY_LIMIT (40)
+                                         unseen names from the public list
+collect always
+if spend this month >= AGENT_MONTHLY_CAP_USD (5)
+                                       → skip scoring, keep collecting
+otherwise                              → score survivors
+digest always
 ```
+
+Board retirement (14 empty runs) is enforced by `recordBoardYield`, not by the
+planner.
 
 - `planDay` returns actions with a reason string per action.
 - `npm run agent -- --dry` prints the plan and exits without acting.
@@ -252,19 +247,22 @@ search provider or key is configured.
 **Acceptance:** every threshold or prompt change in the repository has a
 matching holdout result, or an explicit note that it was a judgement call.
 
-### A6 — Bandit over discovery queries (2–3 days, last)
+### A6 — Bandit over discovery sources (2–3 days, last)
 
-**Status:** not started.
+**Status:** not started. Renamed from discovery-query bandit; web-search
+discovery no longer exists.
 
 Only once A0–A5 have produced ≥50 outcomes:
 
-- Arms: query families (role term × city). Reward: qualified applications per
-  unit of search spend.
-- Thompson sampling with a cost prior; never more than `MAX_QUERIES` a day.
+- Arms: public seed sources / name families (high-tech directory, ICA register,
+  Wikipedia categories, curated seeds). Reward: qualified applications per unit
+  of probe/model spend.
+- Thompson sampling with a cost prior; never more than `AGENT_DISCOVERY_LIMIT`
+  names a run.
 - Every draw and reward is logged in `policy_runs`.
 
-**Acceptance:** the top query family accounts for most qualified applications,
-and the bottom ones stop being run.
+**Acceptance:** the top source accounts for most qualified applications, and
+the bottom ones stop being probed.
 
 ---
 
@@ -274,8 +272,8 @@ and the bottom ones stop being run.
 |---|---|---|
 | **qualified applications / week** | applications the user actually made | up |
 | **interview rate** | interviews ÷ applications | up |
-| **cost per qualified application** | model + search spend ÷ applications | down |
-| **discovery yield** | new boards per 100 names/queries | informational |
+| **cost per qualified application** | model spend ÷ applications | down |
+| **discovery yield** | new boards per 100 probed names | informational |
 | **out-of-sample precision@10** | holdout slice only | up |
 | **stale board share** | boards with 0 eligible in 14 runs | down |
 
@@ -287,8 +285,9 @@ progress.
 ## 9. Safety and reversibility
 
 - **No auto-apply, ever.** It prepares a shortlist and a digest.
-- **Caps:** `MONTHLY_CAP` on model spend, `MAX_QUERIES` on search, `MAX_BOARDS`
-  on directory size.
+- **Caps:** `AGENT_MONTHLY_CAP_USD` on model spend, `AGENT_MIN_MATCHES` for
+  the thin-results probe trigger, `AGENT_DISCOVERY_LIMIT` on names probed per
+  run.
 - **Kill switch:** `AGENT_PAUSED=1` makes `agent` a no-op with an explanation.
   Two safety controls from this section are implemented now; experiments do
   not exist until A5.
@@ -304,7 +303,7 @@ progress.
 |---|---|
 | one measured scan (2 samples, 10 shadow) | ~$0.02 |
 | daily agent run | ~$0.02–0.05 with caps |
-| search discovery | free tier; the agent run is bounded by `AGENT_MAX_QUERIES` |
+| discovery probe | no metered search quota; bounded by `AGENT_DISCOVERY_LIMIT` names |
 | A0–A3 engineering | ~5 days |
 | A4–A6 engineering | ~5–7 days, after outcomes exist |
 
@@ -330,9 +329,9 @@ honest before roughly 50 applications.
 2. dead boards retire themselves, with a log                       A1
 3. no claim is made from in-sample data                            A2
 4. every morning's actions and reasons can be read back            A3
-5. the directory grows from queries, not a hand-written list       A4
+5. the directory grows from public seeds, not a hand-written list  A4
 6. a policy change ships only with a holdout win                   A5
-7. search spend follows measured yield                             A6
+7. discovery probes follow measured yield                           A6
 ```
 
 When 1–5 hold, it is an agent in the only sense that matters: it decides what
