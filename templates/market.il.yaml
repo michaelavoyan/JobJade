@@ -50,7 +50,7 @@ sources:
     note: "Per-tenant POST through the Worker route; discovery reads *.myworkdayjobs.com."
   jooble:
     enabled: false
-    note: "Aggregated keyword feed. Set JOOBLE_KEY, then enable it here."
+    note: "Aggregated keyword feed. A jooble.org key covers the US only; Israel needs a separate il.jooble.org key and domain support."
   adzuna:
     enabled: false
     note: "No Israeli coverage; the API covers 16 other markets."

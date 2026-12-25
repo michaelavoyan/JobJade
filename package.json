@@ -1,6 +1,6 @@
 {
   "name": "jobjade",
-  "version": "0.9.79",
+  "version": "0.9.80",
   "private": true,
   "type": "module",
   "description": "JobJade \u2014 personal job-search agent: ingest postings, filter, score against a profile, emit a digest.",
@@ -47,7 +47,8 @@
     "build:index": "node scripts/build-index.ts",
     "validate:market": "node scripts/validate-market.ts",
     "backfill:ica": "node scripts/backfill-ica.ts",
-    "backfill:us": "node scripts/backfill-us.ts"
+    "backfill:us": "node scripts/backfill-us.ts",
+    "audit:index": "node scripts/audit-index.ts"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
