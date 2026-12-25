@@ -25,7 +25,7 @@ content.
 | First search | `search_completed(ok) / (ok + error)` excluding cancel | ≥95% |
 | First scan | `first_scan_completed(ok) / (ok + error)` excluding cancel | ≥95% |
 | Browser reliability | Crash-free loads; error volume trend | ≥99% crash-free |
-| Company index | Daily publish success; IL index age | 99% of days; ≤48h |
+| Company index | Weekly publish success; IL index age | 99% of weeks; ≤192h (8 days) |
 | Worker proxy | Non-upstream 5xx ratio; provider 429/5xx tracked separately | 5xx <1% per 5m |
 | Privacy | Sanitized log/error tests pass; no PII findings | 100% |
 
@@ -95,7 +95,7 @@ are intentionally not collected.
   - `/` returns 200 with app shell, noindex and COOP/COEP isolation headers
   - `/api/health` returns `{ ok: true }` (and expected release in deploy canary)
   - `/api/companies?market=IL` returns payload + signature, valid IL index and
-    age within `MAX_INDEX_AGE_HOURS` (default 48h in monitoring)
+    age within `MAX_INDEX_AGE_HOURS` (default 192h / 8 days in monitoring; deploy canary uses 720h)
   - `GET /api/analytics` returns 405 JSON, proving the endpoint is live without
     writing a row.
 - `.github/workflows/monitor.yml` runs the synthetic check every 30 minutes and
@@ -127,7 +127,7 @@ Configure these in the alerting surfaces available to the owner:
 
 - Search or scan success below SLO for 1h
 - CV upload failure rate >5%
-- IL index age approaching 48h
+- IL index age approaching 8 days
 - Fallback scan/no-index rate rising
 - Daily limit 429s unusually high
 - Sentry error budget burn

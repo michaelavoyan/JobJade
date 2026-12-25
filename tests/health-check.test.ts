@@ -9,6 +9,7 @@ const SCRIPT = resolve(import.meta.dirname, "..", "scripts", "health-check.ts");
 function runCheck(
   releases: () => string,
   env: Record<string, string>,
+  builtAt: () => string = () => new Date().toISOString(),
 ): Promise<{ code: number | null; stdout: string; stderr: string; healthCalls: number }> {
   return new Promise((resolvePromise, reject) => {
     let healthCalls = 0;
@@ -36,7 +37,7 @@ function runCheck(
           JSON.stringify({
             payload: JSON.stringify({
               market: "IL",
-              builtAt: new Date().toISOString(),
+              builtAt: builtAt(),
               boards: [{ ats: "lever", ident: "acme", name: "Acme" }],
             }),
             signature: "stub",
@@ -64,7 +65,6 @@ function runCheck(
           HEALTH_URL: `http://127.0.0.1:${address.port}`,
           HEALTH_RELEASE_RETRY_MS: "10",
           HEALTH_RELEASE_ATTEMPTS: "5",
-          MAX_INDEX_AGE_HOURS: "48",
           ...env,
         },
         stdio: ["ignore", "pipe", "pipe"],
@@ -104,4 +104,17 @@ test("health-check still fails when the expected release never appears", async (
   assert.equal(result.code, 1);
   assert.equal(result.healthCalls, 5, "the retry budget is bounded");
   assert.match(result.stderr, /health check failed/);
+});
+
+
+test("health-check allows a weekly index up to eight days old and fails past it", async () => {
+  const sevenDays = new Date(Date.now() - 7 * 24 * 3_600_000).toISOString();
+  const freshEnough = await runCheck(() => "0.9.53", {}, () => sevenDays);
+  assert.equal(freshEnough.code, 0, freshEnough.stderr);
+  assert.match(freshEnough.stdout, /ok company-index-IL: .*ageHours=/);
+
+  const nineDays = new Date(Date.now() - 9 * 24 * 3_600_000).toISOString();
+  const stale = await runCheck(() => "0.9.53", {}, () => nineDays);
+  assert.equal(stale.code, 1);
+  assert.match(stale.stderr, /company-index-IL/);
 });

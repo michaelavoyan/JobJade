@@ -171,6 +171,7 @@ with the rules in [`AGENTS.md`](AGENTS.md), enforced by `npm test`.
 | [`docs/PROXY.md`](docs/PROXY.md) | owner mode and the diagnostics flag |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | why it is built this way |
 | [`docs/AGGREGATION.md`](docs/AGGREGATION.md) | the company aggregation catalog, weekly registry sweep, segment classification and signed index v2 |
+| [`docs/AUDIT.md`](docs/AUDIT.md) | read-only index/catalog/yield audit command and IL baseline |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | the plan for the run architecture, scoring, UI events and the company index |
 | [`docs/RELEASE.md`](docs/RELEASE.md) | how a release is cut |
 

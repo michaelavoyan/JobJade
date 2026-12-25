@@ -7,7 +7,9 @@
  */
 const base = (process.env.HEALTH_URL ?? "https://jobjade.com").replace(/\/+$/, "");
 const expectedRelease = (process.env.EXPECTED_RELEASE ?? "").trim();
-const maxIndexAgeHours = Number(process.env.MAX_INDEX_AGE_HOURS ?? "48");
+// The index builds weekly. Eight days allows one missed weekly build while
+// still catching a stalled or broken index; alert thresholds match.
+const maxIndexAgeHours = Number(process.env.MAX_INDEX_AGE_HOURS ?? "192");
 
 interface CheckResult {
   name: string;

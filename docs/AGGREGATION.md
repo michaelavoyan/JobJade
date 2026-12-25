@@ -103,6 +103,19 @@ unclassified boards. If the plan names no segments (e.g. a cross-industry
 profession) or no classified board matches, the whole directory is used. This
 keeps relevance high without silently dropping unlabelled employers.
 
+
+## Audit
+
+Run `npm run audit:index -- --market IL` for a read-only summary of the signed
+index (boards, roles, segments, companies, duplicate names), optionally with
+`--catalog <state.sqlite>` for the aggregation catalog and `--runtime-db
+<jobs.db>` for local board-yield history. See [`AUDIT.md`](./AUDIT.md) for the
+report schema, commands and the 2026-12-25 IL baseline. In that baseline the
+signed index has 1,699 boards across Ashby, Greenhouse, HiBob, Lever and
+SmartRecruiters only; Comeet, Workday and Workable still have no shared-index
+boards and need a public-API seed or another verified source. Jooble for IL
+stays disabled until an IL-domain key and per-market domain support exist.
+
 ## Workflows
 
 ### Self-chaining ICA backfill (one-time full-register pass)
