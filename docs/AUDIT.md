@@ -53,7 +53,7 @@ parsing; otherwise the report says `signatureVerified: false`.
 
 `npm run audit:index -- --verify-seeds --seed-ats comeet,workday` filters the
 live checks by ATS; `--strict-seeds` exits non-zero only for definitely dead or
-empty seeds. The hourly `.github/workflows/seed-health.yml` workflow runs one
+empty seeds. The daily `.github/workflows/seed-health.yml` workflow runs one
 read-only, secret-free matrix job per ATS (`comeet`, `workday`, `hibob`) and
 writes each job summary to GitHub Actions. It intentionally does not collect
 jobs or store data.

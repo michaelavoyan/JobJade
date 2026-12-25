@@ -237,10 +237,10 @@ test("the US backfill workflow self-chains registry windows and serializes with 
   assert.match(text, /secrets\.CLOUDFLARE_API_TOKEN/);
 });
 
-test("seed health runs hourly per market and ATS without secrets", () => {
+test("seed health runs daily per market and ATS without secrets", () => {
   const wf = read(".github/workflows/seed-health.yml");
   assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"]);
-  assert.equal(wf.on.schedule[0].cron, "23 * * * *", "hourly check");
+  assert.equal(wf.on.schedule[0].cron, "23 6 * * *", "daily check");
   assert.deepEqual(wf.permissions, { contents: "read" });
   assert.equal(wf.concurrency.group, "seed-health");
   assert.equal(wf.concurrency["cancel-in-progress"], false);
