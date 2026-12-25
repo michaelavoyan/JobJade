@@ -174,6 +174,9 @@ with the rules in [`AGENTS.md`](AGENTS.md), enforced by `npm test`.
 | [`docs/AUDIT.md`](docs/AUDIT.md) | read-only index/catalog/yield audit command and IL baseline |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | the plan for the run architecture, scoring, UI events and the company index |
 | [`docs/RELEASE.md`](docs/RELEASE.md) | how a release is cut |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | contribution rules, checks and license terms |
+| [`CLA.md`](CLA.md) | contributor license agreement |
+| [`NOTICE`](NOTICE) | copyright, trademark and third-party notice |
 
 Everything else lives in [`docs/`](docs): storage, server, deployment, secrets,
 the React page and the trunk-based workflow.
@@ -205,6 +208,8 @@ when `SUPPORT_URL` is set at build time.
 ## 📄 License
 
 Functional Source License 1.1 (FSL-1.1-MIT), converting to MIT on the second
-anniversary of each release — see [LICENSE](LICENSE). Personal and internal use
-are granted; offering a competing hosted or managed service is not permitted
-under this license.
+anniversary of each release — see [LICENSE](LICENSE), [NOTICE](NOTICE) and
+[CLA.md](CLA.md). Personal and internal use is granted; offering a competing
+hosted or managed service is not permitted under this license. Contributions
+must follow [CONTRIBUTING.md](CONTRIBUTING.md) and the contributor terms in
+[CLA.md](CLA.md).

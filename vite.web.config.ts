@@ -100,7 +100,10 @@ export default defineConfig(({ mode }) => {
   build: {
     outDir: "../../dist/web",
     emptyOutDir: true,
-    sourcemap: true,
+    // The local-first engine is inspectable at runtime, but production
+    // bundles ship minified and never include source maps or source paths.
+    minify: true,
+    sourcemap: false,
     target: "es2022",
   },
   worker: { format: "es", plugins: () => [sqliteAssetUrls()] },

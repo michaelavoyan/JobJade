@@ -5,7 +5,7 @@
  * Needs `npm run build:web` and Playwright's Chromium. Run: npm run test:web
  */
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
 import { chromium, type Page } from "playwright";
 
@@ -14,6 +14,10 @@ const BASE = `http://127.0.0.1:${PORT}`;
 
 if (!existsSync("dist/web/index.html")) {
   throw new Error("dist/web is missing. Run: npm run build:web");
+}
+if (existsSync("dist/web/assets")) {
+  const maps = readdirSync("dist/web/assets").filter((file) => file.endsWith(".map"));
+  assert.deepEqual(maps, [], "production web build must not publish source maps");
 }
 
 let serverOutput = "";

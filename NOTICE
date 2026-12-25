@@ -1,0 +1,14 @@
+JobJade
+Copyright 2026 Michael Avoyan
+
+This product is licensed under the Functional Source License, Version 1.1,
+MIT Future License ("FSL-1.1-MIT"). See LICENSE for the full terms.
+
+The JobJade name, logo and visual identity are used to identify the origin of
+this software. The FSL grants no right to use them as trademarks except to
+identify the origin of the Software as permitted by the license.
+
+Third-party dependencies remain under their own licenses. See package-lock.json
+and each dependency's package metadata for details.
+
+Contributions are accepted under the terms in CLA.md and CONTRIBUTING.md.

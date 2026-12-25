@@ -7,7 +7,9 @@ export default defineConfig({
   build: {
     outDir: "../../dist/ui",
     emptyOutDir: true,
-    sourcemap: true,
+    // Production artifacts ship minified without source maps.
+    minify: true,
+    sourcemap: false,
     target: "es2022",
   },
   server: {
