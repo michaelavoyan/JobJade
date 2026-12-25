@@ -80,20 +80,7 @@ test("an explicit list is probed without reading Wikipedia", async () => {
   assert.ok(!calls.some((url) => url.includes("wikipedia.org")));
 });
 
-test("Workable and HiBob are accepted only for the company they name", async () => {
-  const workable = (async (input: string) => {
-    const url = String(input);
-    if (/apply\.workable\.com\/api\/v1\/widget\/accounts\/example\?/.test(url)) {
-      return response({ name: "Example", jobs: [{}] });
-    }
-    return response({ status: 404 }, 404);
-  }) as unknown as typeof fetch;
-
-  const hired = await discoverFromList({ names: ["Example Name"], fetchFn: workable });
-  assert.deepEqual(hired.hits, [
-    { name: "Example", source: "workable", ident: "example", openRoles: 1 },
-  ]);
-
+test("HiBob is accepted only for the company it names", async () => {
   const hibob = (async (input: string) => {
     const url = String(input);
     if (url.includes("example.careers.hibob.com/api/job-ad")) {

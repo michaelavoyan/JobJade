@@ -203,6 +203,7 @@ test("the Israeli build runs the bounded registry sweep into the catalog", async
       market: { code: "IL", file: "market.il.yaml" },
       privateKey: pem,
       statePath,
+      seedBoards: [],
       fetchIndex: async () => null,
       runScan: async (db: Db) => {
         upsertBoards(db, [{ ats: "greenhouse", ident: "hitech", name: "HiTech", segments: ["tech"] }]);
@@ -251,6 +252,7 @@ test("an ica-only build skips the market scan and records cycle completion", asy
       market: { code: "IL", file: "market.il.yaml" },
       privateKey: pem,
       statePath,
+      seedBoards: [],
       fetchIndex: async () => null,
       icaOnly: true,
       runScan: async () => {
@@ -340,4 +342,52 @@ test("a US backfill-only build skips scan and USAspending and records registry c
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("curated Comeet and Workday seeds enter the signed index with their public locators", async () => {
+  let evidenceBoards: string[] = [];
+  const result = await buildMarketIndex({
+    market: { code: "IL", file: "market.il.yaml" },
+    privateKey: pem,
+    fetchIndex: async () => null,
+    seedBoards: [
+      { ats: "comeet", ident: "38.00A", name: "AT&T Israel", token: "PUBLIC-TOKEN" },
+      { ats: "workday", ident: "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite", name: "NVIDIA" },
+    ],
+    runScan: async () => ({ added: 0, matchedRoles: 0, seconds: 0.1 }),
+    sweep: async () => ({
+      total: 0,
+      offset: 0,
+      names: 0,
+      probed: 0,
+      hits: [],
+      errors: [],
+      nextCursor: 0,
+      cycleComplete: false,
+    }),
+    evidence: async (boards) => {
+      evidenceBoards = boards.map((board) => `${board.ats}:${board.ident}`);
+      return boards.map((board) => ({
+        key: `${board.ats}:${board.ident}`,
+        name: board.name,
+        titles: [],
+      }));
+    },
+    classify: async () => new Map(),
+    now: () => new Date("2026-12-25T12:00:00.000Z"),
+  });
+
+  assert.deepEqual(evidenceBoards, [
+    "comeet:38.00A",
+    "workday:nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+  ]);
+  const comeet = result.index.boards.find((board) => board.ats === "comeet");
+  const workday = result.index.boards.find((board) => board.ats === "workday");
+  assert.equal(comeet?.token, "PUBLIC-TOKEN");
+  assert.equal(workday?.ident, "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite");
+  assert.equal(workday?.token, undefined);
+  const verified = await verifyIndex(result.payload, result.signature, result.publicKey, {
+    market: "IL",
+  });
+  assert.equal(verified.boards.find((board) => board.ats === "comeet")?.token, "PUBLIC-TOKEN");
 });

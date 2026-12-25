@@ -20,7 +20,7 @@ const CATEGORIES = [
 
 export interface BoardHit {
   name: string;
-  source: "greenhouse" | "lever" | "ashby" | "smartrecruiters" | "workable" | "hibob";
+  source: "greenhouse" | "lever" | "ashby" | "smartrecruiters" | "hibob";
   ident: string;
   openRoles: number;
 }
@@ -189,17 +189,6 @@ async function probe(
       const actual = sr.content?.[0]?.company?.name ?? "";
       if (count > 0 && actual && sameCompany(name, actual)) {
         return { name: actual, source: "smartrecruiters", ident: slug, openRoles: count };
-      }
-    }
-
-    const wk = (await boardJson(
-      fetchFn,
-      `https://apply.workable.com/api/v1/widget/accounts/${slug}?details=true`,
-    )) as { name?: string; jobs?: unknown[] } | null;
-    if (wk) {
-      const count = wk.jobs?.length ?? 0;
-      if (count > 0 && wk.name && sameCompany(name, wk.name)) {
-        return { name: wk.name, source: "workable", ident: slug, openRoles: count };
       }
     }
 

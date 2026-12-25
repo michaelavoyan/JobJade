@@ -31,6 +31,19 @@ export async function detect(url: string, name?: string): Promise<Detection> {
   if (host === "jobs.ashbyhq.com") {
     return { company: { name: name ?? seg[0], source: "ashby", slug: seg[0] } };
   }
+  if (host.endsWith(".myworkdayjobs.com")) {
+    const workdayHost = host.match(/^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com$/)?.[0];
+    if (!workdayHost) throw new Error("not a Workday career-site host");
+    const site = /^[a-z]{2}-[A-Z]{2}$/.test(seg[0] ?? "") ? seg[1] : seg[0];
+    if (!site) throw new Error("could not find a Workday career site in that URL");
+    return {
+      company: {
+        name: name ?? workdayHost.split(".")[0],
+        source: "workday",
+        slug: `${workdayHost}/${site}`,
+      },
+    };
+  }
   if (host.endsWith("comeet.com")) {
     // UIDs look like 72.006 or 5A.00A, so letters and digits both appear.
     const uid = (u.pathname.match(/\/([A-Z0-9]{1,4}\.[A-Z0-9]{3})\b/i) ?? [])[1];

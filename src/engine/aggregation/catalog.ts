@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS boards (
   country      TEXT NOT NULL,
   company_id   TEXT NOT NULL,
   name         TEXT NOT NULL,
+  token        TEXT,
   open_roles   INTEGER,
   first_seen   TEXT NOT NULL,
   last_seen    TEXT NOT NULL,
@@ -108,6 +109,7 @@ export interface CatalogBoardInput {
   ats: string;
   ident: string;
   name: string;
+  token?: string;
   openRoles?: number;
   companyId?: string;
   segments?: string[];
@@ -151,11 +153,20 @@ export function companyIdFor(country: string, name: string): string {
   return `${country.trim().toLowerCase()}:${normalizeName(name).slice(0, 80)}`;
 }
 
+/** Existing catalogs predate the public tenant token column. */
+function migrateCatalog(db: CatalogDb): void {
+  const columns = db.prepare("PRAGMA table_info(boards)").all() as Row[];
+  if (!columns.some((column) => String(column.name) === "token")) {
+    db.exec("ALTER TABLE boards ADD COLUMN token TEXT");
+  }
+}
+
 export function openCatalog(path = ":memory:"): CatalogDb {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
+  migrateCatalog(db);
   const insertSegment = db.prepare(
     "INSERT INTO segments (id, label, context) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET label = excluded.label, context = excluded.context",
   );
@@ -196,12 +207,13 @@ function writeBoard(
 ): void {
   db.prepare(
     `INSERT INTO boards
-       (ats, ident, country, company_id, name, open_roles, first_seen, last_seen, last_checked, active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+       (ats, ident, country, company_id, name, token, open_roles, first_seen, last_seen, last_checked, active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
      ON CONFLICT(ats, ident) DO UPDATE SET
        country = excluded.country,
        company_id = excluded.company_id,
        name = excluded.name,
+       token = COALESCE(excluded.token, boards.token),
        open_roles = COALESCE(excluded.open_roles, boards.open_roles),
        last_seen = excluded.last_seen,
        last_checked = excluded.last_checked,
@@ -212,6 +224,7 @@ function writeBoard(
     country.toUpperCase(),
     companyId,
     board.name,
+    board.token ?? null,
     board.openRoles ?? null,
     at,
     at,
@@ -277,6 +290,7 @@ export function mergeIndexIntoCatalog(
       name: board.name,
       ...(board.roles ? { openRoles: board.roles } : {}),
       ...(board.companyId ? { companyId: board.companyId } : {}),
+      ...(board.token ? { token: board.token } : {}),
       ...(board.segments?.length ? { segments: board.segments } : {}),
     })),
     at,
@@ -371,7 +385,7 @@ function segmentMap(db: CatalogDb): Map<string, string[]> {
 export function catalogBoards(db: CatalogDb, country: string): CatalogBoard[] {
   const rows = db
     .prepare(
-      `SELECT ats, ident, name, open_roles, company_id
+      `SELECT ats, ident, name, token, open_roles, company_id
        FROM boards
        WHERE country = ? AND active = 1
        ORDER BY ats, ident`,
@@ -386,6 +400,7 @@ export function catalogBoards(db: CatalogDb, country: string): CatalogBoard[] {
       ident: String(row.ident),
       name: String(row.name),
       companyId,
+      ...(row.token ? { token: String(row.token) } : {}),
       segments: labeled.get(companyId) ?? [],
       ...(Number.isFinite(roles) && roles > 0 ? { roles: Math.round(roles) } : {}),
     };
