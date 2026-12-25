@@ -72,8 +72,10 @@ Signed index built `2026-12-23T05:55:18.937Z` (52.4h old at audit time):
 - **Coverage note:** the signed index has boards only on the five ATS platforms
   above. Comeet, Workday and Workable have no boards in the shared index; a
   public-API seed or another verified source is needed to add them. Jooble for
-  IL remains disabled: a `jooble.org` key covers the US only, and an IL key
-  from `il.jooble.org` plus per-market domain support is required.
+  IL remains disabled: a `jooble.org` key covers the US only, and a key issued
+  for `il.jooble.org` is required. The endpoint path stays
+  `https://jooble.org/api/{key}`; local CLI can use an IL key as `JOOBLE_KEY`,
+  while the hosted Worker needs a separate per-market secret selection.
 
 This baseline is also why the monitor's index-age default was aligned to the
 weekly build cadence (8 days / 192h), allowing one missed weekly build instead
