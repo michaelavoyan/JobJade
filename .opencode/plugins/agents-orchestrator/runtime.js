@@ -3,10 +3,11 @@ import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 
 // Generic multi-agent run orchestration: persisted state, child-session
-// start/continue, and round limits. Mission workflows define their own input
-// contracts and prompts; specialists stay narrow agents.
+// start/continue, and round tracking. There is no fixed round cap: a loop
+// continues until the reviewer reports nothing left to fix (APPROVE) or the
+// user intervenes. Mission workflows define their own input contracts and
+// prompts; specialists stay narrow agents.
 
-export const DEFAULT_MAX_ROUNDS = 2;
 const DEFAULT_NAMESPACE = "orchestrator";
 /** Only the primary build agent may invoke orchestrator plugin tools. */
 const execFileAsync = promisify(execFile);
@@ -55,7 +56,6 @@ export function makeRunState(input) {
     parentSessionID: input.parentSessionID,
     sessionID: null,
     rounds: 0,
-    maxRounds: input.maxRounds ?? DEFAULT_MAX_ROUNDS,
     status: input.status ?? "pending",
     createdAt: now,
     updatedAt: now,
@@ -112,10 +112,6 @@ function assertRunState(state) {
   if (typeof state.workflow !== "string" || typeof state.key !== "string" || typeof state.agent !== "string") {
     throw new Error("orchestrator: run state is missing workflow, key or agent");
   }
-  const maxRounds = Number(state.maxRounds ?? DEFAULT_MAX_ROUNDS);
-  if (!Number.isInteger(maxRounds) || maxRounds < 1 || maxRounds > DEFAULT_MAX_ROUNDS) {
-    throw new Error(`orchestrator: invalid maxRounds for ${state.workflow}:${state.key}`);
-  }
   if (typeof state.task !== "string" || !state.task.trim()) {
     throw new Error(`orchestrator: run ${state.workflow}:${state.key} has no task`);
   }
@@ -169,7 +165,6 @@ export async function startOrContinueRun(
     title,
     buildInitialPrompt,
     buildFollowUpPrompt,
-    maxRounds = DEFAULT_MAX_ROUNDS,
     context,
   },
 ) {
@@ -179,8 +174,7 @@ export async function startOrContinueRun(
     state &&
     (state.workflow !== workflow ||
       state.key !== key ||
-      state.agent !== agent ||
-      Number(state.maxRounds ?? maxRounds) > DEFAULT_MAX_ROUNDS)
+      state.agent !== agent)
   ) {
     throw new Error(`orchestrator: stored run state does not match ${workflow}:${key}`);
   }
@@ -193,7 +187,6 @@ export async function startOrContinueRun(
       key,
       agent,
       parentSessionID,
-      maxRounds,
       status: "pending",
       metadata: { ...metadata, task: initialTask },
     });
@@ -226,13 +219,7 @@ export async function continueRun(ctx, { store, state, prompt }) {
   if (!state.sessionID) {
     throw new Error(`orchestrator: run ${state.workflow}:${state.key} has no reviewer session`);
   }
-  const maxRounds = Number(state.maxRounds ?? DEFAULT_MAX_ROUNDS);
   const nextRound = Number(state.rounds ?? 0) + 1;
-  if (nextRound > maxRounds) {
-    throw new Error(
-      `orchestrator: maximum ${maxRounds} review rounds reached for ${state.key}; escalate to the user`,
-    );
-  }
   await ctx.session.prompt({ sessionID: state.sessionID, text: prompt });
   const next = {
     ...state,

@@ -3,7 +3,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
-  DEFAULT_MAX_ROUNDS,
   continueRun,
   createRunStore,
   makeRunState,
@@ -84,7 +83,6 @@ function prState(input) {
     key: input.url,
     agent: REVIEW_AGENT,
     parentSessionID: input.parentSessionID,
-    maxRounds: DEFAULT_MAX_ROUNDS,
     status: input.status ?? "pending",
     metadata: {
       url: input.url,
@@ -216,7 +214,7 @@ export async function registerPrReviewWorkflow(ctx) {
     editor.add({
       name: "request_pr_review",
       description:
-        "Start or continue the local code-reviewer for a PR URL. Use when open_pr failed, the PR was created outside OpenCode, or after fixing requested changes. Requires task for a PR without stored state; capped at two review rounds.",
+        "Start or continue the local code-reviewer for a PR URL. Use when open_pr failed, the PR was created outside OpenCode, or after fixing requested changes. Requires task for a PR without stored state; repeats until the reviewer reports no blocking issues (APPROVE) or the user intervenes.",
       input: {
         type: "object",
         properties: {

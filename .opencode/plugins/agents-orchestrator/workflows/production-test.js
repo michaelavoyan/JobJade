@@ -45,7 +45,7 @@ export async function registerProductionTestWorkflow(ctx) {
     editor.add({
       name: "production_test",
       description:
-        "Start or continue a fresh read-only production smoke test of jobjade.com using health-check and production-smoke scripts. Never mutates production or spends provider quota; message sends a follow-up round (max two).",
+        "Start or continue a fresh read-only production smoke test of jobjade.com using health-check and production-smoke scripts. Never mutates production or spends provider quota; message sends a follow-up round; repeat until APPROVE/no blocking issues.",
       input: {
         type: "object",
         properties: {

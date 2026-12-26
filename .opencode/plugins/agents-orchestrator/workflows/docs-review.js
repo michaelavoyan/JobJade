@@ -50,7 +50,7 @@ export async function registerDocsReviewWorkflow(ctx) {
     editor.add({
       name: "docs_review",
       description:
-        "Start or continue an independent local documentation accuracy/consistency review. Pass target/task for scope; message sends a follow-up round (max two).",
+        "Start or continue an independent local documentation accuracy/consistency review. Pass target/task for scope; message sends a follow-up round; repeat until APPROVE/no blocking issues.",
       input: {
         type: "object",
         properties: {

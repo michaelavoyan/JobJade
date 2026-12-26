@@ -70,7 +70,7 @@ export async function registerReleaseAuditWorkflow(ctx) {
     editor.add({
       name: "release_audit",
       description:
-        "Start or continue an independent local release-readiness audit for a version (checks versions, release notes, workflow requirements and scope). Pass version; message sends a follow-up round (max two).",
+        "Start or continue an independent local release-readiness audit for a version (checks versions, release notes, workflow requirements and scope). Pass version; message sends a follow-up round; repeat until APPROVE/no blocking issues.",
       input: {
         type: "object",
         properties: {

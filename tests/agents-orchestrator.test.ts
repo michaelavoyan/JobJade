@@ -159,7 +159,7 @@ test("open_pr creates a PR, persists state and starts a reviewer", async () => {
   }
 });
 
-test("request_pr_review starts one reviewer and caps follow-up rounds at two", async () => {
+test("request_pr_review continues follow-up rounds on the same reviewer until approval", async () => {
   const featureRepo = makeFeatureRepo();
   const { ctx, tools, prompts, sessions } = mockContext(featureRepo);
   try {
@@ -209,13 +209,18 @@ async function runRequestReviewTest(
   assert.equal(prompts[1].sessionID, "review-session-1");
   assert.match(prompts[1].text, /Review round 2/);
 
-  await assert.rejects(
-    review.execute(
-      { url, message: "Third attempt" },
-      { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
-    ),
-    /maximum 2 review rounds/,
+  const third = JSON.parse(
+    (
+      await review.execute(
+        { url, message: "Second confirmed fix." },
+        { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
+      )
+    ).content,
   );
+  assert.equal(third.round, 3);
+  assert.equal(third.reviewSessionID, "review-session-1");
+  assert.equal(prompts[2].sessionID, "review-session-1");
+  assert.match(prompts[2].text, /Review round 3/);
 }
 
 test("specialist workflows start their named agent and continue persisted state", async () => {

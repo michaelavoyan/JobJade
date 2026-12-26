@@ -50,7 +50,7 @@ export async function registerSecurityReviewWorkflow(ctx) {
     editor.add({
       name: "security_review",
       description:
-        "Start or continue an independent local security review for a branch, diff, feature or scope. Pass task for the first run; target keys the persisted review; message sends a follow-up round (max two).",
+        "Start or continue an independent local security review for a branch, diff, feature or scope. Pass task for the first run; target keys the persisted review; message sends a follow-up round; repeat until APPROVE/no blocking issues.",
       input: {
         type: "object",
         properties: {

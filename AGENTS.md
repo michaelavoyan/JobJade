@@ -137,14 +137,15 @@ Before asking the user for merge approval on an implementation PR:
    branch code; implementers run tests and report results.
 4. On `REQUEST_CHANGES` or `NEEDS_INFO`, fix the blocking items and push to the
    PR branch, then call `request_pr_review({ url, message })` to send the next
-   round to the same reviewer session (maximum two rounds). Unresolved
-   disagreement escalates to the user.
+   round to the same reviewer session. Repeat until the reviewer returns
+   `APPROVE` with nothing left to fix; there is no fixed round cap. Escalate
+   only on unresolved disagreement or a user decision.
 5. Code reviewer approval is a quality gate, not merge authorization. Present
    the final summary to the user and wait for explicit approval before merging.
 
 ### Specialist missions
 
-The same runtime and two-round read-only workflow serve additional specialists:
+The same runtime and iterative read-only workflow serve additional specialists:
 
 - `security_review({ target?, task?, message? })` — starts or continues the
   `security-reviewer` agent (`.opencode/agents/security-reviewer.md`). `target`
@@ -167,14 +168,15 @@ The same runtime and two-round read-only workflow serve additional specialists:
 
 Each workflow persists state under
 `orchestrator:<repo-hash>:<workflow>:<key>`, reuses the same session for
-follow-up messages on the same branch/scope and caps at two rounds. A new
-commit on the same branch keeps the same default branch key, so default
-follow-ups continue the same session; after the cap, pass an explicit new scope
-or version (or switch branch) for a fresh run. Specialist agents never edit
-files, commit, push, tag or merge, and only the primary `build` session may
-call orchestrator tools. `open_pr` is the orchestrator tool that creates the PR
-with `gh` (base `main` only); the implementer still pushes the branch before
-calling it. Specialist approval never replaces user approval.
+follow-up messages on the same branch/scope, and keeps looping until the
+reviewer returns `APPROVE` with no remaining fixes (there is no fixed round
+cap). A new commit on the same branch keeps the same default branch key, so
+default follow-ups continue the same session. Pass an explicit new scope,
+version or branch when starting a genuinely fresh run. Specialist agents never
+edit files, commit, push, tag or merge, and only the primary `build` session
+may call orchestrator tools. `open_pr` is the orchestrator tool that creates
+the PR with `gh` (base `main` only); the implementer still pushes the branch
+before calling it. Specialist approval never replaces user approval.
 
 ## Branching and delivery (trunk-based)
 
