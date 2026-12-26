@@ -114,12 +114,17 @@ accurate without them.
 
 The independent code reviewer is defined in `.opencode/agents/code-reviewer.md`
 (`code-reviewer` subagent); `/review-pr` launches it from the UI.
+`.opencode/plugins/pr-review-auto/index.js` watches successful `gh pr create`
+shell calls and automatically starts a fresh `code-reviewer` child session for
+the returned PR URL.
 
 Before asking the user for merge approval on an implementation PR:
 
 1. Launch a fresh `code-reviewer` subagent with the original requirement/task,
-   PR/branch and acceptance criteria. Never pass the implementation
-   conversation, rationale or draft defense.
+   PR/branch and acceptance criteria. This happens automatically after
+   `gh pr create` in the OpenCode shell; if the PR was created elsewhere or the
+   automatic spawn did not run, launch it manually. Never pass the
+   implementation conversation, rationale or draft defense.
 2. The code reviewer works locally and read-only: no `gh`, GitHub comments,
    edits, commits, pushes or merges. It inspects the diff, code, tests and
    docs, runs the allowed checks, and returns `APPROVE`, `REQUEST_CHANGES` or
