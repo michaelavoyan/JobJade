@@ -69,7 +69,7 @@
 
   <rect x="880" y="228" width="290" height="72" rx="14" class="box"/>
   <text x="1025" y="257" class="label">Merge &amp; ship</text>
-  <text x="1025" y="276" class="sub">release tag → deploy → live health</text>
+  <text x="1025" y="276" class="sub">merge to main · tag → deploy → health</text>
 
   <!-- Edges top lane -->
   <path d="M233 133 H262" class="edge" marker-end="url(#arrow)"/>
@@ -96,19 +96,19 @@
   <text x="154" y="402" class="label">security-reviewer</text>
   <text x="154" y="421" class="sub">security_review({target, task, message})</text>
   <text x="154" y="438" class="sub">trust boundaries · secrets · CI</text>
-  <text x="154" y="455" class="tiny">verdict: APPROVE / CHANGES / NEEDS_INFO</text>
+  <text x="154" y="455" class="tiny" style="font-size:9px">verdict: APPROVE/REQUEST_CHANGES/NEEDS_INFO</text>
 
   <rect x="300" y="374" width="252" height="100" rx="14" class="box pulse-slow" style="animation-delay:.5s"/>
   <text x="426" y="402" class="label">docs-reviewer</text>
   <text x="426" y="421" class="sub">docs_review({target, task, message})</text>
   <text x="426" y="438" class="sub">docs ↔ code consistency</text>
-  <text x="426" y="455" class="tiny">verdict: APPROVE / CHANGES / NEEDS_INFO</text>
+  <text x="426" y="455" class="tiny" style="font-size:9px">verdict: APPROVE/REQUEST_CHANGES/NEEDS_INFO</text>
 
   <rect x="572" y="374" width="252" height="100" rx="14" class="box pulse-slow" style="animation-delay:1s"/>
   <text x="698" y="402" class="label">release-auditor</text>
   <text x="698" y="421" class="sub">release_audit({version, task, message})</text>
   <text x="698" y="438" class="sub">versions · notes · scope · tags</text>
-  <text x="698" y="455" class="tiny">verdict: APPROVE / CHANGES / NEEDS_INFO</text>
+  <text x="698" y="455" class="tiny" style="font-size:9px">verdict: APPROVE/REQUEST_CHANGES/NEEDS_INFO</text>
 
   <rect x="844" y="374" width="328" height="100" rx="14" class="box pulse-slow" style="animation-delay:1.5s"/>
   <text x="1008" y="402" class="label">production-tester</text>
