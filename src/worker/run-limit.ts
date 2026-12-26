@@ -72,7 +72,13 @@ export class RunLimit {
                 : `Daily free ${kind} limit reached for this address. ` +
                   "Add your own key in Settings to continue without it.",
         },
-        { status: 429, headers: { "retry-after": String(secondsUntilTomorrow()) } },
+        {
+          status: 429,
+          headers: {
+            "retry-after": String(secondsUntilTomorrow()),
+            "cache-control": "no-store",
+          },
+        },
       );
     }
 

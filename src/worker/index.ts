@@ -126,12 +126,15 @@ function ipBits(value: string): { family: 4 | 6; bits: bigint } | null {
  * household prefix, so the owner lists the /64 rather than today's host.
  */
 export function ipAllowed(ip: string, entry: string): boolean {
-  const [base, prefix] = entry.split("/");
+  const parts = entry.split("/");
+  if (parts.length > 2) return false;
+  const [base, prefix] = parts;
   const caller = ipBits(ip);
   const range = ipBits(base);
   if (!caller || !range || caller.family !== range.family) return false;
 
   const width = caller.family === 4 ? 32 : 128;
+  if (prefix !== undefined && !/^\d+$/.test(prefix)) return false;
   const size = prefix === undefined ? width : Number(prefix);
   if (!Number.isInteger(size) || size < 0 || size > width) return false;
 
@@ -271,22 +274,28 @@ async function dailyLimit(
   if (!ownerKey) return null;
   const route =
     kind === "llm" ? "/api/llm" : kind === "adzuna" ? "/api/adzuna" : "/api/jooble";
-  if (!env.RUN_LIMIT) {
-    logEvent("worker_misconfigured", { route, status: 503, reason: "RUN_LIMIT" });
-    return json({ error: "owner rate limiter is not configured" }, 503);
-  }
   const raw =
     kind === "llm"
       ? env.OWNER_LLM_DAILY
       : kind === "adzuna"
         ? env.OWNER_ADZUNA_DAILY
         : env.OWNER_JOOBLE_DAILY;
-  const limit = raw === undefined ? DAILY_DEFAULTS[kind] : Number(raw);
-  if (!Number.isFinite(limit) || limit < 0) {
-    logEvent("worker_misconfigured", { route, status: 503, reason: "OWNER_DAILY_LIMIT" });
-    return json({ error: "owner rate limit is not configured" }, 503);
+  let limit: number;
+  if (raw === undefined) {
+    limit = DAILY_DEFAULTS[kind];
+  } else {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      logEvent("worker_misconfigured", { route, status: 503, reason: "OWNER_DAILY_LIMIT" });
+      return json({ error: "owner rate limit is not configured" }, 503);
+    }
+    limit = Number(trimmed);
   }
   if (limit === 0) return null;
+  if (!env.RUN_LIMIT) {
+    logEvent("worker_misconfigured", { route, status: 503, reason: "RUN_LIMIT" });
+    return json({ error: "owner rate limiter is not configured" }, 503);
+  }
 
   const ip = limiterAddress(request.headers.get("cf-connecting-ip") ?? "");
   const stub = env.RUN_LIMIT.get(env.RUN_LIMIT.idFromName(ip));
@@ -302,21 +311,26 @@ async function dailyLimit(
       operation: kind,
       status: res.status,
     });
+    const headers = new Headers(res.headers);
+    headers.set("cache-control", "no-store");
+    return new Response(res.body, { status: res.status, headers });
   }
-  return res.ok ? null : res;
+  return null;
 }
 
 /** Forward the status a retry can act on; other upstream failures stay 502. */
-function upstreamFailure(label: string, res: Response, body: string): Response {
+function upstreamFailure(label: string, res: Response): Response {
   const status = res.status === 429 || (res.status >= 500 && res.status < 600) ? res.status : 502;
   logEvent("upstream_error", { operation: label, status, upstreamStatus: res.status });
-  const headers = new Headers({ "content-type": "application/json" });
+  const headers = new Headers({
+    "content-type": "application/json",
+    "cache-control": "no-store",
+  });
   const retryAfter = res.headers.get("retry-after");
   if (retryAfter) headers.set("retry-after", retryAfter);
-  void body;
   return new Response(JSON.stringify({ error: `${label} HTTP ${res.status}` }), {
     status,
-    headers: { ...Object.fromEntries(headers), "cache-control": "no-store" },
+    headers,
   });
 }
 
@@ -357,7 +371,7 @@ async function llm(request: Request, env: Env): Promise<Response> {
   if (user.length > MAX_LLM_USER_CHARS) return json({ error: "user prompt too large" }, 413);
   const maxTokens = Math.min(
     MAX_LLM_TOKENS,
-    Math.max(1, Number.isFinite(Number(body.maxTokens)) ? Number(body.maxTokens) : 4096),
+    Math.max(1, Math.round(Number.isFinite(Number(body.maxTokens)) ? Number(body.maxTokens) : 4096)),
   );
   if (!user) return json({ error: "user is required" }, 400);
 
@@ -380,7 +394,7 @@ async function llm(request: Request, env: Env): Promise<Response> {
         signal: AbortSignal.timeout(120_000),
       });
       if (!res.ok) {
-        return upstreamFailure("anthropic", res, await res.text());
+        return upstreamFailure("anthropic", res);
       }
       const data = (await res.json()) as {
         content?: { type: string; text?: string }[];
@@ -431,7 +445,7 @@ async function llm(request: Request, env: Env): Promise<Response> {
       signal: AbortSignal.timeout(120_000),
     });
     if (!res.ok) {
-      return upstreamFailure(provider, res, await res.text());
+      return upstreamFailure(provider, res);
     }
     const data = (await res.json()) as {
       model?: string;
@@ -499,6 +513,10 @@ const ATS_HOSTS = new Set([
   "api.smartrecruiters.com",
 ]);
 
+function safePathSegment(segment: string): boolean {
+  return /^[A-Za-z0-9._-]+$/.test(segment) && segment !== "." && segment !== "..";
+}
+
 function atsAllowed(url: URL, method: string): boolean {
   if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
   const host = url.hostname;
@@ -506,24 +524,35 @@ function atsAllowed(url: URL, method: string): boolean {
     return method === "GET" && url.pathname === "/api/v1/jobs";
   }
   if (host === "apply.workable.com") {
-    return method === "GET" && /^\/api\/v1\/widget\/accounts\/[^/]+$/.test(url.pathname);
+    const match = /^\/api\/v1\/widget\/accounts\/([^/]+)$/.exec(url.pathname);
+    return method === "GET" && Boolean(match && safePathSegment(match[1]));
   }
   if (host === "api.smartrecruiters.com") {
+    const match = /^\/v1\/companies\/([^/]+)\/postings(?:\/([^/]+))?$/.exec(url.pathname);
     return (
       method === "GET" &&
-      /^\/v1\/companies\/[^/]+\/postings(?:\/[^/]+)?$/.test(url.pathname)
+      Boolean(
+        match &&
+          safePathSegment(match[1]) &&
+          (match[2] === undefined || safePathSegment(match[2])),
+      )
     );
   }
   if (/^[a-z0-9-]+\.careers\.hibob\.com$/.test(host)) {
     return method === "GET" && url.pathname === "/api/job-ad";
   }
   if (/^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com$/.test(host)) {
+    const parts = url.pathname.split("/");
+    if (parts[1] !== "wday" || parts[2] !== "cxs") return false;
+    if (!safePathSegment(parts[3] ?? "") || !safePathSegment(parts[4] ?? "")) return false;
     if (method === "POST") {
-      return /^\/wday\/cxs\/[^/]+\/[^/]+\/jobs$/.test(url.pathname);
+      return parts.length === 6 && parts[5] === "jobs";
     }
     return (
       method === "GET" &&
-      /^\/wday\/cxs\/[^/]+\/[^/]+\/(?:job\/[^/]+.*|jobs)$/.test(url.pathname)
+      parts[5] === "job" &&
+      parts.length >= 7 &&
+      parts.slice(6).every(safePathSegment)
     );
   }
   return false;
@@ -640,12 +669,7 @@ async function adzunaProxy(request: Request, env: Env, url: URL): Promise<Respon
       signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) {
-      const body = (await res.text())
-        .split(appKey)
-        .join("***")
-        .split(appId)
-        .join("***");
-      return upstreamFailure("adzuna", res, body);
+      return upstreamFailure("adzuna", res);
     }
     return new Response(await res.text(), {
       status: 200,
@@ -718,8 +742,7 @@ async function joobleProxy(request: Request, env: Env): Promise<Response> {
       signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) {
-      const upstream = (await res.text()).split(key).join("***");
-      return upstreamFailure("jooble", res, upstream);
+      return upstreamFailure("jooble", res);
     }
     return new Response(await res.text(), {
       status: 200,
@@ -741,7 +764,6 @@ async function joobleProxy(request: Request, env: Env): Promise<Response> {
   }
 }
 
-const ANALYTICS_MAX_BODY = 512;
 const ANALYTICS_LIMIT_PER_MINUTE = 60;
 const analyticsBuckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -772,10 +794,11 @@ async function analyticsEvent(request: Request, env: Env, url: URL): Promise<Res
   if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
   const origin = request.headers.get("origin");
   if (!origin || origin !== url.origin) return json({ error: "forbidden" }, 403);
-  const type = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-  if (type !== "application/json") return json({ error: "body must be JSON" }, 415);
-  const ip = request.headers.get("cf-connecting-ip")?.trim() ?? "";
-  if (!analyticsAllowed(ip)) return json({ error: "too many events" }, 429);
+  if (!isJsonContentType(request)) return json({ error: "body must be JSON" }, 415);
+  const rawIp = request.headers.get("cf-connecting-ip")?.trim() ?? "";
+  if (!rawIp || !analyticsAllowed(limiterAddress(rawIp))) {
+    return json({ error: "too many events" }, 429);
+  }
   const rawBody = await readLimitedText(request, MAX_ANALYTICS_BODY_BYTES);
   if (rawBody instanceof Response) return rawBody;
   let value: unknown;

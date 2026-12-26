@@ -124,6 +124,7 @@ test("an exhausted daily limit stops before the provider", async () => {
     );
     assert.equal(response.status, 429);
     assert.equal(response.headers.get("retry-after"), "60");
+    assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(called, false);
   } finally {
     globalThis.fetch = realFetch;
@@ -470,6 +471,58 @@ test("non-GET app/debug requests are rejected and API errors omit upstream bodie
     assert.equal(body.error.includes("secret upstream detail"), false);
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+test("daily limit rejects malformed values and honors explicit zero", async () => {
+  for (const value of ["", "   ", "abc", "-1", "1.5"]) {
+    const response = await worker.fetch(
+      llmRequest({ user: "u" }),
+      env({
+        OWNER_LLM_PROVIDER: "deepseek",
+        OWNER_LLM_MODEL: "owner-model",
+        OWNER_LLM_KEY: "secret-key",
+        OWNER_LLM_DAILY: value,
+      }),
+    );
+    assert.equal(response.status, 503, value);
+    assert.match((await response.json() as { error: string }).error, /rate limit/, value);
+  }
+
+  stubFetch(() => new Response(JSON.stringify({ text: "ok" }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  }));
+  try {
+    const response = await worker.fetch(
+      llmRequest({ user: "u" }),
+      env({
+        OWNER_LLM_PROVIDER: "deepseek",
+        OWNER_LLM_MODEL: "owner-model",
+        OWNER_LLM_KEY: "secret-key",
+        OWNER_LLM_DAILY: "0",
+        RUN_LIMIT: undefined,
+      }),
+    );
+    assert.equal(response.status, 200, "explicit 0 is an opt-out");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("ATS allowlist rejects encoded traversal and unrecognized paths", async () => {
+  for (const bad of [
+    "https://api.smartrecruiters.com/v1/companies/..%2fadmin/postings",
+    "https://api.smartrecruiters.com/v1/companies/example/postings/%2e%2e",
+    "https://example.wd5.myworkdayjobs.com/wday/cxs/..%2fexample/site/jobs",
+    "https://example.wd5.myworkdayjobs.com/wday/cxs/example/ExampleCareers/%2e%2e/job/x",
+    "https://apply.workable.com/api/v1/widget/accounts/..%2fadmin",
+  ]) {
+    const response = await worker.fetch(
+      new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(bad)}`),
+      env(),
+    );
+    assert.equal(response.status, 400, bad);
   }
 });
 
@@ -995,7 +1048,15 @@ test("an entry without a prefix is one exact address", () => {
 });
 
 test("a malformed entry admits nobody", () => {
-  for (const entry of ["nonsense", "999.1.1.1", "2a0d::/129", "2a0d::1/abc"]) {
+  for (const entry of [
+    "nonsense",
+    "999.1.1.1",
+    "2a0d::/129",
+    "2a0d::1/abc",
+    "203.0.113.7/",
+    "203.0.113.0/24/x",
+    "2a0d::/64/x",
+  ]) {
     assert.equal(ipAllowed("2a0d:6fc0:315:e800:1962:3729:b8d8:f1b4", entry), false, entry);
   }
 });

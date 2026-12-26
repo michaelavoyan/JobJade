@@ -54,8 +54,9 @@ gh secret set CLOUDFLARE_ACCOUNT_ID
 
 Or GitHub → Settings → Secrets and variables → Actions.
 
-They are read only by `.github/workflows/deploy.yml`, which runs on a `v*` tag
-and on manual dispatch — never on `pull_request`.
+They are read by `.github/workflows/deploy.yml`, `.github/workflows/index.yml`,
+`.github/workflows/ica-backfill.yml` and `.github/workflows/us-backfill.yml`
+(tag/manual work only — never on `pull_request`).
 
 ## Owner-key mode
 
@@ -78,7 +79,8 @@ The Adzuna secrets `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` and the Jooble secret
 `JOOBLE_KEY` are also synced to Worker secrets in either settings mode for the
 `/api/adzuna` and `/api/jooble` proxies; a missing key prints a warning and that
 feed skips. The current `JOOBLE_KEY` is US-only; IL needs a key issued for
-`il.jooble.org` plus per-market secret selection (see [`PROXY.md`](./PROXY.md)).
+`il.jooble.org` plus per-market secret selection (see decision 134 in
+[`DECISIONS.md`](./DECISIONS.md)).
 
 `ANALYTICS_ON` (optional, default off) and `ANALYTICS_TOKEN` (optional public
 Cloudflare Web Analytics token) are repository **variables** read by the deploy
@@ -147,12 +149,14 @@ Worker returns the real 404 page and `/app/*` legacy redirects itself;
 Actions → **deploy** → Run workflow, or:
 
 ```bash
-npm run build:web
+IS_SETTINGS_ON=false npm run build:web
 npx wrangler@4.170.0 deploy
 ```
 
 A local deploy needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the
-environment.
+environment. Manual dispatch runs the workflow's tests/build and secret sync;
+a bare local `wrangler deploy` skips the workflow-only secret syncs (`OWNER_*`,
+Adzuna/Jooble, `APP_VERSION`, Sentry DSNs).
 
 ## Rollback
 

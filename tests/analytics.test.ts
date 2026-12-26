@@ -178,6 +178,27 @@ test("analytics requires same-origin and a caller address", async () => {
   assert.deepEqual(points, []);
 });
 
+test("analytics burst limit normalizes IPv6 callers by /64", async () => {
+  const { env, points } = envWithAnalytics();
+  const prefix = "2001:db8:1234:5678";
+  for (let i = 0; i < 60; i++) {
+    const response = await worker.fetch(
+      post(
+        { event: "app_open" },
+        { "cf-connecting-ip": `${prefix}::${i.toString(16)}` },
+      ),
+      env,
+    );
+    assert.equal(response.status, 204, `request ${i}`);
+  }
+  const throttled = await worker.fetch(
+    post({ event: "app_open" }, { "cf-connecting-ip": `${prefix}::ffff` }),
+    env,
+  );
+  assert.equal(throttled.status, 429);
+  assert.equal(points.length, 60);
+});
+
 test("an invalid field never reaches the analytics binding", async () => {
   const { env, points } = envWithAnalytics();
   const response = await worker.fetch(post({ event: "app_open", locale: "de" }), env);

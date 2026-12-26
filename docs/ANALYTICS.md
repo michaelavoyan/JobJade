@@ -22,11 +22,11 @@ sanitized error reporting to Sentry is described below.
   match-filter text, interests, locations, notes, application decisions or API
   keys. The endpoint rejects unknown fields with HTTP 400; nothing is
   "sanitized" into storage.
-- The Worker endpoint checks the same origin when an `Origin` header is present,
-  requires JSON, caps the body at 512 bytes, applies a transient in-memory
-  60-events/minute burst limit per connecting address (never logged or written
-  to analytics storage) and returns `204` without storing anything if no
-  Analytics Engine binding exists.
+- The Worker endpoint requires a same-origin `Origin` and JSON, caps the body
+  at 512 bytes, applies a transient in-memory 60-events/minute burst limit per
+  connecting address (IPv6 keyed by `/64`, never logged or written to analytics
+  storage), and returns `204` without storing anything if no Analytics Engine
+  binding exists.
 - The browser respects Do Not Track and Global Privacy Control. If either is
   set, neither the Cloudflare beacon nor first-party events are sent.
 - The shared privacy notice in `src/shared/legal.ts`, its Hebrew/Russian/Georgian
