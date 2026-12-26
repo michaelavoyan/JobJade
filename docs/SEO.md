@@ -35,8 +35,8 @@ their canonical root paths (`/app/?q=dev` → `/?q=dev`). The retired
 trailing slash or `/app` prefix — redirect permanently to `/`. Unknown paths
 return the 404 page with HTTP 404 instead of the app shell (`wrangler.jsonc`
 uses `not_found_handling: "none"`).
-Legacy-domain redirects are handled outside this repository by the redirect
-Worker.
+`src/worker/index.ts` redirects every non-`jobjade.com` host (except local
+development hosts) to the canonical apex, and `workers.dev` is disabled.
 
 ## Source and build
 

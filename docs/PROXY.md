@@ -119,20 +119,23 @@ binding so browsers fall back to the local scan.
 
 ## ATS proxy
 
-`/api/ats` is not owner-specific: every mode uses it for hosts that send no CORS
-headers. It forwards GET, and POST for Workday's POST-only listing endpoint, and
-only to an allowlist:
+`/api/ats` is not owner-specific: every mode uses it for JSON API endpoints that
+send no CORS headers. It forwards GET, and POST for Workday's POST-only listing
+endpoint, only to allowlisted hosts and paths:
 
-- `jobs.workable.com`, `apply.workable.com`, `api.smartrecruiters.com`
-- `*.careers.hibob.com`, with the tenant header added from the hostname
-- `*.myworkdayjobs.com`
+- `jobs.workable.com` (`/api/v1/jobs`), `apply.workable.com`
+  (`/api/v1/widget/accounts/...`), `api.smartrecruiters.com`
+  (`/v1/companies/.../postings...`)
+- `*.careers.hibob.com` (`/api/job-ad`), with the tenant header added from the
+  hostname
+- `*.wdN.myworkdayjobs.com` (`/wday/cxs/...`)
 
-Every other host is rejected with `400`. No key is involved and nothing is
-stored.
-
-OpenCode Go requires `x-opencode-session` for routing and prompt caching. The
-page sends one per load; the Worker forwards it when it looks like an id and
-generates one otherwise, so a request can never go upstream without it.
+Non-HTTPS URLs, credentials, custom ports, encoded/traversal paths and every
+other host or path are rejected with `400`. POST bodies must be JSON
+(`Content-Type: application/json`, max 64 KiB; otherwise 415/413). Upstream
+3xx redirects and non-JSON responses are rejected with `502`; success responses
+are passed through as `application/json` with `no-store` and `nosniff`. No key
+is involved and nothing is stored.
 
 ## Configure owner mode
 
@@ -157,6 +160,10 @@ The deploy workflow syncs them from GitHub when `IS_SETTINGS_ON=false`:
 `OWNER_LLM_MODEL`. The provider comes from the `OWNER_LLM_PROVIDER` repository
 variable.
 
+OpenCode Go requires `x-opencode-session` for routing and prompt caching. The
+page sends one per load; the Worker forwards it when it looks like an id and
+generates one otherwise, so a request can never go upstream without it.
+
 To set them by hand instead:
 
 ```bash
@@ -170,19 +177,29 @@ They are stored by Cloudflare, not in the repository and not in the bundle.
 ### 3. Deploy
 
 Push a `v*` tag. The deploy workflow builds with the flag, bundles the Worker,
-and uploads the assets. `wrangler.jsonc` sends `/api/llm` to the Worker and everything else to `dist/web`.
+and uploads the assets. `wrangler.jsonc` runs the Worker first for every request
+(`run_worker_first: true`); it serves API routes, redirects, headers and the
+static assets from `dist/web`.
 
 ## Security
 
 **The proxy is a public endpoint.** Anyone who can load the site can call it and
-spend the owner's key. Three layers apply:
+spend the owner's key. Four layers apply:
 
 - **Daily limit per address.** A Durable Object counts owner-funded model
   calls (`OWNER_LLM_DAILY`, default 1000), Adzuna proxy calls
   (`OWNER_ADZUNA_DAILY`, default 300) and Jooble proxy calls
-  (`OWNER_JOOBLE_DAILY`, default 100). At the limit it answers 429
-  with `Retry-After`; the page can continue with the user's own key where
-  available. Set a value to `0` to disable its limit.
+  (`OWNER_JOOBLE_DAILY`, default 100); IPv6 callers are keyed by `/64` prefix.
+  At the limit it answers 429 with `Retry-After`; the counter resets at UTC
+  midnight. Owner mode has no own-key fallback for model calls. Explicitly set
+  a value to `0` to disable its limit; a missing `RUN_LIMIT` binding (unless explicitly
+  set to `0`) or empty/whitespace/malformed limit fails closed.
+- **Request checks.** Browser-facing proxy routes reject foreign `Origin` and
+  any `Sec-Fetch-Site` other than `same-origin`/`none` (missing headers are
+  allowed for non-browser clients), require JSON where a body is JSON, and cap
+  inputs before forwarding: LLM body 256 KiB (system 64k chars, user 128k
+  chars, max 32k tokens), ATS POST 64 KiB, Jooble body 2048 bytes, analytics
+  body 512 bytes. Oversized bodies return 413; wrong content types return 415.
 - **Cloudflare Access or a WAF rate rule** for burst and abuse protection.
 - **Keep the site private** if it must not be public.
 
@@ -192,10 +209,11 @@ request. Rotate them like any shared credential.
 ## Local owner mode
 
 `IS_SETTINGS_ON=false npm run build:web` builds the hidden-settings site, but
-`vite preview` has no proxy. Use Wrangler for the full path:
+`vite preview` has no proxy. Use Wrangler for the full path (provide local
+Worker secrets in `.dev.vars` when testing owner mode):
 
 ```bash
-npm run build:web
+IS_SETTINGS_ON=false npm run build:web
 npm exec -- wrangler dev
 ```
 
@@ -204,5 +222,6 @@ npm exec -- wrangler dev
 - The site is no longer serverless-only: the Worker proxies model calls in
   owner mode and the allowlisted ATS hosts plus Adzuna/Jooble feed endpoints in
   every mode.
-- Owner mode has no per-user quota; add Access/rate limits or accept the cost.
+- Owner mode has per-address daily limits by default; tune them in
+  `wrangler.jsonc` or put Access/WAF in front for stronger protection.
 - Per-user mode is unchanged: Settings visible, direct provider calls.

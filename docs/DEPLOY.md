@@ -2,7 +2,7 @@
 
 The site deploys from GitHub Actions **when a version is tagged**, not on every
 merge. It is live at <https://jobjade.com> (custom domain on the Worker; the
-Worker `jobjade` also serves <https://jobjade.michael-avoyan.workers.dev>).
+`workers.dev` hostname is disabled and any other host redirects to the apex).
 Tests run before the deploy; a pull request never receives the Cloudflare
 token.
 
@@ -80,7 +80,8 @@ The Adzuna secrets `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` and the Jooble secret
 `JOOBLE_KEY` are also synced to Worker secrets in either settings mode for the
 `/api/adzuna` and `/api/jooble` proxies; a missing key prints a warning and that
 feed skips. The current `JOOBLE_KEY` is US-only; IL needs a key issued for
-`il.jooble.org` plus per-market secret selection (see [`PROXY.md`](./PROXY.md)).
+`il.jooble.org` plus per-market secret selection (see decision 134 in
+[`DECISIONS.md`](./DECISIONS.md)).
 
 `ANALYTICS_ON` (optional, default off) and `ANALYTICS_TOKEN` (optional public
 Cloudflare Web Analytics token) are repository **variables** read by the deploy
@@ -158,6 +159,10 @@ A local deploy needs `IS_SETTINGS_ON=false npm run build:web`, plus
 ```bash
 npm exec -- wrangler deploy
 ```
+
+Manual dispatch runs the workflow's tests/build and secret sync; a bare local
+`wrangler deploy` skips the workflow-only secret syncs (`OWNER_*`,
+Adzuna/Jooble, `APP_VERSION`, Sentry DSNs).
 
 ## Rollback
 

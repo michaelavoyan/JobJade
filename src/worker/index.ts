@@ -126,12 +126,15 @@ function ipBits(value: string): { family: 4 | 6; bits: bigint } | null {
  * household prefix, so the owner lists the /64 rather than today's host.
  */
 export function ipAllowed(ip: string, entry: string): boolean {
-  const [base, prefix] = entry.split("/");
+  const parts = entry.split("/");
+  if (parts.length > 2) return false;
+  const [base, prefix] = parts;
   const caller = ipBits(ip);
   const range = ipBits(base);
   if (!caller || !range || caller.family !== range.family) return false;
 
   const width = caller.family === 4 ? 32 : 128;
+  if (prefix !== undefined && !/^\d+$/.test(prefix)) return false;
   const size = prefix === undefined ? width : Number(prefix);
   if (!Number.isInteger(size) || size < 0 || size > width) return false;
 
@@ -169,8 +172,82 @@ const OPENAI_BASES: Record<string, string> = {
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
+}
+
+const MAX_LLM_BODY_BYTES = 256 * 1024;
+const MAX_LLM_SYSTEM_CHARS = 64_000;
+const MAX_LLM_USER_CHARS = 128_000;
+const MAX_LLM_TOKENS = 32_000;
+const MAX_ATS_BODY_BYTES = 64 * 1024;
+const MAX_JOOBLE_BODY_BYTES = 2048;
+const MAX_ANALYTICS_BODY_BYTES = 512;
+
+const DAILY_DEFAULTS = { llm: 1000, adzuna: 300, jooble: 100 } as const;
+
+/** Read a request body without buffering more than `maxBytes`. */
+async function readLimitedText(request: Request, maxBytes: number): Promise<string | Response> {
+  const contentLength = request.headers.get("content-length");
+  if (contentLength !== null) {
+    const length = Number(contentLength);
+    if (Number.isFinite(length) && length > maxBytes) {
+      return json({ error: "body too large" }, 413);
+    }
+  }
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return json({ error: "body too large" }, 413);
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return json({ error: "invalid body" }, 400);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+function isJsonContentType(request: Request): boolean {
+  const type = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  return type === "application/json";
+}
+
+/** Reject cross-origin and cross-site browser calls before touching upstream. */
+function browserRequestAllowed(request: Request, url: URL): Response | null {
+  const origin = request.headers.get("origin");
+  if (origin !== null && origin !== url.origin) {
+    return json({ error: "forbidden" }, 403);
+  }
+  const site = request.headers.get("sec-fetch-site");
+  if (site !== null && site !== "same-origin" && site !== "none") {
+    return json({ error: "forbidden" }, 403);
+  }
+  return null;
+}
+
+/** Normalize a caller address to a stable limiter key; IPv6 uses the /64 prefix. */
+function limiterAddress(raw: string): string {
+  const value = raw.trim();
+  if (!value) return "unknown";
+  const parsed = ipBits(value);
+  if (!parsed || parsed.family === 4) return value;
+  return `v6:${(parsed.bits >> 64n).toString(16)}::/64`;
 }
 
 function missing(name: string): Response {
@@ -194,17 +271,33 @@ async function dailyLimit(
       : kind === "adzuna"
         ? env.ADZUNA_APP_KEY
         : env.JOOBLE_KEY;
-  if (!env.RUN_LIMIT || !ownerKey) return null;
+  if (!ownerKey) return null;
+  const route =
+    kind === "llm" ? "/api/llm" : kind === "adzuna" ? "/api/adzuna" : "/api/jooble";
   const raw =
     kind === "llm"
       ? env.OWNER_LLM_DAILY
       : kind === "adzuna"
         ? env.OWNER_ADZUNA_DAILY
         : env.OWNER_JOOBLE_DAILY;
-  const limit = Number(raw ?? 0);
-  if (!Number.isFinite(limit) || limit <= 0) return null;
+  let limit: number;
+  if (raw === undefined) {
+    limit = DAILY_DEFAULTS[kind];
+  } else {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      logEvent("worker_misconfigured", { route, status: 503, reason: "OWNER_DAILY_LIMIT" });
+      return json({ error: "owner rate limit is not configured" }, 503);
+    }
+    limit = Number(trimmed);
+  }
+  if (limit === 0) return null;
+  if (!env.RUN_LIMIT) {
+    logEvent("worker_misconfigured", { route, status: 503, reason: "RUN_LIMIT" });
+    return json({ error: "owner rate limiter is not configured" }, 503);
+  }
 
-  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+  const ip = limiterAddress(request.headers.get("cf-connecting-ip") ?? "");
   const stub = env.RUN_LIMIT.get(env.RUN_LIMIT.idFromName(ip));
   const res = await stub.fetch(`https://rate-limit/?kind=${kind}&limit=${limit}`);
   if (!res.ok) {
@@ -218,18 +311,24 @@ async function dailyLimit(
       operation: kind,
       status: res.status,
     });
+    const headers = new Headers(res.headers);
+    headers.set("cache-control", "no-store");
+    return new Response(res.body, { status: res.status, headers });
   }
-  return res.ok ? null : res;
+  return null;
 }
 
 /** Forward the status a retry can act on; other upstream failures stay 502. */
-function upstreamFailure(label: string, res: Response, body: string): Response {
+function upstreamFailure(label: string, res: Response): Response {
   const status = res.status === 429 || (res.status >= 500 && res.status < 600) ? res.status : 502;
   logEvent("upstream_error", { operation: label, status, upstreamStatus: res.status });
-  const headers = new Headers({ "content-type": "application/json" });
+  const headers = new Headers({
+    "content-type": "application/json",
+    "cache-control": "no-store",
+  });
   const retryAfter = res.headers.get("retry-after");
   if (retryAfter) headers.set("retry-after", retryAfter);
-  return new Response(JSON.stringify({ error: `${label} HTTP ${res.status}: ${body.slice(0, 300)}` }), {
+  return new Response(JSON.stringify({ error: `${label} HTTP ${res.status}` }), {
     status,
     headers,
   });
@@ -255,15 +354,25 @@ async function llm(request: Request, env: Env): Promise<Response> {
   if (!model) return missing("OWNER_LLM_MODEL");
   if (!key) return missing("OWNER_LLM_KEY");
 
+  const rawBody = await readLimitedText(request, MAX_LLM_BODY_BYTES);
+  if (rawBody instanceof Response) return rawBody;
   let body: ChatBody;
   try {
-    body = (await request.json()) as ChatBody;
+    body = JSON.parse(rawBody) as ChatBody;
   } catch {
     return json({ error: "body must be JSON" }, 400);
   }
-  const system = String(body.system ?? "");
-  const user = String(body.user ?? "");
-  const maxTokens = Math.min(32_000, Math.max(1, Number(body.maxTokens) || 4096));
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ error: "body must be a JSON object" }, 400);
+  }
+  const system = typeof body.system === "string" ? body.system : "";
+  const user = typeof body.user === "string" ? body.user : "";
+  if (system.length > MAX_LLM_SYSTEM_CHARS) return json({ error: "system prompt too large" }, 413);
+  if (user.length > MAX_LLM_USER_CHARS) return json({ error: "user prompt too large" }, 413);
+  const maxTokens = Math.min(
+    MAX_LLM_TOKENS,
+    Math.max(1, Math.round(Number.isFinite(Number(body.maxTokens)) ? Number(body.maxTokens) : 4096)),
+  );
   if (!user) return json({ error: "user is required" }, 400);
 
   try {
@@ -285,7 +394,7 @@ async function llm(request: Request, env: Env): Promise<Response> {
         signal: AbortSignal.timeout(120_000),
       });
       if (!res.ok) {
-        return upstreamFailure("anthropic", res, await res.text());
+        return upstreamFailure("anthropic", res);
       }
       const data = (await res.json()) as {
         content?: { type: string; text?: string }[];
@@ -336,7 +445,7 @@ async function llm(request: Request, env: Env): Promise<Response> {
       signal: AbortSignal.timeout(120_000),
     });
     if (!res.ok) {
-      return upstreamFailure(provider, res, await res.text());
+      return upstreamFailure(provider, res);
     }
     const data = (await res.json()) as {
       model?: string;
@@ -363,7 +472,7 @@ async function llm(request: Request, env: Env): Promise<Response> {
       status: 502,
       durationMs: Date.now() - started,
     });
-    return json({ error: (error as Error).message }, 502);
+    return json({ error: "LLM request failed" }, 502);
   }
 }
 
@@ -404,15 +513,57 @@ const ATS_HOSTS = new Set([
   "api.smartrecruiters.com",
 ]);
 
-function atsAllowed(hostname: string): boolean {
-  return (
-    ATS_HOSTS.has(hostname) ||
-    hostname.endsWith(".careers.hibob.com") ||
-    hostname.endsWith(".myworkdayjobs.com")
-  );
+function safePathSegment(segment: string): boolean {
+  return /^[A-Za-z0-9._-]+$/.test(segment) && segment !== "." && segment !== "..";
 }
 
-/** A narrow proxy for ATS hosts that send no CORS headers or need a header. */
+function atsAllowed(url: URL, method: string): boolean {
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
+  const host = url.hostname;
+  if (host === "jobs.workable.com") {
+    return method === "GET" && url.pathname === "/api/v1/jobs";
+  }
+  if (host === "apply.workable.com") {
+    const match = /^\/api\/v1\/widget\/accounts\/([^/]+)$/.exec(url.pathname);
+    return method === "GET" && Boolean(match && safePathSegment(match[1]));
+  }
+  if (host === "api.smartrecruiters.com") {
+    const match = /^\/v1\/companies\/([^/]+)\/postings(?:\/([^/]+))?$/.exec(url.pathname);
+    return (
+      method === "GET" &&
+      Boolean(
+        match &&
+          safePathSegment(match[1]) &&
+          (match[2] === undefined || safePathSegment(match[2])),
+      )
+    );
+  }
+  if (/^[a-z0-9-]+\.careers\.hibob\.com$/.test(host)) {
+    return method === "GET" && url.pathname === "/api/job-ad";
+  }
+  if (/^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com$/.test(host)) {
+    const parts = url.pathname.split("/");
+    if (parts[1] !== "wday" || parts[2] !== "cxs") return false;
+    if (!safePathSegment(parts[3] ?? "") || !safePathSegment(parts[4] ?? "")) return false;
+    if (method === "POST") {
+      return parts.length === 6 && parts[5] === "jobs";
+    }
+    return (
+      method === "GET" &&
+      parts[5] === "job" &&
+      parts.length >= 7 &&
+      parts.slice(6).every(safePathSegment)
+    );
+  }
+  return false;
+}
+
+function isJsonResponse(response: Response): boolean {
+  const type = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  return type === "application/json" || type.endsWith("+json");
+}
+
+/** A narrow proxy for ATS JSON API endpoints that send no CORS headers or need a header. */
 async function ats(request: Request, env: Env): Promise<Response> {
   const started = Date.now();
   const target = new URL(request.url).searchParams.get("url") ?? "";
@@ -422,11 +573,11 @@ async function ats(request: Request, env: Env): Promise<Response> {
   } catch {
     return json({ error: "url is required" }, 400);
   }
-  if (url.protocol !== "https:" || !atsAllowed(url.hostname)) {
-    return json({ error: "host is not allowed" }, 400);
+  const post = request.method === "POST";
+  if (!atsAllowed(url, request.method)) {
+    return json({ error: "host or path is not allowed" }, 400);
   }
 
-  const post = request.method === "POST";
   const headers: Record<string, string> = {
     accept: "application/json",
     "user-agent": "jobjade/0.1",
@@ -436,15 +587,36 @@ async function ats(request: Request, env: Env): Promise<Response> {
     headers.companyidentifier = url.hostname.split(".")[0];
   }
 
+  let bodyText: string | undefined;
+  if (post) {
+    const rawBody = await readLimitedText(request, MAX_ATS_BODY_BYTES);
+    if (rawBody instanceof Response) return rawBody;
+    try {
+      JSON.parse(rawBody);
+    } catch {
+      return json({ error: "body must be JSON" }, 400);
+    }
+    bodyText = rawBody;
+  }
+
   try {
     const res = await fetch(url.toString(), {
       method: post ? "POST" : "GET",
       headers,
-      body: post ? await request.text() : undefined,
+      body: bodyText,
+      redirect: "manual",
       signal: AbortSignal.timeout(30_000),
     });
+    if (res.status >= 300 && res.status < 400) {
+      return json({ error: "upstream redirect is not allowed" }, 502);
+    }
+    if (!isJsonResponse(res)) {
+      logEvent("upstream_error", { operation: "ats", route: "/api/ats", status: 502, upstreamStatus: res.status });
+      return json({ error: "upstream returned non-JSON" }, 502);
+    }
     const out: Record<string, string> = {
-      "content-type": res.headers.get("content-type") ?? "application/json",
+      "content-type": "application/json",
+      "cache-control": "no-store",
     };
     const retryAfter = res.headers.get("retry-after");
     if (retryAfter) out["retry-after"] = retryAfter;
@@ -461,7 +633,7 @@ async function ats(request: Request, env: Env): Promise<Response> {
       status: 502,
       durationMs: Date.now() - started,
     });
-    return json({ error: (error as Error).message }, 502);
+    return json({ error: "ATS request failed" }, 502);
   }
 }
 
@@ -497,12 +669,7 @@ async function adzunaProxy(request: Request, env: Env, url: URL): Promise<Respon
       signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) {
-      const body = (await res.text())
-        .split(appKey)
-        .join("***")
-        .split(appId)
-        .join("***");
-      return upstreamFailure("adzuna", res, body);
+      return upstreamFailure("adzuna", res);
     }
     return new Response(await res.text(), {
       status: 200,
@@ -537,8 +704,8 @@ async function joobleProxy(request: Request, env: Env): Promise<Response> {
     });
     return json({ error: "Jooble is not configured" }, 503);
   }
-  const raw = await request.text();
-  if (raw.length > 2048) return json({ error: "body too large" }, 413);
+  const raw = await readLimitedText(request, MAX_JOOBLE_BODY_BYTES);
+  if (raw instanceof Response) return raw;
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -575,8 +742,7 @@ async function joobleProxy(request: Request, env: Env): Promise<Response> {
       signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) {
-      const upstream = (await res.text()).split(key).join("***");
-      return upstreamFailure("jooble", res, upstream);
+      return upstreamFailure("jooble", res);
     }
     return new Response(await res.text(), {
       status: 200,
@@ -598,14 +764,18 @@ async function joobleProxy(request: Request, env: Env): Promise<Response> {
   }
 }
 
-const ANALYTICS_MAX_BODY = 512;
 const ANALYTICS_LIMIT_PER_MINUTE = 60;
 const analyticsBuckets = new Map<string, { count: number; resetAt: number }>();
 
 /** Per-isolate burst control; the key is never stored or logged. */
 function analyticsAllowed(ip: string, now = Date.now()): boolean {
-  if (!ip) return true;
-  if (analyticsBuckets.size > 5000) analyticsBuckets.clear();
+  if (!ip) return false;
+  if (analyticsBuckets.size >= 5000) {
+    for (const [key, value] of analyticsBuckets) {
+      if (value.resetAt <= now) analyticsBuckets.delete(key);
+    }
+    if (analyticsBuckets.size >= 5000) return false;
+  }
   const bucket = analyticsBuckets.get(ip);
   if (!bucket || bucket.resetAt <= now) {
     analyticsBuckets.set(ip, { count: 1, resetAt: now + 60_000 });
@@ -623,16 +793,17 @@ function analyticsAllowed(ip: string, now = Date.now()): boolean {
 async function analyticsEvent(request: Request, env: Env, url: URL): Promise<Response> {
   if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
   const origin = request.headers.get("origin");
-  if (origin && origin !== url.origin) return json({ error: "forbidden" }, 403);
-  const type = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-  if (type !== "application/json") return json({ error: "body must be JSON" }, 415);
-  const ip = request.headers.get("cf-connecting-ip")?.trim() ?? "";
-  if (!analyticsAllowed(ip)) return json({ error: "too many events" }, 429);
-  const body = await request.text();
-  if (body.length > ANALYTICS_MAX_BODY) return json({ error: "body too large" }, 413);
+  if (!origin || origin !== url.origin) return json({ error: "forbidden" }, 403);
+  if (!isJsonContentType(request)) return json({ error: "body must be JSON" }, 415);
+  const rawIp = request.headers.get("cf-connecting-ip")?.trim() ?? "";
+  if (!rawIp || !analyticsAllowed(limiterAddress(rawIp))) {
+    return json({ error: "too many events" }, 429);
+  }
+  const rawBody = await readLimitedText(request, MAX_ANALYTICS_BODY_BYTES);
+  if (rawBody instanceof Response) return rawBody;
   let value: unknown;
   try {
-    value = JSON.parse(body);
+    value = JSON.parse(rawBody);
   } catch {
     return json({ error: "body must be JSON" }, 400);
   }
@@ -671,6 +842,7 @@ const NOINDEX_HEADERS: Record<string, string> = {
 
 const API_HEADERS: Record<string, string> = {
   "X-Robots-Tag": "noindex",
+  "X-Content-Type-Options": "nosniff",
 };
 
 /** Copy a response with extra headers; the body stream is passed through. */
@@ -749,11 +921,7 @@ async function serveApp(url: URL, env: Env, request: Request): Promise<Response>
 async function handleFetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
-    if (
-      url.hostname !== CANONICAL_HOST &&
-      !local &&
-      !url.hostname.endsWith(".workers.dev")
-    ) {
+    if (url.hostname !== CANONICAL_HOST && !local) {
       return Response.redirect(`https://${CANONICAL_HOST}${url.pathname}${url.search}`, 301);
     }
     if (!local && url.protocol !== "https:") {
@@ -780,6 +948,9 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
     }
     if (url.pathname === "/api/llm") {
       if (request.method !== "POST") return apiResponse(json({ error: "method not allowed" }, 405));
+      const forbidden = browserRequestAllowed(request, url);
+      if (forbidden) return apiResponse(forbidden);
+      if (!isJsonContentType(request)) return apiResponse(json({ error: "body must be JSON" }, 415));
       const limited = await dailyLimit(request, env, "llm");
       if (limited) {
         return apiResponse(limited);
@@ -787,6 +958,9 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
       return apiResponse(await llm(request, env));
     }
     if (url.pathname === "/debug") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return apiResponse(json({ error: "method not allowed" }, 405));
+      }
       return withHeaders(json({ debug: isDebugClient(request, env) }), {
         ...SECURITY_HEADERS,
         ...API_HEADERS,
@@ -806,12 +980,17 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
     }
     if (url.pathname === "/api/adzuna") {
       if (request.method !== "GET") return apiResponse(json({ error: "method not allowed" }, 405));
+      const forbidden = browserRequestAllowed(request, url);
+      if (forbidden) return apiResponse(forbidden);
       const limited = await dailyLimit(request, env, "adzuna");
       if (limited) return apiResponse(limited);
       return apiResponse(await adzunaProxy(request, env, url));
     }
     if (url.pathname === "/api/jooble") {
       if (request.method !== "POST") return apiResponse(json({ error: "method not allowed" }, 405));
+      const forbidden = browserRequestAllowed(request, url);
+      if (forbidden) return apiResponse(forbidden);
+      if (!isJsonContentType(request)) return apiResponse(json({ error: "body must be JSON" }, 415));
       const limited = await dailyLimit(request, env, "jooble");
       if (limited) return apiResponse(limited);
       return apiResponse(await joobleProxy(request, env));
@@ -820,21 +999,27 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
       if (request.method !== "GET" && request.method !== "POST") {
         return apiResponse(json({ error: "method not allowed" }, 405));
       }
+      const forbidden = browserRequestAllowed(request, url);
+      if (forbidden) return apiResponse(forbidden);
+      if (request.method === "POST" && !isJsonContentType(request)) {
+        return apiResponse(json({ error: "body must be JSON" }, 415));
+      }
       return apiResponse(await ats(request, env));
     }
     if (isApiPath(url.pathname)) {
       return apiResponse(json({ error: "not found" }, 404));
     }
 
-    if (isAppPath(url.pathname)) {
-      return serveApp(url, env, request);
-    }
-
     if (request.method !== "GET" && request.method !== "HEAD") {
       return withHeaders(json({ error: "method not allowed" }, 405), {
         ...SECURITY_HEADERS,
+        ...API_HEADERS,
         "Allow": "GET, HEAD",
       });
+    }
+
+    if (isAppPath(url.pathname)) {
+      return serveApp(url, env, request);
     }
 
     if (isStaticRoute(url.pathname)) {
