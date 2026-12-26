@@ -44,7 +44,7 @@ export function buildInitialReviewPrompt(state, extra = "") {
   }
   lines.push(
     "",
-    "Work locally and read-only. Do not use GitHub or edit anything. Inspect git diff against the base branch, surrounding code, tests and docs; run the allowed checks.",
+    "Work locally and read-only. Do not use GitHub or edit anything. Inspect git diff against main, surrounding code, tests and docs using the allowed read-only git metadata; test execution is intentionally disabled, so state that you did not run tests.",
     "Return APPROVE, REQUEST_CHANGES, or NEEDS_INFO with blocking issues (file/line and evidence), non-blocking suggestions, and what you verified and did not verify.",
   );
   return lines.join("\n");
@@ -116,7 +116,7 @@ export async function registerPrReviewWorkflow(ctx) {
             type: "string",
             description: "Original user task and acceptance criteria for the reviewer",
           },
-          base: { type: "string", description: "Base branch (default: main)" },
+          base: { type: "string", description: "Base branch (only main is supported)" },
           draft: { type: "boolean", description: "Create as draft; skips automatic review" },
           review: {
             type: "boolean",
@@ -136,6 +136,9 @@ export async function registerPrReviewWorkflow(ctx) {
         const draft = input?.draft === true;
         if (!title || !body || !task) {
           throw new Error("open_pr requires non-empty title, body and task");
+        }
+        if (base !== "main") {
+          throw new Error("open_pr: only base main is supported (code-reviewer diffs main)");
         }
 
         await context.progress?.({ status: "creating PR" });

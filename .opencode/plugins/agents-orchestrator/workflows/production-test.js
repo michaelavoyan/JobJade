@@ -7,12 +7,6 @@ const AGENT = "production-tester";
 
 const PRODUCTION_URL = "https://jobjade.com";
 
-export function normalizeTarget(value) {
-  const target =
-    typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim() : "";
-  return (target || PRODUCTION_URL).slice(0, 300);
-}
-
 export function buildInitialPrompt(state, extra = "") {
   const lines = [
     `Production test target: ${state.target}`,
@@ -58,7 +52,7 @@ export async function registerProductionTestWorkflow(ctx) {
           scope: {
             type: "string",
             description:
-              "Run key/scope (default current branch@HEAD); live checks always target https://jobjade.com",
+              "Run key/scope (default current git branch, or detached@sha); live checks always target https://jobjade.com",
           },
           task: { type: "string", description: "Scope, task and acceptance criteria" },
           message: {

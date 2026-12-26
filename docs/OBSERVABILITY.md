@@ -103,7 +103,8 @@ history are intentionally not collected.
   static docs/language pages, robots/sitemap/manifest, redirects and 404, IL/US
   signed-index freshness, API contracts, and a Playwright browser UI shell check
   with DNT/GPC and request interception blocking non-GET, analytics and
-  third-party requests. Run with `--no-browser` when Chromium is unavailable.
+  third-party requests (automatic Web Analytics injection must be disabled).
+  Run with `--no-browser` when Chromium is unavailable.
   The `production-tester` agent (`/production-test`, `production_test` tool)
   wraps these checks.
 - `.github/workflows/monitor.yml` runs the synthetic check every 30 minutes and

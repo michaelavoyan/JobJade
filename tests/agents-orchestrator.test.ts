@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import plugin from "../.opencode/plugins/agents-orchestrator/index.js";
+import { storageScope } from "../.opencode/plugins/agents-orchestrator/runtime.js";
 import {
   buildFollowUpPrompt,
   buildInitialReviewPrompt,
@@ -12,13 +14,24 @@ import {
   parsePrUrl,
 } from "../.opencode/plugins/agents-orchestrator/workflows/pr-review.js";
 
-function mockContext() {
+function makeFeatureRepo(): string {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-feature-"));
+  execFileSync("git", ["init", "-q", "-b", "feature-test"], { cwd: dir });
+  execFileSync(
+    "git",
+    ["-c", "user.email=example@example.test", "-c", "user.name=Example Name", "commit", "--allow-empty", "-q", "-m", "init"],
+    { cwd: dir },
+  );
+  return dir;
+}
+
+function mockContext(directory = process.cwd()) {
   const tools = new Map();
   const storage = new Map();
   const sessions = [];
   const prompts = [];
   const ctx = {
-    location: { directory: process.cwd() },
+    location: { directory },
     storage: {
       async get(key) {
         return storage.get(key);
@@ -96,8 +109,9 @@ test("open_pr creates a PR, persists state and starts a reviewer", async () => {
   chmodSync(bin, 0o755);
   const realPath = process.env.PATH;
   process.env.PATH = `${dir}:${realPath ?? ""}`;
+  const featureRepo = makeFeatureRepo();
   try {
-    const { ctx, tools, storage, sessions, prompts } = mockContext();
+    const { ctx, tools, storage, sessions, prompts } = mockContext(featureRepo);
     await plugin.setup(ctx);
     const open = tools.get("open_pr");
     const result = JSON.parse(
@@ -119,11 +133,13 @@ test("open_pr creates a PR, persists state and starts a reviewer", async () => {
     assert.equal(sessions[0].agent, "code-reviewer");
     assert.equal(sessions[0].parentID, "parent-1");
     assert.match(prompts[0].text, /Valid empty boards must stay alive/);
-    const saved = storage.get("orchestrator:pr-review:https://github.com/example/repo/pull/42");
+    const saved = storage.get(
+      `orchestrator:${storageScope(featureRepo)}:pr-review:https://github.com/example/repo/pull/42`,
+    );
     assert.equal(saved.rounds, 1);
     assert.equal(saved.task, "Valid empty boards must stay alive.");
 
-    const skipped = mockContext();
+    const skipped = mockContext(featureRepo);
     await plugin.setup(skipped.ctx);
     const optOut = JSON.parse(
       (
@@ -139,11 +155,26 @@ test("open_pr creates a PR, persists state and starts a reviewer", async () => {
   } finally {
     process.env.PATH = realPath;
     rmSync(dir, { recursive: true, force: true });
+    rmSync(featureRepo, { recursive: true, force: true });
   }
 });
 
 test("request_pr_review starts one reviewer and caps follow-up rounds at two", async () => {
-  const { ctx, tools, prompts, sessions } = mockContext();
+  const featureRepo = makeFeatureRepo();
+  const { ctx, tools, prompts, sessions } = mockContext(featureRepo);
+  try {
+    await runRequestReviewTest(ctx, tools, prompts, sessions);
+  } finally {
+    rmSync(featureRepo, { recursive: true, force: true });
+  }
+});
+
+async function runRequestReviewTest(
+  ctx: ReturnType<typeof mockContext>["ctx"],
+  tools: ReturnType<typeof mockContext>["tools"],
+  prompts: ReturnType<typeof mockContext>["prompts"],
+  sessions: ReturnType<typeof mockContext>["sessions"],
+) {
   await plugin.setup(ctx);
   assert.ok(tools.has("open_pr"));
   assert.ok(tools.has("request_pr_review"));
@@ -185,7 +216,7 @@ test("request_pr_review starts one reviewer and caps follow-up rounds at two", a
     ),
     /maximum 2 review rounds/,
   );
-});
+}
 
 test("specialist workflows start their named agent and continue persisted state", async () => {
   const { ctx, tools, storage, sessions, prompts } = mockContext();
@@ -260,7 +291,9 @@ test("specialist workflows start their named agent and continue persisted state"
     assert.equal(second.round, 2);
     assert.equal(second.sessionID, first.sessionID);
     assert.equal(prompts.at(-1).sessionID, first.sessionID);
-    const saved = storage.get(`orchestrator:${item.workflow}:${item.key}`);
+    const saved = storage.get(
+      `orchestrator:${storageScope(ctx.location.directory)}:${item.workflow}:${item.key}`,
+    );
     assert.equal(saved.rounds, 2);
     assert.equal(saved.agent, item.agent);
   }
@@ -285,26 +318,61 @@ test("specialist agents keep narrow read-only permissions", () => {
     assert.equal(front.name, agent);
     assert.ok(front.permissions.some((p) => p.action === "edit" && p.effect === "deny"));
     assert.ok(front.permissions.some((p) => p.action === "subagent" && p.effect === "deny"));
-    for (const secret of ["**/.env*", "**/.dev.vars*", "**/.wrangler/**", "~/.ssh/**", "~/.config/gh/**"]) {
-      assert.ok(
-        front.permissions.some((p) => p.action === "read" && p.resource === secret && p.effect === "deny"),
-        `${agent}: denies reading ${secret}`,
-      );
+    const secrets = [
+      ".env*",
+      "**/.env*",
+      ".dev.vars*",
+      "**/.dev.vars*",
+      ".wrangler/**",
+      "**/.wrangler/**",
+      "config/**",
+      "**/config/**",
+      "runs/**",
+      "out/**",
+      "~/.ssh/**",
+      "~/.config/gh/**",
+      "~/.local/share/opencode/**",
+    ];
+    for (const secret of secrets) {
+      for (const action of ["read", "grep", "glob"]) {
+        assert.ok(
+          front.permissions.some(
+            (p) => p.action === action && p.resource === secret && p.effect === "deny",
+          ),
+          `${agent}: denies ${action} ${secret}`,
+        );
+      }
     }
     const shellAllows = front.permissions
       .filter((p) => p.action === "shell" && p.effect === "allow")
       .map((p) => p.resource);
-    for (const forbidden of ["git branch*", "git diff*", "git log*", "git show*", "npm test", "node --test *", "npx vitest run *"]) {
-      assert.ok(!shellAllows.includes(forbidden), `${agent}: must not allow ${forbidden}`);
-    }
     for (const allowed of shellAllows) {
       assert.ok(
-        allowed.startsWith("git ") && !allowed.includes("*") ||
-          allowed.startsWith("node scripts/") ||
-          allowed.startsWith("node ./scripts/"),
+        !allowed.includes("*") &&
+          (allowed.startsWith("git ") ||
+            allowed === "node scripts/health-check.ts" ||
+            allowed === "node ./scripts/health-check.ts" ||
+            allowed.startsWith("node scripts/production-smoke.ts") ||
+            allowed.startsWith("node ./scripts/production-smoke.ts")),
         `${agent}: narrow shell rule ${allowed}`,
       );
     }
+    if (agent === "production-tester") {
+      assert.ok(
+        front.permissions.some(
+          (p) => p.action === "webfetch" && p.resource === "https://jobjade.com/*" && p.effect === "allow",
+        ),
+      );
+    } else {
+      assert.ok(
+        front.permissions.some(
+          (p) => p.action === "webfetch" && p.resource === "*" && p.effect === "deny",
+        ),
+      );
+    }
+    assert.ok(
+      front.permissions.some((p) => p.action === "websearch" && p.resource === "*" && p.effect === "deny"),
+    );
   }
 });
 
@@ -347,8 +415,9 @@ test("release_audit and production_test derive scoped default keys", async () =>
       )
     ).content,
   );
-  assert.equal(release.version, "0.9.87");
-  assert.match(sessions.at(-1).title, /0\.9\.87/);
+  const packageVersion = JSON.parse(readFileSync("package.json", "utf8")).version as string;
+  assert.equal(release.version, packageVersion);
+  assert.match(sessions.at(-1).title, new RegExp(packageVersion.replaceAll(".", "\\.")));
 
   const prod = JSON.parse(
     (
@@ -360,7 +429,57 @@ test("release_audit and production_test derive scoped default keys", async () =>
   );
   assert.equal(prod.target, "https://jobjade.com");
   assert.notEqual(prod.scope, "current");
-  assert.match(prod.scope, /@[0-9a-f]+$|^detached@/);
+  assert.ok(prod.scope.startsWith("detached@") || !prod.scope.includes(" "));
+});
+
+test("default scope follow-up stays on the same session", async () => {
+  const { ctx, tools, sessions, prompts } = mockContext();
+  await plugin.setup(ctx);
+  const tool = tools.get("security_review");
+  const context = { sessionID: "parent-1", agent: "build", signal: new AbortController().signal };
+  const first = JSON.parse((await tool.execute({ task: "Review default scope." }, context)).content);
+  const second = JSON.parse((await tool.execute({ message: "Re-check after fixes." }, context)).content);
+  assert.equal(first.round, 1);
+  assert.equal(second.round, 2);
+  assert.equal(second.sessionID, first.sessionID);
+  assert.equal(sessions.length, 1);
+  assert.equal(prompts.length, 2);
+});
+
+test("PR workflows reject main and detached checkouts", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-main-"));
+  try {
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+    execFileSync(
+      "git",
+      ["-c", "user.email=example@example.test", "-c", "user.name=Example Name", "commit", "--allow-empty", "-q", "-m", "init"],
+      { cwd: dir },
+    );
+    const { ctx, tools } = mockContext(dir);
+    await plugin.setup(ctx);
+    const context = { sessionID: "parent-1", agent: "build", signal: new AbortController().signal };
+    await assert.rejects(
+      tools.get("open_pr").execute({ title: "t", body: "b", task: "x" }, context),
+      /cannot create a PR from branch "main"/,
+    );
+    await assert.rejects(
+      tools.get("request_pr_review").execute(
+        { url: "https://github.com/example/repo/pull/42", task: "x" },
+        context,
+      ),
+      /cannot infer the PR branch/,
+    );
+    execFileSync("git", ["checkout", "-q", "--detach", "HEAD"], { cwd: dir });
+    await assert.rejects(
+      tools.get("request_pr_review").execute(
+        { url: "https://github.com/example/repo/pull/43", task: "x" },
+        context,
+      ),
+      /cannot infer the PR branch/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("request_pr_review requires a task when no state exists", async () => {

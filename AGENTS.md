@@ -127,8 +127,9 @@ Before asking the user for merge approval on an implementation PR:
    criteria. It skips automatic review for draft PRs or `review: false`.
    Never pass the implementation conversation, rationale or draft defense.
 2. If the PR was created outside OpenCode or review failed to start, call
-   `request_pr_review({ url, task })`; `/review-pr` remains the manual UI
-   fallback.
+   `request_pr_review({ url, task })` after checking out the PR branch;
+   `/review-pr` remains the manual UI fallback. `open_pr` currently supports
+   base `main` only.
 3. The code reviewer works locally and read-only: no `gh`, GitHub comments,
    edits, commits, pushes, merges or test execution. It inspects the diff,
    code, tests and docs through restricted read-only git metadata and returns
@@ -147,30 +148,33 @@ The same runtime and two-round read-only workflow serve additional specialists:
 
 - `security_review({ target?, task?, message? })` — starts or continues the
   `security-reviewer` agent (`.opencode/agents/security-reviewer.md`). `target`
-  keys the persisted run (default `current`); `/security-review` is the manual
-  UI fallback.
+  keys the persisted run (default `current`, resolved to the current git branch
+  or `detached@sha`); `/security-review` is the manual UI fallback.
 - `release_audit({ version?, task?, message? })` — starts or continues the
   `release-auditor` agent (`.opencode/agents/release-auditor.md`).
   `version` keys the run (default: actual version from `package.json`);
   `/release-audit` is the manual fallback.
 - `docs_review({ target?, task?, message? })` — starts or continues the
   `docs-reviewer` agent (`.opencode/agents/docs-reviewer.md`). `target` keys the
-  run (default `current`, resolved to current `branch@HEAD`); `/docs-review` is
-  the manual fallback.
+  run (default `current`, resolved to the current git branch or `detached@sha`);
+  `/docs-review` is the manual fallback.
 - `production_test({ scope?, task?, message? })` — starts or continues the
   `production-tester` agent (`.opencode/agents/production-tester.md`) for
   read-only checks of `https://jobjade.com` via `scripts/health-check.ts` and
-  `scripts/production-smoke.ts`; `scope` keys the run (default current
-  `branch@HEAD`), `/production-test` is the manual fallback. It never uploads
-  CVs, writes data, starts runs or triggers paid provider calls.
+  `scripts/production-smoke.ts`; `scope` keys the run (default current git
+  branch or `detached@sha`), `/production-test` is the manual fallback. It
+  never uploads CVs, writes data, starts runs or triggers paid provider calls.
 
-Each workflow persists state under `orchestrator:<workflow>:<key>`, reuses the
-same session for follow-up messages and caps at two rounds (select a new scope
-or version for a fresh run). Specialist agents never edit files, commit, push,
-tag or merge, and only primary `build`/`plan` sessions may call orchestrator
-tools. `open_pr` is the orchestrator tool that creates the PR with `gh`; the
-implementer still pushes the branch before calling it. Specialist approval
-never replaces user approval.
+Each workflow persists state under
+`orchestrator:<repo-hash>:<workflow>:<key>`, reuses the same session for
+follow-up messages on the same branch/scope and caps at two rounds. A new
+commit on the same branch keeps the same default branch key, so default
+follow-ups continue the same session; after the cap, pass an explicit new scope
+or version (or switch branch) for a fresh run. Specialist agents never edit
+files, commit, push, tag or merge, and only the primary `build` session may
+call orchestrator tools. `open_pr` is the orchestrator tool that creates the PR
+with `gh` (base `main` only); the implementer still pushes the branch before
+calling it. Specialist approval never replaces user approval.
 
 ## Branching and delivery (trunk-based)
 

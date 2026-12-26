@@ -116,6 +116,8 @@ node scripts/production-smoke.ts --no-browser
 
 It checks live routes, headers, redirects, metadata, IL/US signed-index
 freshness, API contracts and the browser UI shell. Browser mode sets DNT/GPC
-and blocks non-GET, analytics and third-party requests; it never uploads CVs,
-enters keys, starts runs or triggers paid provider calls. The production-tester
+and blocks non-GET, analytics and third-party requests (it assumes automatic
+Cloudflare Web Analytics injection is disabled, matching the manual-token
+setup); it never uploads CVs, enters keys, starts runs or triggers paid
+provider calls. The production-tester
 agent (`/production-test` or the `production_test` tool) wraps the same checks.

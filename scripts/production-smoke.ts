@@ -5,13 +5,15 @@
  * indexes, API contracts and the browser UI shell. It never uploads a CV,
  * enters keys, starts a run or sends mutating/paid requests.
  *
+ * Fixed origin: https://jobjade.com (PRODUCTION_URL must match it).
+ * Browser mode assumes automatic Cloudflare Web Analytics injection is
+ * disabled; edge-injected third-party scripts are blocked and fail the check.
  * Usage: node scripts/production-smoke.ts [--no-browser]
- * Optional: PRODUCTION_URL=https://jobjade.com
  */
 import { chromium, type Page } from "playwright";
 import { CANONICAL_ORIGIN, INDEXABLE_PATHS } from "../src/shared/seo-routes.ts";
 
-const PRODUCTION_ORIGIN = "https://jobjade.com";
+const PRODUCTION_ORIGIN = CANONICAL_ORIGIN;
 const configuredBase = (process.env.PRODUCTION_URL ?? PRODUCTION_ORIGIN).replace(/\/+$/, "");
 let parsedBase: URL;
 try {
@@ -25,6 +27,9 @@ if (parsedBase.protocol !== "https:" || parsedBase.origin !== PRODUCTION_ORIGIN)
 const base = parsedBase.origin;
 const noBrowser = process.argv.includes("--no-browser");
 const maxIndexAgeHours = Number(process.env.MAX_INDEX_AGE_HOURS ?? "192");
+if (!Number.isFinite(maxIndexAgeHours) || maxIndexAgeHours <= 0) {
+  throw new Error("MAX_INDEX_AGE_HOURS must be a positive number");
+}
 
 interface Result {
   name: string;
@@ -43,8 +48,8 @@ async function get(path: string, init: RequestInit = {}): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
   if (method !== "GET") throw new Error("production-smoke only allows GET requests");
   return fetch(`${base}${path}`, {
-    redirect: "manual",
     ...init,
+    redirect: "manual",
     method: "GET",
     headers: {
       accept: "text/html,application/json;q=0.9,*/*;q=0.8",
@@ -238,6 +243,7 @@ async function checkBrowserUi(): Promise<void> {
     });
     const baseOrigin = new URL(base).origin;
     const blockedRequests: string[] = [];
+    const blockedPaths = new Set(["/api/analytics", "/api/llm", "/api/adzuna", "/api/jooble"]);
     await context.route("**/*", async (route) => {
       const request = route.request();
       let target: URL;
@@ -251,7 +257,7 @@ async function checkBrowserUi(): Promise<void> {
       if (
         request.method() !== "GET" ||
         target.origin !== baseOrigin ||
-        target.pathname === "/api/analytics"
+        blockedPaths.has(target.pathname)
       ) {
         blockedRequests.push(`${request.method()} ${request.url()}`);
         await route.abort();
@@ -259,6 +265,18 @@ async function checkBrowserUi(): Promise<void> {
       }
       await route.continue();
     });
+    const wsContext = context as unknown as {
+      routeWebSocket?: (
+        url: string,
+        handler: (ws: { url(): string; close(): void }) => void,
+      ) => Promise<void>;
+    };
+    if (wsContext.routeWebSocket) {
+      await wsContext.routeWebSocket("**/*", (ws) => {
+        blockedRequests.push(`WS ${ws.url()}`);
+        ws.close();
+      });
+    }
     const page: Page = await context.newPage();
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(String(error)));

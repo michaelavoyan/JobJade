@@ -56,7 +56,7 @@ export async function registerDocsReviewWorkflow(ctx) {
         properties: {
           target: {
             type: "string",
-            description: "Scope key such as branch, PR, path or 'current' (default: current)",
+            description: "Scope/run key such as branch, PR, path or 'current' (default: current git branch, or detached@sha)",
           },
           task: { type: "string", description: "Scope, task and acceptance criteria" },
           message: {

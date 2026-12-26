@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 
 // Generic multi-agent run orchestration: persisted state, child-session
@@ -7,9 +8,9 @@ import { promisify } from "node:util";
 
 export const DEFAULT_MAX_ROUNDS = 2;
 const DEFAULT_NAMESPACE = "orchestrator";
-/** Only the primary implementer/orchestrator agents may invoke plugin tools. */
+/** Only the primary build agent may invoke orchestrator plugin tools. */
 const execFileAsync = promisify(execFile);
-const ORCHESTRATOR_CALLERS = new Set(["build", "plan"]);
+const ORCHESTRATOR_CALLERS = new Set(["build"]);
 
 export function requireOrchestratorCaller(context) {
   const agent = typeof context?.agent === "string" ? context.agent : "";
@@ -24,8 +25,13 @@ export function nowIso() {
   return new Date().toISOString();
 }
 
+export function storageScope(directory) {
+  return createHash("sha1").update(String(directory ?? "")).digest("hex").slice(0, 8);
+}
+
 export function createRunStore(ctx, namespace = DEFAULT_NAMESPACE) {
-  const keyOf = (workflow, key) => `${namespace}:${workflow}:${key}`;
+  const scope = storageScope(ctx.location?.directory);
+  const keyOf = (workflow, key) => `${namespace}:${scope}:${workflow}:${key}`;
   return {
     async get(workflow, key) {
       const value = await ctx.storage.get(keyOf(workflow, key));
@@ -65,13 +71,23 @@ export async function saveRun(store, state, patch = {}) {
 
 export async function currentGitScope(cwd, signal) {
   try {
-    const [{ stdout: branch }, { stdout: sha }] = await Promise.all([
-      execFileAsync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd, signal, maxBuffer: 100_000 }),
-      execFileAsync("git", ["rev-parse", "--short", "HEAD"], { cwd, signal, maxBuffer: 100_000 }),
-    ]);
+    const { stdout: branch } = await execFileAsync(
+      "git",
+      ["rev-parse", "--abbrev-ref", "HEAD"],
+      { cwd, signal, maxBuffer: 100_000 },
+    );
     const b = branch.trim();
+    if (b && b !== "HEAD") return b;
+  } catch {
+    /* fall through */
+  }
+  try {
+    const { stdout: sha } = await execFileAsync(
+      "git",
+      ["rev-parse", "--short", "HEAD"],
+      { cwd, signal, maxBuffer: 100_000 },
+    );
     const s = sha.trim();
-    if (b && s && b !== "HEAD") return `${b}@${s}`;
     if (s) return `detached@${s}`;
   } catch {
     /* fall through */
@@ -79,10 +95,16 @@ export async function currentGitScope(cwd, signal) {
   return "current";
 }
 
+function cleanScope(value) {
+  return typeof value === "string"
+    ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 300)
+    : "";
+}
+
 export function normalizeScope(value, fallback = "") {
-  const raw = typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim() : "";
-  if (!raw || raw.toLowerCase() === "current") return fallback || "current";
-  return raw.slice(0, 300);
+  const raw = cleanScope(value);
+  if (!raw || raw.toLowerCase() === "current") return cleanScope(fallback) || "current";
+  return raw;
 }
 
 function assertRunState(state) {
