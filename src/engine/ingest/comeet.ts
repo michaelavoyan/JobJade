@@ -83,12 +83,18 @@ export const comeet: Source = {
       const url = `${BASE}/${encodeURIComponent(co.uid!)}/positions?token=${encodeURIComponent(co.token!)}&details=true`;
       try {
         const data = await getJson(url);
-        const mapped = mapPositions(data, co, ctx.market);
-        if (!mapped.length) {
-          errors.push({ source: "comeet", message: `${co.name}: returned 0 positions` });
+        const positions = Array.isArray(data)
+          ? data
+          : data && typeof data === "object"
+            ? (["positions", "data", "jobs"] as const)
+                .map((key) => (data as Record<string, unknown>)[key])
+                .find((value): value is unknown[] => Array.isArray(value))
+            : undefined;
+        if (!positions) {
+          errors.push({ source: "comeet", message: `${co.name}: invalid comeet response` });
           return out;
         }
-        out.push(...mapped);
+        out.push(...mapPositions(data, co, ctx.market));
       } catch (err) {
         errors.push({ source: "comeet", message: `${co.name}: ${(err as Error).message}` });
       }

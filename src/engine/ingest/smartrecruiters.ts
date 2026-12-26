@@ -51,13 +51,13 @@ export const smartrecruiters: Source = {
       if (!slug) return out;
       try {
         const list = (await getJson(`${BASE}/${encodeURIComponent(slug)}/postings?limit=100`)) as {
-          content?: unknown[];
-        };
-        const postings = asArray<Record<string, unknown>>(list.content);
-        if (!postings.length) {
-          errors.push({ source: "smartrecruiters", message: `${co.name}: returned 0 postings` });
+          content?: unknown;
+        } | null;
+        if (!list || typeof list !== "object" || !Array.isArray(list.content)) {
+          errors.push({ source: "smartrecruiters", message: `${co.name}: invalid smartrecruiters response` });
           return out;
         }
+        const postings = asArray<Record<string, unknown>>(list.content);
 
         const descriptions = new Map<string, string>();
         // A posting outside the market is dropped after collection; fetching

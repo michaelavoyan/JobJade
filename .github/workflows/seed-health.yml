@@ -1,8 +1,9 @@
 name: seed-health
 
 # Daily read-only check of curated ATS seed endpoints (Comeet, Workday,
-# HiBob). No secrets or stored data; definitive dead/empty seeds fail their
-# matrix job, while transient 429/network errors stay green with a warning.
+# HiBob). No secrets or stored data; only a definitive dead endpoint
+# (401/403/404/410) fails its matrix job. Alive zero-role boards and transient
+# 429/network errors stay green.
 on:
   schedule:
     - cron: "23 6 * * *"
@@ -53,7 +54,13 @@ jobs:
           const seeds = report.seeds ?? { total: 0, healthy: 0, unhealthy: 0, entries: [] };
           const lines = [`### ${process.env.MARKET} ${process.env.ATS} seed health`, "", `Healthy: ${seeds.healthy}/${seeds.total} · unhealthy: ${seeds.unhealthy}`, ""];
           for (const entry of seeds.entries) {
-            lines.push(`- ${entry.ok ? "ok" : "FAIL"} \`${entry.ats}:${entry.ident}\` ${entry.roles !== undefined ? `${entry.roles} roles` : ""}${entry.error ? ` — ${entry.error}` : ""}`);
+            const roles =
+              entry.roles === undefined
+                ? ""
+                : entry.totalRoles !== undefined && entry.roles === 0
+                  ? `0 roles (${entry.totalRoles} total)`
+                  : `${entry.roles} roles`;
+            lines.push(`- ${entry.ok ? "ok" : "FAIL"} \`${entry.ats}:${entry.ident}\` ${roles}${entry.error ? ` — ${entry.error}` : ""}`);
           }
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
           NODE

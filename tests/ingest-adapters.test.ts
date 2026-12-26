@@ -10,6 +10,7 @@ import { hibob } from "../src/engine/ingest/hibob.ts";
 import { workday } from "../src/engine/ingest/workday.ts";
 import { smartrecruiters } from "../src/engine/ingest/smartrecruiters.ts";
 import { jooble } from "../src/engine/ingest/jooble.ts";
+import { comeet } from "../src/engine/ingest/comeet.ts";
 import { envObject } from "../src/engine/util.ts";
 import type { IngestCtx } from "../src/engine/ingest/types.ts";
 import type { Market } from "../src/engine/config.ts";
@@ -76,11 +77,66 @@ test("greenhouse maps a live-shaped posting", async (t) => {
   assert.ok(!job.description.includes("<p>"), "html is stripped");
 });
 
-test("greenhouse reports an empty board instead of pretending it worked", async (t) => {
+test("greenhouse treats a valid empty board as zero jobs, not an error", async (t) => {
   t.mock.method(globalThis, "fetch", async () => respond({ jobs: [] }));
   const result = await greenhouse.fetch(ctx("greenhouse"));
   assert.equal(result.jobs.length, 0);
-  assert.match(result.errors[0].message, /returned 0 jobs/);
+  assert.equal(result.errors.length, 0);
+});
+
+test("company adapters treat valid empty boards as zero jobs without errors", async () => {
+  const real = globalThis.fetch;
+  try {
+    globalThis.fetch = (async () => respond({ jobs: [] })) as typeof fetch;
+    assert.deepEqual(await greenhouse.fetch(ctx("greenhouse")), { jobs: [], errors: [] });
+    assert.deepEqual(await ashby.fetch(ctx("ashby")), { jobs: [], errors: [] });
+
+    globalThis.fetch = (async () => respond([])) as typeof fetch;
+    assert.deepEqual(await lever.fetch(ctx("lever")), { jobs: [], errors: [] });
+    const comeetCtx = {
+      ...ctx("comeet"),
+      companies: [{ name: "Acme", source: "comeet", uid: "72.006", token: "public-token" }],
+    };
+    assert.deepEqual(await comeet.fetch(comeetCtx), { jobs: [], errors: [] });
+
+    globalThis.fetch = (async () => respond({ content: [] })) as typeof fetch;
+    assert.deepEqual(await smartrecruiters.fetch(ctx("smartrecruiters", "example-name")), {
+      jobs: [],
+      errors: [],
+    });
+
+    globalThis.fetch = (async () => respond({ jobAdDetails: [] })) as typeof fetch;
+    assert.deepEqual(await hibob.fetch(ctx("hibob", "example-name")), { jobs: [], errors: [] });
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("company adapters report malformed responses as errors, not empty boards", async () => {
+  const real = globalThis.fetch;
+  try {
+    globalThis.fetch = (async () => respond({ unexpected: [] })) as typeof fetch;
+    const gh = await greenhouse.fetch(ctx("greenhouse"));
+    const ash = await ashby.fetch(ctx("ashby"));
+    const sr = await smartrecruiters.fetch(ctx("smartrecruiters", "example-name"));
+    const bob = await hibob.fetch(ctx("hibob", "example-name"));
+    const comeetCtx = {
+      ...ctx("comeet"),
+      companies: [{ name: "Acme", source: "comeet", uid: "72.006", token: "public-token" }],
+    };
+    const com = await comeet.fetch(comeetCtx);
+    assert.match(gh.errors[0]?.message ?? "", /invalid greenhouse response/);
+    assert.match(ash.errors[0]?.message ?? "", /invalid ashby response/);
+    assert.match(sr.errors[0]?.message ?? "", /invalid smartrecruiters response/);
+    assert.match(bob.errors[0]?.message ?? "", /invalid hibob response/);
+    assert.match(com.errors[0]?.message ?? "", /invalid comeet response/);
+
+    globalThis.fetch = (async () => respond({ unexpected: [] })) as typeof fetch;
+    const lev = await lever.fetch(ctx("lever"));
+    assert.match(lev.errors[0]?.message ?? "", /invalid lever response/);
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 test("greenhouse turns a failed request into an error entry", async (t) => {

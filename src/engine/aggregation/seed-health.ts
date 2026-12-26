@@ -2,9 +2,9 @@
  * Live health checks for curated public board seeds.
  *
  * Read-only: asks each public endpoint whether the board still exists and how
- * many postings it returns. Transient network/rate-limit errors are reported
- * separately from definitive missing/empty boards so callers do not drop a
- * healthy seed on a temporary 429.
+ * many postings it returns. A valid response with zero roles is a live empty
+ * board, not a dead seed; only definitive missing/forbidden statuses are dead.
+ * Transient network/rate-limit/invalid responses never drop a healthy seed.
  */
 import type { CatalogBoardInput } from "./catalog.ts";
 import { loadSeedBoards } from "./seeds.ts";
@@ -72,9 +72,12 @@ export async function checkSeedBoard(
       const data = await responseJson(res);
       const rows = Array.isArray(data)
         ? data
-        : Array.isArray((data as { positions?: unknown[] } | null)?.positions)
-          ? (data as { positions: unknown[] }).positions
-          : [];
+        : data && typeof data === "object"
+          ? (["positions", "data", "jobs"] as const)
+              .map((key) => (data as Record<string, unknown>)[key])
+              .find((value): value is unknown[] => Array.isArray(value))
+          : undefined;
+      if (!rows) return { ...base, error: "invalid comeet response" };
       return { ...base, ok: true, roles: rows.length };
     }
     if (board.ats === "hibob") {
@@ -90,8 +93,10 @@ export async function checkSeedBoard(
       });
       if (!res.ok) return { ...base, status: res.status, error: `HTTP ${res.status}` };
       const data = (await responseJson(res)) as { jobAdDetails?: unknown } | null;
-      const rows = Array.isArray(data?.jobAdDetails) ? data.jobAdDetails : [];
-      return { ...base, ok: true, roles: rows.length };
+      if (!data || typeof data !== "object" || !Array.isArray(data.jobAdDetails)) {
+        return { ...base, error: "invalid hibob response" };
+      }
+      return { ...base, ok: true, roles: data.jobAdDetails.length };
     }
     if (board.ats === "workday") {
       const parsed = parseWorkdaySlug(board.ident);
@@ -118,8 +123,12 @@ export async function checkSeedBoard(
         if (!res.ok) return null;
         const data = (await responseJson(res)) as { total?: unknown; jobPostings?: unknown } | null;
         if (!data || !Array.isArray(data.jobPostings)) return null;
-        const total = Number(data.total ?? data.jobPostings.length);
-        return Number.isFinite(total) && total >= 0 ? total : null;
+        if (data.total === undefined) return data.jobPostings.length;
+        return typeof data.total === "number" &&
+          Number.isInteger(data.total) &&
+          data.total >= 0
+          ? data.total
+          : null;
       };
 
       const res = await query(searchText);
@@ -130,14 +139,18 @@ export async function checkSeedBoard(
       if (!searchText) return { ...base, ok: true, roles: 0 };
 
       // A market search can hide every role on a live global board. Ask once
-      // without the filter so a temporary zero-market seed is not treated as
-      // dead; an empty board still has to exist to be alive.
-      const unfiltered = await query("");
-      if (!unfiltered.ok) {
-        return { ...base, status: unfiltered.status, error: `HTTP ${unfiltered.status}` };
+      // without the filter for the board's total. The market response already
+      // proved the endpoint alive, so a transient fallback failure must not
+      // downgrade it to unhealthy; totalRoles is only diagnostic.
+      let unfiltered: Response | null = null;
+      try {
+        unfiltered = await query("");
+      } catch {
+        /* keep the valid zero-market result */
       }
+      if (!unfiltered || !unfiltered.ok) return { ...base, ok: true, roles: 0 };
       const totalRoles = await readTotal(unfiltered);
-      if (totalRoles === null) return { ...base, error: "invalid workday response" };
+      if (totalRoles === null) return { ...base, ok: true, roles: 0 };
       return { ...base, ok: true, roles: 0, totalRoles };
     }
     return { ...base, error: `no health check for ${board.ats}` };
@@ -155,9 +168,13 @@ export async function checkSeedBoards(
   const boards = options.ats?.length
     ? allBoards.filter((board) => options.ats!.includes(board.ats))
     : allBoards;
+  const checkOptions =
+    options.searchText === undefined
+      ? { ...options, searchText: defaultSeedSearchText(market) }
+      : options;
   const entries: SeedHealthEntry[] = [];
   for (const board of boards) {
-    entries.push(await checkSeedBoard(board, options));
+    entries.push(await checkSeedBoard(board, checkOptions));
   }
   return {
     total: entries.length,

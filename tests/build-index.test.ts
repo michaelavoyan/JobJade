@@ -439,3 +439,49 @@ test("a definitely unhealthy seed is skipped during a verified build", async () 
   ]);
   assert.match(warnings.join(" "), /seed skipped: workday:gone\.wd1\.myworkdayjobs\.com\/Site/);
 });
+
+test("a valid zero-role seed stays in a verified build", async () => {
+  const warnings: string[] = [];
+  const result = await buildMarketIndex({
+    market: { code: "IL", file: "market.il.yaml" },
+    privateKey: pem,
+    fetchIndex: async () => null,
+    seedBoards: [
+      { ats: "workday", ident: "example.wd1.myworkdayjobs.com/ExampleCareers", name: "Example Name" },
+    ],
+    verifySeeds: true,
+    seedHealth: async () => ({
+      total: 1,
+      healthy: 1,
+      unhealthy: 0,
+      entries: [
+        {
+          ats: "workday",
+          ident: "example.wd1.myworkdayjobs.com/ExampleCareers",
+          name: "Example Name",
+          ok: true,
+          roles: 0,
+          totalRoles: 12,
+        },
+      ],
+    }),
+    runScan: async () => ({ added: 0, matchedRoles: 0, seconds: 0.1 }),
+    sweep: async () => ({
+      total: 0,
+      offset: 0,
+      names: 0,
+      probed: 0,
+      hits: [],
+      errors: [],
+      nextCursor: 0,
+      cycleComplete: false,
+    }),
+    classify: async () => new Map(),
+    warn: (message) => warnings.push(message),
+    now: () => new Date("2026-12-26T12:00:00.000Z"),
+  });
+  assert.deepEqual(result.index.boards.map((board) => `${board.ats}:${board.ident}`), [
+    "workday:example.wd1.myworkdayjobs.com/ExampleCareers",
+  ]);
+  assert.doesNotMatch(warnings.join(" "), /seed skipped/);
+});

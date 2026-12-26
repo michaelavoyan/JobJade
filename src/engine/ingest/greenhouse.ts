@@ -18,11 +18,12 @@ export const greenhouse: Source = {
       const url = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(co.slug!)}/jobs?content=true`;
       try {
         const data = await getJson(url);
-        const list = asArray(pick<unknown[]>(data, ["jobs"]));
-        if (!list.length) {
-          errors.push({ source: "greenhouse", message: `${co.name}: returned 0 jobs` });
+        const raw = pick<unknown>(data, ["jobs"]);
+        if (!Array.isArray(raw)) {
+          errors.push({ source: "greenhouse", message: `${co.name}: invalid greenhouse response` });
           return out;
         }
+        const list = asArray(raw);
 
         for (const j of list) {
           const title = pick<string>(j, ["title", "name"]) ?? "";
