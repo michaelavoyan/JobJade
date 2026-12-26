@@ -35,6 +35,9 @@ today, or ships dark behind a flag.
 - Merge `main` into the branch to resolve drift.
 - `npm test` — typecheck and the suite, offline.
 - The PR states: what changed, why, what was verified, what was not.
+- Open implementation PRs with `open_pr` and run the `code-reviewer` loop until
+  `APPROVE`; ask the user for final approval before merging
+  (see `AGENTS.md` delivery review workflow).
 - Roughly 400 changed lines or fewer, excluding tests and lockfiles.
 - Delete the branch after merge.
 

@@ -1,0 +1,625 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parse as parseYaml } from "yaml";
+import plugin from "../.opencode/plugins/agents-orchestrator/index.js";
+import { storageScope } from "../.opencode/plugins/agents-orchestrator/runtime.js";
+import {
+  buildFollowUpPrompt,
+  buildInitialReviewPrompt,
+  normalizePrUrl,
+  parsePrUrl,
+} from "../.opencode/plugins/agents-orchestrator/workflows/pr-review.js";
+
+function makeFeatureRepo(): string {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-feature-"));
+  execFileSync("git", ["init", "-q", "-b", "feature-test"], { cwd: dir });
+  execFileSync(
+    "git",
+    ["-c", "user.email=example@example.test", "-c", "user.name=Example Name", "commit", "--allow-empty", "-q", "-m", "init"],
+    { cwd: dir },
+  );
+  return dir;
+}
+
+function mockContext(directory = process.cwd()) {
+  const tools = new Map();
+  const storage = new Map();
+  const sessions = [];
+  const prompts = [];
+  const ctx = {
+    location: { directory },
+    storage: {
+      async get(key) {
+        return storage.get(key);
+      },
+      async set(key, value) {
+        storage.set(key, value);
+      },
+    },
+    session: {
+      async create(input) {
+        const session = { id: `review-session-${sessions.length + 1}`, ...input };
+        sessions.push(session);
+        return session;
+      },
+      async prompt(input) {
+        prompts.push(input);
+        return {};
+      },
+      async remove() {
+        return {};
+      },
+    },
+    tool: {
+      async transform(callback) {
+        callback({
+          add(tool) {
+            tools.set(tool.name, tool);
+          },
+          namespace() {},
+        });
+      },
+    },
+  };
+  return { ctx, tools, storage, sessions, prompts };
+}
+
+test("PR orchestration parses and validates PR URLs", () => {
+  assert.equal(
+    parsePrUrl("Creating pull request...\nhttps://github.com/example/repo/pull/42\n"),
+    "https://github.com/example/repo/pull/42",
+  );
+  assert.equal(parsePrUrl("no URL here"), null);
+  assert.equal(
+    normalizePrUrl("https://github.com/example/repo/pull/42"),
+    "https://github.com/example/repo/pull/42",
+  );
+  assert.equal(normalizePrUrl("https://github.com/example/repo/pull/42/files"), null);
+  assert.equal(normalizePrUrl("https://example.com/pull/42"), null);
+});
+
+test("review prompts carry task and round context without raw shell commands", () => {
+  const state = {
+    url: "https://github.com/example/repo/pull/42",
+    number: 42,
+    title: "Fix example behavior",
+    branch: "fix/example",
+    base: "main",
+    task: "Valid empty boards must stay alive.",
+  };
+  const initial = buildInitialReviewPrompt(state);
+  assert.match(initial, /PR #42/);
+  assert.match(initial, /Valid empty boards must stay alive/);
+  assert.match(initial, /fix\/example \(base main\)/);
+  assert.doesNotMatch(initial, /gh pr create/);
+
+  const followUp = buildFollowUpPrompt(state, 2, "Added the requested regression test.");
+  assert.match(followUp, /Review round 2/);
+  assert.match(followUp, /Added the requested regression test/);
+});
+
+test("open_pr creates a PR, persists state and starts a reviewer", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-gh-"));
+  const bin = join(dir, "gh");
+  writeFileSync(bin, "#!/bin/sh\necho https://github.com/example/repo/pull/42\n");
+  chmodSync(bin, 0o755);
+  const realPath = process.env.PATH;
+  process.env.PATH = `${dir}:${realPath ?? ""}`;
+  const featureRepo = makeFeatureRepo();
+  try {
+    const { ctx, tools, storage, sessions, prompts } = mockContext(featureRepo);
+    await plugin.setup(ctx);
+    const open = tools.get("open_pr");
+    const result = JSON.parse(
+      (
+        await open.execute(
+          {
+            title: "Fix example behavior",
+            body: "What changed and verified.",
+            task: "Valid empty boards must stay alive.",
+          },
+          { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
+        )
+      ).content,
+    );
+    assert.equal(result.url, "https://github.com/example/repo/pull/42");
+    assert.equal(result.number, 42);
+    assert.equal(result.state, "running");
+    assert.equal(result.reviewSessionID, "review-session-1");
+    assert.equal(sessions[0].agent, "code-reviewer");
+    assert.equal(sessions[0].parentID, "parent-1");
+    assert.match(prompts[0].text, /Valid empty boards must stay alive/);
+    const saved = storage.get(
+      `orchestrator:${storageScope(featureRepo)}:pr-review:https://github.com/example/repo/pull/42`,
+    );
+    assert.equal(saved.rounds, 1);
+    assert.equal(saved.task, "Valid empty boards must stay alive.");
+
+    const skipped = mockContext(featureRepo);
+    await plugin.setup(skipped.ctx);
+    const optOut = JSON.parse(
+      (
+        await skipped.tools.get("open_pr").execute(
+          { title: "Docs", body: "Docs only.", task: "Docs task", review: false },
+          { sessionID: "parent-2", agent: "build", signal: new AbortController().signal },
+        )
+      ).content,
+    );
+    assert.equal(optOut.state, "skipped");
+    assert.equal(optOut.skippedReason, "review:false");
+    assert.equal(skipped.sessions.length, 0);
+  } finally {
+    process.env.PATH = realPath;
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(featureRepo, { recursive: true, force: true });
+  }
+});
+
+test("open_pr rejects non-main base and skips draft PRs", async () => {
+  const repo = makeFeatureRepo();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-gh-"));
+  const bin = join(dir, "gh");
+  writeFileSync(bin, "#!/bin/sh\necho https://github.com/example/repo/pull/43\n");
+  chmodSync(bin, 0o755);
+  const realPath = process.env.PATH;
+  process.env.PATH = `${dir}:${realPath ?? ""}`;
+  try {
+    const { ctx, tools, sessions, prompts } = mockContext(repo);
+    await plugin.setup(ctx);
+    const context = { sessionID: "parent-1", agent: "build", signal: new AbortController().signal };
+    await assert.rejects(
+      tools.get("open_pr").execute(
+        { title: "t", body: "b", task: "x", base: "develop" },
+        context,
+      ),
+      /only base main is supported/,
+    );
+    const draft = JSON.parse(
+      (
+        await tools.get("open_pr").execute(
+          { title: "Draft", body: "Body", task: "Task", draft: true },
+          context,
+        )
+      ).content,
+    );
+    assert.equal(draft.state, "skipped");
+    assert.equal(draft.skippedReason, "draft PR");
+    assert.equal(sessions.length, 0);
+    assert.equal(prompts.length, 0);
+  } finally {
+    process.env.PATH = realPath;
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("request_pr_review continues follow-up rounds on the same reviewer until approval", async () => {
+  const featureRepo = makeFeatureRepo();
+  const { ctx, tools, prompts, sessions } = mockContext(featureRepo);
+  try {
+    await runRequestReviewTest(ctx, tools, prompts, sessions);
+  } finally {
+    rmSync(featureRepo, { recursive: true, force: true });
+  }
+});
+
+async function runRequestReviewTest(
+  ctx: ReturnType<typeof mockContext>["ctx"],
+  tools: ReturnType<typeof mockContext>["tools"],
+  prompts: ReturnType<typeof mockContext>["prompts"],
+  sessions: ReturnType<typeof mockContext>["sessions"],
+) {
+  await plugin.setup(ctx);
+  assert.ok(tools.has("open_pr"));
+  assert.ok(tools.has("request_pr_review"));
+  assert.deepEqual(tools.get("open_pr").input.required, ["title", "body", "task"]);
+
+  const review = tools.get("request_pr_review");
+  const url = "https://github.com/example/repo/pull/42";
+  const first = JSON.parse(
+    (
+      await review.execute(
+        { url, task: "Valid empty boards must stay alive." },
+        { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
+      )
+    ).content,
+  );
+  assert.equal(first.round, 1);
+  assert.equal(first.reviewSessionID, "review-session-1");
+  assert.equal(sessions[0].agent, "code-reviewer");
+  assert.equal(sessions[0].parentID, "parent-1");
+  assert.match(prompts[0].text, /Valid empty boards must stay alive/);
+
+  const second = JSON.parse(
+    (
+      await review.execute(
+        { url, message: "Added the requested regression test." },
+        { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
+      )
+    ).content,
+  );
+  assert.equal(second.round, 2);
+  assert.equal(second.reviewSessionID, "review-session-1");
+  assert.equal(prompts[1].sessionID, "review-session-1");
+  assert.match(prompts[1].text, /Review round 2/);
+
+  const third = JSON.parse(
+    (
+      await review.execute(
+        { url, message: "Second confirmed fix." },
+        { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
+      )
+    ).content,
+  );
+  assert.equal(third.round, 3);
+  assert.equal(third.reviewSessionID, "review-session-1");
+  assert.equal(prompts[2].sessionID, "review-session-1");
+  assert.match(prompts[2].text, /Review round 3/);
+}
+
+test("specialist workflows start their named agent and continue persisted state", async () => {
+  const { ctx, tools, storage, sessions, prompts } = mockContext();
+  await plugin.setup(ctx);
+  const cases = [
+    {
+      tool: "security_review",
+      workflow: "security-review",
+      agent: "security-reviewer",
+      arg: { target: "branch-x" },
+      key: "branch-x",
+      prompt: "Security review target: branch-x",
+    },
+    {
+      tool: "release_audit",
+      workflow: "release-audit",
+      agent: "release-auditor",
+      arg: { version: "v0.9.88" },
+      key: "0.9.88",
+      prompt: "Release audit: Target version: v0.9.88",
+    },
+    {
+      tool: "docs_review",
+      workflow: "docs-review",
+      agent: "docs-reviewer",
+      arg: { target: "docs/" },
+      key: "docs/",
+      prompt: "Documentation review target: docs/",
+    },
+    {
+      tool: "production_test",
+      workflow: "production-test",
+      agent: "production-tester",
+      arg: { scope: "jobjade.com-scope" },
+      key: "jobjade.com-scope",
+      prompt: "Production test target: https://jobjade.com",
+    },
+  ];
+  for (const item of cases) {
+    const tool = tools.get(item.tool);
+    assert.ok(tool, `${item.tool} registered`);
+    const context = {
+      sessionID: `parent-${item.tool}`,
+      agent: "build",
+      signal: new AbortController().signal,
+    };
+    const first = JSON.parse(
+      (
+        await tool.execute(
+          { ...item.arg, task: `Task for ${item.tool}` },
+          context,
+        )
+      ).content,
+    );
+    assert.equal(first.round, 1);
+    assert.equal(first.state, "running");
+    const session = sessions.at(-1);
+    assert.equal(session.agent, item.agent);
+    assert.equal(session.parentID, `parent-${item.tool}`);
+    const prompt = prompts.at(-1);
+    assert.match(prompt.text, new RegExp(item.prompt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.match(prompt.text, new RegExp(`Task for ${item.tool}`));
+
+    const second = JSON.parse(
+      (
+        await tool.execute(
+          { ...item.arg, message: "Fixed the reported issue." },
+          context,
+        )
+      ).content,
+    );
+    assert.equal(second.round, 2);
+    assert.equal(second.sessionID, first.sessionID);
+    assert.equal(prompts.at(-1).sessionID, first.sessionID);
+    const saved = storage.get(
+      `orchestrator:${storageScope(ctx.location.directory)}:${item.workflow}:${item.key}`,
+    );
+    assert.equal(saved.rounds, 2);
+    assert.equal(saved.agent, item.agent);
+  }
+});
+
+test("specialist agents keep narrow read-only permissions", () => {
+  const agents = [
+    "code-reviewer",
+    "security-reviewer",
+    "release-auditor",
+    "docs-reviewer",
+    "production-tester",
+  ];
+  for (const agent of agents) {
+    const text = readFileSync(`.opencode/agents/${agent}.md`, "utf8");
+    const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
+    assert.ok(match, `${agent}: frontmatter`);
+    const front = parseYaml(match[1]) as {
+      name: string;
+      permissions: { action: string; resource: string; effect: string }[];
+    };
+    assert.equal(front.name, agent);
+    assert.ok(front.permissions.some((p) => p.action === "edit" && p.effect === "deny"));
+    assert.ok(front.permissions.some((p) => p.action === "subagent" && p.effect === "deny"));
+    const secrets = [
+      ".env*",
+      "**/.env*",
+      ".dev.vars*",
+      "**/.dev.vars*",
+      ".wrangler/**",
+      "**/.wrangler/**",
+      "config/**",
+      "**/config/**",
+      "runs/**",
+      "out/**",
+      "~/.ssh/**",
+      "**/.ssh/**",
+      "~/.config/gh/**",
+      "**/.config/gh/**",
+      "~/.local/share/opencode/**",
+      "**/.local/share/opencode/**",
+      "~/.aws/**",
+      "**/.aws/**",
+      "**/.git-credentials",
+      "**/.netrc",
+      "**/.npmrc",
+      "**/.config/gcloud/**",
+      "**/Library/Keychains/**",
+      "**/.git/config",
+    ];
+    for (const secret of secrets) {
+      for (const action of ["read", "grep", "glob"]) {
+        assert.ok(
+          front.permissions.some(
+            (p) => p.action === action && p.resource === secret && p.effect === "deny",
+          ),
+          `${agent}: denies ${action} ${secret}`,
+        );
+      }
+    }
+    for (const action of ["edit", "subagent", "shell", "webfetch", "websearch"]) {
+      assert.ok(
+        front.permissions.some((p) => p.action === action && p.resource === "*" && p.effect === "deny"),
+        `${agent}: has baseline ${action} deny`,
+      );
+    }
+    for (const action of ["edit", "subagent", "webfetch", "websearch"]) {
+      assert.ok(
+        !front.permissions.some((p) => p.action === action && p.effect === "allow"),
+        `${agent}: no ${action} allow can bypass baseline deny`,
+      );
+    }
+    const shellAllows = front.permissions
+      .filter((p) => p.action === "shell" && p.effect === "allow")
+      .map((p) => p.resource);
+    assert.ok(shellAllows.length > 0);
+    if (agent === "production-tester") {
+      assert.deepEqual([...shellAllows].sort(), [
+        "node ./scripts/health-check.ts",
+        "node ./scripts/production-smoke.ts",
+        "node ./scripts/production-smoke.ts --no-browser",
+        "node scripts/health-check.ts",
+        "node scripts/production-smoke.ts",
+        "node scripts/production-smoke.ts --no-browser",
+      ].sort());
+    } else {
+      const expectedGit = [
+        "git status",
+        "git status --short",
+        "git diff main...HEAD",
+        "git diff main...HEAD --stat",
+        "git diff main...HEAD --name-only",
+        "git diff --check",
+        "git log --oneline -5",
+        "git log --oneline -10",
+        "git log main..HEAD --oneline",
+        "git show --stat HEAD",
+        "git rev-parse --abbrev-ref HEAD",
+        "git rev-parse HEAD",
+        "git merge-base main HEAD",
+        "git branch --show-current",
+        "git branch --list",
+        "git ls-files",
+        ...(agent === "release-auditor"
+          ? ["git tag --list", "git describe --tags --always", "git show-ref --tags"]
+          : []),
+      ];
+      assert.deepEqual([...shellAllows].sort(), expectedGit.sort(), `${agent}: exact shell allowlist`);
+    }
+    assert.ok(
+      front.permissions.some((p) => p.action === "websearch" && p.resource === "*" && p.effect === "deny"),
+    );
+  }
+});
+
+test("specialist agents cannot invoke orchestrator tools", async () => {
+  const { ctx, tools } = mockContext();
+  await plugin.setup(ctx);
+  const denied = [
+    ["open_pr", { title: "t", body: "b", task: "x" }],
+    ["request_pr_review", { url: "https://github.com/example/repo/pull/42" }],
+    ["security_review", { task: "x" }],
+    ["release_audit", { task: "x" }],
+    ["docs_review", { task: "x" }],
+    ["production_test", { task: "x" }],
+  ];
+  for (const agent of ["code-reviewer", "security-reviewer", "release-auditor", "docs-reviewer", "production-tester"]) {
+    for (const [name, input] of denied) {
+      const tool = tools.get(name);
+      assert.ok(tool, `${name} registered`);
+      await assert.rejects(
+        tool.execute(input, {
+          sessionID: "parent-specialist",
+          agent,
+          signal: new AbortController().signal,
+        }),
+        /caller agent .* is not allowed/,
+        `${agent} must not call ${name}`,
+      );
+    }
+  }
+});
+
+test("release_audit and production_test derive scoped default keys", async () => {
+  const { ctx, tools, sessions } = mockContext();
+  await plugin.setup(ctx);
+  const release = JSON.parse(
+    (
+      await tools.get("release_audit").execute(
+        {},
+        { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
+      )
+    ).content,
+  );
+  const packageVersion = JSON.parse(readFileSync("package.json", "utf8")).version as string;
+  assert.equal(release.version, packageVersion);
+  assert.match(sessions.at(-1).title, new RegExp(packageVersion.replaceAll(".", "\\.")));
+
+  const prod = JSON.parse(
+    (
+      await tools.get("production_test").execute(
+        {},
+        { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
+      )
+    ).content,
+  );
+  assert.equal(prod.target, "https://jobjade.com");
+  assert.notEqual(prod.scope, "current");
+  assert.ok(prod.scope.startsWith("detached@") || !prod.scope.includes(" "));
+});
+
+test("default scope follow-up stays on the same session", async () => {
+  const { ctx, tools, sessions, prompts } = mockContext();
+  await plugin.setup(ctx);
+  const tool = tools.get("security_review");
+  const context = { sessionID: "parent-1", agent: "build", signal: new AbortController().signal };
+  const first = JSON.parse((await tool.execute({ task: "Review default scope." }, context)).content);
+  const second = JSON.parse((await tool.execute({ message: "Re-check after fixes." }, context)).content);
+  assert.equal(first.round, 1);
+  assert.equal(second.round, 2);
+  assert.equal(second.sessionID, first.sessionID);
+  assert.equal(sessions.length, 1);
+  assert.equal(prompts.length, 2);
+});
+
+test("PR workflows reject main and detached checkouts", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-main-"));
+  try {
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+    execFileSync(
+      "git",
+      ["-c", "user.email=example@example.test", "-c", "user.name=Example Name", "commit", "--allow-empty", "-q", "-m", "init"],
+      { cwd: dir },
+    );
+    const { ctx, tools } = mockContext(dir);
+    await plugin.setup(ctx);
+    const context = { sessionID: "parent-1", agent: "build", signal: new AbortController().signal };
+    await assert.rejects(
+      tools.get("open_pr").execute({ title: "t", body: "b", task: "x" }, context),
+      /cannot create a PR from branch "main"/,
+    );
+    await assert.rejects(
+      tools.get("request_pr_review").execute(
+        { url: "https://github.com/example/repo/pull/42", task: "x" },
+        context,
+      ),
+      /cannot infer the PR branch/,
+    );
+    execFileSync("git", ["checkout", "-q", "--detach", "HEAD"], { cwd: dir });
+    await assert.rejects(
+      tools.get("request_pr_review").execute(
+        { url: "https://github.com/example/repo/pull/43", task: "x" },
+        context,
+      ),
+      /cannot infer the PR branch/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("request_pr_review rejects follow-up from a different checkout branch", async () => {
+  const repo = makeFeatureRepo();
+  try {
+    const { ctx, tools } = mockContext(repo);
+    await plugin.setup(ctx);
+    const context = { sessionID: "parent-1", agent: "build", signal: new AbortController().signal };
+    const url = "https://github.com/example/repo/pull/42";
+    const review = tools.get("request_pr_review");
+    const first = JSON.parse((await review.execute({ url, task: "Initial task." }, context)).content);
+    assert.equal(first.round, 1);
+    execFileSync("git", ["checkout", "-q", "-b", "other-branch"], { cwd: repo });
+    await assert.rejects(
+      review.execute({ url, message: "Follow-up from wrong branch." }, context),
+      /does not match stored PR branch/,
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("request_pr_review validates stored skipped state branch too", async () => {
+  const repo = makeFeatureRepo();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-gh-"));
+  const bin = join(dir, "gh");
+  writeFileSync(bin, "#!/bin/sh\necho https://github.com/example/repo/pull/44\n");
+  chmodSync(bin, 0o755);
+  const realPath = process.env.PATH;
+  process.env.PATH = `${dir}:${realPath ?? ""}`;
+  try {
+    const { ctx, tools } = mockContext(repo);
+    await plugin.setup(ctx);
+    const context = { sessionID: "parent-1", agent: "build", signal: new AbortController().signal };
+    const created = JSON.parse(
+      (
+        await tools.get("open_pr").execute(
+          { title: "Skip review", body: "Body", task: "Task", review: false },
+          context,
+        )
+      ).content,
+    );
+    assert.equal(created.state, "skipped");
+    execFileSync("git", ["checkout", "-q", "-b", "other-branch"], { cwd: repo });
+    await assert.rejects(
+      tools.get("request_pr_review").execute({ url: created.url, task: "Task" }, context),
+      /does not match stored PR branch/,
+    );
+  } finally {
+    process.env.PATH = realPath;
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("request_pr_review requires a task when no state exists", async () => {
+  const { ctx, tools } = mockContext();
+  await plugin.setup(ctx);
+  const review = tools.get("request_pr_review");
+  await assert.rejects(
+    review.execute(
+      { url: "https://github.com/example/repo/pull/99" },
+      { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
+    ),
+    /task is required/,
+  );
+});

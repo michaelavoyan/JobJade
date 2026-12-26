@@ -110,6 +110,80 @@ text. Use **Example Name** and **example name**. Integration providers (ATS
 platforms, feeds and model vendors) are named only where a document cannot be
 accurate without them.
 
+## Delivery review workflow
+
+The independent code reviewer is defined in `.opencode/agents/code-reviewer.md`
+(`code-reviewer` subagent); `/review-pr` launches it manually from the UI.
+`.opencode/plugins/agents-orchestrator/` is the generic orchestration runtime
+(`runtime.js`: run state, child sessions, rounds) with mission workflows under
+`workflows/`; `workflows/pr-review.js` provides `open_pr` and
+`request_pr_review`.
+
+Before asking the user for merge approval on an implementation PR:
+
+1. Create the PR with `open_pr({ title, body, task })` instead of shell
+   `gh pr create`. It creates the PR, stores its review state, and starts a
+   fresh `code-reviewer` child session with the original task/acceptance
+   criteria. It skips automatic review for draft PRs or `review: false`.
+   Never pass the implementation conversation, rationale or draft defense.
+2. If the PR was created outside OpenCode or review failed to start, call
+   `request_pr_review({ url, task })` after checking out the PR branch;
+   `/review-pr` remains the manual UI fallback. `open_pr` currently supports
+   base `main` only.
+3. The code reviewer works locally and read-only: no `gh`, GitHub comments,
+   edits, commits, pushes, merges or test execution. It inspects the diff,
+   code, tests and docs through restricted read-only git metadata and returns
+   `APPROVE`, `REQUEST_CHANGES` or `NEEDS_INFO` with evidence. It cannot run
+   branch code; implementers run tests and report results.
+4. On `REQUEST_CHANGES` or `NEEDS_INFO`, fix the blocking items and push to the
+   PR branch, then call `request_pr_review({ url, message })` to send the next
+   round to the same reviewer session. Repeat until the reviewer returns
+   `APPROVE` with nothing left to fix; there is no fixed round cap. Escalate
+   only on unresolved disagreement or a user decision.
+5. Code reviewer approval is a quality gate, not merge authorization. Present
+   the final summary to the user and wait for explicit approval before merging.
+
+### Specialist missions
+
+The same runtime and iterative read-only workflow serve additional specialists:
+
+- `security_review({ target?, task?, message? })` — starts or continues the
+  `security-reviewer` agent (`.opencode/agents/security-reviewer.md`). `target`
+  keys the persisted run (default `current`, resolved to the current git branch
+  or `detached@sha`); `/security-review` is the manual UI fallback.
+- `release_audit({ version?, task?, message? })` — starts or continues the
+  `release-auditor` agent (`.opencode/agents/release-auditor.md`).
+  `version` keys the run (default: actual version from `package.json`);
+  `/release-audit` is the manual fallback.
+- `docs_review({ target?, task?, message? })` — starts or continues the
+  `docs-reviewer` agent (`.opencode/agents/docs-reviewer.md`). `target` keys the
+  run (default `current`, resolved to the current git branch or `detached@sha`);
+  `/docs-review` is the manual fallback.
+- `production_test({ scope?, task?, message? })` — starts or continues the
+  `production-tester` agent (`.opencode/agents/production-tester.md`) for
+  read-only checks of `https://jobjade.com` via `scripts/health-check.ts` and
+  `scripts/production-smoke.ts`; `scope` keys the run (default current git
+  branch or `detached@sha`), `/production-test` is the manual fallback. It
+  returns `PASS`/`FAIL`/`NEEDS_INFO`, never uploads CVs, writes data, starts
+  runs or triggers paid provider calls, and must run only on a trusted
+  checkout because the scripts execute branch code.
+
+Each workflow persists state under
+`orchestrator:<repo-hash>:<workflow>:<key>` and reuses the same session for
+follow-up messages. Keys are workflow-specific: PR URL for `pr-review`, package
+version for `release-audit`, and branch/target/scope for the other missions.
+The orchestrator does not auto-loop or parse verdicts: the implementer calls
+the tool again with `message` after each fix and repeats until the specialist
+reports no remaining blockers — `APPROVE` for reviewers and `PASS` for
+`production-tester` — with no fixed round cap. A new commit on the same branch
+keeps the same default branch key, so default follow-ups continue the same
+session. Pass an explicit new scope, version or branch when starting a
+genuinely fresh run. Specialist agents never edit files, commit, push, tag or
+merge, and only the primary `build` session may call orchestrator tools.
+`open_pr` is the orchestrator tool that creates the PR with `gh` (base `main`
+only); the implementer still pushes the branch before calling it. Specialist
+approval never replaces user approval.
+
 ## Branching and delivery (trunk-based)
 
 `main` is the trunk. It is always releasable. Work that is not ready to face
@@ -134,8 +208,9 @@ users ships dark behind a flag, not on a branch.
   must start against the previous database at every commit.
 - **Small PRs.** One concern, roughly 400 changed lines or fewer excluding tests
   and lockfiles. Separate refactoring from behaviour changes.
-- **CI is required.** `test` runs on Node 24 and 26. The admin bypass is for an
-  emergency, and an emergency is followed by a revert and a note, not by habit.
+- **CI is required.** `test` runs on Node 24; `test-next` runs Node 26 as an
+  advisory early warning. The admin bypass is for an emergency, and an emergency
+  is followed by a revert and a note, not by habit.
 
 The full practice, mapped to this repository, is in
 [`docs/TRUNK.md`](./docs/TRUNK.md).

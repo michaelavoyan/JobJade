@@ -127,4 +127,7 @@ migrations.
 3. Keep the change reversible and the database compatible.
 4. If it cannot be finished today, flag it.
 5. Run `npm test` before opening the PR.
-6. Say what you verified, and what you did not.
+6. Open implementation PRs with `open_pr` and run the independent
+   `code-reviewer` loop until `APPROVE` (see the delivery review workflow in
+   [`AGENTS.md`](../AGENTS.md)); ask the user for final approval before merging.
+7. Say what you verified, and what you did not.

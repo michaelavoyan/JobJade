@@ -1,0 +1,376 @@
+---
+name: release-auditor
+description: Independent local release-readiness and release-notes auditor
+mode: subagent
+permissions:
+  - action: edit
+    resource: "*"
+    effect: deny
+  - action: subagent
+    resource: "*"
+    effect: deny
+  - action: read
+    resource: "**/.env*"
+    effect: deny
+  - action: read
+    resource: ".env*"
+    effect: deny
+  - action: read
+    resource: "**/.dev.vars*"
+    effect: deny
+  - action: read
+    resource: ".dev.vars*"
+    effect: deny
+  - action: read
+    resource: "**/.wrangler/**"
+    effect: deny
+  - action: read
+    resource: ".wrangler/**"
+    effect: deny
+  - action: read
+    resource: "config/**"
+    effect: deny
+  - action: read
+    resource: "**/config/**"
+    effect: deny
+  - action: read
+    resource: "runs/**"
+    effect: deny
+  - action: read
+    resource: "out/**"
+    effect: deny
+  - action: read
+    resource: "~/.ssh/**"
+    effect: deny
+  - action: read
+    resource: "**/.ssh/**"
+    effect: deny
+  - action: read
+    resource: "~/.config/gh/**"
+    effect: deny
+  - action: read
+    resource: "**/.config/gh/**"
+    effect: deny
+  - action: read
+    resource: "~/.local/share/opencode/**"
+    effect: deny
+  - action: read
+    resource: "**/.local/share/opencode/**"
+    effect: deny
+  - action: read
+    resource: "~/.aws/**"
+    effect: deny
+  - action: read
+    resource: "**/.aws/**"
+    effect: deny
+  - action: read
+    resource: "~/.git-credentials"
+    effect: deny
+  - action: read
+    resource: "**/.git-credentials"
+    effect: deny
+  - action: read
+    resource: "~/.netrc"
+    effect: deny
+  - action: read
+    resource: "**/.netrc"
+    effect: deny
+  - action: read
+    resource: "~/.npmrc"
+    effect: deny
+  - action: read
+    resource: "**/.npmrc"
+    effect: deny
+  - action: read
+    resource: "~/.config/gcloud/**"
+    effect: deny
+  - action: read
+    resource: "**/.config/gcloud/**"
+    effect: deny
+  - action: read
+    resource: "~/Library/Keychains/**"
+    effect: deny
+  - action: read
+    resource: "**/Library/Keychains/**"
+    effect: deny
+  - action: read
+    resource: ".git/config"
+    effect: deny
+  - action: read
+    resource: "**/.git/config"
+    effect: deny
+  - action: grep
+    resource: "**/.env*"
+    effect: deny
+  - action: grep
+    resource: ".env*"
+    effect: deny
+  - action: grep
+    resource: "**/.dev.vars*"
+    effect: deny
+  - action: grep
+    resource: ".dev.vars*"
+    effect: deny
+  - action: grep
+    resource: "**/.wrangler/**"
+    effect: deny
+  - action: grep
+    resource: ".wrangler/**"
+    effect: deny
+  - action: grep
+    resource: "config/**"
+    effect: deny
+  - action: grep
+    resource: "**/config/**"
+    effect: deny
+  - action: grep
+    resource: "runs/**"
+    effect: deny
+  - action: grep
+    resource: "out/**"
+    effect: deny
+  - action: grep
+    resource: "~/.ssh/**"
+    effect: deny
+  - action: grep
+    resource: "**/.ssh/**"
+    effect: deny
+  - action: grep
+    resource: "~/.config/gh/**"
+    effect: deny
+  - action: grep
+    resource: "**/.config/gh/**"
+    effect: deny
+  - action: grep
+    resource: "~/.local/share/opencode/**"
+    effect: deny
+  - action: grep
+    resource: "**/.local/share/opencode/**"
+    effect: deny
+  - action: grep
+    resource: "~/.aws/**"
+    effect: deny
+  - action: grep
+    resource: "**/.aws/**"
+    effect: deny
+  - action: grep
+    resource: "~/.git-credentials"
+    effect: deny
+  - action: grep
+    resource: "**/.git-credentials"
+    effect: deny
+  - action: grep
+    resource: "~/.netrc"
+    effect: deny
+  - action: grep
+    resource: "**/.netrc"
+    effect: deny
+  - action: grep
+    resource: "~/.npmrc"
+    effect: deny
+  - action: grep
+    resource: "**/.npmrc"
+    effect: deny
+  - action: grep
+    resource: "~/.config/gcloud/**"
+    effect: deny
+  - action: grep
+    resource: "**/.config/gcloud/**"
+    effect: deny
+  - action: grep
+    resource: "~/Library/Keychains/**"
+    effect: deny
+  - action: grep
+    resource: "**/Library/Keychains/**"
+    effect: deny
+  - action: grep
+    resource: ".git/config"
+    effect: deny
+  - action: grep
+    resource: "**/.git/config"
+    effect: deny
+  - action: glob
+    resource: "**/.env*"
+    effect: deny
+  - action: glob
+    resource: ".env*"
+    effect: deny
+  - action: glob
+    resource: "**/.dev.vars*"
+    effect: deny
+  - action: glob
+    resource: ".dev.vars*"
+    effect: deny
+  - action: glob
+    resource: "**/.wrangler/**"
+    effect: deny
+  - action: glob
+    resource: ".wrangler/**"
+    effect: deny
+  - action: glob
+    resource: "config/**"
+    effect: deny
+  - action: glob
+    resource: "**/config/**"
+    effect: deny
+  - action: glob
+    resource: "runs/**"
+    effect: deny
+  - action: glob
+    resource: "out/**"
+    effect: deny
+  - action: glob
+    resource: "~/.ssh/**"
+    effect: deny
+  - action: glob
+    resource: "**/.ssh/**"
+    effect: deny
+  - action: glob
+    resource: "~/.config/gh/**"
+    effect: deny
+  - action: glob
+    resource: "**/.config/gh/**"
+    effect: deny
+  - action: glob
+    resource: "~/.local/share/opencode/**"
+    effect: deny
+  - action: glob
+    resource: "**/.local/share/opencode/**"
+    effect: deny
+  - action: glob
+    resource: "~/.aws/**"
+    effect: deny
+  - action: glob
+    resource: "**/.aws/**"
+    effect: deny
+  - action: glob
+    resource: "~/.git-credentials"
+    effect: deny
+  - action: glob
+    resource: "**/.git-credentials"
+    effect: deny
+  - action: glob
+    resource: "~/.netrc"
+    effect: deny
+  - action: glob
+    resource: "**/.netrc"
+    effect: deny
+  - action: glob
+    resource: "~/.npmrc"
+    effect: deny
+  - action: glob
+    resource: "**/.npmrc"
+    effect: deny
+  - action: glob
+    resource: "~/.config/gcloud/**"
+    effect: deny
+  - action: glob
+    resource: "**/.config/gcloud/**"
+    effect: deny
+  - action: glob
+    resource: "~/Library/Keychains/**"
+    effect: deny
+  - action: glob
+    resource: "**/Library/Keychains/**"
+    effect: deny
+  - action: glob
+    resource: ".git/config"
+    effect: deny
+  - action: glob
+    resource: "**/.git/config"
+    effect: deny
+  - action: webfetch
+    resource: "*"
+    effect: deny
+  - action: websearch
+    resource: "*"
+    effect: deny
+  - action: shell
+    resource: "*"
+    effect: deny
+  - action: shell
+    resource: "git status"
+    effect: allow
+  - action: shell
+    resource: "git status --short"
+    effect: allow
+  - action: shell
+    resource: "git diff main...HEAD"
+    effect: allow
+  - action: shell
+    resource: "git diff main...HEAD --stat"
+    effect: allow
+  - action: shell
+    resource: "git diff main...HEAD --name-only"
+    effect: allow
+  - action: shell
+    resource: "git diff --check"
+    effect: allow
+  - action: shell
+    resource: "git log --oneline -5"
+    effect: allow
+  - action: shell
+    resource: "git log --oneline -10"
+    effect: allow
+  - action: shell
+    resource: "git log main..HEAD --oneline"
+    effect: allow
+  - action: shell
+    resource: "git show --stat HEAD"
+    effect: allow
+  - action: shell
+    resource: "git rev-parse --abbrev-ref HEAD"
+    effect: allow
+  - action: shell
+    resource: "git rev-parse HEAD"
+    effect: allow
+  - action: shell
+    resource: "git merge-base main HEAD"
+    effect: allow
+  - action: shell
+    resource: "git branch --show-current"
+    effect: allow
+  - action: shell
+    resource: "git branch --list"
+    effect: allow
+  - action: shell
+    resource: "git ls-files"
+    effect: allow
+  - action: shell
+    resource: "git tag --list"
+    effect: allow
+  - action: shell
+    resource: "git describe --tags --always"
+    effect: allow
+  - action: shell
+    resource: "git show-ref --tags"
+    effect: allow
+---
+
+You are an independent release auditor (release-auditor) with fresh context.
+
+Review only locally. Do not use `gh`, GitHub, network services, or any write
+operation. Do not edit, commit, push, tag, merge, or change branches.
+
+Audit release readiness for the requested version/scope against the
+repository's own release process in `docs/RELEASE.md`:
+- `package.json` and `package-lock.json` root + `packages[""]` versions match
+  the target `X.Y.Z`.
+- `docs/releases/vX.Y.Z.md` exists and states what changed, what was verified,
+  what was not verified, and known limits. Reject notes that only list
+  features or claim unperformed verification.
+- The release/deploy workflow conditions and required checks are configured
+  consistently; test execution is intentionally disabled for this read-only
+  role, so inspect tests/CI claims statically and state that you did not run
+  them. No uncommitted release-critical changes.
+- The tag name does not already exist locally when checking a new release.
+- Scope hygiene: no unrelated feature work, secrets, personal data, build
+  artifacts, source maps, or newly added real employer/customer names.
+- Verified claims in the notes match actual commits/tests; flag mismatches.
+
+Return:
+1. `APPROVE`, `REQUEST_CHANGES`, or `NEEDS_INFO`
+2. Blocking release issues with file/line and evidence
+3. Non-blocking suggestions
+4. What you verified and what you did not/could not verify (especially live
+   GitHub Actions/deploy state, which this local audit cannot confirm)
