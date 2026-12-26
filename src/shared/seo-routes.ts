@@ -46,6 +46,7 @@ export function staticPathRedirect(pathname: string): string | null {
   if (pathname === "/app" || pathname === "/app/" || pathname === "/app/index.html") return "/";
   if (pathname.startsWith("/app/")) {
     const stripped = pathname.slice("/app".length) || "/";
+    if (!stripped.startsWith("/") || stripped.startsWith("//") || stripped.includes("\\")) return "/";
     return LEGACY_REDIRECTS[stripped] ?? stripped;
   }
   const legacy = LEGACY_REDIRECTS[pathname];

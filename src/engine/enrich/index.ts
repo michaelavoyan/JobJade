@@ -20,6 +20,16 @@ export interface RawJob {
  * The single place where a raw source posting becomes a canonical Job.
  * Every adapter funnels through here, which is why adding an ATS is short.
  */
+function safeJobUrl(value: string): string {
+  if (!value) return "";
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? value : "";
+  } catch {
+    return "";
+  }
+}
+
 export function buildJob(raw: RawJob, market: Market): Job {
   const description = clean(raw.description ?? "");
   const rawLocations = (raw.locations ?? []).map((s) => repairMojibake(s ?? ""));
@@ -31,7 +41,7 @@ export function buildJob(raw: RawJob, market: Market): Job {
     source: raw.source,
     company: raw.company.trim(),
     title: repairMojibake(raw.title).trim(),
-    url: raw.url || "",
+    url: safeJobUrl(raw.url || ""),
     locations,
     remote: Boolean(raw.remote) || remote,
     description,

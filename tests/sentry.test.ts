@@ -24,6 +24,7 @@ test("Sentry DSN parsing validates shape", () => {
   assert.equal(parseSentryDsn(""), null);
   assert.equal(parseSentryDsn("not-a-dsn"), null);
   assert.equal(parseSentryDsn("https://key@host/not-a-project"), null);
+  assert.equal(parseSentryDsn("http://public-key@o123.ingest.sentry.io/456"), null, "HTTPS is required");
 });
 
 test("Sentry envelope has auth query, versioned event and redacted text", () => {

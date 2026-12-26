@@ -243,6 +243,8 @@ test("canonical redirects cover trailing slashes, index files and the app", () =
   assert.equal(staticPathRedirect("/app"), "/");
   assert.equal(staticPathRedirect("/app/"), "/");
   assert.equal(staticPathRedirect("/app/index.html"), "/");
+  assert.equal(staticPathRedirect("/app//evil.example"), "/", "no protocol-relative redirect");
+  assert.equal(staticPathRedirect("/app/\\evil.example"), "/");
   assert.equal(staticPathRedirect("/app/how-it-works/"), "/");
   assert.equal(staticPathRedirect("/how-it-works"), "/");
   assert.equal(staticPathRedirect("/guides"), "/guides/");

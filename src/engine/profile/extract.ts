@@ -182,7 +182,7 @@ export async function extractProfile(
     const budget = attempt === 0 ? undefined : 8_192;
     const res = await chatFn(SYSTEM, user + feedback, budget, { signal });
     lastReason = res.finishReason ?? "?";
-    lastStart = res.text.trim().slice(0, 120);
+    lastStart = res.text.trim() ? `${res.text.length} characters` : "(empty)";
     const payload = extractJson(res.text);
     if (payload) {
       const normalized = normalizeProfile(payload);
@@ -196,7 +196,7 @@ export async function extractProfile(
 
   throw new Error(
     `could not extract a profile from this CV — the model did not return usable JSON ` +
-      `(finish ${lastReason}; reply starts: ${lastStart || "(empty)"})`,
+      `(finish ${lastReason}; reply ${lastStart || "(empty)"})`,
   );
 }
 

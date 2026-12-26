@@ -44,7 +44,8 @@ export async function detect(url: string, name?: string): Promise<Detection> {
       },
     };
   }
-  if (host.endsWith("comeet.com")) {
+  if (host === "comeet.com" || host.endsWith(".comeet.com")) {
+    if (u.protocol !== "https:") throw new Error("Comeet detection requires an https URL");
     // UIDs look like 72.006 or 5A.00A, so letters and digits both appear.
     const uid = (u.pathname.match(/\/([A-Z0-9]{1,4}\.[A-Z0-9]{3})\b/i) ?? [])[1];
     if (!uid) throw new Error("could not find a Comeet company UID in that URL");
@@ -74,11 +75,12 @@ async function findComeetToken(pageUrl: string): Promise<string | undefined> {
       () =>
         fetch(pageUrl, {
           headers: { "user-agent": "JobJade/0.1" },
+          redirect: "manual",
           signal: AbortSignal.timeout(20_000),
         }),
       getRunSignal(),
     );
-    if (!res.ok) return undefined;
+    if (!res.ok || (res.status >= 300 && res.status < 400)) return undefined;
     const html = await res.text();
     const direct = html.match(/positions\?token=([A-Za-z0-9_-]{6,})/);
     if (direct) return direct[1];
