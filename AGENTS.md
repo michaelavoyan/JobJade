@@ -155,6 +155,12 @@ The same runtime and two-round read-only workflow serve additional specialists:
 - `docs_review({ target?, task?, message? })` — starts or continues the
   `docs-reviewer` agent (`.opencode/agents/docs-reviewer.md`). `target` keys the
   run (default `current`); `/docs-review` is the manual fallback.
+- `production_test({ target?, task?, message? })` — starts or continues the
+  `production-tester` agent (`.opencode/agents/production-tester.md`) for
+  read-only checks of `https://jobjade.com` via `scripts/health-check.ts` and
+  `scripts/production-smoke.ts`; `/production-test` is the manual fallback.
+  It never uploads CVs, writes data, starts runs or triggers paid provider
+  calls.
 
 Each workflow persists state under `orchestrator:<workflow>:<key>`, reuses the
 same session for follow-up messages, caps at two rounds, and never edits files,

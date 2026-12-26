@@ -214,6 +214,14 @@ test("specialist workflows start their named agent and continue persisted state"
       key: "docs/",
       prompt: "Documentation review target: docs/",
     },
+    {
+      tool: "production_test",
+      workflow: "production-test",
+      agent: "production-tester",
+      arg: { target: "https://jobjade.com" },
+      key: "https://jobjade.com",
+      prompt: "Production test target: https://jobjade.com",
+    },
   ];
   for (const item of cases) {
     const tool = tools.get(item.tool);
