@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" role="img" aria-labelledby="flow-title flow-desc">
+  <title id="flow-title">JobJade agentic flow</title>
+  <desc id="flow-desc">Animated diagram: the primary build agent implements and opens a PR through the agents-orchestrator, a fresh read-only code-reviewer reviews it, the loop repeats on requested changes, specialist agents handle security, docs, release and production checks, and the user approves the final merge and ship.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#63d9b8"/>
+    </marker>
+    <marker id="arrow-dim" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#8ca3a0"/>
+    </marker>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <style>
+      text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; fill: #e6f1ee; }
+      .title { font-size: 25px; font-weight: 700; fill: #f3fbf8; letter-spacing: .2px; }
+      .subtitle { font-size: 12.5px; fill: #93aaa5; }
+      .box { fill: #10181b; stroke: #2b3d42; stroke-width: 1.5; }
+      .box-accent { fill: #12201f; stroke: #63d9b8; stroke-width: 2; }
+      .box-gate { fill: #1b1710; stroke: #d9b160; stroke-width: 2; }
+      .label { font-size: 15px; font-weight: 650; fill: #eef8f5; text-anchor: middle; }
+      .sub { font-size: 11px; fill: #94aaa5; text-anchor: middle; }
+      .tiny { font-size: 10.5px; fill: #8ca19d; text-anchor: middle; }
+      .edge { fill: none; stroke: #63d9b8; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 9 7; animation: flow 1.25s linear infinite; }
+      .edge-slow { fill: none; stroke: #a78345; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 8 7; animation: flow 1.7s linear infinite; }
+      .edge-dim { fill: none; stroke: #516c69; stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 5 7; animation: flow 2.1s linear infinite reverse; }
+      .loop { fill: none; stroke: #d6a85a; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 9 7; animation: flow 1.5s linear infinite; }
+      .pulse { animation: pulse 2.8s ease-in-out infinite; }
+      .pulse-slow { animation: pulse 4.2s ease-in-out infinite; }
+      .dot { fill: #63d9b8; filter: url(#glow); animation: float 2.2s ease-in-out infinite; }
+      @keyframes flow { to { stroke-dashoffset: -32; } }
+      @keyframes pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+      @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+      @media (prefers-reduced-motion: reduce) {
+        .edge, .edge-slow, .edge-dim, .loop, .pulse, .pulse-slow, .dot { animation: none !important; }
+      }
+    </style>
+  </defs>
+
+  <rect width="1200" height="620" fill="#0b1012"/>
+  <text x="600" y="38" class="title" text-anchor="middle">JobJade agentic flow</text>
+  <text x="600" y="59" class="subtitle" text-anchor="middle">explicit orchestration · fresh specialist sessions · loop until no blockers · human merge gate</text>
+
+  <!-- Top lane: implement, open PR, review, human approval, ship -->
+  <rect x="28" y="92" width="205" height="82" rx="14" class="box"/>
+  <text x="130" y="124" class="label">Implementer</text>
+  <text x="130" y="144" class="sub">primary build · branch + tests</text>
+  <text x="130" y="160" class="sub">commit + push</text>
+
+  <rect x="268" y="92" width="292" height="82" rx="14" class="box-accent"/>
+  <text x="414" y="122" class="label">agents-orchestrator</text>
+  <text x="414" y="141" class="sub">open_pr · request_pr_review · missions</text>
+  <text x="414" y="157" class="sub">persisted state · caller guard (build only)</text>
+
+  <rect x="596" y="84" width="230" height="98" rx="14" class="box pulse"/>
+  <text x="711" y="115" class="label">code-reviewer</text>
+  <text x="711" y="134" class="sub">fresh context · local · read-only</text>
+  <text x="711" y="150" class="sub">APPROVE / REQUEST_CHANGES / NEEDS_INFO</text>
+  <text x="711" y="166" class="tiny">allowed: exact read-only git + file reads</text>
+
+  <rect x="880" y="92" width="290" height="82" rx="14" class="box-gate"/>
+  <text x="1025" y="122" class="label">User final approval</text>
+  <text x="1025" y="141" class="sub">explicit merge gate</text>
+  <text x="1025" y="157" class="sub">reviewer approval is advisory only</text>
+
+  <rect x="880" y="228" width="290" height="72" rx="14" class="box"/>
+  <text x="1025" y="257" class="label">Merge &amp; ship</text>
+  <text x="1025" y="276" class="sub">merge to main · tag → deploy → health</text>
+
+  <!-- Edges top lane -->
+  <path d="M233 133 H262" class="edge" marker-end="url(#arrow)"/>
+  <path d="M560 133 H590" class="edge" marker-end="url(#arrow)"/>
+  <path d="M826 133 H874" class="edge" marker-end="url(#arrow)"/>
+  <text x="850" y="123" class="tiny">APPROVE</text>
+  <path d="M1025 174 V222" class="edge-slow" marker-end="url(#arrow)"/>
+
+  <!-- Review/fix loop -->
+  <path d="M650 182 C 650 296, 130 300, 130 180" class="loop" marker-end="url(#arrow)"/>
+  <text x="390" y="292" class="tiny" style="fill:#d6b06a">REQUEST_CHANGES / NEEDS_INFO → fix · push · request_pr_review({url, message})</text>
+
+  <!-- Orchestrator dispatch bus to specialists -->
+  <path d="M414 174 V326" class="edge-dim"/>
+  <path d="M400 326 H1015" class="edge-dim"/>
+  <path d="M80 326 V368" class="edge-dim" marker-end="url(#arrow-dim)"/>
+  <path d="M360 326 V368" class="edge-dim" marker-end="url(#arrow-dim)"/>
+  <path d="M640 326 V368" class="edge-dim" marker-end="url(#arrow-dim)"/>
+  <path d="M920 326 V368" class="edge-dim" marker-end="url(#arrow-dim)"/>
+  <text x="720" y="318" class="tiny">dispatch mission tool · fresh child session · same-session follow-ups</text>
+
+  <!-- Specialist row -->
+  <rect x="28" y="374" width="252" height="100" rx="14" class="box pulse-slow"/>
+  <text x="154" y="402" class="label">security-reviewer</text>
+  <text x="154" y="421" class="sub">security_review({target, task, message})</text>
+  <text x="154" y="438" class="sub">trust boundaries · secrets · CI</text>
+  <text x="154" y="455" class="tiny" style="font-size:9px">verdict: APPROVE/REQUEST_CHANGES/NEEDS_INFO</text>
+
+  <rect x="300" y="374" width="252" height="100" rx="14" class="box pulse-slow" style="animation-delay:.5s"/>
+  <text x="426" y="402" class="label">docs-reviewer</text>
+  <text x="426" y="421" class="sub">docs_review({target, task, message})</text>
+  <text x="426" y="438" class="sub">docs ↔ code consistency</text>
+  <text x="426" y="455" class="tiny" style="font-size:9px">verdict: APPROVE/REQUEST_CHANGES/NEEDS_INFO</text>
+
+  <rect x="572" y="374" width="252" height="100" rx="14" class="box pulse-slow" style="animation-delay:1s"/>
+  <text x="698" y="402" class="label">release-auditor</text>
+  <text x="698" y="421" class="sub">release_audit({version, task, message})</text>
+  <text x="698" y="438" class="sub">versions · notes · scope · tags</text>
+  <text x="698" y="455" class="tiny" style="font-size:9px">verdict: APPROVE/REQUEST_CHANGES/NEEDS_INFO</text>
+
+  <rect x="844" y="374" width="328" height="100" rx="14" class="box pulse-slow" style="animation-delay:1.5s"/>
+  <text x="1008" y="402" class="label">production-tester</text>
+  <text x="1008" y="421" class="sub">production_test({scope, task, message}) → jobjade.com</text>
+  <text x="1008" y="438" class="sub">health-check.ts + production-smoke.ts</text>
+  <text x="1008" y="455" class="tiny">verdict: PASS / FAIL / NEEDS_INFO · read-only GETs only</text>
+
+  <!-- Feedback line from specialists -->
+  <path d="M154 474 V540 H 130 V180" class="edge-dim" marker-end="url(#arrow-dim)"/>
+  <path d="M426 474 V540" class="edge-dim"/>
+  <path d="M698 474 V540" class="edge-dim"/>
+  <path d="M1008 474 V540 H 130" class="edge-dim"/>
+  <text x="600" y="524" class="tiny">verdicts return to the implementer; blockers restart the loop; nothing merges without human approval</text>
+
+  <!-- Floating accents -->
+  <circle cx="414" cy="92" r="4" class="dot"/>
+  <circle cx="414" cy="92" r="4" class="dot" style="animation-delay:.7s"/>
+  <circle cx="711" cy="84" r="4" class="dot" style="animation-delay:1.1s"/>
+
+  <text x="600" y="598" class="subtitle" text-anchor="middle">State: orchestrator:&lt;repo-hash&gt;:&lt;workflow&gt;:&lt;key&gt; · reviewers are review-only and cannot execute tests · no fixed round cap</text>
+</svg>
