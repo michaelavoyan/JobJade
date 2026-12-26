@@ -37,9 +37,9 @@ classification.
 | `DEEPSEEK_API_KEY` | alternative provider | local `.env` | no |
 | `TELEGRAM_BOT_TOKEN` | optional digest push | local `.env` | no |
 | `TELEGRAM_CHAT_ID` | optional digest target | local `.env` | no |
-| `CLOUDFLARE_API_TOKEN` | deploy the site | `deploy` workflow | **yes** |
-| `CLOUDFLARE_ACCOUNT_ID` | account for the deploy | `deploy` workflow | **yes** |
-| `IS_SETTINGS_ON` | build flag: key fields or owner proxy | `deploy` build | **yes** |
+| `CLOUDFLARE_API_TOKEN` | deploy the site and upload R2 index objects | `deploy`, `company-index`, `ica-backfill`, `us-backfill` workflows | **yes** |
+| `CLOUDFLARE_ACCOUNT_ID` | account for deploy/R2 operations | `deploy`, `company-index`, `ica-backfill`, `us-backfill` workflows | **yes** |
+| `IS_SETTINGS_ON` | build flag: key fields or owner proxy | `deploy` build (test CI uses non-secret `true`) | **yes** |
 | `OWNER_LLM_PROVIDER`, `OWNER_LLM_MODEL` | owner-mode provider and model | Worker secrets | Cloudflare |
 | `OWNER_LLM_KEY` | owner-mode model key | Worker secret | Cloudflare |
 | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Adzuna US job feed via `/api/adzuna` proxy | `deploy` -> Worker secrets | **yes** (when Adzuna is enabled) |

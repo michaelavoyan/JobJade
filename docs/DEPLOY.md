@@ -133,7 +133,7 @@ npm ci
 npm test          # typecheck + the Node suite
 npm run test:ui   # component tests
 npm run build:web # dist/web
-npx wrangler@4.170.0 deploy
+npm exec -- wrangler deploy
 ```
 
 The deploy is serialized (`deploy-production`); a second push waits rather than
@@ -148,7 +148,7 @@ Actions → **deploy** → Run workflow, or:
 
 ```bash
 npm run build:web
-npx wrangler@4.170.0 deploy
+npm exec -- wrangler deploy
 ```
 
 A local deploy needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the

@@ -22,15 +22,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
 
-      - name: The deployed tag is on main
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Require a release tag on main before running code
         run: |
+          if ! printf '%s' "$GITHUB_REF" | grep -Eq '^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::deploy must run from a vX.Y.Z tag on main (got $GITHUB_REF)"
+            exit 1
+          fi
           git fetch --no-tags origin main
           if ! git merge-base --is-ancestor "${GITHUB_REF_NAME}^{commit}" origin/main; then
             echo "::error::${GITHUB_REF_NAME} is not on main"
@@ -62,7 +66,7 @@ jobs:
             echo "::warning title=Deploy skipped::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in repository secrets."
             exit 0
           fi
-          npx --yes wrangler@4.170.0 deploy
+          npm exec -- wrangler deploy
 
       - name: Sync owner keys to the Worker
         env:
@@ -86,7 +90,7 @@ jobs:
               echo "::warning title=Missing owner value::$name is empty; skipped."
               return 0
             fi
-            printf '%s' "$value" | npx --yes wrangler@4.170.0 secret put "$name"
+            printf '%s' "$value" | npm exec -- wrangler secret put "$name"
           }
 
           sync OWNER_LLM_PROVIDER "$OWNER_LLM_PROVIDER"
@@ -112,7 +116,7 @@ jobs:
               echo "::warning title=Adzuna skipped::Set repository secret $name to enable the Adzuna proxy."
               return 0
             fi
-            printf '%s' "$value" | npx --yes wrangler@4.170.0 secret put "$name"
+            printf '%s' "$value" | npm exec -- wrangler secret put "$name"
           }
           sync_adzuna ADZUNA_APP_ID "$ADZUNA_APP_ID"
           sync_adzuna ADZUNA_APP_KEY "$ADZUNA_APP_KEY"
@@ -131,7 +135,7 @@ jobs:
           if [ -z "$JOOBLE_KEY" ]; then
             echo "::warning title=Jooble skipped::Set repository secret JOOBLE_KEY to enable the Jooble proxy."
           else
-            printf '%s' "$JOOBLE_KEY" | npx --yes wrangler@4.170.0 secret put JOOBLE_KEY
+            printf '%s' "$JOOBLE_KEY" | npm exec -- wrangler secret put JOOBLE_KEY
           fi
 
       - name: Sync release version to the Worker
@@ -145,7 +149,7 @@ jobs:
             exit 0
           fi
           version="$(node -p "require('./package.json').version")"
-          printf '%s' "$version" | npx --yes wrangler@4.170.0 secret put APP_VERSION
+          printf '%s' "$version" | npm exec -- wrangler secret put APP_VERSION
 
       - name: Sync Sentry DSNs to the Worker
         env:
@@ -166,7 +170,7 @@ jobs:
               echo "::warning title=Sentry skipped::Set repository variable $name to enable routing for its market."
               return 0
             fi
-            printf '%s' "$value" | npx --yes wrangler@4.170.0 secret put "$name"
+            printf '%s' "$value" | npm exec -- wrangler secret put "$name"
           }
           sync_dsn SENTRY_DSN "$SENTRY_DSN"
           sync_dsn SENTRY_DSN_US "$SENTRY_DSN_US"

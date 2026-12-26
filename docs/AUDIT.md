@@ -12,7 +12,7 @@ JSON report and summary go to `out/audit/` (gitignored).
 npm run audit:index -- --market IL
 
 # Also inspect the latest IL catalog state from R2
-npx wrangler@4.170.0 r2 object get \
+npm exec -- wrangler r2 object get \
   jobjade-companies/aggregation/il/state.sqlite \
   --file /tmp/il-state.sqlite --remote
 npm run audit:index -- --market IL --catalog /tmp/il-state.sqlite

@@ -20,6 +20,7 @@ test("the required check runs the declared floor and cannot write", () => {
   assert.match(runs, /test:ui/, "and runs its tests");
   assert.match(runs, /build:web/, "the required job builds the local-first site");
   assert.match(JSON.stringify(wf.jobs.test.steps), /IS_SETTINGS_ON/, "the flag is required");
+  assert.doesNotMatch(JSON.stringify(wf), /secrets\./, "PR jobs never receive a repository secret");
 });
 
 test("deployment is a version tag, not every merge", () => {
@@ -37,7 +38,10 @@ test("deployment is a version tag, not every merge", () => {
   assert.match(runs, /npm test/, "the suite runs before a deploy");
   assert.match(runs, /test:ui/);
   assert.match(runs, /build:web/, "the site is built");
-  assert.match(runs, /wrangler@4\.\d+\.\d+ deploy/, "a pinned Wrangler deploys");
+  assert.match(runs, /npm exec -- wrangler deploy/, "the lockfile-pinned Wrangler deploys");
+  assert.match(runs, /deploy must run from a vX\.Y\.Z tag on main/, "branch dispatches are rejected before install/test");
+  assert.equal(steps.find((s) => s.run?.includes("Require a release tag"))?.env, undefined);
+  assert.match(JSON.stringify(steps.find((s) => s.uses?.startsWith("actions/checkout"))), /persist-credentials.*false/);
   assert.match(runs, /health-check\.ts/, "the deploy verifies production");
   assert.match(runs, /APP_VERSION/, "the release version is synced to the Worker");
 
@@ -76,21 +80,49 @@ test("tests can be started by hand", () => {
   assert.ok("workflow_dispatch" in wf.on, "a manual run is possible");
 });
 
-test("a release refuses a tag that is not a complete release", () => {
+test("a release validates the tag before branch code and splits write permissions", () => {
   const wf = read(".github/workflows/release.yml");
-  assert.deepEqual(wf.permissions, { contents: "write" });
+  assert.deepEqual(wf.permissions, { contents: "read" });
+  assert.deepEqual(wf.jobs.verify.permissions ?? wf.permissions, { contents: "read" });
+  assert.deepEqual(wf.jobs.test.permissions ?? wf.permissions, { contents: "read" });
+  assert.deepEqual(wf.jobs.publish.permissions, { contents: "write" });
+  assert.equal(wf.jobs.test.needs, "verify");
+  assert.equal(wf.jobs.publish.needs, "test");
   assert.deepEqual(wf.on.push.tags, ["v*"]);
   assert.equal(wf.on.workflow_dispatch.inputs.tag.required, true, "a failed release can be retried");
 
-  const steps = wf.jobs.release.steps as { name?: string; run?: string }[];
-  const runs = steps.map((s) => s.run ?? "").join("\n");
-  assert.match(runs, /\^v\[0-9\]\+/, "the tag must be vX.Y.Z");
-  assert.match(runs, /package\.json/, "the tag must match the package version");
-  assert.match(runs, /merge-base --is-ancestor/, "the tag must be on main");
-  assert.match(runs, /is not on main/, "and say so when it is not");
-  assert.match(runs, /origin\/main:docs\/releases/, "notes are read from main, so a retry can fix them");
-  assert.match(runs, /docs\/releases/, "notes come from a committed file");
-  assert.match(runs, /missing or empty/, "and their absence fails the release");
+  const verifySteps = wf.jobs.verify.steps as { run?: string }[];
+  const verifyRuns = verifySteps.map((s) => s.run ?? "").join("\n");
+  assert.doesNotMatch(JSON.stringify(verifySteps), /npm ci|npm test/, "validation runs no branch code");
+  assert.match(verifyRuns, /\^v\[0-9\]\+/, "the tag must be vX.Y.Z");
+  assert.match(verifyRuns, /does not exist/, "the tag must exist");
+  assert.match(verifyRuns, /merge-base --is-ancestor/, "the tag must be on main");
+  assert.match(verifyRuns, /package\.json/, "the tag must match the package version");
+  assert.match(JSON.stringify(verifySteps), /persist-credentials.*false/);
+
+  const testSteps = wf.jobs.test.steps as { run?: string }[];
+  assert.match(testSteps.map((s) => s.run ?? "").join("\n"), /npm test/);
+  assert.match(JSON.stringify(testSteps), /persist-credentials.*false/);
+
+  const publishSteps = wf.jobs.publish.steps as { name?: string; run?: string }[];
+  const publishRuns = publishSteps.map((s) => s.run ?? "").join("\n");
+  assert.match(publishRuns, /origin\/main:docs\/releases/, "notes are read from main, so a retry can fix them");
+  assert.match(publishRuns, /docs\/releases/, "notes come from a committed file");
+  assert.match(publishRuns, /missing or empty/, "and their absence fails the release");
+  assert.match(JSON.stringify(publishSteps), /persist-credentials.*false/);
+});
+
+test("workflows use the lockfile-pinned wrangler instead of npx --yes", () => {
+  for (const path of [
+    ".github/workflows/deploy.yml",
+    ".github/workflows/index.yml",
+    ".github/workflows/us-backfill.yml",
+    ".github/workflows/ica-backfill.yml",
+  ]) {
+    const text = readFileSync(resolve(root, path), "utf8");
+    assert.doesNotMatch(text, /npx --yes/, path);
+    assert.match(text, /npm exec -- wrangler/, path);
+  }
 });
 
 test("integration is weekly, guarded, and the only secret reader", () => {
