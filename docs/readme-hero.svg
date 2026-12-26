@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" role="img" aria-labelledby="readme-hero-title readme-hero-desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-labelledby="readme-hero-title readme-hero-desc">
   <title id="readme-hero-title">JobJade — from CV to explainable matches</title>
-  <desc id="readme-hero-desc">Animated pipeline: a CV is scanned, AI plans the search, finds companies, scores roles with reasons, and learns from your choices.</desc>
+  <desc id="readme-hero-desc">Pipeline: a CV is scanned, AI plans the search, finds companies, scores roles with reasons, and learns from your choices.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#07110f"/>
@@ -106,6 +106,12 @@
       .card-glow {
         animation: cardGlow 4.5s ease-in-out infinite;
       }
+      .travel {
+        animation: travel 4.4s linear infinite;
+      }
+      .travel-b {
+        animation-delay: -2.2s;
+      }
       @keyframes dash {
         to { stroke-dashoffset: -34; }
       }
@@ -131,9 +137,15 @@
         0%, 100% { opacity: 0.45; }
         50% { opacity: 0.75; }
       }
+      @keyframes travel {
+        0% { transform: translateX(0); opacity: 0; }
+        7% { opacity: 1; }
+        93% { opacity: 1; }
+        100% { transform: translateX(686px); opacity: 0; }
+      }
       @media (prefers-reduced-motion: reduce) {
-        .flow, .scan, .float-a, .float-b, .halo, .score-ring, .card-glow { animation: none !important; }
-        .scan { opacity: 0; }
+        .flow, .scan, .float-a, .float-b, .halo, .score-ring, .card-glow, .travel { animation: none !important; }
+        .scan, .travel { display: none; }
       }
     </style>
   </defs>
@@ -150,7 +162,7 @@
     <path d="M0 -8 L8 0 L0 8 L-8 0 Z" fill="url(#jade)" filter="url(#glow)"/>
     <text x="18" y="4" class="eyebrow">JOBJADE · AI JOB SEARCH</text>
   </g>
-  <text x="1144" y="48" class="eyebrow" text-anchor="end">LOCAL-FIRST · YOUR CV STAYS IN YOUR BROWSER</text>
+  <text x="1144" y="48" class="eyebrow" text-anchor="end">LOCAL-FIRST · NO ACCOUNT · NO TRACKING COOKIES</text>
 
   <!-- CV card -->
   <g class="float-a">
@@ -212,12 +224,8 @@
   </g>
 
   <!-- Traveling light -->
-  <circle r="5" fill="#cafff0" filter="url(#glow)">
-    <animateMotion dur="4.4s" repeatCount="indefinite" path="M250,158 H936"/>
-  </circle>
-  <circle r="3" fill="#8ff4d8" opacity="0.7" filter="url(#glow)">
-    <animateMotion dur="4.4s" begin="-2.2s" repeatCount="indefinite" path="M250,158 H936"/>
-  </circle>
+  <circle cx="250" cy="158" r="5" fill="#cafff0" filter="url(#glow)" class="travel travel-a"/>
+  <circle cx="250" cy="158" r="3" fill="#8ff4d8" fill-opacity="0.7" filter="url(#glow)" class="travel travel-b"/>
 
   <!-- Match card -->
   <g class="float-b">

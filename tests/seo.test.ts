@@ -296,7 +296,14 @@ test("required public assets are present", () => {
   assert.ok(existsSync(join(PUBLIC, "og", "jobjade-1200x630.png")));
   assert.ok(existsSync(join(ROOT, "docs", "heart.svg")));
   assert.ok(existsSync(join(ROOT, "docs", "support-button.svg")));
+  assert.ok(existsSync(join(ROOT, "docs", "readme-hero.svg")));
   const readme = readFileSync(join(ROOT, "README.md"), "utf8");
   assert.match(readme, /docs\/heart\.svg/);
   assert.match(readme, /docs\/support-button\.svg/);
+  assert.match(readme, /docs\/readme-hero\.svg/);
+  const hero = readFileSync(join(ROOT, "docs", "readme-hero.svg"), "utf8");
+  assert.match(hero, /width="1200" height="340" viewBox="0 0 1200 340"/);
+  assert.match(hero, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.doesNotMatch(hero, /<animate|<script|@import|(?:href|src)="https?:/);
+  assert.doesNotMatch(hero, /url\(["']?https?:/);
 });
