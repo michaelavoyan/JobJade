@@ -70,6 +70,11 @@
   },
   {
     "ats": "workday",
+    "ident": "forcepoint.wd1.myworkdayjobs.com/external-careers",
+    "name": "Forcepoint"
+  },
+  {
+    "ats": "workday",
     "ident": "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
     "name": "NVIDIA"
   },
@@ -92,6 +97,11 @@
     "ats": "workday",
     "ident": "unitytech.wd1.myworkdayjobs.com/Unity",
     "name": "Unity"
+  },
+  {
+    "ats": "workday",
+    "ident": "bitsight.wd1.myworkdayjobs.com/Bitsight",
+    "name": "Bitsight"
   },
   {
     "ats": "workday",

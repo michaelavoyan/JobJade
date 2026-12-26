@@ -90,6 +90,50 @@ test("seed health distinguishes dead seeds from transient rate limits", async ()
   assert.equal(isDefinitelyUnhealthySeed(empty), true);
 });
 
+test("seed health keeps a live Workday board with zero market roles", async () => {
+  const queries: string[] = [];
+  const fetchFn = (async (_input: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { searchText?: string };
+    queries.push(body.searchText ?? "");
+    if (body.searchText === "Israel") return json({ total: 0, jobPostings: [] });
+    return json({ total: 12, jobPostings: [{}] });
+  }) as unknown as typeof fetch;
+
+  const alive = await checkSeedBoard(
+    {
+      ats: "workday",
+      ident: "forcepoint.wd1.myworkdayjobs.com/external-careers",
+      name: "Forcepoint",
+    },
+    { fetchFn, searchText: "Israel" },
+  );
+  assert.deepEqual(alive, {
+    ats: "workday",
+    ident: "forcepoint.wd1.myworkdayjobs.com/external-careers",
+    name: "Forcepoint",
+    ok: true,
+    roles: 0,
+    totalRoles: 12,
+  });
+  assert.equal(isDefinitelyUnhealthySeed(alive), false);
+  assert.deepEqual(queries, ["Israel", ""]);
+
+  const emptyFetch = (async (_input: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { searchText?: string };
+    if (body.searchText === "Israel") return json({ total: 0, jobPostings: [] });
+    return json({ total: 0, jobPostings: [] });
+  }) as unknown as typeof fetch;
+  const empty = await checkSeedBoard(
+    { ats: "workday", ident: "empty.wd1.myworkdayjobs.com/Site", name: "Empty" },
+    { fetchFn: emptyFetch, searchText: "Israel" },
+  );
+  assert.equal(empty.ok, false);
+  assert.equal(empty.roles, 0);
+  assert.equal(empty.totalRoles, 0);
+  assert.equal(empty.error, "returned 0 postings");
+  assert.equal(isDefinitelyUnhealthySeed(empty), true);
+});
+
 test("seed health checks a supplied board list and counts results", async () => {
   const fetchFn = (async () => json({ total: 4, jobPostings: [{}] })) as unknown as typeof fetch;
   const report = await checkSeedBoards("IL", {

@@ -47,8 +47,11 @@ parsing; otherwise the report says `signatureVerified: false`.
   the threshold.
 - **Seeds (optional):** live health of every entry in the market seed file —
   Comeet positions count, Workday postings count, HiBob job count, HTTP
-  status/error. A 401/403/404/410 or a valid response with zero roles is treated
-  as definitely dead by the build; 429/network errors are transient and never
+  status/error. A Workday board whose market search returns zero is checked
+  once more without the filter: a live global board stays healthy with
+  `roles: 0` and `totalRoles`, while a board empty without the filter is
+  definitely dead. A 401/403/404/410 or globally zero roles is treated as
+  definitely dead by the build; 429/network errors are transient and never
   drop a seed.
 
 `npm run audit:index -- --verify-seeds --seed-ats comeet,workday` filters the
@@ -109,6 +112,6 @@ Comeet 9 (all with public tokens), Workday 14. Segments: 1,270 labeled,
 returned rate-limit 429 from the local network for most boards (transient) and
 200 with 10 Israel postings for Salesforce, so Workday checks should be read as
 "healthy unless definitive 4xx/zero". On 2026-12-26 Forcepoint and Bitsight
-were pruned after the strict check found zero Israel roles on live global
-boards (12 and 36 postings without search), leaving 21 seeds (9 Comeet, 12
-Workday) per decision 140.
+returned zero Israel roles on live global boards (12 and 36 postings without
+the filter); the check now distinguishes that from a dead seed while all 23
+curated seeds stay (decision 140).

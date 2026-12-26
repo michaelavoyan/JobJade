@@ -16,7 +16,10 @@ export interface SeedHealthEntry {
   ident: string;
   name: string;
   ok: boolean;
+  /** Roles matching the market filter (or all roles when no filter applies). */
   roles?: number;
+  /** Unfiltered board size, set when a market filter hides every role. */
+  totalRoles?: number;
   status?: number;
   error?: string;
 }
@@ -99,30 +102,49 @@ export async function checkSeedBoard(
       const parsed = parseWorkdaySlug(board.ident);
       if (!parsed) return { ...base, error: "bad workday host/site" };
       const url = `https://${parsed.host}/wday/cxs/${encodeURIComponent(parsed.tenant)}/${encodeURIComponent(parsed.site)}/jobs`;
-      const res = await fetchFn(url, {
-        method: "POST",
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json",
-          "user-agent": "JobJade/0.1",
-        },
-        body: JSON.stringify({
-          appliedFacets: {},
-          limit: 1,
-          offset: 0,
-          searchText: options.searchText ?? "",
-        }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      const searchText = options.searchText ?? "";
+      const query = async (text: string): Promise<Response> =>
+        fetchFn(url, {
+          method: "POST",
+          headers: {
+            accept: "application/json",
+            "content-type": "application/json",
+            "user-agent": "JobJade/0.1",
+          },
+          body: JSON.stringify({
+            appliedFacets: {},
+            limit: 1,
+            offset: 0,
+            searchText: text,
+          }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+      const readTotal = async (res: Response): Promise<number | null> => {
+        if (!res.ok) return null;
+        const data = (await responseJson(res)) as { total?: unknown; jobPostings?: unknown } | null;
+        if (!data || !Array.isArray(data.jobPostings)) return null;
+        return Number(data.total ?? data.jobPostings.length);
+      };
+
+      const res = await query(searchText);
       if (!res.ok) return { ...base, status: res.status, error: `HTTP ${res.status}` };
-      const data = (await responseJson(res)) as { total?: unknown; jobPostings?: unknown } | null;
-      if (!data || !Array.isArray(data.jobPostings)) {
-        return { ...base, error: "invalid workday response" };
+      const roles = await readTotal(res);
+      if (roles === null) return { ...base, error: "invalid workday response" };
+      if (roles > 0) return { ...base, ok: true, roles };
+      if (!searchText) return { ...base, roles: 0, error: "returned 0 postings" };
+
+      // A market search can hide every role on a live global board. Ask once
+      // without the filter so a temporary zero-market seed is not treated as
+      // dead; only a board empty without the filter is definitely empty.
+      const unfiltered = await query("");
+      if (!unfiltered.ok) {
+        return { ...base, status: unfiltered.status, error: `HTTP ${unfiltered.status}` };
       }
-      const roles = Number(data.total ?? data.jobPostings.length);
-      return roles > 0
-        ? { ...base, ok: true, roles }
-        : { ...base, roles: 0, error: "returned 0 postings" };
+      const totalRoles = await readTotal(unfiltered);
+      if (totalRoles === null) return { ...base, error: "invalid workday response" };
+      return totalRoles > 0
+        ? { ...base, ok: true, roles: 0, totalRoles }
+        : { ...base, roles: 0, totalRoles: 0, error: "returned 0 postings" };
     }
     return { ...base, error: `no health check for ${board.ats}` };
   } catch (error) {
