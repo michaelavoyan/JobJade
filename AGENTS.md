@@ -110,6 +110,30 @@ text. Use **Example Name** and **example name**. Integration providers (ATS
 platforms, feeds and model vendors) are named only where a document cannot be
 accurate without them.
 
+## Delivery review workflow
+
+The independent reviewer agent is defined in `.opencode/agents/reviewer.md`
+(`reviewer` subagent); `/review-pr` launches it from the UI.
+
+Before asking the user for merge approval on an implementation PR:
+
+1. Launch a fresh `reviewer` subagent with the original requirement/task,
+   PR/branch and acceptance criteria. Never pass the implementation
+   conversation, rationale or draft defense.
+2. The reviewer works locally and read-only: no `gh`, GitHub comments, edits,
+   commits, pushes or merges. It inspects the diff, code, tests and docs, runs
+   the allowed checks, and returns `APPROVE`, `REQUEST_CHANGES` or `NEEDS_INFO`
+   with evidence.
+3. On `REQUEST_CHANGES` or `NEEDS_INFO`, fix the blocking items and push to the
+   PR branch, or reply with evidence proving the implementation is correct.
+   Send follow-up rounds to the same reviewer session so it can re-review the
+   delta.
+4. Start a fresh reviewer session per PR; keep the same reviewer across review
+   rounds for that PR. Cap at two rounds; unresolved disagreement escalates to
+   the user.
+5. Reviewer approval is a quality gate, not merge authorization. Present the
+   final summary to the user and wait for explicit approval before merging.
+
 ## Branching and delivery (trunk-based)
 
 `main` is the trunk. It is always releasable. Work that is not ready to face
