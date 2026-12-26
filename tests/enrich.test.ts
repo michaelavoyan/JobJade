@@ -180,3 +180,35 @@ test("a US posting gets annual USD pay and a canonical US city", () => {
   assert.equal(job.comp?.period, "year");
   assert.equal(job.comp?.amount, 180_000);
 });
+
+test("buildJob drops unsafe or malformed job URLs", () => {
+  const market = parse(
+    readFileSync(join(templatesDir(), "market.us.yaml"), "utf8"),
+  ) as unknown as Market;
+  for (const url of ["javascript:alert(1)", "data:text/html,x", "ftp://example.com/a", "not a url", ""]) {
+    const job = buildJob(
+      {
+        source: "test",
+        company: "Example Corp",
+        title: "Engineer",
+        url,
+        locations: ["Tel Aviv"],
+        description: "",
+      },
+      market,
+    );
+    assert.equal(job.url, "", url);
+  }
+  const ok = buildJob(
+    {
+      source: "test",
+      company: "Example Corp",
+      title: "Engineer",
+      url: "http://example.com/job",
+      locations: ["Tel Aviv"],
+      description: "",
+    },
+    market,
+  );
+  assert.equal(ok.url, "http://example.com/job");
+});

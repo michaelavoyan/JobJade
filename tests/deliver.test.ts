@@ -103,6 +103,20 @@ test("detect refuses unsupported hosts with a clear message", async () => {
   );
 });
 
+test("Comeet detection rejects lookalike hosts, HTTP and redirects", async () => {
+  await assert.rejects(() => detect("https://evilcomeet.com/72.006"), /unsupported host/);
+  await assert.rejects(() => detect("https://comeet.com.attacker.example/72.006"), /unsupported host/);
+  await assert.rejects(() => detect("http://www.comeet.com/72.006"), /requires an https URL/);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response("", { status: 302, headers: { location: "https://evil.example/" } })) as typeof fetch;
+  try {
+    await assert.rejects(() => detect("https://www.comeet.com/72.006"), /no public token/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test("machine flags are shown as words", () => {
   const md = renderDigest([scored({ flags: ["org_size_unclear", "aws_infra_gap"] })], tracks, {
     minScore: 65,

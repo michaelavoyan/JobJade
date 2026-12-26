@@ -47,7 +47,7 @@ classification.
 | `DEBUG_IPS` | addresses allowed to see diagnostics | Worker secret | Cloudflare |
 | `DEBUG_UI` | whether diagnostics exist at all | Worker variable, `wrangler.jsonc` | no |
 | `INDEX_SIGNING_KEY` | signs the weekly company index | `company-index`, `ica-backfill`, `us-backfill` workflows | **yes** |
-| `SENTRY_DSN`, `SENTRY_DSN_US` | public client DSNs for error reporting (default/EU and US market) | build, Worker secrets | no (repository variables; public client keys) |
+| `SENTRY_DSN`, `SENTRY_DSN_US` | HTTPS public client DSNs for error reporting (default/EU and US market; HTTP/malformed ignored) | build, Worker secrets | no (repository variables; public client keys) |
 | `APP_VERSION` | release string for `/api/health` | Worker secret, synced from `package.json` | no (derived) |
 | `GITHUB_TOKEN` | publish a release / self-dispatch backfill workflows | `release`, `ica-backfill`, `us-backfill` workflows | built in, not stored |
 

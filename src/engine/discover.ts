@@ -64,7 +64,7 @@ export async function detect(url: string, name?: string): Promise<Detection> {
   }
 
   throw new Error(
-    `unsupported host: ${host}. Supported: boards.greenhouse.io, jobs.lever.co, jobs.ashbyhq.com, *.comeet.com`,
+    `unsupported host: ${host}. Supported: boards.greenhouse.io, jobs.lever.co, jobs.ashbyhq.com, comeet.com, *.comeet.com`,
   );
 }
 

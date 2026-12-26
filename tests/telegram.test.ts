@@ -131,11 +131,17 @@ test("pushTelegram escapes HTML in titles", async () => {
         TELEGRAM_API_BASE: `http://127.0.0.1:${port}`,
       },
       async () => {
-        await pushTelegram([job({ title: "Lead <script> & co" })]);
+        await pushTelegram([
+          job({ title: "Lead <script> & co \"quoted\" 'x'", url: 'https://example.com/"onmouseover="x' }),
+        ]);
       },
     );
     assert.ok(body.includes("&lt;script&gt;"), "angle brackets must be escaped");
     assert.ok(!body.includes("<script>"));
+    assert.ok(body.includes("&quot;quoted&quot;"), "quotes in text are escaped");
+    assert.ok(body.includes("&#39;x&#39;"), "apostrophes are escaped");
+    assert.ok(!body.includes('href="https://example.com/"onmouseover="x"'), "URL quotes cannot break out");
+    assert.ok(body.includes("&quot;onmouseover=&quot;x"));
   } finally {
     server.close();
   }
