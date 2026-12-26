@@ -84,8 +84,8 @@ only as a line-level reviewer. Architecture violations are blocking
 
 - **Boundaries and placement.** Respect the package responsibilities, allowed
   dependency graph, and "Where new code goes" rules in `AGENTS.md`: no domain
-  rules in `server/`, `storage/`, `worker/`, or `cli.ts`; `shared/` is
-  dependency-free; `ui/` imports only itself and `shared/`; `index/` imports
+  rules in `server/`, `storage/`, `worker/`, or `cli.ts`; `shared/` imports
+  only its own files; `ui/` imports only itself and `shared/`; `index/` imports
   only itself and `shared/`; `web/` never imports `server/` or `worker/`; only
   entry points import `server/` or `ui/`.
 - **Consolidation and consistency.** Keep one canonical implementation per

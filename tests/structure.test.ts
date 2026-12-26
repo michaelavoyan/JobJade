@@ -106,13 +106,18 @@ test("package imports stay inside the allowed dependency graph", () => {
     shared: new Set(["shared"]),
     index: new Set(["index", "shared"]),
     engine: new Set(["engine", "storage", "index", "shared"]),
+    // storage has an additional exact-file allowlist test above.
     storage: new Set(["engine", "storage"]),
     server: new Set(["server", "engine", "storage", "shared"]),
     worker: new Set(["worker", "shared"]),
     web: new Set(["web", "engine", "storage", "index", "ui", "shared", "templates"]),
     ui: new Set(["ui", "shared"]),
+    cli: new Set(["cli", "engine", "storage", "shared"]),
   };
-  for (const file of sources) {
+  const sourceFiles = files(SRC).filter(
+    (path) => /\.(ts|tsx)$/.test(path) && !path.endsWith(".test.ts"),
+  );
+  for (const file of sourceFiles) {
     const from = pkg(file);
     const targets = allowed[from];
     if (!targets) continue;

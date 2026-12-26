@@ -11,7 +11,7 @@ src/
   ui/           React components, hooks and state
   web/          the local-first site: entry, browser storage; builds dist/web
   worker/       the Cloudflare Worker: static assets and the owner-key proxy
-  shared/       shared contracts, DTOs and pure browser-safe helpers
+  shared/       shared contracts, DTOs and browser-safe helpers
   server/       the optional HTTP server and its API
   engine/       everything that decides
   index/        signed company index schema, signing, verification and public key
@@ -23,13 +23,14 @@ dist/           the built page, gitignored
 
 ## Responsibilities
 
-**`shared/`** — shared contracts, DTOs and pure browser-safe helpers used by
-the server, Worker, web app and page. It imports only its own files; no
-Node-only APIs, storage, network or UI.
+**`shared/`** — shared contracts, DTOs and browser-safe helpers (including the
+privacy-safe Sentry transport) used by the engine, index, server, Worker, web
+app and page. It imports only its own files; no Node-only APIs, storage or UI
+dependencies.
 
 **`ui/`** — React components, hooks and state. It renders what the backend
 returns and collects input; it holds no business logic. It may import only its
-own files and `shared/` (types and pure helpers) — never server, engine,
+own files and `shared/` (types and helpers) — never server, engine,
 storage, worker or index code.
 
 **`web/`** — the local-first site: the entry, the worker and the browser shims.
@@ -73,10 +74,13 @@ web ──▶ engine ──▶ storage
  │        ├──▶ shared
  │        └──▶ engine/types.ts
  ├──▶ index
+ ├──▶ storage
  ├──▶ ui
+ ├──▶ templates
  └──▶ shared
 
 server ──▶ engine ──▶ storage        (optional: CLI and HTTP tests)
+server ──▶ storage
 server ──▶ shared
 worker ──▶ shared
 ```
@@ -105,7 +109,7 @@ suite.
 | Adding | Goes to |
 |---|---|
 | A new job source | `engine/ingest/<name>.ts`, registered in `engine/ingest/index.ts` |
-| A new filter rule | `engine/filter/<rule>.ts` (`location.ts`, `prefilter.ts`, `title.ts`) and its caller in `engine/run/` |
+| A new filter rule | `engine/filter/<rule>.ts` (`location.ts`, `prefilter.ts`, `title.ts`) and its caller under `engine/run/` or `engine/ingest/` as appropriate |
 | A new starter field preset | `engine/fields.ts`, one entry |
 | A new scoring rule or prompt change | `engine/score/` |
 | A new screen or control | `src/ui/components/` and, if it needs data, a route in `src/server/` |
@@ -138,7 +142,7 @@ accurate without them.
 
 ## Delivery review workflow
 
-The independent project architect and code reviewer is defined in
+The independent project architect and code reviewer role is defined in
 `.opencode/agents/code-reviewer.md` (`code-reviewer` subagent); `/review-pr`
 launches it manually from the UI.
 `.opencode/plugins/agents-orchestrator/` is the generic orchestration runtime
@@ -158,13 +162,13 @@ Before asking the user for merge approval on an implementation PR:
    `/review-pr` remains the manual UI fallback. `open_pr` currently supports
    base `main` only.
 3. The project architect and code reviewer work locally and read-only: no
-   `gh`, GitHub comments, edits, commits, pushes, merges or test execution. It
-   inspects the diff, code, tests, docs and architecture through restricted
-   read-only git metadata and file reads, and returns `APPROVE`,
-   `REQUEST_CHANGES` or `NEEDS_INFO` with evidence. It owns architectural
-   integrity and blocks on broken package boundaries or dependency direction,
+   `gh`, GitHub comments, edits, commits, pushes, merges or test execution.
+   They inspect the diff, code, tests, docs and architecture through restricted
+   read-only git metadata and file reads, and return `APPROVE`,
+   `REQUEST_CHANGES` or `NEEDS_INFO` with evidence. They own architectural
+   integrity and block on broken package boundaries or dependency direction,
    misplaced code, duplicate or parallel implementations, weakened structure
-   tests, or architecture changes that are not deliberate and documented. It
+   tests, or architecture changes that are not deliberate and documented. They
    cannot run branch code; implementers run tests and report results.
 4. On `REQUEST_CHANGES` or `NEEDS_INFO`, fix the blocking items and push to the
    PR branch, then call `request_pr_review({ url, message })` to send the next
