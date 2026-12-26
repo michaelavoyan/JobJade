@@ -103,6 +103,17 @@ test("detect refuses unsupported hosts with a clear message", async () => {
   );
 });
 
+test("Workday detection rejects unsafe career-site paths", async () => {
+  await assert.rejects(
+    () => detect("https://example.wd5.myworkdayjobs.com/bad@site"),
+    /invalid Workday career-site path/,
+  );
+  await assert.rejects(
+    () => detect("https://example.myworkdayjobs.com/ExampleCareers"),
+    /not a Workday career-site host/,
+  );
+});
+
 test("Comeet detection rejects lookalike hosts, HTTP and redirects", async () => {
   await assert.rejects(() => detect("https://evilcomeet.com/72.006"), /unsupported host/);
   await assert.rejects(() => detect("https://comeet.com.attacker.example/72.006"), /unsupported host/);

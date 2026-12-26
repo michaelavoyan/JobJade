@@ -9,6 +9,7 @@ import { workable } from "../src/engine/ingest/workable.ts";
 import { hibob } from "../src/engine/ingest/hibob.ts";
 import { parseWorkdaySlug, workday } from "../src/engine/ingest/workday.ts";
 import { normalizeHibobTenant } from "../src/engine/boards.ts";
+import { apiUrl } from "../src/engine/ingest/types.ts";
 import { smartrecruiters } from "../src/engine/ingest/smartrecruiters.ts";
 import { jooble } from "../src/engine/ingest/jooble.ts";
 import { comeet } from "../src/engine/ingest/comeet.ts";
@@ -417,6 +418,9 @@ test("Workday rejects a board that is not a host and site pair", async () => {
     "example.wd5.myworkdayjobs.com.evil.example/Site",
     "example.wd5.myworkdayjobs.com/..",
     "example.wd5.myworkdayjobs.com/a/b",
+    "example.myworkdayjobs.com/ExampleCareers",
+    "-example.wd5.myworkdayjobs.com/ExampleCareers",
+    `${"a".repeat(64)}.wd5.myworkdayjobs.com/ExampleCareers`,
   ]) {
     assert.equal(parseWorkdaySlug(bad), null, bad);
   }
@@ -792,4 +796,16 @@ test("HiBob tenant normalization enforces DNS-label bounds", () => {
   for (const bad of ["-bad", "bad-", "a".repeat(64), "bad.slug", "bad/slug", ""]) {
     assert.equal(normalizeHibobTenant(bad), null, bad);
   }
+});
+
+
+test("apiUrl uses canonical Workday and HiBob locator validation", () => {
+  assert.equal(
+    apiUrl({ name: "Example", source: "workday", slug: "example.wd5.myworkdayjobs.com/ExampleCareers" }),
+    "https://example.wd5.myworkdayjobs.com/wday/cxs/example/ExampleCareers/jobs",
+  );
+  assert.equal(apiUrl({ name: "Example", source: "workday", slug: "example.wd5.myworkdayjobs.com/.." }), "");
+  assert.equal(apiUrl({ name: "Example", source: "workday", slug: "example.myworkdayjobs.com/Site" }), "");
+  assert.equal(apiUrl({ name: "Example", source: "hibob", slug: "Example-Co" }), "https://example-co.careers.hibob.com/api/job-ad");
+  assert.equal(apiUrl({ name: "Example", source: "hibob", slug: "-bad" }), "");
 });
