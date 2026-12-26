@@ -1,6 +1,6 @@
 ---
 description: Launch a fresh local team-lead review of the current PR
-agent: reviewer
+agent: code-reviewer
 subagent: true
 ---
 
