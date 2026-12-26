@@ -108,4 +108,7 @@ Comeet 9 (all with public tokens), Workday 14. Segments: 1,270 labeled,
 `--verify-seeds` check on 2026-12-25 found all 9 Comeet seeds healthy; Workday
 returned rate-limit 429 from the local network for most boards (transient) and
 200 with 10 Israel postings for Salesforce, so Workday checks should be read as
-"healthy unless definitive 4xx/zero".
+"healthy unless definitive 4xx/zero". On 2026-12-26 Forcepoint and Bitsight
+were pruned after the strict check found zero Israel roles on live global
+boards (12 and 36 postings without search), leaving 21 seeds (9 Comeet, 12
+Workday) per decision 140.
