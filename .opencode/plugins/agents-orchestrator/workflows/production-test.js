@@ -1,13 +1,16 @@
 // Production smoke-test mission using the generic agent runtime.
 
-import { createRunStore, startOrContinueRun } from "../runtime.js";
+import { createRunStore, currentGitScope, normalizeScope, startOrContinueRun } from "../runtime.js";
 
 const WORKFLOW = "production-test";
 const AGENT = "production-tester";
 
+const PRODUCTION_URL = "https://jobjade.com";
+
 export function normalizeTarget(value) {
-  const target = typeof value === "string" ? value.trim() : "";
-  return (target || "https://jobjade.com").slice(0, 300);
+  const target =
+    typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim() : "";
+  return (target || PRODUCTION_URL).slice(0, 300);
 }
 
 export function buildInitialPrompt(state, extra = "") {
@@ -31,6 +34,9 @@ export function buildFollowUpPrompt(state, round, message) {
   return [
     `Production test round ${round} for ${state.target}`,
     "",
+    "Current task / acceptance criteria:",
+    state.task,
+    "",
     "Implementer response / changes for this round:",
     message.trim() || "Please re-run the production checks and re-check prior findings.",
     "",
@@ -49,9 +55,10 @@ export async function registerProductionTestWorkflow(ctx) {
       input: {
         type: "object",
         properties: {
-          target: {
+          scope: {
             type: "string",
-            description: "Production URL/target key (default: https://jobjade.com)",
+            description:
+              "Run key/scope (default current branch@HEAD); live checks always target https://jobjade.com",
           },
           task: { type: "string", description: "Scope, task and acceptance criteria" },
           message: {
@@ -63,28 +70,33 @@ export async function registerProductionTestWorkflow(ctx) {
       },
       options: { codemode: true },
       execute: async (input, context) => {
-        const target = normalizeTarget(input?.target);
+        let scope = normalizeScope(input?.scope);
+        if (scope === "current") {
+          scope = normalizeScope(input?.scope, await currentGitScope(ctx.location.directory, context.signal));
+        }
         const task = String(input?.task ?? "");
         const message = String(input?.message ?? "");
         const state = await startOrContinueRun(ctx, {
           store,
           workflow: WORKFLOW,
-          key: target,
+          key: scope,
           agent: AGENT,
           parentSessionID: context.sessionID,
           task,
-          defaultTask: `Test production functionality of ${target} without mutating data or spending provider quota.`,
+          defaultTask: `Test production functionality of ${PRODUCTION_URL} without mutating data or spending provider quota.`,
           message,
-          metadata: { target },
-          title: `Production test: ${target}`,
+          metadata: { target: PRODUCTION_URL, scope },
+          title: `Production test: ${PRODUCTION_URL}`,
           buildInitialPrompt,
           buildFollowUpPrompt,
+          context,
         });
         return {
           content: JSON.stringify({
             ok: true,
             workflow: WORKFLOW,
-            target,
+            target: PRODUCTION_URL,
+            scope,
             round: state.rounds,
             sessionID: state.sessionID,
             state: state.status,

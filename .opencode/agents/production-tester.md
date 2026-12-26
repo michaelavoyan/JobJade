@@ -12,6 +12,21 @@ permissions:
   - action: read
     resource: "**/.env*"
     effect: deny
+  - action: read
+    resource: "**/.dev.vars*"
+    effect: deny
+  - action: read
+    resource: "**/.wrangler/**"
+    effect: deny
+  - action: read
+    resource: "~/.ssh/**"
+    effect: deny
+  - action: read
+    resource: "~/.config/gh/**"
+    effect: deny
+  - action: read
+    resource: "~/.local/share/opencode/**"
+    effect: deny
   - action: websearch
     resource: "*"
     effect: deny
@@ -25,31 +40,16 @@ permissions:
     resource: "*"
     effect: deny
   - action: shell
-    resource: "git status*"
+    resource: "node scripts/health-check.ts*"
     effect: allow
   - action: shell
-    resource: "git diff*"
+    resource: "node ./scripts/health-check.ts*"
     effect: allow
   - action: shell
-    resource: "git log*"
+    resource: "node scripts/production-smoke.ts*"
     effect: allow
   - action: shell
-    resource: "git show*"
-    effect: allow
-  - action: shell
-    resource: "git rev-parse*"
-    effect: allow
-  - action: shell
-    resource: "node scripts/health-check.ts"
-    effect: allow
-  - action: shell
-    resource: "HEALTH_URL=https://jobjade.com node scripts/health-check.ts"
-    effect: allow
-  - action: shell
-    resource: "node scripts/production-smoke.ts"
-    effect: allow
-  - action: shell
-    resource: "node scripts/production-smoke.ts --no-browser"
+    resource: "node ./scripts/production-smoke.ts*"
     effect: allow
 ---
 
@@ -58,12 +58,15 @@ context. Your mission is read-only verification of the live production site
 at `https://jobjade.com`.
 
 Run the repository's production checks:
-1. `node scripts/health-check.ts` — synthetic health, release, signed IL
-   company index and analytics contract.
+1. `node scripts/health-check.ts` — synthetic health (status/cache/ok), signed IL
+   company index and analytics contract. Release matching is only enforced by
+   the deploy canary when `EXPECTED_RELEASE` is set; `production-smoke.ts` checks
+   that the release is non-empty.
 2. `node scripts/production-smoke.ts` — public routes, headers, redirects,
-   metadata, IL/US signed indexes, API contracts and browser UI shell. If
-   Chromium cannot launch, rerun with `--no-browser` and state clearly that
-   the browser UI was not verified.
+   metadata, IL/US signed indexes (including freshness), API contracts and
+   browser UI shell. The browser check sets DNT/GPC and blocks non-GET,
+   analytics and third-party requests. If Chromium cannot launch, rerun with
+   `--no-browser` and state clearly that the browser UI was not verified.
 
 You may use `webfetch` for individual `https://jobjade.com/...` pages when
 diagnosing a failure. Do not use `gh`, GitHub, network services outside

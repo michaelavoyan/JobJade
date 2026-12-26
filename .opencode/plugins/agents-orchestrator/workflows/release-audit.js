@@ -1,13 +1,30 @@
 // Release audit mission using the generic agent runtime.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createRunStore, startOrContinueRun } from "../runtime.js";
 
 const WORKFLOW = "release-audit";
 const AGENT = "release-auditor";
 
-export function normalizeVersion(value) {
-  const raw = typeof value === "string" ? value.trim().replace(/^v/i, "") : "";
-  return raw || "current";
+export function normalizeVersion(value, fallback = "current") {
+  const cleaned =
+    typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim() : "";
+  const raw = cleaned.replace(/^v/i, "");
+  if (!raw || raw.toLowerCase() === "current") return fallback || "current";
+  return raw.slice(0, 32);
+}
+
+export function packageVersion(cwd) {
+  try {
+    const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+    const version = pkg && typeof pkg === "object" ? pkg.version : undefined;
+    return typeof version === "string" && /^\d+\.\d+\.\d+$/.test(version)
+      ? version
+      : "current";
+  } catch {
+    return "current";
+  }
 }
 
 export function buildInitialPrompt(state, extra = "") {
@@ -35,6 +52,9 @@ export function buildInitialPrompt(state, extra = "") {
 export function buildFollowUpPrompt(state, round, message) {
   return [
     `Release audit round ${round} for ${state.version === "current" ? "the current package version" : `v${state.version}`}`,
+    "",
+    "Current task / acceptance criteria:",
+    state.task,
     "",
     "Implementer response / changes for this round:",
     message.trim() || "Please re-review the current release state and prior findings.",
@@ -68,7 +88,7 @@ export async function registerReleaseAuditWorkflow(ctx) {
       },
       options: { codemode: true },
       execute: async (input, context) => {
-        const version = normalizeVersion(input?.version);
+        const version = normalizeVersion(input?.version, packageVersion(ctx.location.directory));
         const task = String(input?.task ?? "");
         const message = String(input?.message ?? "");
         const state = await startOrContinueRun(ctx, {
@@ -84,6 +104,7 @@ export async function registerReleaseAuditWorkflow(ctx) {
           title: `Release audit: ${version}`,
           buildInitialPrompt,
           buildFollowUpPrompt,
+          context,
         });
         return {
           content: JSON.stringify({

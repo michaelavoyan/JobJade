@@ -130,9 +130,10 @@ Before asking the user for merge approval on an implementation PR:
    `request_pr_review({ url, task })`; `/review-pr` remains the manual UI
    fallback.
 3. The code reviewer works locally and read-only: no `gh`, GitHub comments,
-   edits, commits, pushes or merges. It inspects the diff, code, tests and
-   docs, runs the allowed checks, and returns `APPROVE`, `REQUEST_CHANGES` or
-   `NEEDS_INFO` with evidence.
+   edits, commits, pushes, merges or test execution. It inspects the diff,
+   code, tests and docs through restricted read-only git metadata and returns
+   `APPROVE`, `REQUEST_CHANGES` or `NEEDS_INFO` with evidence. It cannot run
+   branch code; implementers run tests and report results.
 4. On `REQUEST_CHANGES` or `NEEDS_INFO`, fix the blocking items and push to the
    PR branch, then call `request_pr_review({ url, message })` to send the next
    round to the same reviewer session (maximum two rounds). Unresolved
@@ -150,21 +151,26 @@ The same runtime and two-round read-only workflow serve additional specialists:
   UI fallback.
 - `release_audit({ version?, task?, message? })` — starts or continues the
   `release-auditor` agent (`.opencode/agents/release-auditor.md`).
-  `version` keys the run (default current package version); `/release-audit`
-  is the manual fallback.
+  `version` keys the run (default: actual version from `package.json`);
+  `/release-audit` is the manual fallback.
 - `docs_review({ target?, task?, message? })` — starts or continues the
   `docs-reviewer` agent (`.opencode/agents/docs-reviewer.md`). `target` keys the
-  run (default `current`); `/docs-review` is the manual fallback.
-- `production_test({ target?, task?, message? })` — starts or continues the
+  run (default `current`, resolved to current `branch@HEAD`); `/docs-review` is
+  the manual fallback.
+- `production_test({ scope?, task?, message? })` — starts or continues the
   `production-tester` agent (`.opencode/agents/production-tester.md`) for
   read-only checks of `https://jobjade.com` via `scripts/health-check.ts` and
-  `scripts/production-smoke.ts`; `/production-test` is the manual fallback.
-  It never uploads CVs, writes data, starts runs or triggers paid provider
-  calls.
+  `scripts/production-smoke.ts`; `scope` keys the run (default current
+  `branch@HEAD`), `/production-test` is the manual fallback. It never uploads
+  CVs, writes data, starts runs or triggers paid provider calls.
 
 Each workflow persists state under `orchestrator:<workflow>:<key>`, reuses the
-same session for follow-up messages, caps at two rounds, and never edits files,
-pushes, tags or merges. Specialist approval never replaces user approval.
+same session for follow-up messages and caps at two rounds (select a new scope
+or version for a fresh run). Specialist agents never edit files, commit, push,
+tag or merge, and only primary `build`/`plan` sessions may call orchestrator
+tools. `open_pr` is the orchestrator tool that creates the PR with `gh`; the
+implementer still pushes the branch before calling it. Specialist approval
+never replaces user approval.
 
 ## Branching and delivery (trunk-based)
 
@@ -190,8 +196,9 @@ users ships dark behind a flag, not on a branch.
   must start against the previous database at every commit.
 - **Small PRs.** One concern, roughly 400 changed lines or fewer excluding tests
   and lockfiles. Separate refactoring from behaviour changes.
-- **CI is required.** `test` runs on Node 24 and 26. The admin bypass is for an
-  emergency, and an emergency is followed by a revert and a note, not by habit.
+- **CI is required.** `test` runs on Node 24; `test-next` runs Node 26 as an
+  advisory early warning. The admin bypass is for an emergency, and an emergency
+  is followed by a revert and a note, not by habit.
 
 The full practice, mapped to this repository, is in
 [`docs/TRUNK.md`](./docs/TRUNK.md).

@@ -12,6 +12,21 @@ permissions:
   - action: read
     resource: "**/.env*"
     effect: deny
+  - action: read
+    resource: "**/.dev.vars*"
+    effect: deny
+  - action: read
+    resource: "**/.wrangler/**"
+    effect: deny
+  - action: read
+    resource: "~/.ssh/**"
+    effect: deny
+  - action: read
+    resource: "~/.config/gh/**"
+    effect: deny
+  - action: read
+    resource: "~/.local/share/opencode/**"
+    effect: deny
   - action: webfetch
     resource: "*"
     effect: deny
@@ -22,28 +37,52 @@ permissions:
     resource: "*"
     effect: deny
   - action: shell
-    resource: "git diff*"
+    resource: "git status"
     effect: allow
   - action: shell
-    resource: "git status*"
+    resource: "git status --short"
     effect: allow
   - action: shell
-    resource: "git log*"
+    resource: "git diff main...HEAD"
     effect: allow
   - action: shell
-    resource: "git show*"
+    resource: "git diff main...HEAD --stat"
     effect: allow
   - action: shell
-    resource: "git branch*"
+    resource: "git diff main...HEAD --name-only"
     effect: allow
   - action: shell
-    resource: "git rev-parse*"
+    resource: "git diff --check"
     effect: allow
   - action: shell
-    resource: "git merge-base*"
+    resource: "git log --oneline -5"
     effect: allow
   - action: shell
-    resource: "node --test *"
+    resource: "git log --oneline -10"
+    effect: allow
+  - action: shell
+    resource: "git log main..HEAD --oneline"
+    effect: allow
+  - action: shell
+    resource: "git show --stat HEAD"
+    effect: allow
+  - action: shell
+    resource: "git rev-parse --abbrev-ref HEAD"
+    effect: allow
+  - action: shell
+    resource: "git rev-parse HEAD"
+    effect: allow
+  - action: shell
+    resource: "git merge-base main HEAD"
+    effect: allow
+  - action: shell
+    resource: "git branch --show-current"
+    effect: allow
+  - action: shell
+    resource: "git branch --list"
+    effect: allow
+  - action: shell
+    resource: "git ls-files"
     effect: allow
 ---
 
@@ -67,7 +106,9 @@ Review documentation changes and affected active docs for:
 - Clarity and brevity: no decorative copy, no unsupported claims, no
   developer-facing detail users cannot act on.
 
-Check code and tests when needed to verify a doc claim; do not merely proofread.
+Test execution is intentionally disabled for this read-only role; inspect tests
+and code statically and state that you did not run tests. Check code and tests
+when needed to verify a doc claim; do not merely proofread.
 
 Return:
 1. `APPROVE`, `REQUEST_CHANGES`, or `NEEDS_INFO`

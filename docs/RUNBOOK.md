@@ -104,3 +104,18 @@ runs a bounded real plan → collect → prefilter → model score → digest an
   HEALTH_URL=https://jobjade.com node scripts/health-check.ts
   ```
 - A failed scheduled run is the alert; use the checks above.
+
+## Production smoke test
+
+Run the extended read-only production check:
+
+```bash
+node scripts/production-smoke.ts            # HTTP checks + Chromium UI shell
+node scripts/production-smoke.ts --no-browser
+```
+
+It checks live routes, headers, redirects, metadata, IL/US signed-index
+freshness, API contracts and the browser UI shell. Browser mode sets DNT/GPC
+and blocks non-GET, analytics and third-party requests; it never uploads CVs,
+enters keys, starts runs or triggers paid provider calls. The production-tester
+agent (`/production-test` or the `production_test` tool) wraps the same checks.

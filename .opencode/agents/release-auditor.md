@@ -12,6 +12,21 @@ permissions:
   - action: read
     resource: "**/.env*"
     effect: deny
+  - action: read
+    resource: "**/.dev.vars*"
+    effect: deny
+  - action: read
+    resource: "**/.wrangler/**"
+    effect: deny
+  - action: read
+    resource: "~/.ssh/**"
+    effect: deny
+  - action: read
+    resource: "~/.config/gh/**"
+    effect: deny
+  - action: read
+    resource: "~/.local/share/opencode/**"
+    effect: deny
   - action: webfetch
     resource: "*"
     effect: deny
@@ -22,49 +37,61 @@ permissions:
     resource: "*"
     effect: deny
   - action: shell
-    resource: "git diff*"
+    resource: "git status"
     effect: allow
   - action: shell
-    resource: "git status*"
+    resource: "git status --short"
     effect: allow
   - action: shell
-    resource: "git log*"
+    resource: "git diff main...HEAD"
     effect: allow
   - action: shell
-    resource: "git show*"
+    resource: "git diff main...HEAD --stat"
     effect: allow
   - action: shell
-    resource: "git branch*"
+    resource: "git diff main...HEAD --name-only"
     effect: allow
   - action: shell
-    resource: "git rev-parse*"
+    resource: "git diff --check"
     effect: allow
   - action: shell
-    resource: "git merge-base*"
+    resource: "git log --oneline -5"
     effect: allow
   - action: shell
-    resource: "git describe*"
+    resource: "git log --oneline -10"
     effect: allow
   - action: shell
-    resource: "git tag --list*"
+    resource: "git log main..HEAD --oneline"
     effect: allow
   - action: shell
-    resource: "git tag -l*"
+    resource: "git show --stat HEAD"
     effect: allow
   - action: shell
-    resource: "npm test"
+    resource: "git rev-parse --abbrev-ref HEAD"
     effect: allow
   - action: shell
-    resource: "npm run test:ui"
+    resource: "git rev-parse HEAD"
     effect: allow
   - action: shell
-    resource: "npm run typecheck"
+    resource: "git merge-base main HEAD"
     effect: allow
   - action: shell
-    resource: "node --test *"
+    resource: "git branch --show-current"
     effect: allow
   - action: shell
-    resource: "npx vitest run *"
+    resource: "git branch --list"
+    effect: allow
+  - action: shell
+    resource: "git ls-files"
+    effect: allow
+  - action: shell
+    resource: "git tag --list"
+    effect: allow
+  - action: shell
+    resource: "git describe --tags --always"
+    effect: allow
+  - action: shell
+    resource: "git show-ref --tags"
     effect: allow
 ---
 
@@ -80,8 +107,10 @@ repository's own release process in `docs/RELEASE.md`:
 - `docs/releases/vX.Y.Z.md` exists and states what changed, what was verified,
   what was not verified, and known limits. Reject notes that only list
   features or claim unperformed verification.
-- The release/deploy workflow conditions and required checks are satisfied
-  locally; required tests pass; no uncommitted release-critical changes.
+- The release/deploy workflow conditions and required checks are configured
+  consistently; test execution is intentionally disabled for this read-only
+  role, so inspect tests/CI claims statically and state that you did not run
+  them. No uncommitted release-critical changes.
 - The tag name does not already exist locally when checking a new release.
 - Scope hygiene: no unrelated feature work, secrets, personal data, build
   artifacts, source maps, or newly added real employer/customer names.

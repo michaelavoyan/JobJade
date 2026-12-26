@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parse as parseYaml } from "yaml";
 import plugin from "../.opencode/plugins/agents-orchestrator/index.js";
 import {
   buildFollowUpPrompt,
@@ -107,7 +108,7 @@ test("open_pr creates a PR, persists state and starts a reviewer", async () => {
             body: "What changed and verified.",
             task: "Valid empty boards must stay alive.",
           },
-          { sessionID: "parent-1", signal: new AbortController().signal },
+          { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
         )
       ).content,
     );
@@ -128,7 +129,7 @@ test("open_pr creates a PR, persists state and starts a reviewer", async () => {
       (
         await skipped.tools.get("open_pr").execute(
           { title: "Docs", body: "Docs only.", task: "Docs task", review: false },
-          { sessionID: "parent-2", signal: new AbortController().signal },
+          { sessionID: "parent-2", agent: "build", signal: new AbortController().signal },
         )
       ).content,
     );
@@ -154,7 +155,7 @@ test("request_pr_review starts one reviewer and caps follow-up rounds at two", a
     (
       await review.execute(
         { url, task: "Valid empty boards must stay alive." },
-        { sessionID: "parent-1", signal: new AbortController().signal },
+        { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
       )
     ).content,
   );
@@ -168,7 +169,7 @@ test("request_pr_review starts one reviewer and caps follow-up rounds at two", a
     (
       await review.execute(
         { url, message: "Added the requested regression test." },
-        { sessionID: "parent-1", signal: new AbortController().signal },
+        { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
       )
     ).content,
   );
@@ -180,7 +181,7 @@ test("request_pr_review starts one reviewer and caps follow-up rounds at two", a
   await assert.rejects(
     review.execute(
       { url, message: "Third attempt" },
-      { sessionID: "parent-1", signal: new AbortController().signal },
+      { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
     ),
     /maximum 2 review rounds/,
   );
@@ -218,8 +219,8 @@ test("specialist workflows start their named agent and continue persisted state"
       tool: "production_test",
       workflow: "production-test",
       agent: "production-tester",
-      arg: { target: "https://jobjade.com" },
-      key: "https://jobjade.com",
+      arg: { scope: "jobjade.com-scope" },
+      key: "jobjade.com-scope",
       prompt: "Production test target: https://jobjade.com",
     },
   ];
@@ -228,6 +229,7 @@ test("specialist workflows start their named agent and continue persisted state"
     assert.ok(tool, `${item.tool} registered`);
     const context = {
       sessionID: `parent-${item.tool}`,
+      agent: "build",
       signal: new AbortController().signal,
     };
     const first = JSON.parse(
@@ -264,6 +266,103 @@ test("specialist workflows start their named agent and continue persisted state"
   }
 });
 
+test("specialist agents keep narrow read-only permissions", () => {
+  const agents = [
+    "code-reviewer",
+    "security-reviewer",
+    "release-auditor",
+    "docs-reviewer",
+    "production-tester",
+  ];
+  for (const agent of agents) {
+    const text = readFileSync(`.opencode/agents/${agent}.md`, "utf8");
+    const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
+    assert.ok(match, `${agent}: frontmatter`);
+    const front = parseYaml(match[1]) as {
+      name: string;
+      permissions: { action: string; resource: string; effect: string }[];
+    };
+    assert.equal(front.name, agent);
+    assert.ok(front.permissions.some((p) => p.action === "edit" && p.effect === "deny"));
+    assert.ok(front.permissions.some((p) => p.action === "subagent" && p.effect === "deny"));
+    for (const secret of ["**/.env*", "**/.dev.vars*", "**/.wrangler/**", "~/.ssh/**", "~/.config/gh/**"]) {
+      assert.ok(
+        front.permissions.some((p) => p.action === "read" && p.resource === secret && p.effect === "deny"),
+        `${agent}: denies reading ${secret}`,
+      );
+    }
+    const shellAllows = front.permissions
+      .filter((p) => p.action === "shell" && p.effect === "allow")
+      .map((p) => p.resource);
+    for (const forbidden of ["git branch*", "git diff*", "git log*", "git show*", "npm test", "node --test *", "npx vitest run *"]) {
+      assert.ok(!shellAllows.includes(forbidden), `${agent}: must not allow ${forbidden}`);
+    }
+    for (const allowed of shellAllows) {
+      assert.ok(
+        allowed.startsWith("git ") && !allowed.includes("*") ||
+          allowed.startsWith("node scripts/") ||
+          allowed.startsWith("node ./scripts/"),
+        `${agent}: narrow shell rule ${allowed}`,
+      );
+    }
+  }
+});
+
+test("specialist agents cannot invoke orchestrator tools", async () => {
+  const { ctx, tools } = mockContext();
+  await plugin.setup(ctx);
+  const denied = [
+    ["open_pr", { title: "t", body: "b", task: "x" }],
+    ["request_pr_review", { url: "https://github.com/example/repo/pull/42" }],
+    ["security_review", { task: "x" }],
+    ["release_audit", { task: "x" }],
+    ["docs_review", { task: "x" }],
+    ["production_test", { task: "x" }],
+  ];
+  for (const agent of ["code-reviewer", "security-reviewer", "release-auditor", "docs-reviewer", "production-tester"]) {
+    for (const [name, input] of denied) {
+      const tool = tools.get(name);
+      assert.ok(tool, `${name} registered`);
+      await assert.rejects(
+        tool.execute(input, {
+          sessionID: "parent-specialist",
+          agent,
+          signal: new AbortController().signal,
+        }),
+        /caller agent .* is not allowed/,
+        `${agent} must not call ${name}`,
+      );
+    }
+  }
+});
+
+test("release_audit and production_test derive scoped default keys", async () => {
+  const { ctx, tools, sessions } = mockContext();
+  await plugin.setup(ctx);
+  const release = JSON.parse(
+    (
+      await tools.get("release_audit").execute(
+        {},
+        { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
+      )
+    ).content,
+  );
+  assert.equal(release.version, "0.9.87");
+  assert.match(sessions.at(-1).title, /0\.9\.87/);
+
+  const prod = JSON.parse(
+    (
+      await tools.get("production_test").execute(
+        {},
+        { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
+      )
+    ).content,
+  );
+  assert.equal(prod.target, "https://jobjade.com");
+  assert.notEqual(prod.scope, "current");
+  assert.match(prod.scope, /@[0-9a-f]+$|^detached@/);
+});
+
 test("request_pr_review requires a task when no state exists", async () => {
   const { ctx, tools } = mockContext();
   await plugin.setup(ctx);
@@ -271,7 +370,7 @@ test("request_pr_review requires a task when no state exists", async () => {
   await assert.rejects(
     review.execute(
       { url: "https://github.com/example/repo/pull/99" },
-      { sessionID: "parent-1", signal: new AbortController().signal },
+      { sessionID: "parent-1", agent: "build", signal: new AbortController().signal },
     ),
     /task is required/,
   );

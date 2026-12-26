@@ -11,8 +11,20 @@
 import { chromium, type Page } from "playwright";
 import { CANONICAL_ORIGIN, INDEXABLE_PATHS } from "../src/shared/seo-routes.ts";
 
-const base = (process.env.PRODUCTION_URL ?? "https://jobjade.com").replace(/\/+$/, "");
+const PRODUCTION_ORIGIN = "https://jobjade.com";
+const configuredBase = (process.env.PRODUCTION_URL ?? PRODUCTION_ORIGIN).replace(/\/+$/, "");
+let parsedBase: URL;
+try {
+  parsedBase = new URL(configuredBase);
+} catch {
+  throw new Error(`PRODUCTION_URL must be ${PRODUCTION_ORIGIN}`);
+}
+if (parsedBase.protocol !== "https:" || parsedBase.origin !== PRODUCTION_ORIGIN) {
+  throw new Error(`PRODUCTION_URL must be ${PRODUCTION_ORIGIN}`);
+}
+const base = parsedBase.origin;
 const noBrowser = process.argv.includes("--no-browser");
+const maxIndexAgeHours = Number(process.env.MAX_INDEX_AGE_HOURS ?? "192");
 
 interface Result {
   name: string;
@@ -28,9 +40,12 @@ function record(name: string, ok: boolean, detail: string): void {
 }
 
 async function get(path: string, init: RequestInit = {}): Promise<Response> {
+  const method = (init.method ?? "GET").toUpperCase();
+  if (method !== "GET") throw new Error("production-smoke only allows GET requests");
   return fetch(`${base}${path}`, {
     redirect: "manual",
     ...init,
+    method: "GET",
     headers: {
       accept: "text/html,application/json;q=0.9,*/*;q=0.8",
       "user-agent": "jobjade-production-smoke/1.0",
@@ -95,8 +110,13 @@ async function checkIndex(market: "IL" | "US"): Promise<void> {
       const builtAt = typeof index.builtAt === "string" ? Date.parse(index.builtAt) : NaN;
       const boards = Array.isArray(index.boards) ? index.boards.length : 0;
       const ageHours = Number.isFinite(builtAt) ? (Date.now() - builtAt) / 3_600_000 : Infinity;
-      ok = index.version === 2 && index.market === market && boards > 0 && Number.isFinite(ageHours);
-      detail += ` market=${String(index.market ?? "none")} boards=${boards} ageHours=${Number.isFinite(ageHours) ? ageHours.toFixed(1) : "invalid"}`;
+      ok =
+        index.version === 2 &&
+        index.market === market &&
+        boards > 0 &&
+        Number.isFinite(ageHours) &&
+        ageHours <= maxIndexAgeHours;
+      detail += ` market=${String(index.market ?? "none")} boards=${boards} ageHours=${Number.isFinite(ageHours) ? ageHours.toFixed(1) : "invalid"} maxHours=${maxIndexAgeHours}`;
     }
     record(`company-index-${market}`, ok, detail);
   } catch (error) {
@@ -203,6 +223,42 @@ async function checkBrowserUi(): Promise<void> {
   try {
     browser = await chromium.launch();
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    await context.addInitScript(() => {
+      const g = globalThis as unknown as {
+        navigator?: Record<string, unknown>;
+        doNotTrack?: string;
+      };
+      const nav = g.navigator;
+      if (nav) {
+        Object.defineProperty(nav, "doNotTrack", { get: () => "1", configurable: true });
+        Object.defineProperty(nav, "msDoNotTrack", { get: () => "1", configurable: true });
+        Object.defineProperty(nav, "globalPrivacyControl", { get: () => true, configurable: true });
+      }
+      Object.defineProperty(g, "doNotTrack", { get: () => "1", configurable: true });
+    });
+    const baseOrigin = new URL(base).origin;
+    const blockedRequests: string[] = [];
+    await context.route("**/*", async (route) => {
+      const request = route.request();
+      let target: URL;
+      try {
+        target = new URL(request.url());
+      } catch {
+        blockedRequests.push(`${request.method()} ${request.url()}`);
+        await route.abort();
+        return;
+      }
+      if (
+        request.method() !== "GET" ||
+        target.origin !== baseOrigin ||
+        target.pathname === "/api/analytics"
+      ) {
+        blockedRequests.push(`${request.method()} ${request.url()}`);
+        await route.abort();
+        return;
+      }
+      await route.continue();
+    });
     const page: Page = await context.newPage();
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(String(error)));
@@ -218,6 +274,11 @@ async function checkBrowserUi(): Promise<void> {
     const settingsTitle = await page.locator(".settings-dialog h2").innerText();
     record("browser-settings", settingsTitle.includes("Settings"), `title=${settingsTitle}`);
     await page.getByRole("button", { name: "Close" }).click();
+    record(
+      "browser-network-safety",
+      blockedRequests.length === 0,
+      blockedRequests.length ? blockedRequests.slice(0, 5).join(" | ") : "no blocked requests",
+    );
     record("browser-errors", pageErrors.length === 0, pageErrors.slice(0, 3).join(" | ") || "none");
     await context.close();
   } catch (error) {

@@ -1,12 +1,13 @@
 // Security review mission using the generic agent runtime.
 
-import { createRunStore, startOrContinueRun } from "../runtime.js";
+import { createRunStore, currentGitScope, startOrContinueRun } from "../runtime.js";
 
 const WORKFLOW = "security-review";
 const AGENT = "security-reviewer";
 
 export function normalizeTarget(value) {
-  const target = typeof value === "string" ? value.trim() : "";
+  const target =
+    typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim() : "";
   return (target || "current").slice(0, 300);
 }
 
@@ -31,6 +32,9 @@ export function buildInitialPrompt(state, extra = "") {
 export function buildFollowUpPrompt(state, round, message) {
   return [
     `Security review round ${round} for ${state.target}`,
+    "",
+    "Current task / acceptance criteria:",
+    state.task,
     "",
     "Implementer response / changes for this round:",
     message.trim() || "Please re-review the current changes and prior findings.",
@@ -64,7 +68,10 @@ export async function registerSecurityReviewWorkflow(ctx) {
       },
       options: { codemode: true },
       execute: async (input, context) => {
-        const target = normalizeTarget(input?.target);
+        let target = normalizeTarget(input?.target);
+        if (target === "current") {
+          target = normalizeTarget(await currentGitScope(ctx.location.directory, context.signal));
+        }
         const task = String(input?.task ?? "");
         const message = String(input?.message ?? "");
         const state = await startOrContinueRun(ctx, {
@@ -80,6 +87,7 @@ export async function registerSecurityReviewWorkflow(ctx) {
           title: `Security review: ${target}`,
           buildInitialPrompt,
           buildFollowUpPrompt,
+          context,
         });
         return {
           content: JSON.stringify({

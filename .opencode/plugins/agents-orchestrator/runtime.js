@@ -1,9 +1,24 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
 // Generic multi-agent run orchestration: persisted state, child-session
 // start/continue, and round limits. Mission workflows define their own input
 // contracts and prompts; specialists stay narrow agents.
 
 export const DEFAULT_MAX_ROUNDS = 2;
 const DEFAULT_NAMESPACE = "orchestrator";
+/** Only the primary implementer/orchestrator agents may invoke plugin tools. */
+const execFileAsync = promisify(execFile);
+const ORCHESTRATOR_CALLERS = new Set(["build", "plan"]);
+
+export function requireOrchestratorCaller(context) {
+  const agent = typeof context?.agent === "string" ? context.agent : "";
+  if (!ORCHESTRATOR_CALLERS.has(agent)) {
+    throw new Error(
+      `agents-orchestrator: caller agent "${agent || "unknown"}" is not allowed to start or continue agent runs`,
+    );
+  }
+}
 
 export function nowIso() {
   return new Date().toISOString();
@@ -48,14 +63,51 @@ export async function saveRun(store, state, patch = {}) {
   return next;
 }
 
+export async function currentGitScope(cwd, signal) {
+  try {
+    const [{ stdout: branch }, { stdout: sha }] = await Promise.all([
+      execFileAsync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd, signal, maxBuffer: 100_000 }),
+      execFileAsync("git", ["rev-parse", "--short", "HEAD"], { cwd, signal, maxBuffer: 100_000 }),
+    ]);
+    const b = branch.trim();
+    const s = sha.trim();
+    if (b && s && b !== "HEAD") return `${b}@${s}`;
+    if (s) return `detached@${s}`;
+  } catch {
+    /* fall through */
+  }
+  return "current";
+}
+
+export function normalizeScope(value, fallback = "") {
+  const raw = typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim() : "";
+  if (!raw || raw.toLowerCase() === "current") return fallback || "current";
+  return raw.slice(0, 300);
+}
+
+function assertRunState(state) {
+  if (!state || typeof state !== "object") throw new Error("orchestrator: invalid run state");
+  if (typeof state.workflow !== "string" || typeof state.key !== "string" || typeof state.agent !== "string") {
+    throw new Error("orchestrator: run state is missing workflow, key or agent");
+  }
+  const maxRounds = Number(state.maxRounds ?? DEFAULT_MAX_ROUNDS);
+  if (!Number.isInteger(maxRounds) || maxRounds < 1 || maxRounds > DEFAULT_MAX_ROUNDS) {
+    throw new Error(`orchestrator: invalid maxRounds for ${state.workflow}:${state.key}`);
+  }
+  if (typeof state.task !== "string" || !state.task.trim()) {
+    throw new Error(`orchestrator: run ${state.workflow}:${state.key} has no task`);
+  }
+}
+
 export async function startRun(ctx, { store, state, prompt, title }) {
+  assertRunState(state);
   if (state.sessionID) {
     throw new Error(
       `orchestrator: run ${state.workflow}:${state.key} already has session ${state.sessionID}`,
     );
   }
-  if (!state.agent || !state.parentSessionID) {
-    throw new Error(`orchestrator: run ${state.workflow}:${state.key} is missing agent or parent session`);
+  if (!state.parentSessionID) {
+    throw new Error(`orchestrator: run ${state.workflow}:${state.key} is missing parent session`);
   }
   const child = await ctx.session.create({
     parentID: state.parentSessionID,
@@ -96,9 +148,20 @@ export async function startOrContinueRun(
     buildInitialPrompt,
     buildFollowUpPrompt,
     maxRounds = DEFAULT_MAX_ROUNDS,
+    context,
   },
 ) {
+  requireOrchestratorCaller(context);
   let state = await store.get(workflow, key);
+  if (
+    state &&
+    (state.workflow !== workflow ||
+      state.key !== key ||
+      state.agent !== agent ||
+      Number(state.maxRounds ?? maxRounds) > DEFAULT_MAX_ROUNDS)
+  ) {
+    throw new Error(`orchestrator: stored run state does not match ${workflow}:${key}`);
+  }
   const cleanTask = typeof task === "string" ? task.trim() : "";
   if (!state) {
     const initialTask = cleanTask || (typeof defaultTask === "string" ? defaultTask.trim() : "");
@@ -120,6 +183,7 @@ export async function startOrContinueRun(
     };
   }
 
+  assertRunState(state);
   if (state.sessionID) {
     return continueRun(ctx, {
       store,
@@ -127,6 +191,7 @@ export async function startOrContinueRun(
       prompt: buildFollowUpPrompt(state, Number(state.rounds ?? 0) + 1, message),
     });
   }
+  state = { ...state, parentSessionID: parentSessionID || state.parentSessionID };
   return startRun(ctx, {
     store,
     state,

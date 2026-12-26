@@ -7,6 +7,7 @@ import {
   continueRun,
   createRunStore,
   makeRunState,
+  requireOrchestratorCaller,
   saveRun,
   startRun,
 } from "../runtime.js";
@@ -53,6 +54,9 @@ export function buildFollowUpPrompt(state, round, message) {
   return [
     `Review round ${round} for PR #${state.number}: ${state.url}`,
     `Branch: ${state.branch} (base ${state.base})`,
+    "",
+    "Current task / acceptance criteria:",
+    state.task,
     "",
     "Implementer response / changes for this round:",
     message.trim() || "Please re-review the current branch changes and prior findings.",
@@ -124,6 +128,7 @@ export async function registerPrReviewWorkflow(ctx) {
       },
       options: { codemode: true },
       execute: async (input, context) => {
+        requireOrchestratorCaller(context);
         const title = String(input?.title ?? "").trim();
         const body = String(input?.body ?? "").trim();
         const task = String(input?.task ?? "").trim();
@@ -135,6 +140,9 @@ export async function registerPrReviewWorkflow(ctx) {
 
         await context.progress?.({ status: "creating PR" });
         const branch = await gitBranch(ctx.location.directory, context.signal);
+        if (!branch || branch === "main" || branch === "HEAD") {
+          throw new Error(`open_pr: cannot create a PR from branch "${branch || "unknown"}"; check out the feature branch first`);
+        }
         const args = ["pr", "create", "--base", base, "--title", title, "--body", body];
         if (draft) args.push("--draft");
 
@@ -224,6 +232,7 @@ export async function registerPrReviewWorkflow(ctx) {
       },
       options: { codemode: true },
       execute: async (input, context) => {
+        requireOrchestratorCaller(context);
         const url = normalizePrUrl(input?.url);
         if (!url) throw new Error("request_pr_review requires a GitHub PR URL");
         const suppliedTask = String(input?.task ?? "").trim();
@@ -236,6 +245,9 @@ export async function registerPrReviewWorkflow(ctx) {
           }
           const number = Number(PR_URL.exec(url)[1]);
           const branch = await gitBranch(ctx.location.directory, context.signal);
+          if (!branch || branch === "main" || branch === "HEAD") {
+            throw new Error(`request_pr_review: cannot infer the PR branch from current branch "${branch || "unknown"}"; check out the PR branch first`);
+          }
           state = prState({
             url,
             number,
@@ -247,8 +259,9 @@ export async function registerPrReviewWorkflow(ctx) {
             parentSessionID: context.sessionID,
             status: "pending",
           });
-        } else if (suppliedTask) {
-          state = { ...state, task: suppliedTask };
+        } else {
+          if (suppliedTask) state = { ...state, task: suppliedTask };
+          if (!state.sessionID) state = { ...state, parentSessionID: context.sessionID };
         }
 
         if (state.sessionID) {

@@ -99,6 +99,13 @@ history are intentionally not collected.
     age within `MAX_INDEX_AGE_HOURS` (default 192h / 8 days in monitoring; deploy canary uses 720h)
   - `GET /api/analytics` returns 405 JSON, proving the endpoint is live without
     writing a row.
+- `scripts/production-smoke.ts` is the extended read-only production smoke:
+  static docs/language pages, robots/sitemap/manifest, redirects and 404, IL/US
+  signed-index freshness, API contracts, and a Playwright browser UI shell check
+  with DNT/GPC and request interception blocking non-GET, analytics and
+  third-party requests. Run with `--no-browser` when Chromium is unavailable.
+  The `production-tester` agent (`/production-test`, `production_test` tool)
+  wraps these checks.
 - `.github/workflows/monitor.yml` runs the synthetic check every 30 minutes and
   on manual dispatch. It is read-only and secret-free.
 - The deploy workflow runs the same check as a release canary after syncing
