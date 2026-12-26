@@ -1,3 +1,4 @@
+import { normalizeHibobTenant, parseWorkdaySlug } from "../boards.ts";
 import type { Company, Market } from "../config.ts";
 import type { Job, SourceError } from "../types.ts";
 import { anySignal, getRunSignal } from "../util.ts";
@@ -115,19 +116,19 @@ export function apiUrl(company: Company): string {
       return `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(company.slug ?? "")}?includeCompensation=true`;
     case "workable":
       return `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(company.slug ?? "")}?details=true`;
-    case "hibob":
-      return `https://${encodeURIComponent(company.slug ?? "")}.careers.hibob.com/api/job-ad`;
+    case "hibob": {
+      const tenant = normalizeHibobTenant(company.slug ?? "");
+      return tenant ? `https://${tenant}.careers.hibob.com/api/job-ad` : "";
+    }
     case "remoteok":
       return "https://remoteok.com/api";
     case "smartrecruiters":
       return `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(company.slug ?? "")}/postings?limit=100`;
     case "workday": {
-      const cut = (company.slug ?? "").indexOf("/");
-      if (cut < 1) return "";
-      const host = company.slug!.slice(0, cut);
-      const site = company.slug!.slice(cut + 1);
-      const tenant = host.split(".")[0];
-      return `https://${host}/wday/cxs/${encodeURIComponent(tenant)}/${encodeURIComponent(site)}/jobs`;
+      const board = parseWorkdaySlug(company.slug ?? "");
+      return board
+        ? `https://${board.host}/wday/cxs/${encodeURIComponent(board.tenant)}/${encodeURIComponent(board.site)}/jobs`
+        : "";
     }
     default:
       return "";

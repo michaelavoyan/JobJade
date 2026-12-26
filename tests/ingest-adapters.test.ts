@@ -8,6 +8,7 @@ import { remoteok } from "../src/engine/ingest/remoteok.ts";
 import { workable } from "../src/engine/ingest/workable.ts";
 import { hibob } from "../src/engine/ingest/hibob.ts";
 import { parseWorkdaySlug, workday } from "../src/engine/ingest/workday.ts";
+import { normalizeHibobTenant } from "../src/engine/boards.ts";
 import { smartrecruiters } from "../src/engine/ingest/smartrecruiters.ts";
 import { jooble } from "../src/engine/ingest/jooble.ts";
 import { comeet } from "../src/engine/ingest/comeet.ts";
@@ -782,5 +783,13 @@ test("Workday treats a valid empty market result as no postings, not an error", 
     assert.deepEqual(result.errors, []);
   } finally {
     globalThis.fetch = real;
+  }
+});
+
+
+test("HiBob tenant normalization enforces DNS-label bounds", () => {
+  assert.equal(normalizeHibobTenant("Example-Co"), "example-co");
+  for (const bad of ["-bad", "bad-", "a".repeat(64), "bad.slug", "bad/slug", ""]) {
+    assert.equal(normalizeHibobTenant(bad), null, bad);
   }
 });

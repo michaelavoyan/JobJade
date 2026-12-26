@@ -1,6 +1,7 @@
 import type { Company } from "./config.ts";
 import { getRunSignal } from "./util.ts";
 import { keyForUrl, scheduler } from "./concurrency.ts";
+import { parseWorkdaySlug } from "./boards.ts";
 
 interface Detection {
   company: Company;
@@ -36,11 +37,13 @@ export async function detect(url: string, name?: string): Promise<Detection> {
     if (!workdayHost) throw new Error("not a Workday career-site host");
     const site = /^[a-z]{2}-[A-Z]{2}$/.test(seg[0] ?? "") ? seg[1] : seg[0];
     if (!site) throw new Error("could not find a Workday career site in that URL");
+    const parsed = parseWorkdaySlug(`${workdayHost}/${site}`);
+    if (!parsed) throw new Error("invalid Workday career-site path");
     return {
       company: {
-        name: name ?? workdayHost.split(".")[0],
+        name: name ?? parsed.tenant,
         source: "workday",
-        slug: `${workdayHost}/${site}`,
+        slug: `${parsed.host}/${parsed.site}`,
       },
     };
   }

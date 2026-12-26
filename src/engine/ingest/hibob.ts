@@ -4,6 +4,7 @@ import { asArray, pick } from "./types.ts";
 import { atsJson } from "./ats-fetch.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
+import { normalizeHibobTenant } from "../boards.ts";
 
 /**
  * HiBob is Israeli and its careers module is JSON, but it needs a per-tenant
@@ -20,8 +21,8 @@ export const hibob: Source = {
 
     const results = await scheduler.map(targets, () => "company", async (company) => {
       const out: Job[] = [];
-      const tenant = company.slug!.trim().toLowerCase();
-      if (!/^[a-z0-9-]+$/.test(tenant)) {
+      const tenant = normalizeHibobTenant(company.slug!);
+      if (!tenant) {
         errors.push({ source: "hibob", message: `${company.name}: invalid hibob tenant` });
         return out;
       }

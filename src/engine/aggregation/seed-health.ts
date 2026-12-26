@@ -8,7 +8,7 @@
  */
 import type { CatalogBoardInput } from "./catalog.ts";
 import { loadSeedBoards } from "./seeds.ts";
-import { parseWorkdaySlug } from "../ingest/workday.ts";
+import { normalizeHibobTenant, parseWorkdaySlug } from "../boards.ts";
 
 
 export interface SeedHealthEntry {
@@ -81,7 +81,8 @@ export async function checkSeedBoard(
       return { ...base, ok: true, roles: rows.length };
     }
     if (board.ats === "hibob") {
-      const slug = board.ident.trim().toLowerCase();
+      const slug = normalizeHibobTenant(board.ident);
+      if (!slug) return { ...base, error: "bad hibob tenant" };
       const url = `https://${encodeURIComponent(slug)}.careers.hibob.com/api/job-ad`;
       const res = await fetchFn(url, {
         headers: {
