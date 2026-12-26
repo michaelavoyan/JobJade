@@ -140,6 +140,26 @@ Before asking the user for merge approval on an implementation PR:
 5. Code reviewer approval is a quality gate, not merge authorization. Present
    the final summary to the user and wait for explicit approval before merging.
 
+### Specialist missions
+
+The same runtime and two-round read-only workflow serve additional specialists:
+
+- `security_review({ target?, task?, message? })` — starts or continues the
+  `security-reviewer` agent (`.opencode/agents/security-reviewer.md`). `target`
+  keys the persisted run (default `current`); `/security-review` is the manual
+  UI fallback.
+- `release_audit({ version?, task?, message? })` — starts or continues the
+  `release-auditor` agent (`.opencode/agents/release-auditor.md`).
+  `version` keys the run (default current package version); `/release-audit`
+  is the manual fallback.
+- `docs_review({ target?, task?, message? })` — starts or continues the
+  `docs-reviewer` agent (`.opencode/agents/docs-reviewer.md`). `target` keys the
+  run (default `current`); `/docs-review` is the manual fallback.
+
+Each workflow persists state under `orchestrator:<workflow>:<key>`, reuses the
+same session for follow-up messages, caps at two rounds, and never edits files,
+pushes, tags or merges. Specialist approval never replaces user approval.
+
 ## Branching and delivery (trunk-based)
 
 `main` is the trunk. It is always releasable. Work that is not ready to face

@@ -186,6 +186,76 @@ test("request_pr_review starts one reviewer and caps follow-up rounds at two", a
   );
 });
 
+test("specialist workflows start their named agent and continue persisted state", async () => {
+  const { ctx, tools, storage, sessions, prompts } = mockContext();
+  await plugin.setup(ctx);
+  const cases = [
+    {
+      tool: "security_review",
+      workflow: "security-review",
+      agent: "security-reviewer",
+      arg: { target: "branch-x" },
+      key: "branch-x",
+      prompt: "Security review target: branch-x",
+    },
+    {
+      tool: "release_audit",
+      workflow: "release-audit",
+      agent: "release-auditor",
+      arg: { version: "v0.9.88" },
+      key: "0.9.88",
+      prompt: "Release audit: Target version: v0.9.88",
+    },
+    {
+      tool: "docs_review",
+      workflow: "docs-review",
+      agent: "docs-reviewer",
+      arg: { target: "docs/" },
+      key: "docs/",
+      prompt: "Documentation review target: docs/",
+    },
+  ];
+  for (const item of cases) {
+    const tool = tools.get(item.tool);
+    assert.ok(tool, `${item.tool} registered`);
+    const context = {
+      sessionID: `parent-${item.tool}`,
+      signal: new AbortController().signal,
+    };
+    const first = JSON.parse(
+      (
+        await tool.execute(
+          { ...item.arg, task: `Task for ${item.tool}` },
+          context,
+        )
+      ).content,
+    );
+    assert.equal(first.round, 1);
+    assert.equal(first.state, "running");
+    const session = sessions.at(-1);
+    assert.equal(session.agent, item.agent);
+    assert.equal(session.parentID, `parent-${item.tool}`);
+    const prompt = prompts.at(-1);
+    assert.match(prompt.text, new RegExp(item.prompt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.match(prompt.text, new RegExp(`Task for ${item.tool}`));
+
+    const second = JSON.parse(
+      (
+        await tool.execute(
+          { ...item.arg, message: "Fixed the reported issue." },
+          context,
+        )
+      ).content,
+    );
+    assert.equal(second.round, 2);
+    assert.equal(second.sessionID, first.sessionID);
+    assert.equal(prompts.at(-1).sessionID, first.sessionID);
+    const saved = storage.get(`orchestrator:${item.workflow}:${item.key}`);
+    assert.equal(saved.rounds, 2);
+    assert.equal(saved.agent, item.agent);
+  }
+});
+
 test("request_pr_review requires a task when no state exists", async () => {
   const { ctx, tools } = mockContext();
   await plugin.setup(ctx);

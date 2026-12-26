@@ -80,6 +80,61 @@ export async function startRun(ctx, { store, state, prompt, title }) {
   return next;
 }
 
+export async function startOrContinueRun(
+  ctx,
+  {
+    store,
+    workflow,
+    key,
+    agent,
+    parentSessionID,
+    task,
+    defaultTask = "",
+    message = "",
+    metadata = {},
+    title,
+    buildInitialPrompt,
+    buildFollowUpPrompt,
+    maxRounds = DEFAULT_MAX_ROUNDS,
+  },
+) {
+  let state = await store.get(workflow, key);
+  const cleanTask = typeof task === "string" ? task.trim() : "";
+  if (!state) {
+    const initialTask = cleanTask || (typeof defaultTask === "string" ? defaultTask.trim() : "");
+    if (!initialTask) throw new Error(`${workflow}: task is required when no run state exists`);
+    state = makeRunState({
+      workflow,
+      key,
+      agent,
+      parentSessionID,
+      maxRounds,
+      status: "pending",
+      metadata: { ...metadata, task: initialTask },
+    });
+  } else {
+    state = {
+      ...state,
+      ...metadata,
+      ...(cleanTask ? { task: cleanTask } : {}),
+    };
+  }
+
+  if (state.sessionID) {
+    return continueRun(ctx, {
+      store,
+      state,
+      prompt: buildFollowUpPrompt(state, Number(state.rounds ?? 0) + 1, message),
+    });
+  }
+  return startRun(ctx, {
+    store,
+    state,
+    title: title ?? `${workflow}: ${key}`,
+    prompt: buildInitialPrompt(state, message),
+  });
+}
+
 export async function continueRun(ctx, { store, state, prompt }) {
   if (!state.sessionID) {
     throw new Error(`orchestrator: run ${state.workflow}:${state.key} has no reviewer session`);
