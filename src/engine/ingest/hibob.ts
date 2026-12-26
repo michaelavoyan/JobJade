@@ -20,7 +20,11 @@ export const hibob: Source = {
 
     const results = await scheduler.map(targets, () => "company", async (company) => {
       const out: Job[] = [];
-      const tenant = company.slug!;
+      const tenant = company.slug!.trim().toLowerCase();
+      if (!/^[a-z0-9-]+$/.test(tenant)) {
+        errors.push({ source: "hibob", message: `${company.name}: invalid hibob tenant` });
+        return out;
+      }
       const url = `https://${tenant}.careers.hibob.com/api/job-ad`;
       try {
         const data = (await atsJson(url, { companyidentifier: tenant })) as {

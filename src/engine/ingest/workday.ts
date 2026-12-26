@@ -26,7 +26,8 @@ export function parseWorkdaySlug(slug: string): WorkdayBoard | null {
   if (cut < 1) return null;
   const host = slug.slice(0, cut).toLowerCase();
   const site = slug.slice(cut + 1).replace(/^\/+|\/+$/g, "");
-  if (!host.endsWith(".myworkdayjobs.com") || !site) return null;
+  if (!/^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com$/.test(host)) return null;
+  if (!site || !/^[A-Za-z0-9._-]+$/.test(site) || site === "." || site === "..") return null;
   const tenant = host.split(".")[0];
   return tenant ? { host, tenant, site } : null;
 }

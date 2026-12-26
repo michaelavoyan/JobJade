@@ -7,7 +7,7 @@ import { lever } from "../src/engine/ingest/lever.ts";
 import { remoteok } from "../src/engine/ingest/remoteok.ts";
 import { workable } from "../src/engine/ingest/workable.ts";
 import { hibob } from "../src/engine/ingest/hibob.ts";
-import { workday } from "../src/engine/ingest/workday.ts";
+import { parseWorkdaySlug, workday } from "../src/engine/ingest/workday.ts";
 import { smartrecruiters } from "../src/engine/ingest/smartrecruiters.ts";
 import { jooble } from "../src/engine/ingest/jooble.ts";
 import { comeet } from "../src/engine/ingest/comeet.ts";
@@ -411,6 +411,25 @@ test("Workday rejects a board that is not a host and site pair", async () => {
   const result = await workday.fetch(ctx("workday", "example-careers"));
   assert.equal(result.jobs.length, 0);
   assert.match(result.errors[0].message, /bad board/);
+  for (const bad of [
+    "evil.example/ExampleCareers",
+    "example.wd5.myworkdayjobs.com.evil.example/Site",
+    "example.wd5.myworkdayjobs.com/..",
+    "example.wd5.myworkdayjobs.com/a/b",
+  ]) {
+    assert.equal(parseWorkdaySlug(bad), null, bad);
+  }
+  assert.deepEqual(parseWorkdaySlug("example.wd5.myworkdayjobs.com/ExampleCareers"), {
+    host: "example.wd5.myworkdayjobs.com",
+    tenant: "example",
+    site: "ExampleCareers",
+  });
+});
+
+test("HiBob rejects malformed tenant slugs before constructing a hostname", async () => {
+  const result = await hibob.fetch(ctx("hibob", "bad.example/slug"));
+  assert.equal(result.jobs.length, 0);
+  assert.match(result.errors[0].message, /invalid hibob tenant/);
 });
 
 /* ---------- SmartRecruiters ---------- */
