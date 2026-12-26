@@ -144,10 +144,16 @@ Worker returns the real 404 page and `/app/*` legacy redirects itself;
 
 ## Manual deploy
 
-Actions → **deploy** → Run workflow, or:
+Actions → **deploy** → Run workflow with an existing `vX.Y.Z` tag, or dispatch
+the tag ref directly:
 
 ```bash
-npm run build:web
+gh workflow run deploy.yml --ref vX.Y.Z
+```
+
+A local deploy needs `IS_SETTINGS_ON=false npm run build:web` and:
+
+```bash
 npm exec -- wrangler deploy
 ```
 

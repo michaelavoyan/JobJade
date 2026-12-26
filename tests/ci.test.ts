@@ -28,22 +28,33 @@ test("deployment is a version tag, not every merge", () => {
   assert.deepEqual(Object.keys(wf.on).sort(), ["push", "workflow_dispatch"]);
   assert.deepEqual(wf.on.push.tags, ["v*"], "a tag is the deploy trigger");
   assert.equal(wf.on.push.branches, undefined, "a merge alone deploys nothing");
+  assert.equal(wf.on.workflow_dispatch.inputs.tag.required, true, "manual deploy names a tag");
   assert.deepEqual(wf.permissions, { contents: "read" });
   assert.equal(wf.concurrency.group, "deploy-production");
   assert.equal(wf.concurrency["cancel-in-progress"], false, "deploys never overlap");
+  assert.equal(wf.jobs.deploy.needs, "verify");
 
-  const steps = wf.jobs.deploy.steps as { run?: string; env?: Record<string, string> }[];
+  const verifySteps = wf.jobs.verify.steps as { run?: string }[];
+  const verifyRuns = verifySteps.map((s) => s.run ?? "").join("\n");
+  assert.match(verifyRuns, /\^v\[0-9\]\+/, "tag must be vX.Y.Z");
+  assert.match(verifyRuns, /does not exist/, "tag must exist");
+  assert.match(verifyRuns, /merge-base --is-ancestor/, "tag must be on main");
+  assert.match(verifyRuns, /package\.json/, "tag must match package version");
+  assert.doesNotMatch(JSON.stringify(verifySteps), /npm ci|npm test/, "verify runs no branch code");
+  assert.match(JSON.stringify(verifySteps), /persist-credentials.*false/);
+
+  const steps = wf.jobs.deploy.steps as { run?: string; env?: Record<string, string>; uses?: string }[];
   const runs = steps.map((s) => s.run ?? "").join("\n");
-  assert.match(runs, /merge-base --is-ancestor/, "the tag must be on main");
   assert.match(runs, /npm test/, "the suite runs before a deploy");
   assert.match(runs, /test:ui/);
   assert.match(runs, /build:web/, "the site is built");
   assert.match(runs, /npm exec -- wrangler deploy/, "the lockfile-pinned Wrangler deploys");
-  assert.match(runs, /deploy must run from a vX\.Y\.Z tag on main/, "branch dispatches are rejected before install/test");
-  assert.equal(steps.find((s) => s.run?.includes("Require a release tag"))?.env, undefined);
-  assert.match(JSON.stringify(steps.find((s) => s.uses?.startsWith("actions/checkout"))), /persist-credentials.*false/);
   assert.match(runs, /health-check\.ts/, "the deploy verifies production");
   assert.match(runs, /APP_VERSION/, "the release version is synced to the Worker");
+  const deployCheckout = steps.findIndex((s) => s.uses?.startsWith("actions/checkout"));
+  const firstCode = steps.findIndex((s) => s.run?.includes("npm ci"));
+  assert.ok(deployCheckout >= 0 && deployCheckout < firstCode);
+  assert.match(JSON.stringify(steps[deployCheckout]), /persist-credentials.*false/);
 
   const env = JSON.stringify(steps);
   assert.match(env, /secrets\.CLOUDFLARE_API_TOKEN/);
