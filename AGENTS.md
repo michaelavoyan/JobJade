@@ -113,29 +113,30 @@ accurate without them.
 ## Delivery review workflow
 
 The independent code reviewer is defined in `.opencode/agents/code-reviewer.md`
-(`code-reviewer` subagent); `/review-pr` launches it from the UI.
-`.opencode/plugins/pr-review-auto/index.js` watches successful `gh pr create`
-shell calls and automatically starts a fresh `code-reviewer` child session for
-the returned PR URL.
+(`code-reviewer` subagent); `/review-pr` launches it manually from the UI.
+`.opencode/plugins/agents-orchestrator/` is the generic orchestration runtime
+(`runtime.js`: run state, child sessions, rounds) with mission workflows under
+`workflows/`; `workflows/pr-review.js` provides `open_pr` and
+`request_pr_review`.
 
 Before asking the user for merge approval on an implementation PR:
 
-1. Launch a fresh `code-reviewer` subagent with the original requirement/task,
-   PR/branch and acceptance criteria. This happens automatically after
-   `gh pr create` in the OpenCode shell; if the PR was created elsewhere or the
-   automatic spawn did not run, launch it manually. Never pass the
-   implementation conversation, rationale or draft defense.
-2. The code reviewer works locally and read-only: no `gh`, GitHub comments,
+1. Create the PR with `open_pr({ title, body, task })` instead of shell
+   `gh pr create`. It creates the PR, stores its review state, and starts a
+   fresh `code-reviewer` child session with the original task/acceptance
+   criteria. It skips automatic review for draft PRs or `review: false`.
+   Never pass the implementation conversation, rationale or draft defense.
+2. If the PR was created outside OpenCode or review failed to start, call
+   `request_pr_review({ url, task })`; `/review-pr` remains the manual UI
+   fallback.
+3. The code reviewer works locally and read-only: no `gh`, GitHub comments,
    edits, commits, pushes or merges. It inspects the diff, code, tests and
    docs, runs the allowed checks, and returns `APPROVE`, `REQUEST_CHANGES` or
    `NEEDS_INFO` with evidence.
-3. On `REQUEST_CHANGES` or `NEEDS_INFO`, fix the blocking items and push to the
-   PR branch, or reply with evidence proving the implementation is correct.
-   Send follow-up rounds to the same code reviewer session so it can re-review
-   the delta.
-4. Start a fresh code reviewer session per PR; keep the same session across
-   review rounds for that PR. Cap at two rounds; unresolved disagreement
-   escalates to the user.
+4. On `REQUEST_CHANGES` or `NEEDS_INFO`, fix the blocking items and push to the
+   PR branch, then call `request_pr_review({ url, message })` to send the next
+   round to the same reviewer session (maximum two rounds). Unresolved
+   disagreement escalates to the user.
 5. Code reviewer approval is a quality gate, not merge authorization. Present
    the final summary to the user and wait for explicit approval before merging.
 
