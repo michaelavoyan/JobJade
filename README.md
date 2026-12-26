@@ -178,6 +178,7 @@ with the rules in [`AGENTS.md`](AGENTS.md), enforced by `npm test`.
 | [`docs/ANALYTICS.md`](docs/ANALYTICS.md) | free, cookieless analytics flags, events and queries |
 | [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md) | SLIs, SLOs, logs, alerts, dashboards and privacy guardrails |
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | production incident and alert procedures |
+| [`docs/AGENTIC_FLOW.md`](docs/AGENTIC_FLOW.md) | the animated agent delivery workflow: review loops, specialist missions and the merge gate |
 | [`docs/PROXY.md`](docs/PROXY.md) | owner mode and the diagnostics flag |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | why it is built this way |
 | [`docs/AGGREGATION.md`](docs/AGGREGATION.md) | the company aggregation catalog, weekly registry sweep, segment classification and signed index v2 |
