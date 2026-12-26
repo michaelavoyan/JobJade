@@ -6,30 +6,12 @@ import { buildJob } from "../enrich/index.ts";
 import { numEnv } from "../util.ts";
 import { scheduler } from "../concurrency.ts";
 import { locationsInMarket } from "../filter/location.ts";
+import { parseWorkdaySlug, type WorkdayBoard } from "../boards.ts";
+
+export { parseWorkdaySlug, type WorkdayBoard } from "../boards.ts";
 
 /** Workday caps a page at 20 postings; a larger limit is rejected. */
 const PAGE = 20;
-
-export interface WorkdayBoard {
-  host: string;
-  tenant: string;
-  site: string;
-}
-
-/**
- * A Workday board is two values, the host (which carries the tenant and the
- * pod) and the career-site path. The directory stores them together as
- * `host/site`, the only shape the boards table has room for.
- */
-export function parseWorkdaySlug(slug: string): WorkdayBoard | null {
-  const cut = slug.indexOf("/");
-  if (cut < 1) return null;
-  const host = slug.slice(0, cut).toLowerCase();
-  const site = slug.slice(cut + 1).replace(/^\/+|\/+$/g, "");
-  if (!host.endsWith(".myworkdayjobs.com") || !site) return null;
-  const tenant = host.split(".")[0];
-  return tenant ? { host, tenant, site } : null;
-}
 
 function cxs(board: WorkdayBoard): string {
   return `https://${board.host}/wday/cxs/${encodeURIComponent(board.tenant)}/${encodeURIComponent(board.site)}`;

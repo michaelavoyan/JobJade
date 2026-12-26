@@ -31,8 +31,15 @@ test("seed validation rejects malformed, duplicate or tokenless Comeet entries",
     writeFileSync(file, JSON.stringify([{ ats: "comeet", ident: "38.00A", name: "Bad" }]));
     assert.throws(() => loadSeedBoards("IL", file), /comeet entry needs/);
 
-    writeFileSync(file, JSON.stringify([{ ats: "workday", ident: "not-a-workday", name: "Bad" }]));
-    assert.throws(() => loadSeedBoards("IL", file), /host\/site/);
+    for (const bad of [
+      "not-a-workday",
+      "example.wd5.myworkdayjobs.com/..",
+      "example.wd5.myworkdayjobs.com/a/b",
+      "example.myworkdayjobs.com/Site",
+    ]) {
+      writeFileSync(file, JSON.stringify([{ ats: "workday", ident: bad, name: "Bad" }]));
+      assert.throws(() => loadSeedBoards("IL", file), /host\/site/, bad);
+    }
 
     writeFileSync(
       file,
@@ -43,8 +50,10 @@ test("seed validation rejects malformed, duplicate or tokenless Comeet entries",
     );
     assert.throws(() => loadSeedBoards("IL", file), /duplicate board/);
 
-    writeFileSync(file, JSON.stringify([{ ats: "hibob", ident: "bad slug", name: "Bad" }]));
-    assert.throws(() => loadSeedBoards("IL", file), /tenant slug/);
+    for (const bad of ["bad slug", "-bad", "bad-", "a".repeat(64)]) {
+      writeFileSync(file, JSON.stringify([{ ats: "hibob", ident: bad, name: "Bad" }]));
+      assert.throws(() => loadSeedBoards("IL", file), /tenant slug/, bad);
+    }
 
     writeFileSync(file, JSON.stringify([{ ats: "unknown", ident: "x", name: "X" }]));
     assert.throws(() => loadSeedBoards("IL", file), /unknown ats/);

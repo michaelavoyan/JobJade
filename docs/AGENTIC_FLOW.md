@@ -175,7 +175,7 @@ All specialist agent definitions deny:
 - root `runs/**` and `out/**`; root and nested `.env*`, `.dev.vars*`,
   `.wrangler`, and `config`; home-local credentials and state under `.ssh`,
   `.config/gh`, `.local/share/opencode`, `.aws`, `.git-credentials`, `.netrc`,
-  `.npmrc`, `.config/gcloud`, and `Library/Keychains`; and `.git/config`;
+  `.npmrc`, `.config/gcloud`, `Library/Keychains`, and `graphify-out`; and `.git/config`;
 - shell access by default, followed by an exact allowlist.
 
 Reviewer shell allowlists contain only named read-only git commands. The

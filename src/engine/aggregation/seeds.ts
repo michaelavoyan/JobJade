@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ATS_NAMES } from "../../index/schema.ts";
 import type { CatalogBoardInput } from "./catalog.ts";
+import { normalizeHibobTenant, parseWorkdaySlug } from "../boards.ts";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 
@@ -19,11 +20,7 @@ export function seedFilePath(market: string): string {
 }
 
 function workdayIdentValid(ident: string): boolean {
-  const cut = ident.indexOf("/");
-  if (cut < 1) return false;
-  const host = ident.slice(0, cut).toLowerCase();
-  const site = ident.slice(cut + 1).trim();
-  return /^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com$/.test(host) && Boolean(site);
+  return parseWorkdaySlug(ident) !== null;
 }
 
 export function loadSeedBoards(market: string, path = seedFilePath(market)): CatalogBoardInput[] {
@@ -55,7 +52,7 @@ export function loadSeedBoards(market: string, path = seedFilePath(market)): Cat
     if (ats === "workday" && !workdayIdentValid(ident)) {
       throw new Error(`${path}[${index}]: workday ident must be host/site`);
     }
-    if (ats === "hibob" && !/^[a-z0-9][a-z0-9-]*$/i.test(ident)) {
+    if (ats === "hibob" && !normalizeHibobTenant(ident)) {
       throw new Error(`${path}[${index}]: hibob ident must be a tenant slug`);
     }
     const key = `${ats}:${ident}`;

@@ -254,6 +254,20 @@ test("seed health checks a supplied board list and counts results", async () => 
   assert.deepEqual(bodies.map((body) => body.searchText), ["Israel", "Israel"]);
 });
 
+test("seed health rejects malformed HiBob tenants without fetching", async () => {
+  let called = false;
+  const fetchFn = (async () => {
+    called = true;
+    return json({ jobAdDetails: [] });
+  }) as unknown as typeof fetch;
+  for (const ident of ["-bad", "bad-", "a".repeat(64), "bad/slug"]) {
+    const result = await checkSeedBoard({ ats: "hibob", ident, name: "Example" }, { fetchFn });
+    assert.equal(result.ok, false, ident);
+    assert.match(result.error ?? "", /bad hibob tenant/);
+  }
+  assert.equal(called, false);
+});
+
 test("seed health verifies HiBob tenants and filters by ATS", async () => {
   const urls: string[] = [];
   const fetchFn = (async (input: string, init?: RequestInit) => {

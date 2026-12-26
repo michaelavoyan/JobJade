@@ -34,6 +34,12 @@ permissions:
     resource: "**/config/**"
     effect: deny
   - action: read
+    resource: "graphify-out/**"
+    effect: deny
+  - action: read
+    resource: "**/graphify-out/**"
+    effect: deny
+  - action: read
     resource: "runs/**"
     effect: deny
   - action: read
@@ -124,6 +130,12 @@ permissions:
     resource: "**/config/**"
     effect: deny
   - action: grep
+    resource: "graphify-out/**"
+    effect: deny
+  - action: grep
+    resource: "**/graphify-out/**"
+    effect: deny
+  - action: grep
     resource: "runs/**"
     effect: deny
   - action: grep
@@ -212,6 +224,12 @@ permissions:
     effect: deny
   - action: glob
     resource: "**/config/**"
+    effect: deny
+  - action: glob
+    resource: "graphify-out/**"
+    effect: deny
+  - action: glob
+    resource: "**/graphify-out/**"
     effect: deny
   - action: glob
     resource: "runs/**"

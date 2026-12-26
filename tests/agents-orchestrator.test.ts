@@ -394,6 +394,8 @@ test("specialist agents keep narrow read-only permissions", () => {
       "**/.wrangler/**",
       "config/**",
       "**/config/**",
+      "graphify-out/**",
+      "**/graphify-out/**",
       "runs/**",
       "out/**",
       "~/.ssh/**",
