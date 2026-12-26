@@ -194,9 +194,9 @@ These are repository settings, not code:
 
 ## 8. What we will not do
 
-- Minimize long-lived cloud credentials: the deploy/R2 workflows use scoped
-  `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` secrets; migrating to OIDC is
-  a future goal.
+- Use unscoped long-lived cloud credentials. The deploy/R2 workflows currently
+  use scoped `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` secrets; migrating
+  to OIDC is a future goal.
 - No secrets in `pull_request` jobs, even read-only ones.
 - No secrets in the repository, an artifact, a release, or a log.
 - No secret for configuration that a maintainer may need to read.

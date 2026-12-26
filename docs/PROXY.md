@@ -91,7 +91,7 @@ design.
 ### One-time setup
 
 ```
-wrangler r2 bucket create jobjade-companies
+npm exec -- wrangler r2 bucket create jobjade-companies
 openssl genpkey -algorithm ED25519 -out index-key.pem
 ```
 
@@ -105,7 +105,7 @@ The bucket is internal infrastructure and is not part of the visible brand.
 
 The signed index requires this setup; without the R2 binding and keys the
 route answers `{payload:null}` and the page falls back to a scan. Cloudflare must have R2
-enabled on the account before `wrangler r2 bucket create` works; the dashboard
+enabled on the account before `npm exec -- wrangler r2 bucket create` works; the dashboard
 prompts for that one-time activation. Then set `INDEX_SIGNING_KEY` (the PEM,
 repository secret), `INDEX_PUBLIC_KEY` (the raw 32-byte public key, base64,
 repository variable; `npm run build:index` prints it), and
