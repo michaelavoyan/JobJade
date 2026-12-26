@@ -3,7 +3,7 @@
   // name is the visible brand.
   "name": "jobjade",
   "compatibility_date": "2026-12-01",
-  "workers_dev": true,
+  "workers_dev": false,
   "routes": [
     // Canonical apex plus www, redirected in the Worker fetch handler.
     // Custom domains are attached by `wrangler deploy`.

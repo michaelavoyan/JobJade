@@ -2,7 +2,7 @@
 
 The site deploys from GitHub Actions **when a version is tagged**, not on every
 merge. It is live at <https://jobjade.com> (custom domain on the Worker; the
-Worker `jobjade` also serves <https://jobjade.michael-avoyan.workers.dev>).
+`workers.dev` hostname is disabled and any other host redirects to the apex).
 Tests run before the deploy; a pull request never receives the Cloudflare
 token.
 

@@ -180,9 +180,13 @@ spend the owner's key. Three layers apply:
 - **Daily limit per address.** A Durable Object counts owner-funded model
   calls (`OWNER_LLM_DAILY`, default 1000), Adzuna proxy calls
   (`OWNER_ADZUNA_DAILY`, default 300) and Jooble proxy calls
-  (`OWNER_JOOBLE_DAILY`, default 100). At the limit it answers 429
-  with `Retry-After`; the page can continue with the user's own key where
-  available. Set a value to `0` to disable its limit.
+  (`OWNER_JOOBLE_DAILY`, default 100); IPv6 callers are keyed by `/64` prefix.
+  At the limit it answers 429 with `Retry-After`; the page can continue with
+  the user's own key where available. Explicitly set a value to `0` to disable
+  its limit; a missing `RUN_LIMIT` binding or malformed limit fails closed.
+- **Request checks.** Browser-facing proxy routes reject foreign `Origin` /
+  cross-site `Sec-Fetch-Site` requests, require JSON for JSON body endpoints,
+  and cap body/prompt sizes before reading or forwarding.
 - **Cloudflare Access or a WAF rate rule** for burst and abuse protection.
 - **Keep the site private** if it must not be public.
 

@@ -25,12 +25,16 @@ function envWithAnalytics(): {
   };
 }
 
+let nextAnalyticsIp = 1;
+
 function post(body: unknown, headers: Record<string, string> = {}): Request {
+  const ip = `203.0.113.${10 + (nextAnalyticsIp++ % 200)}`;
   return new Request("https://jobjade.com/api/analytics", {
     method: "POST",
     headers: {
       "content-type": "application/json",
       origin: "https://jobjade.com",
+      "cf-connecting-ip": ip,
       ...headers,
     },
     body: typeof body === "string" ? body : JSON.stringify(body),
@@ -148,6 +152,29 @@ test("the endpoint rejects PII fields, unknown events, wrong methods and origins
   assert.equal(get.status, 405);
   const invalidJson = await worker.fetch(post("{not json"), env);
   assert.equal(invalidJson.status, 400);
+  assert.deepEqual(points, []);
+});
+
+test("analytics requires same-origin and a caller address", async () => {
+  const { env, points } = envWithAnalytics();
+  const noOrigin = await worker.fetch(
+    new Request("https://jobjade.com/api/analytics", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.99" },
+      body: JSON.stringify({ event: "app_open" }),
+    }),
+    env,
+  );
+  assert.equal(noOrigin.status, 403);
+  const noIp = await worker.fetch(
+    new Request("https://jobjade.com/api/analytics", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://jobjade.com" },
+      body: JSON.stringify({ event: "app_open" }),
+    }),
+    env,
+  );
+  assert.equal(noIp.status, 429);
   assert.deepEqual(points, []);
 });
 
