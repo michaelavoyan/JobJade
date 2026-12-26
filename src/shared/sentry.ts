@@ -84,7 +84,7 @@ export function parseSentryDsn(dsn: string): ParsedDsn | null {
   if (!value) return null;
   try {
     const url = new URL(value);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (url.protocol !== "https:") return null;
     const publicKey = url.username;
     const projectId = url.pathname.replace(/^\/+/, "").replace(/\/+$/, "");
     if (!publicKey || !projectId || !url.hostname) return null;
