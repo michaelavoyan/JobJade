@@ -29,6 +29,9 @@ test("deployment is a version tag, not every merge", () => {
   assert.deepEqual(wf.on.push.tags, ["v*"], "a tag is the deploy trigger");
   assert.equal(wf.on.push.branches, undefined, "a merge alone deploys nothing");
   assert.equal(wf.on.workflow_dispatch.inputs.tag.required, true, "manual deploy names a tag");
+  assert.match(wf.env.TAG, /workflow_dispatch/);
+  assert.match(wf.env.TAG, /inputs\.tag/);
+  assert.equal(wf.jobs.deploy.steps[0].with.ref, wf.env.TAG, "deploy checks out the validated tag");
   assert.deepEqual(wf.permissions, { contents: "read" });
   assert.equal(wf.concurrency.group, "deploy-production");
   assert.equal(wf.concurrency["cancel-in-progress"], false, "deploys never overlap");

@@ -17,8 +17,9 @@ version PR merged → tag vX.Y.Z on main → deploy workflow
                                       → tests, build, wrangler deploy
 ```
 
-The tag must be on `main`, and the release workflow must accept it; the deploy
-workflow checks ancestry again rather than trusting the tag. `npm run build:web`
+The tag must be on `main`, exist, and match `package.json`; both `release` and
+`deploy` repeat those checks in a read-only verify job before running tag code
+(release notes remain a `release`-only check). `npm run build:web`
 emits the app at `dist/web/index.html` plus the static public pages, sitemap,
 robots, manifest and 404 page under `dist/web`; see [`SEO.md`](./SEO.md). The
 app is `/`, and the static docs pages sit beside it in
@@ -144,21 +145,18 @@ Worker returns the real 404 page and `/app/*` legacy redirects itself;
 
 ## Manual deploy
 
-Actions → **deploy** → Run workflow with an existing `vX.Y.Z` tag, or dispatch
-the tag ref directly:
+Actions → **deploy** → Run workflow with an existing `vX.Y.Z` tag, or:
 
 ```bash
-gh workflow run deploy.yml --ref vX.Y.Z
+gh workflow run deploy.yml -f tag=vX.Y.Z
 ```
 
-A local deploy needs `IS_SETTINGS_ON=false npm run build:web` and:
+A local deploy needs `IS_SETTINGS_ON=false npm run build:web`, plus
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment:
 
 ```bash
 npm exec -- wrangler deploy
 ```
-
-A local deploy needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the
-environment.
 
 ## Rollback
 
