@@ -166,7 +166,7 @@ counted in the record either way.
 
 ## 🛠 For contributors
 
-Seven packages — `ui`, `web`, `worker`, `shared`, `server`, `engine`, `storage` —
+Eight packages — `ui`, `web`, `worker`, `shared`, `server`, `engine`, `index`, `storage` —
 with the rules in [`AGENTS.md`](AGENTS.md), enforced by `npm test`.
 
 | Read | For |

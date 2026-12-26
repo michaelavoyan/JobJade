@@ -31,7 +31,7 @@ export function parsePrUrl(text) {
 
 export function buildInitialReviewPrompt(state, extra = "") {
   const lines = [
-    `Review PR #${state.number} locally as an independent team lead: ${state.url}`,
+    `Review PR #${state.number} locally as the project architect and independent code reviewer: ${state.url}`,
     `Title: ${state.title}`,
     `Branch: ${state.branch} (base ${state.base})`,
     "",
@@ -44,7 +44,8 @@ export function buildInitialReviewPrompt(state, extra = "") {
   lines.push(
     "",
     "Work locally and read-only. Do not use GitHub or edit anything. Inspect git diff against main, surrounding code, tests and docs using the allowed read-only git metadata; test execution is intentionally disabled, so state that you did not run tests.",
-    "Return APPROVE, REQUEST_CHANGES, or NEEDS_INFO with blocking issues (file/line and evidence), non-blocking suggestions, and what you verified and did not verify.",
+    "Act as project architect as well as code reviewer: verify package boundaries, file placement, dependency direction, consolidation without duplicate implementations, and that architecture rules, tests and docs remain consistent and enforced. Architecture violations are blocking.",
+    "Return APPROVE, REQUEST_CHANGES, or NEEDS_INFO with blocking issues (file/line and evidence), architecture assessment, non-blocking suggestions, and what you verified and did not verify.",
   );
   return lines.join("\n");
 }
@@ -60,7 +61,7 @@ export function buildFollowUpPrompt(state, round, message) {
     "Implementer response / changes for this round:",
     message.trim() || "Please re-review the current branch changes and prior findings.",
     "",
-    "Re-review the current diff against the base branch and previous findings. Work locally and read-only; do not use GitHub or edit anything. Return an updated APPROVE, REQUEST_CHANGES, or NEEDS_INFO verdict with evidence.",
+    "Re-review the current diff against the base branch and previous findings as the project architect. Check correctness, architecture boundaries and consolidation, and whether rules/tests/docs stay consistent. Work locally and read-only; do not use GitHub or edit anything. Return an updated APPROVE, REQUEST_CHANGES, or NEEDS_INFO verdict with evidence.",
   ].join("\n");
 }
 
@@ -104,7 +105,7 @@ export async function registerPrReviewWorkflow(ctx) {
     editor.add({
       name: "open_pr",
       description:
-        "Create a GitHub PR with gh, persist its review state, and automatically start a fresh read-only code-reviewer child session. Use this instead of shell `gh pr create` for implementation PRs; pass the original task/acceptance criteria.",
+        "Create a GitHub PR with gh, persist its review state, and automatically start a fresh read-only code-reviewer (project architect) child session. Use this instead of shell `gh pr create` for implementation PRs; pass the original task/acceptance criteria.",
       input: {
         type: "object",
         properties: {
@@ -214,7 +215,7 @@ export async function registerPrReviewWorkflow(ctx) {
     editor.add({
       name: "request_pr_review",
       description:
-        "Start or continue the local code-reviewer for a PR URL. Use when open_pr failed, the PR was created outside OpenCode, or after fixing requested changes. Requires task for a PR without stored state; repeats until the reviewer reports no blocking issues (APPROVE) or the user intervenes.",
+        "Start or continue the local code-reviewer (project architect) for a PR URL. Use when open_pr failed, the PR was created outside OpenCode, or after fixing requested changes. Requires task for a PR without stored state; repeats until the reviewer reports no blocking issues (APPROVE) or the user intervenes.",
       input: {
         type: "object",
         properties: {

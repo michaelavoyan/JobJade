@@ -95,11 +95,16 @@ test("review prompts carry task and round context without raw shell commands", (
   assert.match(initial, /PR #42/);
   assert.match(initial, /Valid empty boards must stay alive/);
   assert.match(initial, /fix\/example \(base main\)/);
+  assert.match(initial, /project architect/i);
+  assert.match(initial, /package boundaries/i);
+  assert.match(initial, /consolidation/i);
   assert.doesNotMatch(initial, /gh pr create/);
 
   const followUp = buildFollowUpPrompt(state, 2, "Added the requested regression test.");
   assert.match(followUp, /Review round 2/);
   assert.match(followUp, /Added the requested regression test/);
+  assert.match(followUp, /project architect/i);
+  assert.match(followUp, /architecture boundaries and consolidation/i);
 });
 
 test("open_pr creates a PR, persists state and starts a reviewer", async () => {
@@ -340,6 +345,25 @@ test("specialist workflows start their named agent and continue persisted state"
     assert.equal(saved.rounds, 2);
     assert.equal(saved.agent, item.agent);
   }
+});
+
+test("code-reviewer carries project-architect responsibilities", () => {
+  const text = readFileSync(".opencode/agents/code-reviewer.md", "utf8");
+  const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  assert.ok(match, "frontmatter");
+  const front = parseYaml(match[1]) as { description: string };
+  assert.match(front.description, /project architect/i);
+  const body = text.slice(match[0].length);
+  assert.match(body, /independent architect and code reviewer/i);
+  assert.match(body, /Architecture responsibilities \(blocking review areas\)/);
+  assert.match(body, /consolidated and consistent/i);
+  assert.match(body, /AGENTS\.md/);
+  assert.match(body, /dependency graph/i);
+  assert.match(body, /`index\/`\s+imports only/);
+  assert.match(body, /`shared\/` imports only its own files/);
+  assert.match(body, /tests\/structure\.test\.ts/);
+  assert.match(body, /duplicate/i);
+  assert.match(body, /Architecture assessment:/);
 });
 
 test("specialist agents keep narrow read-only permissions", () => {

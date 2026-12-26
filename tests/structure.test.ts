@@ -101,6 +101,36 @@ test("the web app may use the engine and storage, never the server", () => {
   }
 });
 
+test("package imports stay inside the allowed dependency graph", () => {
+  const allowed: Record<string, Set<string>> = {
+    shared: new Set(["shared"]),
+    index: new Set(["index", "shared"]),
+    engine: new Set(["engine", "storage", "index", "shared"]),
+    // storage has an additional exact-file allowlist test above.
+    storage: new Set(["engine", "storage"]),
+    server: new Set(["server", "engine", "storage", "shared"]),
+    worker: new Set(["worker", "shared"]),
+    web: new Set(["web", "engine", "storage", "index", "ui", "shared", "templates"]),
+    ui: new Set(["ui", "shared"]),
+    cli: new Set(["cli", "engine", "storage", "shared"]),
+  };
+  const sourceFiles = files(SRC).filter(
+    (path) => /\.(ts|tsx)$/.test(path) && !path.endsWith(".test.ts"),
+  );
+  for (const file of sourceFiles) {
+    const from = pkg(file);
+    const targets = allowed[from];
+    if (!targets) continue;
+    for (const spec of importsOf(file)) {
+      const to = spec.startsWith("../templates/") ? "templates" : spec.split("/")[0];
+      assert.ok(
+        targets.has(to),
+        `${relative(ROOT, file)} imports ${spec}; ${from}/ may not import ${to}/`,
+      );
+    }
+  }
+});
+
 test("only the entry points import the server", () => {
   for (const file of sources) {
     if (pkg(file) === "cli" || pkg(file) === "server") continue;

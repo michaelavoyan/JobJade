@@ -11,9 +11,10 @@ src/
   ui/           React components, hooks and state
   web/          the local-first site: entry, browser storage; builds dist/web
   worker/       the Cloudflare Worker: static assets and the owner-key proxy
-  shared/       DTOs used by the server and the page (types only)
+  shared/       shared contracts, DTOs and browser-safe helpers
   server/       the optional HTTP server and its API
   engine/       everything that decides
+  index/        signed company index schema, signing, verification and public key
   storage/      SQLite and its queries
 tests/          the packages, one file per module; the page in tests/react
 templates/      config starting points, no personal data
@@ -22,27 +23,41 @@ dist/           the built page, gitignored
 
 ## Responsibilities
 
+**`shared/`** — shared contracts, DTOs and browser-safe helpers (including the
+privacy-safe Sentry transport) used by the engine, index, server, Worker, web
+app and page. It imports only its own files; no Node-only APIs, storage or UI
+dependencies.
+
 **`ui/`** — React components, hooks and state. It renders what the backend
-returns and collects input; it holds no business logic. It may import **types**
-from `shared/` and nothing else — never server or engine code.
+returns and collects input; it holds no business logic. It may import only its
+own files and `shared/` (types and helpers) — never server, engine,
+storage, worker or index code.
 
 **`web/`** — the local-first site: the entry, the worker and the browser shims.
 The worker hosts the engine against browser storage and answers the same
 `/api/*` routes; `bridge.ts` maps `fetch` and `EventSource` to it. It builds to
-`dist/web`, may import the engine, storage, UI and shared code, and never the
-server. SQLite lives in OPFS, config in IndexedDB.
+`dist/web`, may import the engine, storage, index, UI, shared code and
+templates, and never the server or Worker. SQLite lives in OPFS, config in
+IndexedDB.
 
 **`worker/`** — the Cloudflare Worker. It serves `dist/web`, relays allowlisted
 ATS/feed requests in every mode, and proxies model requests in owner mode so
-keys stay in Worker secrets. It holds no domain logic: it forwards, it does not
-filter or score.
+keys stay in Worker secrets. It may import `shared/` and its own files only. It
+holds no domain logic: it forwards, it does not filter or score.
 
 **`server/`** — the optional local HTTP server, SSE, static files, request
-validation. It may read config and call the engine. It must not contain domain
-rules: no filtering, no scoring, no parsing.
+validation. It may import `engine/`, `storage/`, `shared/` and its own files.
+It must not contain domain rules: no filtering, no scoring, no parsing.
 
 **`engine/`** — everything that decides. Pipeline, discovery, ingestion,
-enrichment, filtering, scoring, profile extraction, delivery, reporting.
+enrichment, filtering, scoring, profile extraction, delivery, reporting. It may
+import `storage/`, `index/`, `shared/` and its own files; never `server/` or
+`ui/`.
+
+**`index/`** — the shared company index: schema, canonical JSON, signing,
+browser verification and public key. It may import `shared/` and its own files,
+and is used by the engine (build) and web (verify). No UI, server, storage or
+network logic.
 
 **`storage/`** — the database and its queries. It stores what the engine gives
 it and returns rows. It must not contain business rules.
@@ -54,21 +69,36 @@ and prints results.
 
 ```
 web ──▶ engine ──▶ storage
- │         │
- │         └──▶ engine/types.ts
- ├──▶ ui (components)
- └──▶ shared (types)
+ │        │
+ │        ├──▶ index ──▶ shared
+ │        ├──▶ shared
+ │        └──▶ engine/types.ts
+ ├──▶ index
+ ├──▶ storage
+ ├──▶ ui
+ ├──▶ templates
+ └──▶ shared
 
 server ──▶ engine ──▶ storage        (optional: CLI and HTTP tests)
+server ──▶ storage
+server ──▶ shared
+worker ──▶ shared
 ```
 
-- `engine/` may import `storage/` and `engine/types.ts` freely.
-- `storage/` may import `engine/types.ts` and `engine/util.ts` only. It must not
-  import enrich, filter, score or anything else with behaviour.
-- `server/` may import `engine/` and `storage/`; it is optional.
-- `web/` may import `engine/`, `storage/`, `ui/` and `shared/`; never `server/`.
-- `ui/` imports only its own files and types from `shared/`; it is never server
-  or engine code.
+- `shared/` imports only its own files.
+- `index/` imports only its own files and `shared/`.
+- `engine/` may import `storage/`, `index/`, `shared/` and its own files; never
+  `server/` or `ui/`.
+- `storage/` may import `engine/types.ts`, `engine/util.ts` and its own
+  `db.ts` only. It must not import enrich, filter, score or anything else with
+  behaviour.
+- `server/` may import `engine/`, `storage/`, `shared/` and its own files; it is
+  optional.
+- `worker/` may import `shared/` and its own files only.
+- `web/` may import `engine/`, `storage/`, `index/`, `ui/`, `shared/`,
+  templates and its own files; never `server/` or `worker/`.
+- `ui/` imports only its own files and `shared/`; it is never server, engine,
+  storage, worker or index code.
 - Nothing imports `server/` or `ui/` except the entry points.
 
 `tests/structure.test.ts` enforces this mechanically. A violation fails the
@@ -79,7 +109,7 @@ suite.
 | Adding | Goes to |
 |---|---|
 | A new job source | `engine/ingest/<name>.ts`, registered in `engine/ingest/index.ts` |
-| A new filter rule | `engine/filter/rules.ts` |
+| A new filter rule | `engine/filter/<rule>.ts` (`location.ts`, `prefilter.ts`, `title.ts`) and its caller under `engine/run/` or `engine/ingest/` as appropriate |
 | A new starter field preset | `engine/fields.ts`, one entry |
 | A new scoring rule or prompt change | `engine/score/` |
 | A new screen or control | `src/ui/components/` and, if it needs data, a route in `src/server/` |
@@ -112,8 +142,9 @@ accurate without them.
 
 ## Delivery review workflow
 
-The independent code reviewer is defined in `.opencode/agents/code-reviewer.md`
-(`code-reviewer` subagent); `/review-pr` launches it manually from the UI.
+The independent project architect and code reviewer role is defined in
+`.opencode/agents/code-reviewer.md` (`code-reviewer` subagent); `/review-pr`
+launches it manually from the UI.
 `.opencode/plugins/agents-orchestrator/` is the generic orchestration runtime
 (`runtime.js`: run state, child sessions, rounds) with mission workflows under
 `workflows/`; `workflows/pr-review.js` provides `open_pr` and
@@ -130,11 +161,15 @@ Before asking the user for merge approval on an implementation PR:
    `request_pr_review({ url, task })` after checking out the PR branch;
    `/review-pr` remains the manual UI fallback. `open_pr` currently supports
    base `main` only.
-3. The code reviewer works locally and read-only: no `gh`, GitHub comments,
-   edits, commits, pushes, merges or test execution. It inspects the diff,
-   code, tests and docs through restricted read-only git metadata and returns
-   `APPROVE`, `REQUEST_CHANGES` or `NEEDS_INFO` with evidence. It cannot run
-   branch code; implementers run tests and report results.
+3. The project architect and code reviewer work locally and read-only: no
+   `gh`, GitHub comments, edits, commits, pushes, merges or test execution.
+   They inspect the diff, code, tests, docs and architecture through restricted
+   read-only git metadata and file reads, and return `APPROVE`,
+   `REQUEST_CHANGES` or `NEEDS_INFO` with evidence. They own architectural
+   integrity and block on broken package boundaries or dependency direction,
+   misplaced code, duplicate or parallel implementations, weakened structure
+   tests, or architecture changes that are not deliberate and documented. They
+   cannot run branch code; implementers run tests and report results.
 4. On `REQUEST_CHANGES` or `NEEDS_INFO`, fix the blocking items and push to the
    PR branch, then call `request_pr_review({ url, message })` to send the next
    round to the same reviewer session. Repeat until the reviewer returns
