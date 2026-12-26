@@ -423,12 +423,28 @@ test("specialist agents keep narrow read-only permissions", () => {
         "node scripts/production-smoke.ts --no-browser",
       ].sort());
     } else {
-      for (const allowed of shellAllows) {
-        assert.ok(
-          allowed.startsWith("git ") && !allowed.includes("*"),
-          `${agent}: only exact read-only git shell rules, got ${allowed}`,
-        );
-      }
+      const expectedGit = [
+        "git status",
+        "git status --short",
+        "git diff main...HEAD",
+        "git diff main...HEAD --stat",
+        "git diff main...HEAD --name-only",
+        "git diff --check",
+        "git log --oneline -5",
+        "git log --oneline -10",
+        "git log main..HEAD --oneline",
+        "git show --stat HEAD",
+        "git rev-parse --abbrev-ref HEAD",
+        "git rev-parse HEAD",
+        "git merge-base main HEAD",
+        "git branch --show-current",
+        "git branch --list",
+        "git ls-files",
+        ...(agent === "release-auditor"
+          ? ["git tag --list", "git describe --tags --always", "git show-ref --tags"]
+          : []),
+      ];
+      assert.deepEqual([...shellAllows].sort(), expectedGit.sort(), `${agent}: exact shell allowlist`);
     }
     assert.ok(
       front.permissions.some((p) => p.action === "websearch" && p.resource === "*" && p.effect === "deny"),
@@ -558,6 +574,39 @@ test("request_pr_review rejects follow-up from a different checkout branch", asy
       /does not match stored PR branch/,
     );
   } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("request_pr_review validates stored skipped state branch too", async () => {
+  const repo = makeFeatureRepo();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-gh-"));
+  const bin = join(dir, "gh");
+  writeFileSync(bin, "#!/bin/sh\necho https://github.com/example/repo/pull/44\n");
+  chmodSync(bin, 0o755);
+  const realPath = process.env.PATH;
+  process.env.PATH = `${dir}:${realPath ?? ""}`;
+  try {
+    const { ctx, tools } = mockContext(repo);
+    await plugin.setup(ctx);
+    const context = { sessionID: "parent-1", agent: "build", signal: new AbortController().signal };
+    const created = JSON.parse(
+      (
+        await tools.get("open_pr").execute(
+          { title: "Skip review", body: "Body", task: "Task", review: false },
+          context,
+        )
+      ).content,
+    );
+    assert.equal(created.state, "skipped");
+    execFileSync("git", ["checkout", "-q", "-b", "other-branch"], { cwd: repo });
+    await assert.rejects(
+      tools.get("request_pr_review").execute({ url: created.url, task: "Task" }, context),
+      /does not match stored PR branch/,
+    );
+  } finally {
+    process.env.PATH = realPath;
+    rmSync(dir, { recursive: true, force: true });
     rmSync(repo, { recursive: true, force: true });
   }
 });

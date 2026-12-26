@@ -332,7 +332,7 @@ Safety constraints for production:
 - Never upload a CV, enter a key, start a scan/search/run, submit feedback or
   decisions, or send analytics POST requests.
 - Never trigger model, LLM, Adzuna or Jooble requests or any paid/quota-bearing
-  call. Use GET/HEAD checks and invalid-parameter validation only.
+  call. Use GET checks and invalid-parameter validation only.
 - Never POST/PUT/PATCH/DELETE; never create accounts or local server data.
 - Keep request volume low and respect rate limits; do not loop retries.
 - These scripts execute branch code; run this agent only on a trusted checkout.

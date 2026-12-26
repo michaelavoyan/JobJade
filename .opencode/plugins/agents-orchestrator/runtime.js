@@ -200,7 +200,11 @@ export async function startOrContinueRun(
       parentSessionID: state.parentSessionID,
       sessionID: state.sessionID,
       rounds: state.rounds,
-      ...(cleanTask ? { task: cleanTask } : {}),
+      status: state.status,
+      createdAt: state.createdAt,
+      updatedAt: state.updatedAt,
+      task: cleanTask || state.task,
+      ...(state.error ? { error: state.error } : {}),
     };
   }
 

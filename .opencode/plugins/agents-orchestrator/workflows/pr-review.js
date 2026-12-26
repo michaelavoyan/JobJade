@@ -239,21 +239,21 @@ export async function registerPrReviewWorkflow(ctx) {
         const suppliedTask = String(input?.task ?? "").trim();
         const message = String(input?.message ?? "").trim();
         let state = await store.get(WORKFLOW, url);
+        const currentBranch = await gitBranch(ctx.location.directory, context.signal);
 
         if (!state) {
           if (!suppliedTask) {
             throw new Error("request_pr_review: task is required when no PR state exists");
           }
-          const number = Number(PR_URL.exec(url)[1]);
-          const branch = await gitBranch(ctx.location.directory, context.signal);
-          if (!branch || branch === "main" || branch === "HEAD") {
-            throw new Error(`request_pr_review: cannot infer the PR branch from current branch "${branch || "unknown"}"; check out the PR branch first`);
+          if (!currentBranch || currentBranch === "main" || currentBranch === "HEAD") {
+            throw new Error(`request_pr_review: cannot infer the PR branch from current branch "${currentBranch || "unknown"}"; check out the PR branch first`);
           }
+          const number = Number(PR_URL.exec(url)[1]);
           state = prState({
             url,
             number,
             title: `PR #${number}`,
-            branch,
+            branch: currentBranch,
             base: "main",
             draft: false,
             task: suppliedTask,
@@ -262,21 +262,21 @@ export async function registerPrReviewWorkflow(ctx) {
           });
         } else {
           if (suppliedTask) state = { ...state, task: suppliedTask };
-          if (!state.sessionID) state = { ...state, parentSessionID: context.sessionID };
-        }
-
-        if (state.sessionID) {
-          const currentBranch = await gitBranch(ctx.location.directory, context.signal);
           if (
             !currentBranch ||
             currentBranch === "main" ||
             currentBranch === "HEAD" ||
-            (state.branch && currentBranch !== state.branch)
+            !state.branch ||
+            currentBranch !== state.branch
           ) {
             throw new Error(
               `request_pr_review: checked-out branch "${currentBranch || "unknown"}" does not match stored PR branch "${state.branch ?? "unknown"}"`,
             );
           }
+          if (!state.sessionID) state = { ...state, parentSessionID: context.sessionID };
+        }
+
+        if (state.sessionID) {
           state = await continueRun(ctx, {
             store,
             state,
