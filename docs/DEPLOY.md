@@ -17,8 +17,9 @@ version PR merged → tag vX.Y.Z on main → deploy workflow
                                       → tests, build, wrangler deploy
 ```
 
-The tag must be on `main`, and the release workflow must accept it; the deploy
-workflow checks ancestry again rather than trusting the tag. `npm run build:web`
+The tag must be on `main`, exist, and match `package.json`; both `release` and
+`deploy` repeat those checks in a read-only verify job before running tag code
+(release notes remain a `release`-only check). `npm run build:web`
 emits the app at `dist/web/index.html` plus the static public pages, sitemap,
 robots, manifest and 404 page under `dist/web`; see [`SEO.md`](./SEO.md). The
 app is `/`, and the static docs pages sit beside it in
@@ -56,7 +57,7 @@ Or GitHub → Settings → Secrets and variables → Actions.
 
 They are read by `.github/workflows/deploy.yml`, `.github/workflows/index.yml`,
 `.github/workflows/ica-backfill.yml` and `.github/workflows/us-backfill.yml`
-(tag/manual work only — never on `pull_request`).
+(tag/schedule/manual dispatch only — never on `pull_request`).
 
 ## Owner-key mode
 
@@ -111,7 +112,7 @@ appears.
 `DEBUG_IPS` is not synced — it is set once by hand and survives deploys:
 
 ```bash
-npx wrangler secret put DEBUG_IPS   # e.g. 2a0d:6fc0:315:e800::/64
+npm exec -- wrangler secret put DEBUG_IPS   # e.g. 2a0d:6fc0:315:e800::/64
 ```
 
 `DEBUG_UI` lives in `wrangler.jsonc` and applies on the next deploy. Setup, security and local use
@@ -135,7 +136,7 @@ npm ci
 npm test          # typecheck + the Node suite
 npm run test:ui   # component tests
 npm run build:web # dist/web
-npx wrangler@4.170.0 deploy
+npm exec -- wrangler deploy
 ```
 
 The deploy is serialized (`deploy-production`); a second push waits rather than
@@ -146,16 +147,21 @@ Worker returns the real 404 page and `/app/*` legacy redirects itself;
 
 ## Manual deploy
 
-Actions → **deploy** → Run workflow, or:
+Actions → **deploy** → Run workflow with an existing `vX.Y.Z` tag, or:
 
 ```bash
-IS_SETTINGS_ON=false npm run build:web
-npx wrangler@4.170.0 deploy
+gh workflow run deploy.yml -f tag=vX.Y.Z
 ```
 
-A local deploy needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the
-environment. Manual dispatch runs the workflow's tests/build and secret sync;
-a bare local `wrangler deploy` skips the workflow-only secret syncs (`OWNER_*`,
+A local deploy needs `IS_SETTINGS_ON=false npm run build:web`, plus
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment:
+
+```bash
+npm exec -- wrangler deploy
+```
+
+Manual dispatch runs the workflow's tests/build and secret sync; a bare local
+`wrangler deploy` skips the workflow-only secret syncs (`OWNER_*`,
 Adzuna/Jooble, `APP_VERSION`, Sentry DSNs).
 
 ## Rollback
@@ -164,7 +170,7 @@ Cloudflare keeps versions. Either use the dashboard (Worker → Deployments →
 Rollback), or:
 
 ```bash
-npx wrangler rollback
+npm exec -- wrangler rollback
 ```
 
 The database is in each visitor’s browser, so a rollback changes only the code.

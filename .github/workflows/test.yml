@@ -31,7 +31,7 @@ jobs:
       - run: npm run build:ui
       - run: npm run build:web
         env:
-          IS_SETTINGS_ON: ${{ secrets.IS_SETTINGS_ON }}
+          IS_SETTINGS_ON: "true"
 
       # Runs the compiler first, then the suite.
       - run: npm test
@@ -70,11 +70,11 @@ jobs:
       - run: npm ci
       - run: npm run build:web
         env:
-          IS_SETTINGS_ON: ${{ secrets.IS_SETTINGS_ON }}
+          IS_SETTINGS_ON: "true"
       - run: npx playwright install --with-deps chromium
       - run: npm run test:web
         env:
-          IS_SETTINGS_ON: ${{ secrets.IS_SETTINGS_ON }}
+          IS_SETTINGS_ON: "true"
 
   # Trunk-based guidance, not a gate: a change that cannot be reviewed in one
   # sitting is usually two changes. Reported on the PR summary; never blocks.

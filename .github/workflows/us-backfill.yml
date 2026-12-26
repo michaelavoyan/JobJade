@@ -58,7 +58,7 @@ jobs:
             echo "::warning title=State skipped::Cloudflare credentials are not configured; starting a fresh catalog."
             exit 0
           fi
-          if npx --yes wrangler@4.170.0 r2 object get \
+          if npm exec -- wrangler r2 object get \
             "jobjade-companies/aggregation/us/state.sqlite" \
             --file out/aggregation/state.sqlite --remote; then
             echo "Restored US aggregation state"
@@ -92,10 +92,10 @@ jobs:
             echo "uploaded=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          npx --yes wrangler@4.170.0 r2 object put \
+          npm exec -- wrangler r2 object put \
             "jobjade-companies/companies/us/current.json" \
             --file "dist/index-us.json" --remote
-          npx --yes wrangler@4.170.0 r2 object put \
+          npm exec -- wrangler r2 object put \
             "jobjade-companies/aggregation/us/state.sqlite" \
             --file out/aggregation/state.sqlite --remote
           echo "uploaded=true" >> "$GITHUB_OUTPUT"

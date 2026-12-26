@@ -87,7 +87,7 @@ jobs:
             echo "::warning title=State skipped::Cloudflare credentials are not configured; starting a fresh catalog."
             exit 0
           fi
-          if npx --yes wrangler@4.170.0 r2 object get \
+          if npm exec -- wrangler r2 object get \
             "jobjade-companies/aggregation/${{ matrix.slug }}/state.sqlite" \
             --file out/aggregation/state.sqlite --remote; then
             echo "Restored aggregation state for ${{ matrix.market }}"
@@ -117,15 +117,15 @@ jobs:
             echo "::warning title=Publish skipped::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in repository secrets."
             exit 0
           fi
-          npx --yes wrangler@4.170.0 r2 object put \
+          npm exec -- wrangler r2 object put \
             "jobjade-companies/companies/${{ matrix.slug }}/current.json" \
             --file "dist/index-${{ matrix.slug }}.json" --remote
           if [ "${{ matrix.market }}" = "IL" ]; then
             # Keep the root key for older Worker deployments during rollout.
-            npx --yes wrangler@4.170.0 r2 object put \
+            npm exec -- wrangler r2 object put \
               jobjade-companies/companies/current.json \
               --file dist/index-il.json --remote
           fi
-          npx --yes wrangler@4.170.0 r2 object put \
+          npm exec -- wrangler r2 object put \
             "jobjade-companies/aggregation/${{ matrix.slug }}/state.sqlite" \
             --file out/aggregation/state.sqlite --remote

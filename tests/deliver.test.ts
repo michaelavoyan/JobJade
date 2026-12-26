@@ -90,10 +90,10 @@ test("detect parses supported ATS hosts, including Workday", async () => {
   assert.equal(ashby.company.source, "ashby");
 
   const workday = await detect(
-    "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/Israel/Engineer_JR1",
+    "https://example.wd5.myworkdayjobs.com/en-US/ExampleCareers/job/Israel/Engineer_JR1",
   );
   assert.equal(workday.company.source, "workday");
-  assert.equal(workday.company.slug, "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite");
+  assert.equal(workday.company.slug, "example.wd5.myworkdayjobs.com/ExampleCareers");
 });
 
 test("detect refuses unsupported hosts with a clear message", async () => {

@@ -14,9 +14,9 @@ classification.
 
 1. **No unused secrets.** A credential in repository settings that no job reads
    is exposure without benefit.
-2. **Fork pull requests never see secrets.** Any job that uses one runs on
-   `workflow_dispatch`, `main`, or a `v*` tag — never `pull_request`, never
-   `pull_request_target`.
+2. **Fork pull requests never see secrets.** Any job that uses one runs only on
+   `workflow_dispatch`, a schedule on the default branch, or a `v*` tag deploy —
+   never `pull_request`, never `pull_request_target`.
 3. **Least privilege per job.** Workflows declare `permissions`; only `release`
    gets `contents: write`.
 4. **Automation gets its own keys.** A CI key is separate from the one in a
@@ -31,25 +31,25 @@ classification.
 
 | Name | Purpose | Where it runs today | Repository secret? |
 |---|---|---|---|
-| `OPENCODE_API_KEY` | model scoring and weekly board segment classification | local `.env`, `integration`, `company-index` workflows | **yes** |
+| `OPENCODE_API_KEY` | model scoring and weekly board segment classification | local `.env`, `integration`, `company-index`, `validate-market`, `deploy`, `ica-backfill`, `us-backfill` workflows | **yes** |
 | `ANTHROPIC_API_KEY` | alternative provider | local `.env` | no |
 | `OPENAI_API_KEY` | alternative provider | local `.env` | no |
 | `DEEPSEEK_API_KEY` | alternative provider | local `.env` | no |
 | `TELEGRAM_BOT_TOKEN` | optional digest push | local `.env` | no |
 | `TELEGRAM_CHAT_ID` | optional digest target | local `.env` | no |
-| `CLOUDFLARE_API_TOKEN` | deploy the site | `deploy` workflow | **yes** |
-| `CLOUDFLARE_ACCOUNT_ID` | account for the deploy | `deploy` workflow | **yes** |
-| `IS_SETTINGS_ON` | build flag: key fields or owner proxy | `deploy` build | **yes** |
+| `CLOUDFLARE_API_TOKEN` | deploy the site and upload R2 index objects | `deploy`, `company-index`, `ica-backfill`, `us-backfill` workflows | **yes** |
+| `CLOUDFLARE_ACCOUNT_ID` | account for deploy/R2 operations | `deploy`, `company-index`, `ica-backfill`, `us-backfill` workflows | **yes** |
+| `IS_SETTINGS_ON` | build flag: key fields or owner proxy | `deploy` build (test CI uses non-secret `true`) | **yes** |
 | `OWNER_LLM_PROVIDER`, `OWNER_LLM_MODEL` | owner-mode provider and model | Worker secrets | Cloudflare |
 | `OWNER_LLM_KEY` | owner-mode model key | Worker secret | Cloudflare |
-| `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Adzuna US job feed via `/api/adzuna` proxy | `deploy` -> Worker secrets | **yes** (when Adzuna is enabled) |
-| `JOOBLE_KEY` | Jooble US keyword feed via `/api/jooble` proxy (an IL key must be issued for `il.jooble.org` and needs per-market worker selection) | `deploy` -> Worker secret | **yes** (when Jooble is enabled) |
+| `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Adzuna US job feed via `/api/adzuna` proxy | `deploy` -> Worker secrets, `validate-market` workflows | **yes** (when Adzuna is enabled) |
+| `JOOBLE_KEY` | Jooble US keyword feed via `/api/jooble` proxy (an IL key must be issued for `il.jooble.org` and needs per-market worker selection) | `deploy` -> Worker secret, `validate-market` workflows | **yes** (when Jooble is enabled) |
 | `DEBUG_IPS` | addresses allowed to see diagnostics | Worker secret | Cloudflare |
 | `DEBUG_UI` | whether diagnostics exist at all | Worker variable, `wrangler.jsonc` | no |
-| `INDEX_SIGNING_KEY` | signs the weekly company index | `company-index` workflow | **yes** |
+| `INDEX_SIGNING_KEY` | signs the weekly company index | `company-index`, `ica-backfill`, `us-backfill` workflows | **yes** |
 | `SENTRY_DSN`, `SENTRY_DSN_US` | public client DSNs for error reporting (default/EU and US market) | build, Worker secrets | no (repository variables; public client keys) |
 | `APP_VERSION` | release string for `/api/health` | Worker secret, synced from `package.json` | no (derived) |
-| `GITHUB_TOKEN` | publish a release | `release` workflow | built in, not stored |
+| `GITHUB_TOKEN` | publish a release / self-dispatch backfill workflows | `release`, `ica-backfill`, `us-backfill` workflows | built in, not stored |
 
 The site's model keys are the user's own. They are entered in
 Settings or imported from a `.env`, stored in the browser's IndexedDB, and sent
@@ -78,9 +78,11 @@ to read them.
   [`ANALYTICS.md`](./ANALYTICS.md))
 - Workflows reading them: **`company-index`** (signing/R2 state and model key,
   weekly/manual), **`integration`** (model key, weekly/manual),
-  **`validate-market`** (model and optional source keys, weekly/manual) and
-  **`deploy`** (Cloudflare token and the owner-key sync, tags/manual).
-  **`seed-health`** and **`monitor`** are read-only and secret-free.
+  **`validate-market`** (model and optional source keys, weekly/manual),
+  **`deploy`** (Cloudflare token and the owner-key sync, tags/manual), and
+  **`ica-backfill` / `us-backfill`** (Cloudflare/R2, model and signing keys,
+  dispatch/self-chained). **`seed-health`** and **`monitor`** are read-only and
+  secret-free.
 - CI needs none: the suite is offline
 - Release needs none: `GITHUB_TOKEN` is provided per job
 
@@ -135,9 +137,9 @@ back afterwards. Never commit a value, never put one in a workflow file.
 
 ### Injection pattern
 
-The real workflow uses `workflow_dispatch`, a repository guard, per-step `env`,
-and `contents: read`. Environment approval was considered and left off: the job
-is manual and the only reader is the repository owner.
+The real workflow uses `workflow_dispatch` plus a weekly schedule, a repository
+guard, per-step `env`, and `contents: read`. Environment approval was considered
+and left off: the job runs only in this repository for the owner.
 
 Rules for the job:
 
@@ -184,7 +186,7 @@ These are repository settings, not code:
 
 - **Secret scanning** and **push protection** — blocks a key before it lands.
 - **Environment approval for `integration`** — optional; not configured
-  because the job runs only in this repository and on manual dispatch.
+  because the job runs only in this repository on schedule/manual dispatch.
 - **Renovate digest pinning** — already configured, so an action tag cannot
   change what runs.
 
@@ -192,7 +194,9 @@ These are repository settings, not code:
 
 ## 8. What we will not do
 
-- No long-lived cloud credentials. If a deployment appears, use OIDC.
+- Use unscoped long-lived cloud credentials. The deploy/R2 workflows currently
+  use scoped `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` secrets; migrating
+  to OIDC is a future goal.
 - No secrets in `pull_request` jobs, even read-only ones.
 - No secrets in the repository, an artifact, a release, or a log.
 - No secret for configuration that a maintainer may need to read.

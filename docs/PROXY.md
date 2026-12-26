@@ -23,7 +23,7 @@ allowlist is a secret, not config, so it stays out of the repository and
 survives deploys:
 
 ```bash
-npx wrangler secret put DEBUG_IPS   # e.g. 2a0d:6fc0:315:e800::/64,203.0.113.7
+npm exec -- wrangler secret put DEBUG_IPS   # e.g. 2a0d:6fc0:315:e800::/64,203.0.113.7
 ```
 
 With the list empty, nobody sees diagnostics. There is no query-parameter
@@ -91,7 +91,7 @@ design.
 ### One-time setup
 
 ```
-wrangler r2 bucket create jobjade-companies
+npm exec -- wrangler r2 bucket create jobjade-companies
 openssl genpkey -algorithm ED25519 -out index-key.pem
 ```
 
@@ -105,7 +105,7 @@ The bucket is internal infrastructure and is not part of the visible brand.
 
 The signed index requires this setup; without the R2 binding and keys the
 route answers `{payload:null}` and the page falls back to a scan. Cloudflare must have R2
-enabled on the account before `wrangler r2 bucket create` works; the dashboard
+enabled on the account before `npm exec -- wrangler r2 bucket create` works; the dashboard
 prompts for that one-time activation. Then set `INDEX_SIGNING_KEY` (the PEM,
 repository secret), `INDEX_PUBLIC_KEY` (the raw 32-byte public key, base64,
 repository variable; `npm run build:index` prints it), and
@@ -167,9 +167,9 @@ generates one otherwise, so a request can never go upstream without it.
 To set them by hand instead:
 
 ```bash
-npx wrangler secret put OWNER_LLM_PROVIDER   # anthropic | openai | deepseek | opencode
-npx wrangler secret put OWNER_LLM_MODEL      # e.g. deepseek-chat
-npx wrangler secret put OWNER_LLM_KEY
+npm exec -- wrangler secret put OWNER_LLM_PROVIDER   # anthropic | openai | deepseek | opencode
+npm exec -- wrangler secret put OWNER_LLM_MODEL      # e.g. deepseek-chat
+npm exec -- wrangler secret put OWNER_LLM_KEY
 ```
 
 They are stored by Cloudflare, not in the repository and not in the bundle.
@@ -214,7 +214,7 @@ Worker secrets in `.dev.vars` when testing owner mode):
 
 ```bash
 IS_SETTINGS_ON=false npm run build:web
-npx wrangler dev
+npm exec -- wrangler dev
 ```
 
 ## What this changes
