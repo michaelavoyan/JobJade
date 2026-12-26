@@ -1,5 +1,7 @@
 # <img src="docs/icon.svg" width="40" height="40" alt="" /> JobJade
 
+[![Animated JobJade pipeline: upload a CV, AI plans the search, finds companies, scores roles with reasons, and learns from your choices](docs/readme-hero.svg)](https://jobjade.com)
+
 > **An AI-driven job search that learns you.**
 > Upload a CV. The model decides what to search for, scores the postings that
 > fit, and recalibrates itself from the jobs you apply to and skip.

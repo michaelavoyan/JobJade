@@ -1,0 +1,238 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" role="img" aria-labelledby="readme-hero-title readme-hero-desc">
+  <title id="readme-hero-title">JobJade — from CV to explainable matches</title>
+  <desc id="readme-hero-desc">Animated pipeline: a CV is scanned, AI plans the search, finds companies, scores roles with reasons, and learns from your choices.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07110f"/>
+      <stop offset="0.55" stop-color="#0a1714"/>
+      <stop offset="1" stop-color="#0e1d1a"/>
+    </linearGradient>
+    <radialGradient id="aura-a" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#48d8b0" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#48d8b0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="aura-b" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#8bb8ff" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#8bb8ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="border" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5be3bd" stop-opacity="0.5"/>
+      <stop offset="0.55" stop-color="#315a51" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#9ef7da" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#55d8b3"/>
+      <stop offset="0.5" stop-color="#aefbe0"/>
+      <stop offset="1" stop-color="#55d8b3"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#12241f"/>
+      <stop offset="1" stop-color="#0b1613"/>
+    </linearGradient>
+    <linearGradient id="lines" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#75a99a" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#75a99a" stop-opacity="0.18"/>
+    </linearGradient>
+    <filter id="glow" x="-200%" y="-200%" width="500%" height="500%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#ffffff" stroke-opacity="0.035"/>
+    </pattern>
+    <style>
+      text {
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        fill: #e9f7f2;
+      }
+      .eyebrow {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 2.1px;
+        fill: #78aa9d;
+      }
+      .card-label {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1.8px;
+        fill: #7fb8a9;
+      }
+      .node-label {
+        font-size: 15px;
+        font-weight: 650;
+        text-anchor: middle;
+        fill: #effbf7;
+      }
+      .node-sub {
+        font-size: 11px;
+        text-anchor: middle;
+        fill: #83a99f;
+      }
+      .flow {
+        fill: none;
+        stroke: url(#jade);
+        stroke-width: 2.4;
+        stroke-linecap: round;
+        stroke-dasharray: 5 12;
+        animation: dash 1.5s linear infinite;
+      }
+      .scan {
+        animation: scan 3.8s ease-in-out infinite;
+      }
+      .float-a {
+        animation: float 6s ease-in-out infinite;
+      }
+      .float-b {
+        animation: float 6.8s ease-in-out infinite;
+        animation-delay: -2.2s;
+      }
+      .halo {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: halo 3.2s ease-out infinite;
+      }
+      .halo-2 { animation-delay: -0.8s; }
+      .halo-3 { animation-delay: -1.6s; }
+      .halo-4 { animation-delay: -2.4s; }
+      .score-ring {
+        animation: ring 4s ease-in-out infinite;
+      }
+      .card-glow {
+        animation: cardGlow 4.5s ease-in-out infinite;
+      }
+      @keyframes dash {
+        to { stroke-dashoffset: -34; }
+      }
+      @keyframes scan {
+        0% { transform: translateY(0); opacity: 0; }
+        10% { opacity: 1; }
+        86% { opacity: 1; }
+        100% { transform: translateY(146px); opacity: 0; }
+      }
+      @keyframes float {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-6px); }
+      }
+      @keyframes halo {
+        0% { transform: scale(0.78); opacity: 0.62; }
+        100% { transform: scale(1.55); opacity: 0; }
+      }
+      @keyframes ring {
+        0%, 100% { stroke-opacity: 0.95; }
+        50% { stroke-opacity: 0.62; }
+      }
+      @keyframes cardGlow {
+        0%, 100% { opacity: 0.45; }
+        50% { opacity: 0.75; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .flow, .scan, .float-a, .float-b, .halo, .score-ring, .card-glow { animation: none !important; }
+        .scan { opacity: 0; }
+      }
+    </style>
+  </defs>
+
+  <rect width="1200" height="340" rx="26" fill="url(#bg)"/>
+  <rect width="1200" height="340" rx="26" fill="url(#grid)"/>
+  <path d="M0 26 C0 11.6 11.6 0 26 0 H1174 C1188.4 0 1200 11.6 1200 26 V314 C1200 328.4 1188.4 340 1174 340 H26 C11.6 340 0 328.4 0 314 Z" fill="none" stroke="url(#border)" stroke-width="1.5"/>
+
+  <circle cx="270" cy="150" r="165" fill="url(#aura-a)" filter="url(#soft)"/>
+  <circle cx="940" cy="190" r="170" fill="url(#aura-b)" filter="url(#soft)"/>
+
+  <!-- Header -->
+  <g transform="translate(56 44)">
+    <path d="M0 -8 L8 0 L0 8 L-8 0 Z" fill="url(#jade)" filter="url(#glow)"/>
+    <text x="18" y="4" class="eyebrow">JOBJADE · AI JOB SEARCH</text>
+  </g>
+  <text x="1144" y="48" class="eyebrow" text-anchor="end">LOCAL-FIRST · YOUR CV STAYS IN YOUR BROWSER</text>
+
+  <!-- CV card -->
+  <g class="float-a">
+    <rect x="56" y="78" width="190" height="204" rx="18" fill="url(#card)" stroke="#294840"/>
+    <circle cx="78" cy="100" r="4" fill="#2f5d52"/>
+    <circle cx="92" cy="100" r="4" fill="#2a5048"/>
+    <circle cx="106" cy="100" r="4" fill="#264840"/>
+    <rect x="76" y="122" width="118" height="8" rx="4" fill="#d9f7ec" opacity="0.88"/>
+    <rect x="76" y="142" width="148" height="5" rx="2.5" fill="url(#lines)"/>
+    <rect x="76" y="156" width="132" height="5" rx="2.5" fill="url(#lines)"/>
+    <rect x="76" y="170" width="144" height="5" rx="2.5" fill="url(#lines)"/>
+    <rect x="76" y="190" width="94" height="5" rx="2.5" fill="#72e8c8" opacity="0.55"/>
+    <rect x="76" y="204" width="120" height="5" rx="2.5" fill="url(#lines)"/>
+    <rect x="76" y="218" width="80" height="5" rx="2.5" fill="url(#lines)"/>
+    <rect x="70" y="104" width="162" height="2" rx="1" fill="#8ff4d8" filter="url(#glow)" class="scan"/>
+    <text x="76" y="262" class="card-label">CV / PROFILE</text>
+  </g>
+
+  <!-- Pipeline connector -->
+  <path d="M250 158 H936" class="flow"/>
+  <path d="M250 158 H936" fill="none" stroke="#5fd9b8" stroke-opacity="0.2" stroke-width="1.2"/>
+
+  <!-- Nodes -->
+  <g>
+    <circle cx="360" cy="158" r="27" fill="url(#card)" stroke="#4fbfa0" stroke-width="1.6"/>
+    <circle cx="360" cy="158" r="27" fill="none" stroke="#72ebc9" class="halo"/>
+    <path d="M360 145 L371 158 L360 171 L349 158 Z" fill="none" stroke="#9df4dc" stroke-width="2"/>
+    <path d="M360 151 L365 158 L360 165 L355 158 Z" fill="#74ebc9" opacity="0.85"/>
+    <text x="360" y="216" class="node-label">Plan</text>
+    <text x="360" y="234" class="node-sub">the search</text>
+  </g>
+
+  <g>
+    <circle cx="530" cy="158" r="27" fill="url(#card)" stroke="#4fbfa0" stroke-width="1.6"/>
+    <circle cx="530" cy="158" r="27" fill="none" stroke="#72ebc9" class="halo halo-2"/>
+    <circle cx="526" cy="154" r="7.5" fill="none" stroke="#9df4dc" stroke-width="2"/>
+    <path d="M532 160 L540 168" stroke="#9df4dc" stroke-width="2.2" stroke-linecap="round"/>
+    <text x="530" y="216" class="node-label">Find</text>
+    <text x="530" y="234" class="node-sub">companies</text>
+  </g>
+
+  <g>
+    <circle cx="700" cy="158" r="27" fill="url(#card)" stroke="#4fbfa0" stroke-width="1.6"/>
+    <circle cx="700" cy="158" r="27" fill="none" stroke="#72ebc9" class="halo halo-3"/>
+    <rect x="689" y="160" width="4" height="8" rx="1.5" fill="#6edfc0"/>
+    <rect x="697" y="154" width="4" height="14" rx="1.5" fill="#89efd4"/>
+    <rect x="705" y="147" width="4" height="21" rx="1.5" fill="#b5fbe8"/>
+    <text x="700" y="216" class="node-label">Score</text>
+    <text x="700" y="234" class="node-sub">with reasons</text>
+  </g>
+
+  <g>
+    <circle cx="870" cy="158" r="27" fill="url(#card)" stroke="#4fbfa0" stroke-width="1.6"/>
+    <circle cx="870" cy="158" r="27" fill="none" stroke="#72ebc9" class="halo halo-4"/>
+    <path d="M861 155 A10 10 0 1 1 865 166" fill="none" stroke="#9df4dc" stroke-width="2" stroke-linecap="round"/>
+    <path d="M861 150 L861 156 L867 156" fill="none" stroke="#9df4dc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="870" y="216" class="node-label">Learn</text>
+    <text x="870" y="234" class="node-sub">from choices</text>
+  </g>
+
+  <!-- Traveling light -->
+  <circle r="5" fill="#cafff0" filter="url(#glow)">
+    <animateMotion dur="4.4s" repeatCount="indefinite" path="M250,158 H936"/>
+  </circle>
+  <circle r="3" fill="#8ff4d8" opacity="0.7" filter="url(#glow)">
+    <animateMotion dur="4.4s" begin="-2.2s" repeatCount="indefinite" path="M250,158 H936"/>
+  </circle>
+
+  <!-- Match card -->
+  <g class="float-b">
+    <rect x="960" y="78" width="184" height="204" rx="18" fill="url(#card)" stroke="#294840"/>
+    <rect x="960" y="78" width="184" height="204" rx="18" fill="none" stroke="url(#jade)" stroke-width="1.6" opacity="0.55" class="card-glow"/>
+    <text x="982" y="108" class="card-label">TOP MATCH</text>
+
+    <circle cx="1052" cy="158" r="36" fill="#0b1714" stroke="#23453c" stroke-width="7"/>
+    <circle cx="1052" cy="158" r="36" fill="none" stroke="url(#jade)" stroke-width="7" stroke-linecap="round" stroke-dasharray="226" stroke-dashoffset="18" transform="rotate(-90 1052 158)" class="score-ring"/>
+    <text x="1052" y="164" text-anchor="middle" font-size="23" font-weight="750" fill="#f3fffa">92</text>
+    <text x="1052" y="179" text-anchor="middle" font-size="9.5" letter-spacing="1.2" fill="#87b3a6">FIT</text>
+
+    <text x="1052" y="222" text-anchor="middle" font-size="13" font-weight="650" fill="#dff8f0">Reasons attached</text>
+    <text x="1052" y="240" text-anchor="middle" font-size="11" fill="#83a99f">your choices tune the next run</text>
+  </g>
+
+  <text x="600" y="316" text-anchor="middle" font-size="11.5" letter-spacing="1.2" fill="#618a80">UPLOAD A CV · PLAN · FIND · SCORE · LEARN</text>
+</svg>
