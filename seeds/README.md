@@ -7,7 +7,7 @@ discovered by guessing a company slug:
   - **Comeet:** company UID + the company's public Careers API token (the same
     token published by the employer's public careers page).
   - **Workday:** public `host/site` pair (for example
-    `nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite`).
+    `example.wd5.myworkdayjobs.com/ExampleCareers`).
 
 Rules:
 

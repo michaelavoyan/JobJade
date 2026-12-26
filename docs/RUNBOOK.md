@@ -11,7 +11,7 @@ Short procedures for alerts and production incidents.
 3. Check the latest `deploy` workflow run and Cloudflare Worker deployment.
 4. Roll back:
    ```bash
-   npx wrangler rollback
+   npm exec -- wrangler rollback
    ```
    or Worker → Deployments → Rollback in Cloudflare.
 5. Re-run the synthetic check:

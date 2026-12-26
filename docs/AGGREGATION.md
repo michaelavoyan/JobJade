@@ -113,7 +113,7 @@ reviewed seed file: `seeds/il-boards.json` (rules in
 
 - **Comeet:** company UID + the employer's public Careers API token.
 - **Workday:** public `host/site` pair (for example
-  `nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite`).
+  `example.wd5.myworkdayjobs.com/ExampleCareers`).
 
 `loadSeedBoards(market)` validates every entry (known ATS, no duplicates,
 Comeet token present, Workday `host/site` shape). When seeds are auto-loaded the

@@ -56,7 +56,7 @@ test("seed validation rejects malformed, duplicate or tokenless Comeet entries",
 test("catalog persists public board tokens and carries them into signed indexes", async () => {
   const db = openCatalog(":memory:");
   recordCatalogBoards(db, "IL", [
-    { ats: "comeet", ident: "38.00A", name: "AT&T Israel", token: "PUBLIC-TOKEN" },
+    { ats: "comeet", ident: "38.00A", name: "Example Telecom", token: "PUBLIC-TOKEN" },
   ]);
   assert.equal(catalogBoards(db, "IL")[0].token, "PUBLIC-TOKEN");
 
@@ -68,7 +68,7 @@ test("catalog persists public board tokens and carries them into signed indexes"
       {
         ats: "comeet",
         ident: "38.00A",
-        name: "AT&T Israel",
+        name: "Example Telecom",
         companyId: "il:attisrael",
         token: "PUBLIC-TOKEN",
         segments: ["tech"],

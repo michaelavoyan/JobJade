@@ -351,8 +351,8 @@ test("curated Comeet and Workday seeds enter the signed index with their public 
     privateKey: pem,
     fetchIndex: async () => null,
     seedBoards: [
-      { ats: "comeet", ident: "38.00A", name: "AT&T Israel", token: "PUBLIC-TOKEN" },
-      { ats: "workday", ident: "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite", name: "NVIDIA" },
+      { ats: "comeet", ident: "38.00A", name: "Example Telecom", token: "PUBLIC-TOKEN" },
+      { ats: "workday", ident: "example.wd5.myworkdayjobs.com/ExampleCareers", name: "Example Corp" },
     ],
     runScan: async () => ({ added: 0, matchedRoles: 0, seconds: 0.1 }),
     sweep: async () => ({
@@ -379,12 +379,12 @@ test("curated Comeet and Workday seeds enter the signed index with their public 
 
   assert.deepEqual(evidenceBoards, [
     "comeet:38.00A",
-    "workday:nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+    "workday:example.wd5.myworkdayjobs.com/ExampleCareers",
   ]);
   const comeet = result.index.boards.find((board) => board.ats === "comeet");
   const workday = result.index.boards.find((board) => board.ats === "workday");
   assert.equal(comeet?.token, "PUBLIC-TOKEN");
-  assert.equal(workday?.ident, "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite");
+  assert.equal(workday?.ident, "example.wd5.myworkdayjobs.com/ExampleCareers");
   assert.equal(workday?.token, undefined);
   const verified = await verifyIndex(result.payload, result.signature, result.publicKey, {
     market: "IL",
@@ -399,7 +399,7 @@ test("a definitely unhealthy seed is skipped during a verified build", async () 
     privateKey: pem,
     fetchIndex: async () => null,
     seedBoards: [
-      { ats: "comeet", ident: "38.00A", name: "AT&T Israel", token: "PUBLIC-TOKEN" },
+      { ats: "comeet", ident: "38.00A", name: "Example Telecom", token: "PUBLIC-TOKEN" },
       { ats: "workday", ident: "gone.wd1.myworkdayjobs.com/Site", name: "Gone" },
     ],
     verifySeeds: true,
@@ -408,7 +408,7 @@ test("a definitely unhealthy seed is skipped during a verified build", async () 
       healthy: 1,
       unhealthy: 1,
       entries: [
-        { ats: "comeet", ident: "38.00A", name: "AT&T Israel", ok: true, roles: 5 },
+        { ats: "comeet", ident: "38.00A", name: "Example Telecom", ok: true, roles: 5 },
         {
           ats: "workday",
           ident: "gone.wd1.myworkdayjobs.com/Site",

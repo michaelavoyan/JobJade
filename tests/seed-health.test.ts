@@ -25,13 +25,13 @@ test("seed health verifies Comeet positions and Workday market search", async ()
   }) as unknown as typeof fetch;
 
   const comeet = await checkSeedBoard(
-    { ats: "comeet", ident: "38.00A", name: "AT&T Israel", token: "public-token" },
+    { ats: "comeet", ident: "38.00A", name: "Example Telecom", token: "public-token" },
     { fetchFn },
   );
   assert.deepEqual(comeet, {
     ats: "comeet",
     ident: "38.00A",
-    name: "AT&T Israel",
+    name: "Example Telecom",
     ok: true,
     roles: 3,
   });
@@ -39,15 +39,15 @@ test("seed health verifies Comeet positions and Workday market search", async ()
   const workday = await checkSeedBoard(
     {
       ats: "workday",
-      ident: "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
-      name: "NVIDIA",
+      ident: "example.wd5.myworkdayjobs.com/ExampleCareers",
+      name: "Example Corp",
     },
     { fetchFn, searchText: "Israel" },
   );
   assert.deepEqual(workday, {
     ats: "workday",
-    ident: "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
-    name: "NVIDIA",
+    ident: "example.wd5.myworkdayjobs.com/ExampleCareers",
+    name: "Example Corp",
     ok: true,
     roles: 5,
   });
@@ -273,7 +273,7 @@ test("seed health verifies HiBob tenants and filters by ATS", async () => {
     ats: ["hibob"],
     boards: [
       { ats: "hibob", ident: "example", name: "Example" },
-      { ats: "comeet", ident: "38.00A", name: "AT&T Israel", token: "public-token" },
+      { ats: "comeet", ident: "38.00A", name: "Example Telecom", token: "public-token" },
     ],
   });
   assert.equal(report.total, 1);

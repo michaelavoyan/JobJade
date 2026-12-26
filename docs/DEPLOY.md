@@ -55,8 +55,9 @@ gh secret set CLOUDFLARE_ACCOUNT_ID
 
 Or GitHub → Settings → Secrets and variables → Actions.
 
-They are read only by `.github/workflows/deploy.yml`, which runs on a `v*` tag
-and on manual dispatch — never on `pull_request`.
+They are read by `.github/workflows/deploy.yml`, `.github/workflows/index.yml`,
+`.github/workflows/ica-backfill.yml` and `.github/workflows/us-backfill.yml`
+(tag/schedule/manual dispatch only — never on `pull_request`).
 
 ## Owner-key mode
 
@@ -110,7 +111,7 @@ appears.
 `DEBUG_IPS` is not synced — it is set once by hand and survives deploys:
 
 ```bash
-npx wrangler secret put DEBUG_IPS   # e.g. 2a0d:6fc0:315:e800::/64
+npm exec -- wrangler secret put DEBUG_IPS   # e.g. 2a0d:6fc0:315:e800::/64
 ```
 
 `DEBUG_UI` lives in `wrangler.jsonc` and applies on the next deploy. Setup, security and local use
@@ -164,7 +165,7 @@ Cloudflare keeps versions. Either use the dashboard (Worker → Deployments →
 Rollback), or:
 
 ```bash
-npx wrangler rollback
+npm exec -- wrangler rollback
 ```
 
 The database is in each visitor’s browser, so a rollback changes only the code.

@@ -23,7 +23,7 @@ allowlist is a secret, not config, so it stays out of the repository and
 survives deploys:
 
 ```bash
-npx wrangler secret put DEBUG_IPS   # e.g. 2a0d:6fc0:315:e800::/64,203.0.113.7
+npm exec -- wrangler secret put DEBUG_IPS   # e.g. 2a0d:6fc0:315:e800::/64,203.0.113.7
 ```
 
 With the list empty, nobody sees diagnostics. There is no query-parameter
@@ -160,9 +160,9 @@ variable.
 To set them by hand instead:
 
 ```bash
-npx wrangler secret put OWNER_LLM_PROVIDER   # anthropic | openai | deepseek | opencode
-npx wrangler secret put OWNER_LLM_MODEL      # e.g. deepseek-chat
-npx wrangler secret put OWNER_LLM_KEY
+npm exec -- wrangler secret put OWNER_LLM_PROVIDER   # anthropic | openai | deepseek | opencode
+npm exec -- wrangler secret put OWNER_LLM_MODEL      # e.g. deepseek-chat
+npm exec -- wrangler secret put OWNER_LLM_KEY
 ```
 
 They are stored by Cloudflare, not in the repository and not in the bundle.
@@ -196,7 +196,7 @@ request. Rotate them like any shared credential.
 
 ```bash
 npm run build:web
-npx wrangler dev
+npm exec -- wrangler dev
 ```
 
 ## What this changes

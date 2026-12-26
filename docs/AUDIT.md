@@ -108,7 +108,7 @@ Comeet 9 (all with public tokens), Workday 14. Segments: 1,270 labeled,
 0 inactive. The 23 curated seeds are all present and classified. A live
 `--verify-seeds` check on 2026-12-25 found all 9 Comeet seeds healthy; Workday
 returned rate-limit 429 from the local network for most boards (transient) and
-200 with 10 Israel postings for Salesforce, so Workday checks should be read as
+200 with 10 Israel postings for Example Corp, so Workday checks should be read as
 "healthy unless definitive 401/403/404/410". On 2026-12-26 two live global
 Workday boards returned zero Israel roles despite 12 and 36 postings without
 the filter; the check now distinguishes that from a dead seed while all 23

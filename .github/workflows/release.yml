@@ -108,7 +108,7 @@ jobs:
           # read from main so a retry can fix the notes without moving the tag.
           notes="$RUNNER_TEMP/release-notes.md"
           if ! git show "origin/main:docs/releases/${TAG}.md" >"$notes" 2>/dev/null || [ ! -s "$notes" ]; then
-            echo "::error::missing or empty docs/releases/${TAG}.md on main — see docs/releases/README.md"
+            echo "::error::missing or empty docs/releases/${TAG}.md on main — see docs/RELEASE.md"
             exit 1
           fi
 
