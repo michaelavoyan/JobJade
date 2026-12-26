@@ -18,11 +18,11 @@ export const lever: Source = {
       const url = `https://api.lever.co/v0/postings/${encodeURIComponent(co.slug!)}?mode=json`;
       try {
         const data = await getJson(url);
-        const list = asArray(pick<unknown[]>({ postings: data }, ["postings"]));
-        if (!list.length) {
-          errors.push({ source: "lever", message: `${co.name}: returned 0 postings` });
+        if (!Array.isArray(data)) {
+          errors.push({ source: "lever", message: `${co.name}: invalid lever response` });
           return out;
         }
+        const list = data as unknown[];
 
         for (const p of list) {
           const title = pick<string>(p, ["text", "title"]) ?? "";

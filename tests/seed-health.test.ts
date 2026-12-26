@@ -61,7 +61,7 @@ test("seed health verifies Comeet positions and Workday market search", async ()
   assert.equal(defaultSeedSearchText("US"), "United States");
 });
 
-test("seed health distinguishes dead seeds from transient rate limits", async () => {
+test("seed health distinguishes dead seeds from transient limits and empty boards", async () => {
   const fetchFn = (async (input: string) => {
     const url = String(input);
     if (url.includes("gone")) return json({}, 404);
@@ -86,12 +86,161 @@ test("seed health distinguishes dead seeds from transient rate limits", async ()
   assert.equal(isDefinitelyUnhealthySeed(gone), true);
   assert.equal(limited.status, 429);
   assert.equal(isDefinitelyUnhealthySeed(limited), false, "429 must not drop a healthy seed");
+  assert.equal(empty.ok, true);
   assert.equal(empty.roles, 0);
-  assert.equal(isDefinitelyUnhealthySeed(empty), true);
+  assert.equal(isDefinitelyUnhealthySeed(empty), false, "a valid empty board is alive");
+});
+
+test("seed health treats valid empty Comeet and HiBob boards as alive", async () => {
+  const fetchFn = (async (input: string) => {
+    const url = String(input);
+    if (url.includes("comeet.co")) return json([]);
+    if (url.includes("hibob.com")) return json({ jobAdDetails: [] });
+    return json({}, 404);
+  }) as unknown as typeof fetch;
+  const comeet = await checkSeedBoard(
+    { ats: "comeet", ident: "38.00A", name: "Example", token: "public-token" },
+    { fetchFn },
+  );
+  const hibob = await checkSeedBoard({ ats: "hibob", ident: "example", name: "Example" }, { fetchFn });
+  assert.deepEqual(comeet, {
+    ats: "comeet",
+    ident: "38.00A",
+    name: "Example",
+    ok: true,
+    roles: 0,
+  });
+  assert.deepEqual(hibob, { ats: "hibob", ident: "example", name: "Example", ok: true, roles: 0 });
+  assert.equal(isDefinitelyUnhealthySeed(comeet), false);
+  assert.equal(isDefinitelyUnhealthySeed(hibob), false);
+});
+
+test("seed health keeps a live Workday board with zero market roles", async () => {
+  const queries: string[] = [];
+  const fetchFn = (async (_input: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { searchText?: string };
+    queries.push(body.searchText ?? "");
+    if (body.searchText === "Israel") return json({ total: 0, jobPostings: [] });
+    return json({ total: 12, jobPostings: [{}] });
+  }) as unknown as typeof fetch;
+
+  const alive = await checkSeedBoard(
+    {
+      ats: "workday",
+      ident: "example.wd1.myworkdayjobs.com/ExampleCareers",
+      name: "Example Name",
+    },
+    { fetchFn, searchText: "Israel" },
+  );
+  assert.deepEqual(alive, {
+    ats: "workday",
+    ident: "example.wd1.myworkdayjobs.com/ExampleCareers",
+    name: "Example Name",
+    ok: true,
+    roles: 0,
+    totalRoles: 12,
+  });
+  assert.equal(isDefinitelyUnhealthySeed(alive), false);
+  assert.deepEqual(queries, ["Israel", ""]);
+
+  const emptyFetch = (async (_input: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { searchText?: string };
+    if (body.searchText === "Israel") return json({ total: 0, jobPostings: [] });
+    return json({ total: 0, jobPostings: [] });
+  }) as unknown as typeof fetch;
+  const empty = await checkSeedBoard(
+    { ats: "workday", ident: "empty.wd1.myworkdayjobs.com/Site", name: "Empty" },
+    { fetchFn: emptyFetch, searchText: "Israel" },
+  );
+  assert.deepEqual(empty, {
+    ats: "workday",
+    ident: "empty.wd1.myworkdayjobs.com/Site",
+    name: "Empty",
+    ok: true,
+    roles: 0,
+    totalRoles: 0,
+  });
+  assert.equal(isDefinitelyUnhealthySeed(empty), false);
+});
+
+test("seed health rejects malformed payloads instead of reporting empty boards", async () => {
+  const fetchFn = (async (input: string, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes("comeet.co")) {
+      return new Response("<html>maintenance</html>", { status: 200 });
+    }
+    if (url.includes("hibob.com")) return json({ error: "nope" });
+    void init;
+    return json({ total: 1.5, jobPostings: [{}] });
+  }) as unknown as typeof fetch;
+
+  const comeet = await checkSeedBoard(
+    { ats: "comeet", ident: "38.00A", name: "Example", token: "public-token" },
+    { fetchFn },
+  );
+  const hibob = await checkSeedBoard({ ats: "hibob", ident: "example", name: "Example" }, { fetchFn });
+  const workday = await checkSeedBoard(
+    { ats: "workday", ident: "example.wd1.myworkdayjobs.com/Site", name: "Example" },
+    { fetchFn, searchText: "Israel" },
+  );
+  assert.equal(comeet.ok, false);
+  assert.equal(comeet.error, "invalid comeet response");
+  assert.equal(hibob.ok, false);
+  assert.equal(hibob.error, "invalid hibob response");
+  assert.equal(workday.ok, false);
+  assert.equal(workday.error, "invalid workday response");
+  for (const entry of [comeet, hibob, workday]) {
+    assert.equal(isDefinitelyUnhealthySeed(entry), false);
+  }
+});
+
+test("seed health keeps a valid zero-market board when the fallback fails", async () => {
+  const fetchFn = (async (_input: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { searchText?: string };
+    if (body.searchText === "Israel") return json({ total: 0, jobPostings: [] });
+    return json({}, 429);
+  }) as unknown as typeof fetch;
+  const entry = await checkSeedBoard(
+    { ats: "workday", ident: "example.wd1.myworkdayjobs.com/Site", name: "Example" },
+    { fetchFn, searchText: "Israel" },
+  );
+  assert.deepEqual(entry, {
+    ats: "workday",
+    ident: "example.wd1.myworkdayjobs.com/Site",
+    name: "Example",
+    ok: true,
+    roles: 0,
+  });
+  assert.equal(isDefinitelyUnhealthySeed(entry), false);
+});
+
+test("seed health treats only 401/403/404/410 as definitively dead", async () => {
+  for (const status of [401, 403, 404, 410, 400, 408, 429, 500]) {
+    const fetchFn = (async () => json({}, status)) as unknown as typeof fetch;
+    const entry = await checkSeedBoard(
+      { ats: "workday", ident: "example.wd1.myworkdayjobs.com/Site", name: "Example" },
+      { fetchFn },
+    );
+    assert.equal(
+      isDefinitelyUnhealthySeed(entry),
+      [401, 403, 404, 410].includes(status),
+      `HTTP ${status}`,
+    );
+  }
+  const network = await checkSeedBoard(
+    { ats: "workday", ident: "example.wd1.myworkdayjobs.com/Site", name: "Example" },
+    { fetchFn: (async () => { throw new Error("ECONNRESET"); }) as unknown as typeof fetch },
+  );
+  assert.equal(isDefinitelyUnhealthySeed(network), false);
+  assert.equal(network.error, "ECONNRESET");
 });
 
 test("seed health checks a supplied board list and counts results", async () => {
-  const fetchFn = (async () => json({ total: 4, jobPostings: [{}] })) as unknown as typeof fetch;
+  const bodies: { searchText?: string }[] = [];
+  const fetchFn = (async (_input: string, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body ?? "{}")) as { searchText?: string });
+    return json({ total: 4, jobPostings: [{}] });
+  }) as unknown as typeof fetch;
   const report = await checkSeedBoards("IL", {
     fetchFn,
     boards: [
@@ -102,6 +251,7 @@ test("seed health checks a supplied board list and counts results", async () => 
   assert.equal(report.total, 2);
   assert.equal(report.healthy, 2);
   assert.equal(report.unhealthy, 0);
+  assert.deepEqual(bodies.map((body) => body.searchText), ["Israel", "Israel"]);
 });
 
 test("seed health verifies HiBob tenants and filters by ATS", async () => {

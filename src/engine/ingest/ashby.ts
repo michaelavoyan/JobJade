@@ -44,11 +44,12 @@ export const ashby: Source = {
       const url = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(co.slug!)}?includeCompensation=true`;
       try {
         const data = await getJson(url);
-        const list = asArray(pick<unknown[]>(data, ["jobs"]));
-        if (!list.length) {
-          errors.push({ source: "ashby", message: `${co.name}: returned 0 jobs` });
+        const raw = pick<unknown>(data, ["jobs"]);
+        if (!Array.isArray(raw)) {
+          errors.push({ source: "ashby", message: `${co.name}: invalid ashby response` });
           return out;
         }
+        const list = asArray(raw);
 
         for (const j of list) {
           const title = pick<string>(j, ["title", "name"]) ?? "";

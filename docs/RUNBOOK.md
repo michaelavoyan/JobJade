@@ -60,10 +60,11 @@ runs a bounded real plan → collect → prefilter → model score → digest an
 
 1. Open the failed daily `seed-health` matrix job (IL × `comeet`, `workday`,
    `hibob`) and read its job summary for the unhealthy seed.
-2. Check the board's public endpoint. A definitive 401/403/404/410 or a valid
-   response with zero roles means the seed is dead: verify the employer's
-   current public board and update or remove the entry in
-   [`seeds/il-boards.json`](../seeds/il-boards.json).
+2. Check the board's public endpoint. A definitive 401/403/404/410 is dead:
+   verify the employer's current public board and update or remove the entry in
+   [`seeds/il-boards.json`](../seeds/il-boards.json). A valid 200 response with
+   zero roles is a live board with no current openings (`ok: true`, `roles: 0`,
+   and `totalRoles` for a market-filtered Workday board), not a failure.
 3. 429 and network errors are transient and stay green; rerun locally with
    `npm run audit:index -- --market IL --verify-seeds --seed-ats <ats>
    --strict-seeds` before changing a seed.

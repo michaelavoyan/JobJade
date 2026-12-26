@@ -84,9 +84,18 @@ export async function workdayPage(
     limit: PAGE,
     offset,
     searchText,
-  })) as { total?: number; jobPostings?: unknown[] };
+  })) as { total?: unknown; jobPostings?: unknown } | null;
+  if (!data || typeof data !== "object" || !Array.isArray(data.jobPostings)) {
+    throw new Error("invalid Workday response");
+  }
+  if (
+    data.total !== undefined &&
+    !(typeof data.total === "number" && Number.isInteger(data.total) && data.total >= 0)
+  ) {
+    throw new Error("invalid Workday response");
+  }
   return {
-    total: Number(data.total ?? 0),
+    total: data.total ?? data.jobPostings.length,
     postings: asArray<WorkdayPosting>(data.jobPostings),
   };
 }
@@ -177,9 +186,6 @@ export const workday: Source = {
           }
 
           if (seen >= total) break;
-        }
-        if (!seen) {
-          errors.push({ source: "workday", message: `${company.name}: returned 0 postings` });
         }
       } catch (err) {
         errors.push({ source: "workday", message: `${company.name}: ${(err as Error).message}` });

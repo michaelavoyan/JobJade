@@ -24,8 +24,12 @@ export const hibob: Source = {
       const url = `https://${tenant}.careers.hibob.com/api/job-ad`;
       try {
         const data = (await atsJson(url, { companyidentifier: tenant })) as {
-          jobAdDetails?: unknown[];
-        };
+          jobAdDetails?: unknown;
+        } | null;
+        if (!data || typeof data !== "object" || !Array.isArray(data.jobAdDetails)) {
+          errors.push({ source: "hibob", message: `${company.name}: invalid hibob response` });
+          return out;
+        }
         for (const raw of asArray<unknown>(data.jobAdDetails)) {
           const title = pick<string>(raw, ["title"]) ?? "";
           const id = pick<string>(raw, ["id"]) ?? "";
