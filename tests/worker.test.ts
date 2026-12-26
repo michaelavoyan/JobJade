@@ -3,11 +3,27 @@ import assert from "node:assert/strict";
 import worker, { ipAllowed, logEvent, type Env } from "../src/worker/index.ts";
 import { RunLimit } from "../src/worker/run-limit.ts";
 
+const allowLimit: NonNullable<Env["RUN_LIMIT"]> = {
+  idFromName: () => "id",
+  get: () => ({
+    fetch: async () => new Response(JSON.stringify({ allowed: true }), { status: 200 }),
+  }),
+};
+
 function env(overrides: Partial<Env> = {}): Env {
   return {
     ASSETS: { fetch: async () => new Response("asset") },
+    RUN_LIMIT: allowLimit,
     ...overrides,
   };
+}
+
+function llmRequest(payload: unknown, headers: Record<string, string> = {}): Request {
+  return new Request("https://jobjade.com/api/llm", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(payload),
+  });
 }
 
 const realFetch = globalThis.fetch;
@@ -34,10 +50,7 @@ test("the LLM proxy forwards to the owner provider and returns the text", async 
 
   try {
     const response = await worker.fetch(
-      new Request("https://jobjade.com/api/llm", {
-        method: "POST",
-        body: JSON.stringify({ system: "s", user: "u", maxTokens: 100 }),
-      }),
+      llmRequest({ system: "s", user: "u", maxTokens: 100 }),
       env({
         OWNER_LLM_PROVIDER: "deepseek",
         OWNER_LLM_MODEL: "owner-model",
@@ -66,10 +79,7 @@ test("a provider 429 is forwarded with Retry-After", async () => {
 
   try {
     const response = await worker.fetch(
-      new Request("https://jobjade.com/api/llm", {
-        method: "POST",
-        body: JSON.stringify({ system: "s", user: "u" }),
-      }),
+      llmRequest({ system: "s", user: "u" }),
       env({
         OWNER_LLM_PROVIDER: "deepseek",
         OWNER_LLM_MODEL: "owner-model",
@@ -94,11 +104,7 @@ test("an exhausted daily limit stops before the provider", async () => {
 
   try {
     const response = await worker.fetch(
-      new Request("https://jobjade.com/api/llm", {
-        method: "POST",
-        headers: { "cf-connecting-ip": "203.0.113.9" },
-        body: JSON.stringify({ system: "s", user: "u" }),
-      }),
+      llmRequest({ system: "s", user: "u" }, { "cf-connecting-ip": "203.0.113.9" }),
       env({
         OWNER_LLM_PROVIDER: "deepseek",
         OWNER_LLM_MODEL: "owner-model",
@@ -118,6 +124,7 @@ test("an exhausted daily limit stops before the provider", async () => {
     );
     assert.equal(response.status, 429);
     assert.equal(response.headers.get("retry-after"), "60");
+    assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(called, false);
   } finally {
     globalThis.fetch = realFetch;
@@ -143,30 +150,19 @@ test("OpenCode requests carry a stable session header", async () => {
       OWNER_LLM_KEY: "secret-key",
     });
     await worker.fetch(
-      new Request("https://jobjade.com/api/llm", {
-        method: "POST",
-        body: JSON.stringify({ user: "u" }),
-      }),
+      llmRequest({ user: "u" }),
       owner,
     );
     assert.match(String(seen[0]), /^[0-9a-f-]{8,}$/, "a request without a session gets one");
 
     await worker.fetch(
-      new Request("https://jobjade.com/api/llm", {
-        method: "POST",
-        headers: { "x-opencode-session": "run-12345678" },
-        body: JSON.stringify({ user: "u" }),
-      }),
+      llmRequest({ user: "u" }, { "x-opencode-session": "run-12345678" }),
       owner,
     );
     assert.equal(seen[1], "run-12345678", "the page's session is preserved for caching");
 
     await worker.fetch(
-      new Request("https://jobjade.com/api/llm", {
-        method: "POST",
-        headers: { "x-opencode-session": "bad header" },
-        body: JSON.stringify({ user: "u" }),
-      }),
+      llmRequest({ user: "u" }, { "x-opencode-session": "bad header" }),
       owner,
     );
     assert.match(String(seen[2]), /^[0-9a-f-]{8,}$/, "an invalid session is replaced, not forwarded");
@@ -185,10 +181,7 @@ test("Worker provider exceptions are sent to Sentry when SENTRY_DSN is configure
   });
   try {
     const response = await worker.fetch(
-      new Request("https://jobjade.com/api/llm", {
-        method: "POST",
-        body: JSON.stringify({ user: "u" }),
-      }),
+      llmRequest({ user: "u" }),
       env({
         OWNER_LLM_PROVIDER: "opencode",
         OWNER_LLM_MODEL: "owner-model",
@@ -216,11 +209,7 @@ test("Worker Sentry routing follows the market header", async () => {
   try {
     for (const market of ["us", "il"]) {
       const response = await worker.fetch(
-        new Request("https://jobjade.com/api/llm", {
-          method: "POST",
-          headers: { "x-jobjade-market": market },
-          body: JSON.stringify({ user: "u" }),
-        }),
+        llmRequest({ user: "u" }, { "x-jobjade-market": market }),
         env({
           OWNER_LLM_PROVIDER: "opencode",
           OWNER_LLM_MODEL: "owner-model",
@@ -236,6 +225,304 @@ test("Worker Sentry routing follows the market header", async () => {
     assert.ok(calls.some((url) => url.startsWith("https://o123.ingest.de.sentry.io/api/456/envelope/")));
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+test("proxy routes reject foreign origins, cross-site requests and non-JSON bodies", async () => {
+  let called = false;
+  stubFetch(() => {
+    called = true;
+    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+  });
+  const owner = env({
+    OWNER_LLM_PROVIDER: "deepseek",
+    OWNER_LLM_MODEL: "owner-model",
+    OWNER_LLM_KEY: "secret-key",
+    ADZUNA_APP_ID: "app-id",
+    ADZUNA_APP_KEY: "app-secret",
+    JOOBLE_KEY: "jooble-secret",
+  });
+  try {
+    const cases: [Request, number][] = [
+      [
+        new Request("https://jobjade.com/api/llm", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://evil.example" },
+          body: JSON.stringify({ user: "u" }),
+        }),
+        403,
+      ],
+      [
+        new Request("https://jobjade.com/api/llm", {
+          method: "POST",
+          headers: { "content-type": "application/json", "sec-fetch-site": "cross-site" },
+          body: JSON.stringify({ user: "u" }),
+        }),
+        403,
+      ],
+      [
+        new Request("https://jobjade.com/api/llm", {
+          method: "POST",
+          headers: { "content-type": "text/plain" },
+          body: JSON.stringify({ user: "u" }),
+        }),
+        415,
+      ],
+      [
+        new Request("https://jobjade.com/api/adzuna?country=us&page=1", {
+          headers: { origin: "https://evil.example" },
+        }),
+        403,
+      ],
+      [
+        new Request("https://jobjade.com/api/jooble", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://evil.example" },
+          body: JSON.stringify({ keywords: "x", location: "US", page: 1 }),
+        }),
+        403,
+      ],
+      [
+        new Request("https://jobjade.com/api/jooble", {
+          method: "POST",
+          headers: { "content-type": "text/plain" },
+          body: JSON.stringify({ keywords: "x", location: "US", page: 1 }),
+        }),
+        415,
+      ],
+      [
+        new Request(
+          `https://jobjade.com/api/ats?url=${encodeURIComponent("https://example-name.careers.hibob.com/api/job-ad")}`,
+          { headers: { origin: "https://evil.example" } },
+        ),
+        403,
+      ],
+      [
+        new Request(
+          `https://jobjade.com/api/ats?url=${encodeURIComponent("https://example.wd5.myworkdayjobs.com/wday/cxs/example/ExampleCareers/jobs")}`,
+          { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" },
+        ),
+        415,
+      ],
+    ];
+    for (const [request, status] of cases) {
+      const response = await worker.fetch(request, owner);
+      assert.equal(response.status, status, `${request.method} ${request.url}`);
+    }
+    assert.equal(called, false, "rejected requests never reach upstream");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("LLM proxy bounds payloads and fails closed when the limiter is missing", async () => {
+  const owner = {
+    ASSETS: { fetch: async () => new Response("asset") },
+    OWNER_LLM_PROVIDER: "deepseek",
+    OWNER_LLM_MODEL: "owner-model",
+    OWNER_LLM_KEY: "secret-key",
+  } as Env;
+  const huge = await worker.fetch(
+    llmRequest({ user: "x".repeat(300 * 1024) }),
+    env({
+      OWNER_LLM_PROVIDER: "deepseek",
+      OWNER_LLM_MODEL: "owner-model",
+      OWNER_LLM_KEY: "secret-key",
+    }),
+  );
+  assert.equal(huge.status, 413);
+  const hugePrompt = await worker.fetch(
+    llmRequest({ user: "x".repeat(200_000) }),
+    env({
+      OWNER_LLM_PROVIDER: "deepseek",
+      OWNER_LLM_MODEL: "owner-model",
+      OWNER_LLM_KEY: "secret-key",
+    }),
+  );
+  assert.equal(hugePrompt.status, 413);
+
+  const missing = await worker.fetch(llmRequest({ user: "u" }), owner);
+  assert.equal(missing.status, 503);
+  assert.match((await missing.json() as { error: string }).error, /rate limiter/);
+});
+
+test("daily limiter keys IPv6 by /64 prefix", async () => {
+  const seen: string[] = [];
+  const limiter: NonNullable<Env["RUN_LIMIT"]> = {
+    idFromName: (name: string) => {
+      seen.push(name);
+      return name;
+    },
+    get: () => ({
+      fetch: async () => new Response(JSON.stringify({ allowed: true }), { status: 200 }),
+    }),
+  };
+  const owner = env({
+    OWNER_LLM_PROVIDER: "deepseek",
+    OWNER_LLM_MODEL: "owner-model",
+    OWNER_LLM_KEY: "secret-key",
+    RUN_LIMIT: limiter,
+  });
+  stubFetch(() => new Response(JSON.stringify({ text: "ok" }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  }));
+  try {
+    for (const ip of [
+      "2a0d:6fc0:315:e800:1962:3729:b8d8:f1b4",
+      "2a0d:6fc0:315:e800:aaaa:bbbb:cccc:dddd",
+      "2a0d:6fc0:315:e801:aaaa:bbbb:cccc:dddd",
+    ]) {
+      const response = await worker.fetch(
+        llmRequest({ user: "u" }, { "cf-connecting-ip": ip }),
+        owner,
+      );
+      assert.equal(response.status, 200);
+    }
+    assert.equal(seen.length, 3);
+    assert.equal(seen[0], seen[1], "rotated hosts in one /64 share the bucket");
+    assert.notEqual(seen[0], seen[2], "a different /64 gets a different bucket");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("ATS proxy only allows JSON API endpoints and rejects HTML/redirects", async () => {
+  let status = 200;
+  let type = "text/html";
+  stubFetch(() => new Response("<html>bad</html>", {
+    status,
+    headers: { "content-type": type },
+  }));
+  try {
+    const target = "https://example-name.careers.hibob.com/api/job-ad";
+    const html = await worker.fetch(
+      new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(target)}`),
+      env(),
+    );
+    assert.equal(html.status, 502);
+    assert.equal(html.headers.get("content-type"), "application/json");
+    assert.equal((await html.json() as { error: string }).error, "upstream returned non-JSON");
+
+    type = "application/json";
+    status = 302;
+    const redirect = await worker.fetch(
+      new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(target)}`),
+      env(),
+    );
+    assert.equal(redirect.status, 502);
+
+    status = 200;
+    const ok = await worker.fetch(
+      new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(target)}`),
+      env(),
+    );
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers.get("cache-control"), "no-store");
+    assert.equal(ok.headers.get("x-content-type-options"), "nosniff");
+
+    for (const bad of [
+      "https://example-name.careers.hibob.com/admin",
+      "https://example.wd5.myworkdayjobs.com/other",
+      "https://example-name.careers.hibob.com:444/api/job-ad",
+    ]) {
+      const response = await worker.fetch(
+        new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(bad)}`),
+        env(),
+      );
+      assert.equal(response.status, 400, bad);
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("non-GET app/debug requests are rejected and API errors omit upstream bodies", async () => {
+  const root = await worker.fetch(
+    new Request("https://jobjade.com/", { method: "POST" }),
+    env(),
+  );
+  assert.equal(root.status, 405);
+  const debug = await worker.fetch(
+    new Request("https://jobjade.com/debug", { method: "POST" }),
+    env({ DEBUG_UI: "true", DEBUG_IPS: "203.0.113.7" }),
+  );
+  assert.equal(debug.status, 405);
+
+  stubFetch(() => new Response("secret upstream detail", {
+    status: 429,
+    headers: { "content-type": "text/plain", "retry-after": "2" },
+  }));
+  try {
+    const failed = await worker.fetch(
+      llmRequest({ user: "u" }),
+      env({
+        OWNER_LLM_PROVIDER: "deepseek",
+        OWNER_LLM_MODEL: "owner-model",
+        OWNER_LLM_KEY: "secret-key",
+      }),
+    );
+    assert.equal(failed.status, 429);
+    assert.equal(failed.headers.get("cache-control"), "no-store");
+    assert.equal(failed.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(failed.headers.get("retry-after"), "2");
+    const body = await failed.json() as { error: string };
+    assert.equal(body.error, "deepseek HTTP 429");
+    assert.equal(body.error.includes("secret upstream detail"), false);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("daily limit rejects malformed values and honors explicit zero", async () => {
+  for (const value of ["", "   ", "abc", "-1", "1.5"]) {
+    const response = await worker.fetch(
+      llmRequest({ user: "u" }),
+      env({
+        OWNER_LLM_PROVIDER: "deepseek",
+        OWNER_LLM_MODEL: "owner-model",
+        OWNER_LLM_KEY: "secret-key",
+        OWNER_LLM_DAILY: value,
+      }),
+    );
+    assert.equal(response.status, 503, value);
+    assert.match((await response.json() as { error: string }).error, /rate limit/, value);
+  }
+
+  stubFetch(() => new Response(JSON.stringify({ text: "ok" }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  }));
+  try {
+    const response = await worker.fetch(
+      llmRequest({ user: "u" }),
+      env({
+        OWNER_LLM_PROVIDER: "deepseek",
+        OWNER_LLM_MODEL: "owner-model",
+        OWNER_LLM_KEY: "secret-key",
+        OWNER_LLM_DAILY: "0",
+        RUN_LIMIT: undefined,
+      }),
+    );
+    assert.equal(response.status, 200, "explicit 0 is an opt-out");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("ATS allowlist rejects encoded traversal and unrecognized paths", async () => {
+  for (const bad of [
+    "https://api.smartrecruiters.com/v1/companies/..%2fadmin/postings",
+    "https://api.smartrecruiters.com/v1/companies/example/postings/%2e%2e",
+    "https://example.wd5.myworkdayjobs.com/wday/cxs/..%2fexample/site/jobs",
+    "https://example.wd5.myworkdayjobs.com/wday/cxs/example/ExampleCareers/%2e%2e/job/x",
+    "https://apply.workable.com/api/v1/widget/accounts/..%2fadmin",
+  ]) {
+    const response = await worker.fetch(
+      new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(bad)}`),
+      env(),
+    );
+    assert.equal(response.status, 400, bad);
   }
 });
 
@@ -257,10 +544,7 @@ test("the search proxy route is removed", async () => {
 
 test("owner mode without keys fails clearly", async () => {
   const response = await worker.fetch(
-    new Request("https://jobjade.com/api/llm", {
-      method: "POST",
-      body: JSON.stringify({ user: "u" }),
-    }),
+    llmRequest({ user: "u" }),
     env(),
   );
   assert.equal(response.status, 503);
@@ -277,13 +561,13 @@ test("www and any other host redirect to the apex domain", async () => {
   }
 });
 
-test("workers.dev serves without redirecting", async () => {
+test("workers.dev redirects to the canonical host", async () => {
   const response = await worker.fetch(
     new Request("https://jobjade.michael-avoyan.workers.dev/"),
     env({ ASSETS: { fetch: async () => new Response("the page", { status: 200 }) } }),
   );
-  assert.equal(response.status, 200);
-  assert.equal(await response.text(), "the page");
+  assert.equal(response.status, 301);
+  assert.equal(response.headers.get("location"), "https://jobjade.com/");
 });
 
 test("other routes go to the static assets", async () => {
@@ -394,6 +678,7 @@ test("the ATS proxy forwards a Workday POST and its body", async () => {
     const response = await worker.fetch(
       new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(target)}`, {
         method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ limit: 20, offset: 0 }),
       }),
       env({}),
@@ -558,7 +843,11 @@ test("the Jooble proxy injects the secret key and validates its body", async () 
       request({ keywords: "x", location: "United States", page: 0 }),
       request({ keywords: "x", location: "United States", page: 11 }),
       request({ keywords: "x", location: "United States", page: 1, extra: "nope" }),
-      new Request("https://jobjade.com/api/jooble", { method: "POST", body: "{bad" }),
+      new Request("https://jobjade.com/api/jooble", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{bad",
+      }),
     ];
     for (const bad of cases) {
       const result = await worker.fetch(bad, env({ JOOBLE_KEY: "jooble-secret" }));
@@ -718,11 +1007,10 @@ test("health is public-safe and structured logs drop secrets and user text", asy
       throw new Error("upstream down");
     });
     const failed = await worker.fetch(
-      new Request("https://jobjade.com/api/llm", {
-        method: "POST",
-        headers: { "x-jobjade-market": "il" },
-        body: JSON.stringify({ system: "private system prompt", user: "my private cv" }),
-      }),
+      llmRequest(
+        { system: "private system prompt", user: "my private cv" },
+        { "x-jobjade-market": "il" },
+      ),
       env({
         OWNER_LLM_PROVIDER: "opencode",
         OWNER_LLM_MODEL: "owner-model",
@@ -760,7 +1048,15 @@ test("an entry without a prefix is one exact address", () => {
 });
 
 test("a malformed entry admits nobody", () => {
-  for (const entry of ["nonsense", "999.1.1.1", "2a0d::/129", "2a0d::1/abc"]) {
+  for (const entry of [
+    "nonsense",
+    "999.1.1.1",
+    "2a0d::/129",
+    "2a0d::1/abc",
+    "203.0.113.7/",
+    "203.0.113.0/24/x",
+    "2a0d::/64/x",
+  ]) {
     assert.equal(ipAllowed("2a0d:6fc0:315:e800:1962:3729:b8d8:f1b4", entry), false, entry);
   }
 });
