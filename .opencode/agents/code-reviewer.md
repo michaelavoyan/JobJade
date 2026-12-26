@@ -353,12 +353,13 @@ independently.
 
 Architecture responsibilities (blocking review areas):
 - Treat `AGENTS.md` as binding. Check the package layout, responsibilities and
-  allowed dependency graph (`ui`, `web`, `worker`, `server`, `engine`,
+  allowed dependency graph (`ui`, `web`, `worker`, `server`, `engine`, `index`,
   `storage`, `shared`, `cli.ts`). No layer may take over another layer's role:
   no domain rules in `server/`, `storage/`, `worker/` or `cli.ts`; `ui/` imports
-  only itself and `shared/` types; `web/` never imports `server/`; nothing else
-  imports `server/` or `ui/`; `storage/` imports only engine types/util and its
-  own db module.
+  only itself and `shared/`; `shared/` is dependency-free; `index/` imports only
+  itself and `shared/`; `web/` never imports `server/` or `worker/`; nothing
+  else imports `server/` or `ui/` except the entry points; `storage/` imports
+  only engine types/util and its own db module.
 - Check that new code lands in the right package per the AGENTS.md table
   "Where new code goes". Challenge misplaced files, new cross-package edges, or
   new top-level modules that bypass the approved structure.

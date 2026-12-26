@@ -359,6 +359,8 @@ test("code-reviewer carries project-architect responsibilities", () => {
   assert.match(body, /consolidated and consistent/i);
   assert.match(body, /AGENTS\.md/);
   assert.match(body, /dependency graph/i);
+  assert.match(body, /index/);
+  assert.match(body, /shared/);
   assert.match(body, /tests\/structure\.test\.ts/);
   assert.match(body, /duplicate/i);
   assert.match(body, /Architecture assessment:/);

@@ -51,12 +51,12 @@ implementer drives every round:
    PR, persists review state, and starts a fresh `code-reviewer` (project
    architect) child session with the task and acceptance criteria. Draft PRs
    and `review: false` store a `skipped` state without starting a session.
-3. **Review.** The project architect and code reviewer works locally and
-   read-only. It has no `gh`, GitHub comments, edits, commits, pushes, merges,
-   test execution, web access, or subagents. It inspects the diff, code, tests,
-   docs, and architecture using `read`, `grep`, and `glob` file tools plus an
-   exact allowlist of read-only `git` metadata shell commands, and returns
-   `APPROVE`, `REQUEST_CHANGES`, or `NEEDS_INFO` with evidence.
+3. **Review.** The project architect and code reviewer work locally and
+   read-only. They have no `gh`, GitHub comments, edits, commits, pushes,
+   merges, test execution, web access, or subagents. They inspect the diff,
+   code, tests, docs, and architecture using `read`, `grep`, and `glob` file
+   tools plus an exact allowlist of read-only `git` metadata shell commands,
+   and return `APPROVE`, `REQUEST_CHANGES`, or `NEEDS_INFO` with evidence.
 4. **Fix and repeat.** On `REQUEST_CHANGES` or `NEEDS_INFO`, the implementer
    fixes the blocking items, pushes to the PR branch, and calls
    `request_pr_review({ url, message })`. This continues the same reviewer
@@ -84,9 +84,10 @@ only as a line-level reviewer. Architecture violations are blocking
 
 - **Boundaries and placement.** Respect the package responsibilities, allowed
   dependency graph, and "Where new code goes" rules in `AGENTS.md`: no domain
-  rules in `server/`, `storage/`, `worker/`, or `cli.ts`; `ui/` imports only
-  itself and `shared/` types; `web/` never imports `server/`; only entry points
-  import `server/`.
+  rules in `server/`, `storage/`, `worker/`, or `cli.ts`; `shared/` is
+  dependency-free; `ui/` imports only itself and `shared/`; `index/` imports
+  only itself and `shared/`; `web/` never imports `server/` or `worker/`; only
+  entry points import `server/` or `ui/`.
 - **Consolidation and consistency.** Keep one canonical implementation per
   concept: no duplicate parallel subsystems, utilities, types, schemas, routes,
   or prompts, and no competing sources of truth. Reuse existing seams instead
