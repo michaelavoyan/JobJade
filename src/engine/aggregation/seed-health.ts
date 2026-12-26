@@ -75,10 +75,7 @@ export async function checkSeedBoard(
         : Array.isArray((data as { positions?: unknown[] } | null)?.positions)
           ? (data as { positions: unknown[] }).positions
           : [];
-      const roles = rows.length;
-      return roles > 0
-        ? { ...base, ok: true, roles }
-        : { ...base, roles: 0, error: "returned 0 positions" };
+      return { ...base, ok: true, roles: rows.length };
     }
     if (board.ats === "hibob") {
       const slug = board.ident.trim().toLowerCase();
@@ -94,9 +91,7 @@ export async function checkSeedBoard(
       if (!res.ok) return { ...base, status: res.status, error: `HTTP ${res.status}` };
       const data = (await responseJson(res)) as { jobAdDetails?: unknown } | null;
       const rows = Array.isArray(data?.jobAdDetails) ? data.jobAdDetails : [];
-      return rows.length > 0
-        ? { ...base, ok: true, roles: rows.length }
-        : { ...base, roles: 0, error: "returned 0 postings" };
+      return { ...base, ok: true, roles: rows.length };
     }
     if (board.ats === "workday") {
       const parsed = parseWorkdaySlug(board.ident);
@@ -123,7 +118,8 @@ export async function checkSeedBoard(
         if (!res.ok) return null;
         const data = (await responseJson(res)) as { total?: unknown; jobPostings?: unknown } | null;
         if (!data || !Array.isArray(data.jobPostings)) return null;
-        return Number(data.total ?? data.jobPostings.length);
+        const total = Number(data.total ?? data.jobPostings.length);
+        return Number.isFinite(total) && total >= 0 ? total : null;
       };
 
       const res = await query(searchText);
@@ -131,20 +127,18 @@ export async function checkSeedBoard(
       const roles = await readTotal(res);
       if (roles === null) return { ...base, error: "invalid workday response" };
       if (roles > 0) return { ...base, ok: true, roles };
-      if (!searchText) return { ...base, roles: 0, error: "returned 0 postings" };
+      if (!searchText) return { ...base, ok: true, roles: 0 };
 
       // A market search can hide every role on a live global board. Ask once
       // without the filter so a temporary zero-market seed is not treated as
-      // dead; only a board empty without the filter is definitely empty.
+      // dead; an empty board still has to exist to be alive.
       const unfiltered = await query("");
       if (!unfiltered.ok) {
         return { ...base, status: unfiltered.status, error: `HTTP ${unfiltered.status}` };
       }
       const totalRoles = await readTotal(unfiltered);
       if (totalRoles === null) return { ...base, error: "invalid workday response" };
-      return totalRoles > 0
-        ? { ...base, ok: true, roles: 0, totalRoles }
-        : { ...base, roles: 0, totalRoles: 0, error: "returned 0 postings" };
+      return { ...base, ok: true, roles: 0, totalRoles };
     }
     return { ...base, error: `no health check for ${board.ats}` };
   } catch (error) {
@@ -173,11 +167,9 @@ export async function checkSeedBoards(
   };
 }
 
-/** Only definitely dead/empty seeds should disappear from the index. */
+/** Only a definitive missing/forbidden endpoint is a dead seed; a valid empty
+ *  board is alive with no roles. */
 export function isDefinitelyUnhealthySeed(entry: SeedHealthEntry): boolean {
   if (entry.ok) return false;
-  if (entry.status === 401 || entry.status === 403 || entry.status === 404 || entry.status === 410) {
-    return true;
-  }
-  return entry.roles === 0;
+  return entry.status === 401 || entry.status === 403 || entry.status === 404 || entry.status === 410;
 }

@@ -690,3 +690,22 @@ test("Workday asks for the market country and skips foreign details", async () =
     globalThis.fetch = real;
   }
 });
+
+test("Workday treats a valid empty market result as no postings, not an error", async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { searchText?: string };
+    assert.equal(body.searchText, "Israel");
+    return respond({ total: 0, jobPostings: [] });
+  }) as typeof fetch;
+  try {
+    const result = await workday.fetch({
+      ...ctx("workday", "example.wd5.myworkdayjobs.com/ExampleCareers"),
+      market: { ...market, country_names: ["Israel"] },
+    });
+    assert.deepEqual(result.jobs, []);
+    assert.deepEqual(result.errors, []);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

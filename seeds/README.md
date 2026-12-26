@@ -18,6 +18,6 @@ Rules:
 - Weekly `company-index` builds read the file and include verified boards in
   the signed market index; `npm run audit:index -- --market IL` shows coverage.
 - To add an employer, verify its public board endpoint first and append one
-  entry. A Workday seed stays when its board is alive globally but has zero
-  roles in the market; remove entries when an employer closes, changes its
-  board, or the board is definitively dead or empty without the market filter.
+  entry. A valid empty board is alive with zero roles, not a dead seed; remove
+  entries when an employer closes or changes its board, or the endpoint answers
+  401/403/404/410.

@@ -178,9 +178,6 @@ export const workday: Source = {
 
           if (seen >= total) break;
         }
-        if (!seen) {
-          errors.push({ source: "workday", message: `${company.name}: returned 0 postings` });
-        }
       } catch (err) {
         errors.push({ source: "workday", message: `${company.name}: ${(err as Error).message}` });
       }

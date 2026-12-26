@@ -117,10 +117,10 @@ reviewed seed file: `seeds/il-boards.json` (rules in
 
 `loadSeedBoards(market)` validates every entry (known ATS, no duplicates,
 Comeet token present, Workday `host/site` shape). When seeds are auto-loaded the
-index build also runs `checkSeedBoards` against their public endpoints: a
-definitive 401/403/404/410 or a board empty without the market filter drops the
-seed with a warning, while transient 429/network errors and a live Workday
-board with zero current market roles keep it. The seeds are recorded before
+index build also runs `checkSeedBoards` against their public endpoints: only a
+definitive 401/403/404/410 drops the seed with a warning; transient 429/network
+errors and every live board with zero current roles (including a Workday board
+with zero market roles) keep it. The seeds are recorded before
 scanning and classified like any other board. The serving index carries an
 optional signed `token` field for Comeet; the browser imports it into
 `boards.token` so the Comeet adapter can call the public API. Manual

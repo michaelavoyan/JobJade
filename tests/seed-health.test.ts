@@ -61,7 +61,7 @@ test("seed health verifies Comeet positions and Workday market search", async ()
   assert.equal(defaultSeedSearchText("US"), "United States");
 });
 
-test("seed health distinguishes dead seeds from transient rate limits", async () => {
+test("seed health distinguishes dead seeds from transient limits and empty boards", async () => {
   const fetchFn = (async (input: string) => {
     const url = String(input);
     if (url.includes("gone")) return json({}, 404);
@@ -86,8 +86,33 @@ test("seed health distinguishes dead seeds from transient rate limits", async ()
   assert.equal(isDefinitelyUnhealthySeed(gone), true);
   assert.equal(limited.status, 429);
   assert.equal(isDefinitelyUnhealthySeed(limited), false, "429 must not drop a healthy seed");
+  assert.equal(empty.ok, true);
   assert.equal(empty.roles, 0);
-  assert.equal(isDefinitelyUnhealthySeed(empty), true);
+  assert.equal(isDefinitelyUnhealthySeed(empty), false, "a valid empty board is alive");
+});
+
+test("seed health treats valid empty Comeet and HiBob boards as alive", async () => {
+  const fetchFn = (async (input: string) => {
+    const url = String(input);
+    if (url.includes("comeet.co")) return json([]);
+    if (url.includes("hibob.com")) return json({ jobAdDetails: [] });
+    return json({}, 404);
+  }) as unknown as typeof fetch;
+  const comeet = await checkSeedBoard(
+    { ats: "comeet", ident: "38.00A", name: "Example", token: "public-token" },
+    { fetchFn },
+  );
+  const hibob = await checkSeedBoard({ ats: "hibob", ident: "example", name: "Example" }, { fetchFn });
+  assert.deepEqual(comeet, {
+    ats: "comeet",
+    ident: "38.00A",
+    name: "Example",
+    ok: true,
+    roles: 0,
+  });
+  assert.deepEqual(hibob, { ats: "hibob", ident: "example", name: "Example", ok: true, roles: 0 });
+  assert.equal(isDefinitelyUnhealthySeed(comeet), false);
+  assert.equal(isDefinitelyUnhealthySeed(hibob), false);
 });
 
 test("seed health keeps a live Workday board with zero market roles", async () => {
@@ -127,11 +152,15 @@ test("seed health keeps a live Workday board with zero market roles", async () =
     { ats: "workday", ident: "empty.wd1.myworkdayjobs.com/Site", name: "Empty" },
     { fetchFn: emptyFetch, searchText: "Israel" },
   );
-  assert.equal(empty.ok, false);
-  assert.equal(empty.roles, 0);
-  assert.equal(empty.totalRoles, 0);
-  assert.equal(empty.error, "returned 0 postings");
-  assert.equal(isDefinitelyUnhealthySeed(empty), true);
+  assert.deepEqual(empty, {
+    ats: "workday",
+    ident: "empty.wd1.myworkdayjobs.com/Site",
+    name: "Empty",
+    ok: true,
+    roles: 0,
+    totalRoles: 0,
+  });
+  assert.equal(isDefinitelyUnhealthySeed(empty), false);
 });
 
 test("seed health checks a supplied board list and counts results", async () => {
