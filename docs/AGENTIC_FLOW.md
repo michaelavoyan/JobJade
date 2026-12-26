@@ -9,8 +9,8 @@
 > is the visual onboarding overview.
 
 This document describes how changes move through JobJade's delivery workflow:
-one implementing agent, persisted run state, independent read-only reviewers,
-mission specialists, and a human merge gate.
+one implementing agent, persisted run state, an independent project architect
+and code reviewer, mission specialists, and a human merge gate.
 
 ## Actors
 
@@ -18,7 +18,7 @@ mission specialists, and a human merge gate.
 |---|---|---|---|
 | `build` (implementer) | Primary session | Implements, tests, commits, pushes, calls orchestrator tools, fixes review blockers | Yes |
 | `agents-orchestrator` | `.opencode/plugins/agents-orchestrator/` | Stores run state, starts child sessions, routes follow-up rounds; `open_pr` creates PRs via `gh` | GitHub PR creation only; no repo edits, commits, pushes, merges or tags |
-| `code-reviewer` | `.opencode/agents/code-reviewer.md` | Reviews a PR against its task and acceptance criteria | No — file reads plus allowlisted read-only git commands |
+| `code-reviewer` (project architect) | `.opencode/agents/code-reviewer.md` | Reviews correctness and owns architecture: boundaries, dependency direction, placement, consolidation and consistency against the task and acceptance criteria | No — file reads plus allowlisted read-only git commands |
 | `security-reviewer` | `.opencode/agents/security-reviewer.md` | Reviews trust boundaries, secrets, permissions, CI and network safety | No |
 | `docs-reviewer` | `.opencode/agents/docs-reviewer.md` | Checks docs and instructions against implementation | No |
 | `release-auditor` | `.opencode/agents/release-auditor.md` | Checks versioning, release notes, scope and tags | No |
@@ -33,7 +33,7 @@ caller is rejected before that workflow reads git metadata or files.
 ```mermaid
 flowchart LR
   B["build: implement, test, push"] --> O["open_pr"]
-  O --> R["code-reviewer: fresh read-only session"]
+  O --> R["project architect (code-reviewer): fresh read-only session"]
   R -->|"APPROVE"| S["specialist missions"]
   R -->|"REQUEST_CHANGES / NEEDS_INFO"| B
   S -->|"blockers"| B
@@ -48,15 +48,15 @@ implementer drives every round:
    checks, commit, and push the branch.
 2. **Open the PR.** Call `open_pr({ title, body, task })` instead of shell
    `gh pr create`. The tool currently supports base `main` only. It creates the
-   PR, persists review state, and starts a fresh `code-reviewer` child session
-   with the task and acceptance criteria. Draft PRs and `review: false` store a
-   `skipped` state without starting a session.
-3. **Review.** The code reviewer works locally and read-only. It has no
-   `gh`, GitHub comments, edits, commits, pushes, merges, test execution, web
-   access, or subagents. It inspects the diff, code, tests, and docs using
-   `read`, `grep`, and `glob` file tools plus an exact allowlist of read-only
-   `git` metadata shell commands, and returns `APPROVE`, `REQUEST_CHANGES`, or
-   `NEEDS_INFO` with evidence.
+   PR, persists review state, and starts a fresh `code-reviewer` (project
+   architect) child session with the task and acceptance criteria. Draft PRs
+   and `review: false` store a `skipped` state without starting a session.
+3. **Review.** The project architect and code reviewer works locally and
+   read-only. It has no `gh`, GitHub comments, edits, commits, pushes, merges,
+   test execution, web access, or subagents. It inspects the diff, code, tests,
+   docs, and architecture using `read`, `grep`, and `glob` file tools plus an
+   exact allowlist of read-only `git` metadata shell commands, and returns
+   `APPROVE`, `REQUEST_CHANGES`, or `NEEDS_INFO` with evidence.
 4. **Fix and repeat.** On `REQUEST_CHANGES` or `NEEDS_INFO`, the implementer
    fixes the blocking items, pushes to the PR branch, and calls
    `request_pr_review({ url, message })`. This continues the same reviewer
@@ -76,11 +76,38 @@ implementer drives every round:
    `release` and `deploy` workflows. Verify the workflow runs are green, the
    release page renders, and `/api/health` reports the expected release.
 
+## Architecture stewardship
+
+The `code-reviewer` acts as the project architect in every review round, not
+only as a line-level reviewer. Architecture violations are blocking
+`REQUEST_CHANGES` findings. The review checks:
+
+- **Boundaries and placement.** Respect the package responsibilities, allowed
+  dependency graph, and "Where new code goes" rules in `AGENTS.md`: no domain
+  rules in `server/`, `storage/`, `worker/`, or `cli.ts`; `ui/` imports only
+  itself and `shared/` types; `web/` never imports `server/`; only entry points
+  import `server/`.
+- **Consolidation and consistency.** Keep one canonical implementation per
+  concept: no duplicate parallel subsystems, utilities, types, schemas, routes,
+  or prompts, and no competing sources of truth. Reuse existing seams instead
+  of copy-pasting layers.
+- **No architectural erosion.** `tests/structure.test.ts` and related checks
+  must still enforce the rules. An intentional boundary change updates
+  `AGENTS.md`, tests, and docs deliberately; weakened or deleted structure
+  checks are never accepted as a shortcut.
+- **Contracts and migration.** Shared DTOs stay in `src/shared/api.ts` when
+  used by both sides, schema changes use expand/contract, and incomplete
+  behavior is flagged per `AGENTS.md`.
+
+The reviewer reports an explicit architecture assessment with each verdict:
+boundaries, placement, dependency direction, consolidation/duplication,
+consistency with `AGENTS.md`, and drift risk.
+
 ## Specialist missions
 
 | Tool | Agent | Default key | Verdicts | Boundary |
 |---|---|---|---|---|
-| `request_pr_review` | `code-reviewer` | PR URL | `APPROVE`, `REQUEST_CHANGES`, `NEEDS_INFO` | Local read-only; file tools plus exact git metadata shell commands |
+| `request_pr_review` | `code-reviewer` (project architect) | PR URL | `APPROVE`, `REQUEST_CHANGES`, `NEEDS_INFO` | Local read-only; file tools plus exact git metadata shell commands; owns architecture review |
 | `security_review` | `security-reviewer` | Current branch or `detached@sha` | `APPROVE`, `REQUEST_CHANGES`, `NEEDS_INFO` | Local read-only; file tools plus the same git-only shell allowlist |
 | `docs_review` | `docs-reviewer` | Current branch or `detached@sha` | `APPROVE`, `REQUEST_CHANGES`, `NEEDS_INFO` | Local read-only; file tools plus the same git-only shell allowlist |
 | `release_audit` | `release-auditor` | Package version from `package.json` | `APPROVE`, `REQUEST_CHANGES`, `NEEDS_INFO` | Local read-only; file tools and read-only git plus tag inspection commands |
@@ -166,13 +193,13 @@ build:
   git push -u origin fix/example
   open_pr({ title: "fix: ...", body: "...", task: "..." })
 
-code-reviewer: REQUEST_CHANGES -> blocking item
+project architect: REQUEST_CHANGES -> blocking item
 
 build:
   # fix item, test, commit, push
   request_pr_review({ url, message: "Fixed item in <sha>. ..." })
 
-code-reviewer: APPROVE
+project architect: APPROVE
 
 build:
   security_review(...)   # APPROVE

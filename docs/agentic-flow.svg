@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" role="img" aria-labelledby="flow-title flow-desc">
   <title id="flow-title">JobJade agentic flow</title>
-  <desc id="flow-desc">Animated diagram: the primary build agent implements and opens a PR through the agents-orchestrator, a fresh read-only code-reviewer reviews it, the loop repeats on requested changes, specialist agents handle security, docs, release and production checks, and the user approves the final merge and ship.</desc>
+  <desc id="flow-desc">Animated diagram: the primary build agent implements and opens a PR through the agents-orchestrator, a fresh read-only project architect (code-reviewer) reviews correctness and architecture, the loop repeats on requested changes, specialist agents handle security, docs, release and production checks, and the user approves the final merge and ship.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 z" fill="#63d9b8"/>
@@ -57,10 +57,10 @@
   <text x="414" y="157" class="sub">persisted state · caller guard (build only)</text>
 
   <rect x="596" y="84" width="230" height="98" rx="14" class="box pulse"/>
-  <text x="711" y="115" class="label">code-reviewer</text>
-  <text x="711" y="134" class="sub">fresh context · local · read-only</text>
-  <text x="711" y="150" class="sub">APPROVE / REQUEST_CHANGES / NEEDS_INFO</text>
-  <text x="711" y="166" class="tiny">allowed: exact read-only git + file reads</text>
+  <text x="711" y="115" class="label">project architect</text>
+  <text x="711" y="134" class="sub">code-reviewer · fresh · read-only</text>
+  <text x="711" y="150" class="sub">boundaries · consolidation · drift</text>
+  <text x="711" y="166" class="tiny" style="font-size:8.5px">APPROVE/REQUEST_CHANGES/NEEDS_INFO · file+git</text>
 
   <rect x="880" y="92" width="290" height="82" rx="14" class="box-gate"/>
   <text x="1025" y="122" class="label">User final approval</text>

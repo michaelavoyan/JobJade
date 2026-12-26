@@ -112,8 +112,9 @@ accurate without them.
 
 ## Delivery review workflow
 
-The independent code reviewer is defined in `.opencode/agents/code-reviewer.md`
-(`code-reviewer` subagent); `/review-pr` launches it manually from the UI.
+The independent project architect and code reviewer is defined in
+`.opencode/agents/code-reviewer.md` (`code-reviewer` subagent); `/review-pr`
+launches it manually from the UI.
 `.opencode/plugins/agents-orchestrator/` is the generic orchestration runtime
 (`runtime.js`: run state, child sessions, rounds) with mission workflows under
 `workflows/`; `workflows/pr-review.js` provides `open_pr` and
@@ -130,11 +131,15 @@ Before asking the user for merge approval on an implementation PR:
    `request_pr_review({ url, task })` after checking out the PR branch;
    `/review-pr` remains the manual UI fallback. `open_pr` currently supports
    base `main` only.
-3. The code reviewer works locally and read-only: no `gh`, GitHub comments,
-   edits, commits, pushes, merges or test execution. It inspects the diff,
-   code, tests and docs through restricted read-only git metadata and returns
-   `APPROVE`, `REQUEST_CHANGES` or `NEEDS_INFO` with evidence. It cannot run
-   branch code; implementers run tests and report results.
+3. The project architect and code reviewer works locally and read-only: no
+   `gh`, GitHub comments, edits, commits, pushes, merges or test execution. It
+   inspects the diff, code, tests, docs and architecture through restricted
+   read-only git metadata and file reads, and returns `APPROVE`,
+   `REQUEST_CHANGES` or `NEEDS_INFO` with evidence. It owns architectural
+   integrity and blocks on broken package boundaries or dependency direction,
+   misplaced code, duplicate or parallel implementations, weakened structure
+   tests, or architecture changes that are not deliberate and documented. It
+   cannot run branch code; implementers run tests and report results.
 4. On `REQUEST_CHANGES` or `NEEDS_INFO`, fix the blocking items and push to the
    PR branch, then call `request_pr_review({ url, message })` to send the next
    round to the same reviewer session. Repeat until the reviewer returns
