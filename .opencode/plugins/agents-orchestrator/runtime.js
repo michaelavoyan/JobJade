@@ -50,6 +50,7 @@ export function createRunStore(ctx, namespace = DEFAULT_NAMESPACE) {
 export function makeRunState(input) {
   const now = nowIso();
   return {
+    ...(input.metadata ?? {}),
     workflow: input.workflow,
     key: input.key,
     agent: input.agent,
@@ -59,7 +60,6 @@ export function makeRunState(input) {
     status: input.status ?? "pending",
     createdAt: now,
     updatedAt: now,
-    ...(input.metadata ?? {}),
   };
 }
 
@@ -130,7 +130,7 @@ export async function startRun(ctx, { store, state, prompt, title }) {
   const child = await ctx.session.create({
     parentID: state.parentSessionID,
     agent: state.agent,
-    title: title ?? `${state.workflow}: ${state.key}`.slice(0, 120),
+    title: (title ?? `${state.workflow}: ${state.key}`).slice(0, 120),
   });
   try {
     await ctx.session.prompt({ sessionID: child.id, text: prompt });
@@ -194,6 +194,12 @@ export async function startOrContinueRun(
     state = {
       ...state,
       ...metadata,
+      workflow,
+      key,
+      agent,
+      parentSessionID: state.parentSessionID,
+      sessionID: state.sessionID,
+      rounds: state.rounds,
       ...(cleanTask ? { task: cleanTask } : {}),
     };
   }

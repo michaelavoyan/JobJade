@@ -43,11 +43,62 @@ permissions:
     resource: "~/.ssh/**"
     effect: deny
   - action: read
+    resource: "**/.ssh/**"
+    effect: deny
+  - action: read
     resource: "~/.config/gh/**"
+    effect: deny
+  - action: read
+    resource: "**/.config/gh/**"
     effect: deny
   - action: read
     resource: "~/.local/share/opencode/**"
     effect: deny
+  - action: read
+    resource: "**/.local/share/opencode/**"
+    effect: deny
+  - action: read
+    resource: "~/.aws/**"
+    effect: deny
+  - action: read
+    resource: "**/.aws/**"
+    effect: deny
+  - action: read
+    resource: "~/.git-credentials"
+    effect: deny
+  - action: read
+    resource: "**/.git-credentials"
+    effect: deny
+  - action: read
+    resource: "~/.netrc"
+    effect: deny
+  - action: read
+    resource: "**/.netrc"
+    effect: deny
+  - action: read
+    resource: "~/.npmrc"
+    effect: deny
+  - action: read
+    resource: "**/.npmrc"
+    effect: deny
+  - action: read
+    resource: "~/.config/gcloud/**"
+    effect: deny
+  - action: read
+    resource: "**/.config/gcloud/**"
+    effect: deny
+  - action: read
+    resource: "~/Library/Keychains/**"
+    effect: deny
+  - action: read
+    resource: "**/Library/Keychains/**"
+    effect: deny
+  - action: read
+    resource: ".git/config"
+    effect: deny
+  - action: read
+    resource: "**/.git/config"
+    effect: deny
   - action: grep
     resource: "**/.env*"
     effect: deny
@@ -82,10 +133,61 @@ permissions:
     resource: "~/.ssh/**"
     effect: deny
   - action: grep
+    resource: "**/.ssh/**"
+    effect: deny
+  - action: grep
     resource: "~/.config/gh/**"
     effect: deny
   - action: grep
+    resource: "**/.config/gh/**"
+    effect: deny
+  - action: grep
     resource: "~/.local/share/opencode/**"
+    effect: deny
+  - action: grep
+    resource: "**/.local/share/opencode/**"
+    effect: deny
+  - action: grep
+    resource: "~/.aws/**"
+    effect: deny
+  - action: grep
+    resource: "**/.aws/**"
+    effect: deny
+  - action: grep
+    resource: "~/.git-credentials"
+    effect: deny
+  - action: grep
+    resource: "**/.git-credentials"
+    effect: deny
+  - action: grep
+    resource: "~/.netrc"
+    effect: deny
+  - action: grep
+    resource: "**/.netrc"
+    effect: deny
+  - action: grep
+    resource: "~/.npmrc"
+    effect: deny
+  - action: grep
+    resource: "**/.npmrc"
+    effect: deny
+  - action: grep
+    resource: "~/.config/gcloud/**"
+    effect: deny
+  - action: grep
+    resource: "**/.config/gcloud/**"
+    effect: deny
+  - action: grep
+    resource: "~/Library/Keychains/**"
+    effect: deny
+  - action: grep
+    resource: "**/Library/Keychains/**"
+    effect: deny
+  - action: grep
+    resource: ".git/config"
+    effect: deny
+  - action: grep
+    resource: "**/.git/config"
     effect: deny
   - action: glob
     resource: "**/.env*"
@@ -121,20 +223,68 @@ permissions:
     resource: "~/.ssh/**"
     effect: deny
   - action: glob
+    resource: "**/.ssh/**"
+    effect: deny
+  - action: glob
     resource: "~/.config/gh/**"
     effect: deny
   - action: glob
+    resource: "**/.config/gh/**"
+    effect: deny
+  - action: glob
     resource: "~/.local/share/opencode/**"
+    effect: deny
+  - action: glob
+    resource: "**/.local/share/opencode/**"
+    effect: deny
+  - action: glob
+    resource: "~/.aws/**"
+    effect: deny
+  - action: glob
+    resource: "**/.aws/**"
+    effect: deny
+  - action: glob
+    resource: "~/.git-credentials"
+    effect: deny
+  - action: glob
+    resource: "**/.git-credentials"
+    effect: deny
+  - action: glob
+    resource: "~/.netrc"
+    effect: deny
+  - action: glob
+    resource: "**/.netrc"
+    effect: deny
+  - action: glob
+    resource: "~/.npmrc"
+    effect: deny
+  - action: glob
+    resource: "**/.npmrc"
+    effect: deny
+  - action: glob
+    resource: "~/.config/gcloud/**"
+    effect: deny
+  - action: glob
+    resource: "**/.config/gcloud/**"
+    effect: deny
+  - action: glob
+    resource: "~/Library/Keychains/**"
+    effect: deny
+  - action: glob
+    resource: "**/Library/Keychains/**"
+    effect: deny
+  - action: glob
+    resource: ".git/config"
+    effect: deny
+  - action: glob
+    resource: "**/.git/config"
+    effect: deny
+  - action: webfetch
+    resource: "*"
     effect: deny
   - action: websearch
     resource: "*"
     effect: deny
-  - action: webfetch
-    resource: "*"
-    effect: deny
-  - action: webfetch
-    resource: "https://jobjade.com/*"
-    effect: allow
   - action: shell
     resource: "*"
     effect: deny
@@ -173,9 +323,10 @@ Run the repository's production checks:
    analytics and third-party requests. If Chromium cannot launch, rerun with
    `--no-browser` and state clearly that the browser UI was not verified.
 
-You may use `webfetch` for individual `https://jobjade.com/...` pages when
-diagnosing a failure. Do not use `gh`, GitHub, network services outside
-jobjade.com, or any write operation.
+Do not use `gh`, GitHub, network services, webfetch or any write operation.
+Shell access is restricted to the exact script commands listed above; run them
+directly and do not try exploratory commands (`pwd`, `ls`, `node --version`,
+shell chaining or redirection are denied).
 
 Safety constraints for production:
 - Never upload a CV, enter a key, start a scan/search/run, submit feedback or
@@ -184,6 +335,7 @@ Safety constraints for production:
   call. Use GET/HEAD checks and invalid-parameter validation only.
 - Never POST/PUT/PATCH/DELETE; never create accounts or local server data.
 - Keep request volume low and respect rate limits; do not loop retries.
+- These scripts execute branch code; run this agent only on a trusted checkout.
 
 Review results against expected behavior from the repository (public routes,
 noindex root, isolation headers, language pages, static assets, health

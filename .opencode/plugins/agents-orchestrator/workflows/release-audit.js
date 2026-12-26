@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createRunStore, startOrContinueRun } from "../runtime.js";
+import { createRunStore, requireOrchestratorCaller, startOrContinueRun } from "../runtime.js";
 
 const WORKFLOW = "release-audit";
 const AGENT = "release-auditor";
@@ -88,6 +88,7 @@ export async function registerReleaseAuditWorkflow(ctx) {
       },
       options: { codemode: true },
       execute: async (input, context) => {
+        requireOrchestratorCaller(context);
         const version = normalizeVersion(input?.version, packageVersion(ctx.location.directory));
         const task = String(input?.task ?? "");
         const message = String(input?.message ?? "");

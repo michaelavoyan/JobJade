@@ -266,6 +266,17 @@ export async function registerPrReviewWorkflow(ctx) {
         }
 
         if (state.sessionID) {
+          const currentBranch = await gitBranch(ctx.location.directory, context.signal);
+          if (
+            !currentBranch ||
+            currentBranch === "main" ||
+            currentBranch === "HEAD" ||
+            (state.branch && currentBranch !== state.branch)
+          ) {
+            throw new Error(
+              `request_pr_review: checked-out branch "${currentBranch || "unknown"}" does not match stored PR branch "${state.branch ?? "unknown"}"`,
+            );
+          }
           state = await continueRun(ctx, {
             store,
             state,

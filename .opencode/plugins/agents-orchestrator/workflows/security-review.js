@@ -1,6 +1,6 @@
 // Security review mission using the generic agent runtime.
 
-import { createRunStore, currentGitScope, startOrContinueRun } from "../runtime.js";
+import { createRunStore, requireOrchestratorCaller, currentGitScope, startOrContinueRun } from "../runtime.js";
 
 const WORKFLOW = "security-review";
 const AGENT = "security-reviewer";
@@ -68,6 +68,7 @@ export async function registerSecurityReviewWorkflow(ctx) {
       },
       options: { codemode: true },
       execute: async (input, context) => {
+        requireOrchestratorCaller(context);
         let target = normalizeTarget(input?.target);
         if (target === "current") {
           target = normalizeTarget(await currentGitScope(ctx.location.directory, context.signal));

@@ -159,6 +159,44 @@ test("open_pr creates a PR, persists state and starts a reviewer", async () => {
   }
 });
 
+test("open_pr rejects non-main base and skips draft PRs", async () => {
+  const repo = makeFeatureRepo();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-gh-"));
+  const bin = join(dir, "gh");
+  writeFileSync(bin, "#!/bin/sh\necho https://github.com/example/repo/pull/43\n");
+  chmodSync(bin, 0o755);
+  const realPath = process.env.PATH;
+  process.env.PATH = `${dir}:${realPath ?? ""}`;
+  try {
+    const { ctx, tools, sessions, prompts } = mockContext(repo);
+    await plugin.setup(ctx);
+    const context = { sessionID: "parent-1", agent: "build", signal: new AbortController().signal };
+    await assert.rejects(
+      tools.get("open_pr").execute(
+        { title: "t", body: "b", task: "x", base: "develop" },
+        context,
+      ),
+      /only base main is supported/,
+    );
+    const draft = JSON.parse(
+      (
+        await tools.get("open_pr").execute(
+          { title: "Draft", body: "Body", task: "Task", draft: true },
+          context,
+        )
+      ).content,
+    );
+    assert.equal(draft.state, "skipped");
+    assert.equal(draft.skippedReason, "draft PR");
+    assert.equal(sessions.length, 0);
+    assert.equal(prompts.length, 0);
+  } finally {
+    process.env.PATH = realPath;
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test("request_pr_review continues follow-up rounds on the same reviewer until approval", async () => {
   const featureRepo = makeFeatureRepo();
   const { ctx, tools, prompts, sessions } = mockContext(featureRepo);
@@ -335,8 +373,19 @@ test("specialist agents keep narrow read-only permissions", () => {
       "runs/**",
       "out/**",
       "~/.ssh/**",
+      "**/.ssh/**",
       "~/.config/gh/**",
+      "**/.config/gh/**",
       "~/.local/share/opencode/**",
+      "**/.local/share/opencode/**",
+      "~/.aws/**",
+      "**/.aws/**",
+      "**/.git-credentials",
+      "**/.netrc",
+      "**/.npmrc",
+      "**/.config/gcloud/**",
+      "**/Library/Keychains/**",
+      "**/.git/config",
     ];
     for (const secret of secrets) {
       for (const action of ["read", "grep", "glob"]) {
@@ -348,32 +397,38 @@ test("specialist agents keep narrow read-only permissions", () => {
         );
       }
     }
+    for (const action of ["edit", "subagent", "shell", "webfetch", "websearch"]) {
+      assert.ok(
+        front.permissions.some((p) => p.action === action && p.resource === "*" && p.effect === "deny"),
+        `${agent}: has baseline ${action} deny`,
+      );
+    }
+    for (const action of ["edit", "subagent", "webfetch", "websearch"]) {
+      assert.ok(
+        !front.permissions.some((p) => p.action === action && p.effect === "allow"),
+        `${agent}: no ${action} allow can bypass baseline deny`,
+      );
+    }
     const shellAllows = front.permissions
       .filter((p) => p.action === "shell" && p.effect === "allow")
       .map((p) => p.resource);
-    for (const allowed of shellAllows) {
-      assert.ok(
-        !allowed.includes("*") &&
-          (allowed.startsWith("git ") ||
-            allowed === "node scripts/health-check.ts" ||
-            allowed === "node ./scripts/health-check.ts" ||
-            allowed.startsWith("node scripts/production-smoke.ts") ||
-            allowed.startsWith("node ./scripts/production-smoke.ts")),
-        `${agent}: narrow shell rule ${allowed}`,
-      );
-    }
+    assert.ok(shellAllows.length > 0);
     if (agent === "production-tester") {
-      assert.ok(
-        front.permissions.some(
-          (p) => p.action === "webfetch" && p.resource === "https://jobjade.com/*" && p.effect === "allow",
-        ),
-      );
+      assert.deepEqual([...shellAllows].sort(), [
+        "node ./scripts/health-check.ts",
+        "node ./scripts/production-smoke.ts",
+        "node ./scripts/production-smoke.ts --no-browser",
+        "node scripts/health-check.ts",
+        "node scripts/production-smoke.ts",
+        "node scripts/production-smoke.ts --no-browser",
+      ].sort());
     } else {
-      assert.ok(
-        front.permissions.some(
-          (p) => p.action === "webfetch" && p.resource === "*" && p.effect === "deny",
-        ),
-      );
+      for (const allowed of shellAllows) {
+        assert.ok(
+          allowed.startsWith("git ") && !allowed.includes("*"),
+          `${agent}: only exact read-only git shell rules, got ${allowed}`,
+        );
+      }
     }
     assert.ok(
       front.permissions.some((p) => p.action === "websearch" && p.resource === "*" && p.effect === "deny"),
@@ -484,6 +539,26 @@ test("PR workflows reject main and detached checkouts", async () => {
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("request_pr_review rejects follow-up from a different checkout branch", async () => {
+  const repo = makeFeatureRepo();
+  try {
+    const { ctx, tools } = mockContext(repo);
+    await plugin.setup(ctx);
+    const context = { sessionID: "parent-1", agent: "build", signal: new AbortController().signal };
+    const url = "https://github.com/example/repo/pull/42";
+    const review = tools.get("request_pr_review");
+    const first = JSON.parse((await review.execute({ url, task: "Initial task." }, context)).content);
+    assert.equal(first.round, 1);
+    execFileSync("git", ["checkout", "-q", "-b", "other-branch"], { cwd: repo });
+    await assert.rejects(
+      review.execute({ url, message: "Follow-up from wrong branch." }, context),
+      /does not match stored PR branch/,
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
   }
 });
 

@@ -43,11 +43,62 @@ permissions:
     resource: "~/.ssh/**"
     effect: deny
   - action: read
+    resource: "**/.ssh/**"
+    effect: deny
+  - action: read
     resource: "~/.config/gh/**"
+    effect: deny
+  - action: read
+    resource: "**/.config/gh/**"
     effect: deny
   - action: read
     resource: "~/.local/share/opencode/**"
     effect: deny
+  - action: read
+    resource: "**/.local/share/opencode/**"
+    effect: deny
+  - action: read
+    resource: "~/.aws/**"
+    effect: deny
+  - action: read
+    resource: "**/.aws/**"
+    effect: deny
+  - action: read
+    resource: "~/.git-credentials"
+    effect: deny
+  - action: read
+    resource: "**/.git-credentials"
+    effect: deny
+  - action: read
+    resource: "~/.netrc"
+    effect: deny
+  - action: read
+    resource: "**/.netrc"
+    effect: deny
+  - action: read
+    resource: "~/.npmrc"
+    effect: deny
+  - action: read
+    resource: "**/.npmrc"
+    effect: deny
+  - action: read
+    resource: "~/.config/gcloud/**"
+    effect: deny
+  - action: read
+    resource: "**/.config/gcloud/**"
+    effect: deny
+  - action: read
+    resource: "~/Library/Keychains/**"
+    effect: deny
+  - action: read
+    resource: "**/Library/Keychains/**"
+    effect: deny
+  - action: read
+    resource: ".git/config"
+    effect: deny
+  - action: read
+    resource: "**/.git/config"
+    effect: deny
   - action: grep
     resource: "**/.env*"
     effect: deny
@@ -82,10 +133,61 @@ permissions:
     resource: "~/.ssh/**"
     effect: deny
   - action: grep
+    resource: "**/.ssh/**"
+    effect: deny
+  - action: grep
     resource: "~/.config/gh/**"
     effect: deny
   - action: grep
+    resource: "**/.config/gh/**"
+    effect: deny
+  - action: grep
     resource: "~/.local/share/opencode/**"
+    effect: deny
+  - action: grep
+    resource: "**/.local/share/opencode/**"
+    effect: deny
+  - action: grep
+    resource: "~/.aws/**"
+    effect: deny
+  - action: grep
+    resource: "**/.aws/**"
+    effect: deny
+  - action: grep
+    resource: "~/.git-credentials"
+    effect: deny
+  - action: grep
+    resource: "**/.git-credentials"
+    effect: deny
+  - action: grep
+    resource: "~/.netrc"
+    effect: deny
+  - action: grep
+    resource: "**/.netrc"
+    effect: deny
+  - action: grep
+    resource: "~/.npmrc"
+    effect: deny
+  - action: grep
+    resource: "**/.npmrc"
+    effect: deny
+  - action: grep
+    resource: "~/.config/gcloud/**"
+    effect: deny
+  - action: grep
+    resource: "**/.config/gcloud/**"
+    effect: deny
+  - action: grep
+    resource: "~/Library/Keychains/**"
+    effect: deny
+  - action: grep
+    resource: "**/Library/Keychains/**"
+    effect: deny
+  - action: grep
+    resource: ".git/config"
+    effect: deny
+  - action: grep
+    resource: "**/.git/config"
     effect: deny
   - action: glob
     resource: "**/.env*"
@@ -121,10 +223,61 @@ permissions:
     resource: "~/.ssh/**"
     effect: deny
   - action: glob
+    resource: "**/.ssh/**"
+    effect: deny
+  - action: glob
     resource: "~/.config/gh/**"
     effect: deny
   - action: glob
+    resource: "**/.config/gh/**"
+    effect: deny
+  - action: glob
     resource: "~/.local/share/opencode/**"
+    effect: deny
+  - action: glob
+    resource: "**/.local/share/opencode/**"
+    effect: deny
+  - action: glob
+    resource: "~/.aws/**"
+    effect: deny
+  - action: glob
+    resource: "**/.aws/**"
+    effect: deny
+  - action: glob
+    resource: "~/.git-credentials"
+    effect: deny
+  - action: glob
+    resource: "**/.git-credentials"
+    effect: deny
+  - action: glob
+    resource: "~/.netrc"
+    effect: deny
+  - action: glob
+    resource: "**/.netrc"
+    effect: deny
+  - action: glob
+    resource: "~/.npmrc"
+    effect: deny
+  - action: glob
+    resource: "**/.npmrc"
+    effect: deny
+  - action: glob
+    resource: "~/.config/gcloud/**"
+    effect: deny
+  - action: glob
+    resource: "**/.config/gcloud/**"
+    effect: deny
+  - action: glob
+    resource: "~/Library/Keychains/**"
+    effect: deny
+  - action: glob
+    resource: "**/Library/Keychains/**"
+    effect: deny
+  - action: glob
+    resource: ".git/config"
+    effect: deny
+  - action: glob
+    resource: "**/.git/config"
     effect: deny
   - action: webfetch
     resource: "*"

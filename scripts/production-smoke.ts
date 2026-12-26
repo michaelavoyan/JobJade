@@ -12,24 +12,17 @@
  */
 import { chromium, type Page } from "playwright";
 import { CANONICAL_ORIGIN, INDEXABLE_PATHS } from "../src/shared/seo-routes.ts";
+import {
+  assertGetMethod,
+  blockedProductionRequest,
+  checkCompanyIndexPayload,
+  resolveMaxIndexAgeHours,
+  resolveProductionOrigin,
+} from "./production-smoke-lib.ts";
 
-const PRODUCTION_ORIGIN = CANONICAL_ORIGIN;
-const configuredBase = (process.env.PRODUCTION_URL ?? PRODUCTION_ORIGIN).replace(/\/+$/, "");
-let parsedBase: URL;
-try {
-  parsedBase = new URL(configuredBase);
-} catch {
-  throw new Error(`PRODUCTION_URL must be ${PRODUCTION_ORIGIN}`);
-}
-if (parsedBase.protocol !== "https:" || parsedBase.origin !== PRODUCTION_ORIGIN) {
-  throw new Error(`PRODUCTION_URL must be ${PRODUCTION_ORIGIN}`);
-}
-const base = parsedBase.origin;
+const base = resolveProductionOrigin(process.env.PRODUCTION_URL);
 const noBrowser = process.argv.includes("--no-browser");
-const maxIndexAgeHours = Number(process.env.MAX_INDEX_AGE_HOURS ?? "192");
-if (!Number.isFinite(maxIndexAgeHours) || maxIndexAgeHours <= 0) {
-  throw new Error("MAX_INDEX_AGE_HOURS must be a positive number");
-}
+const maxIndexAgeHours = resolveMaxIndexAgeHours(process.env.MAX_INDEX_AGE_HOURS);
 
 interface Result {
   name: string;
@@ -45,8 +38,7 @@ function record(name: string, ok: boolean, detail: string): void {
 }
 
 async function get(path: string, init: RequestInit = {}): Promise<Response> {
-  const method = (init.method ?? "GET").toUpperCase();
-  if (method !== "GET") throw new Error("production-smoke only allows GET requests");
+  assertGetMethod(init.method);
   return fetch(`${base}${path}`, {
     ...init,
     redirect: "manual",
@@ -108,22 +100,12 @@ async function checkIndex(market: "IL" | "US"): Promise<void> {
     const body = (await res.json().catch(() => null)) as { payload?: unknown; signature?: unknown } | null;
     const payload = typeof body?.payload === "string" ? body.payload : "";
     const signature = typeof body?.signature === "string" ? body.signature : "";
-    let ok = res.status === 200 && Boolean(payload && signature);
-    let detail = `status=${res.status}`;
-    if (ok) {
-      const index = JSON.parse(payload) as { version?: unknown; market?: unknown; builtAt?: unknown; boards?: unknown };
-      const builtAt = typeof index.builtAt === "string" ? Date.parse(index.builtAt) : NaN;
-      const boards = Array.isArray(index.boards) ? index.boards.length : 0;
-      const ageHours = Number.isFinite(builtAt) ? (Date.now() - builtAt) / 3_600_000 : Infinity;
-      ok =
-        index.version === 2 &&
-        index.market === market &&
-        boards > 0 &&
-        Number.isFinite(ageHours) &&
-        ageHours <= maxIndexAgeHours;
-      detail += ` market=${String(index.market ?? "none")} boards=${boards} ageHours=${Number.isFinite(ageHours) ? ageHours.toFixed(1) : "invalid"} maxHours=${maxIndexAgeHours}`;
+    if (res.status !== 200 || !payload || !signature) {
+      record(`company-index-${market}`, false, `status=${res.status} payload=${Boolean(payload)} signature=${Boolean(signature)}`);
+      return;
     }
-    record(`company-index-${market}`, ok, detail);
+    const checked = checkCompanyIndexPayload(payload, market, maxIndexAgeHours);
+    record(`company-index-${market}`, checked.ok, `status=${res.status} ${checked.detail}`);
   } catch (error) {
     record(`company-index-${market}`, false, (error as Error).message);
   }
@@ -227,7 +209,10 @@ async function checkBrowserUi(): Promise<void> {
   let browser;
   try {
     browser = await chromium.launch();
-    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 1000 },
+      serviceWorkers: "block",
+    });
     await context.addInitScript(() => {
       const g = globalThis as unknown as {
         navigator?: Record<string, unknown>;
@@ -243,23 +228,15 @@ async function checkBrowserUi(): Promise<void> {
     });
     const baseOrigin = new URL(base).origin;
     const blockedRequests: string[] = [];
-    const blockedPaths = new Set(["/api/analytics", "/api/llm", "/api/adzuna", "/api/jooble"]);
     await context.route("**/*", async (route) => {
       const request = route.request();
-      let target: URL;
-      try {
-        target = new URL(request.url());
-      } catch {
-        blockedRequests.push(`${request.method()} ${request.url()}`);
-        await route.abort();
-        return;
-      }
-      if (
-        request.method() !== "GET" ||
-        target.origin !== baseOrigin ||
-        blockedPaths.has(target.pathname)
-      ) {
-        blockedRequests.push(`${request.method()} ${request.url()}`);
+      const blocked = blockedProductionRequest({
+        url: request.url(),
+        method: request.method(),
+        baseOrigin,
+      });
+      if (blocked) {
+        blockedRequests.push(blocked);
         await route.abort();
         return;
       }

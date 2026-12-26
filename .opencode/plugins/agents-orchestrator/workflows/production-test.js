@@ -1,6 +1,6 @@
 // Production smoke-test mission using the generic agent runtime.
 
-import { createRunStore, currentGitScope, normalizeScope, startOrContinueRun } from "../runtime.js";
+import { createRunStore, requireOrchestratorCaller, currentGitScope, normalizeScope, startOrContinueRun } from "../runtime.js";
 
 const WORKFLOW = "production-test";
 const AGENT = "production-tester";
@@ -45,7 +45,7 @@ export async function registerProductionTestWorkflow(ctx) {
     editor.add({
       name: "production_test",
       description:
-        "Start or continue a fresh read-only production smoke test of jobjade.com using health-check and production-smoke scripts. Never mutates production or spends provider quota; message sends a follow-up round; repeat until APPROVE/no blocking issues.",
+        "Start or continue a fresh read-only production smoke test of jobjade.com using health-check and production-smoke scripts. Never mutates production or spends provider quota; message sends a follow-up round; repeat until PASS/no blocking issues.",
       input: {
         type: "object",
         properties: {
@@ -64,6 +64,7 @@ export async function registerProductionTestWorkflow(ctx) {
       },
       options: { codemode: true },
       execute: async (input, context) => {
+        requireOrchestratorCaller(context);
         let scope = normalizeScope(input?.scope);
         if (scope === "current") {
           scope = normalizeScope(input?.scope, await currentGitScope(ctx.location.directory, context.signal));

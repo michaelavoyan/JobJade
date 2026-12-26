@@ -164,19 +164,25 @@ The same runtime and iterative read-only workflow serve additional specialists:
   read-only checks of `https://jobjade.com` via `scripts/health-check.ts` and
   `scripts/production-smoke.ts`; `scope` keys the run (default current git
   branch or `detached@sha`), `/production-test` is the manual fallback. It
-  never uploads CVs, writes data, starts runs or triggers paid provider calls.
+  returns `PASS`/`FAIL`/`NEEDS_INFO`, never uploads CVs, writes data, starts
+  runs or triggers paid provider calls, and must run only on a trusted
+  checkout because the scripts execute branch code.
 
 Each workflow persists state under
-`orchestrator:<repo-hash>:<workflow>:<key>`, reuses the same session for
-follow-up messages on the same branch/scope, and keeps looping until the
-reviewer returns `APPROVE` with no remaining fixes (there is no fixed round
-cap). A new commit on the same branch keeps the same default branch key, so
-default follow-ups continue the same session. Pass an explicit new scope,
-version or branch when starting a genuinely fresh run. Specialist agents never
-edit files, commit, push, tag or merge, and only the primary `build` session
-may call orchestrator tools. `open_pr` is the orchestrator tool that creates
-the PR with `gh` (base `main` only); the implementer still pushes the branch
-before calling it. Specialist approval never replaces user approval.
+`orchestrator:<repo-hash>:<workflow>:<key>` and reuses the same session for
+follow-up messages. Keys are workflow-specific: PR URL for `pr-review`, package
+version for `release-audit`, and branch/target/scope for the other missions.
+The orchestrator does not auto-loop or parse verdicts: the implementer calls
+the tool again with `message` after each fix and repeats until the specialist
+reports no remaining blockers — `APPROVE` for reviewers and `PASS` for
+`production-tester` — with no fixed round cap. A new commit on the same branch
+keeps the same default branch key, so default follow-ups continue the same
+session. Pass an explicit new scope, version or branch when starting a
+genuinely fresh run. Specialist agents never edit files, commit, push, tag or
+merge, and only the primary `build` session may call orchestrator tools.
+`open_pr` is the orchestrator tool that creates the PR with `gh` (base `main`
+only); the implementer still pushes the branch before calling it. Specialist
+approval never replaces user approval.
 
 ## Branching and delivery (trunk-based)
 
