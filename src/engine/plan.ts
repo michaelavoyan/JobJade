@@ -277,9 +277,7 @@ export async function planRun(
       plan = parsePlan(retry.text, segmentCapabilities);
     } catch {
       throw new Error(
-        `${(first as Error).message}; finish ${retry.finishReason ?? "?"}; reply starts: ${
-          retry.text.trim().slice(0, 120) || "(empty)"
-        }`,
+        `${(first as Error).message}; finish ${retry.finishReason ?? "?"}; reply length ${retry.text.length} characters`,
       );
     }
   }

@@ -68,13 +68,8 @@ test("search-based discovery is not an allowed action", () => {
   assert.throws(() => buildRunSpec(q({ action: "discover-web" })), /unknown action/);
 });
 
-test("profile requires a CV path", () => {
-  assert.throws(() => buildRunSpec(q({ action: "profile" })), /CV path is required/);
-});
-
-test("profile passes the path and its flags", () => {
-  const spec = buildRunSpec(q({ action: "profile", cv: "/tmp/cv.pdf", force: "1", dry: "1" }));
-  assert.deepEqual(spec.args, ["profile", "/tmp/cv.pdf", "--force", "--dry"]);
+test("profile is not an HTTP action", () => {
+  assert.throws(() => buildRunSpec(q({ action: "profile", cv: "/tmp/cv.pdf" })), /unknown action/);
 });
 
 test("init defaults to the israeli market", () => {
@@ -91,8 +86,7 @@ test("a config directory is appended for every action", () => {
   assert.deepEqual(spec.args, ["stats", "--config", "/tmp/cfg"]);
 });
 
-test("no shell metacharacters reach the argument list", () => {
-  const spec = buildRunSpec(q({ action: "profile", cv: "/tmp/a.pdf; rm -rf /" }));
-  assert.equal(spec.args[1], "/tmp/a.pdf; rm -rf /");
-  assert.equal(spec.args.length, 2);
+test("unknown actions and shell metacharacters never reach the CLI", () => {
+  assert.throws(() => buildRunSpec(q({ action: "profile", cv: "/tmp/a.pdf; rm -rf /" })), /unknown action/);
+  assert.throws(() => buildRunSpec(q({ action: "init", market: "il;rm -rf /" })), /two-letter code/);
 });

@@ -243,6 +243,25 @@ test("a prose first reply is retried with a larger budget", async () => {
   assert.equal(plan.field.id, "platform_engineering");
 });
 
+test("planner errors omit raw model reply text", async () => {
+  const secret = "PRIVATE_PROFILE_REPLY_TEXT";
+  await assert.rejects(
+    () =>
+      planRun(profile, market, capabilities, async (_system, _user, maxTokens) => ({
+        text: maxTokens === 16_384 ? `bad ${secret}` : "not json",
+        model: "m",
+        tokensIn: 1,
+        tokensOut: 1,
+      })),
+    (error: unknown) => {
+      const message = String(error);
+      assert.match(message, /reply length/);
+      assert.doesNotMatch(message, new RegExp(secret));
+      return true;
+    },
+  );
+});
+
 test("the exclusion audit adds phrases and rejects bare words", async () => {
   const plan = parsePlan(reply, capabilities);
   assert.deepEqual(parseExclusions('{"excludeTitles":["MIS","manager","IT support"]}'), [

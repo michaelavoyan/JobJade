@@ -248,3 +248,28 @@ test("a reply that is never usable names the finish reason", async () => {
     /finish length.*\(empty\)/,
   );
 });
+
+
+test("profile errors report length, never raw model reply text", async () => {
+  const secret = "PRIVATE_CV_MODEL_REPLY";
+  await assert.rejects(
+    () =>
+      extractProfile(
+        "Jane Doe, 19 years.".repeat(20),
+        undefined,
+        (async () => ({
+          text: secret,
+          model: "m",
+          tokensIn: 1,
+          tokensOut: 1,
+          finishReason: "stop",
+        })) as never,
+      ),
+    (error: unknown) => {
+      const message = String(error);
+      assert.match(message, /reply \d+ characters/);
+      assert.doesNotMatch(message, new RegExp(secret));
+      return true;
+    },
+  );
+});

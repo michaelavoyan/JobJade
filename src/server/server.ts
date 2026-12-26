@@ -74,7 +74,6 @@ const ACTIONS = new Set([
   "stats",
   "eval",
   "init",
-  "profile",
 ]);
 
 export interface RunSpec {
@@ -126,14 +125,6 @@ export function buildRunSpec(q: URLSearchParams, cfgDir?: string): RunSpec {
     const market = q.get("market") ?? "il";
     if (!/^[a-z]{2}$/.test(market)) throw new Error("market must be a two-letter code");
     args.push("--market", market);
-  }
-
-  if (action === "profile") {
-    const cv = (q.get("cv") ?? "").trim();
-    if (!cv) throw new Error("a CV path is required");
-    args.push(cv);
-    if (q.get("force") === "1") args.push("--force");
-    if (q.get("dry") === "1") args.push("--dry");
   }
 
   if (cfgDir) args.push("--config", cfgDir);

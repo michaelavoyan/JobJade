@@ -135,9 +135,10 @@ lean and do not poll in a tight loop.
 
 ## Error reporting (Sentry)
 
-When `SENTRY_DSN` or `SENTRY_DSN_US` is set, browser, web-worker and Cloudflare
-Worker errors are sent to Sentry through its HTTP envelope endpoint without
-adding an SDK dependency. Both are public client DSNs: `SENTRY_DSN` is the
+When `SENTRY_DSN` or `SENTRY_DSN_US` is set to a valid HTTPS DSN, browser,
+web-worker and Cloudflare Worker errors are sent to Sentry through its HTTP
+envelope endpoint without adding an SDK dependency; HTTP or malformed DSNs are
+ignored. Both are public client DSNs: `SENTRY_DSN` is the
 default / Israel project in the EU region, and `SENTRY_DSN_US` is the optional
 US-market project in the US region. They are passed to the web build as
 `__SENTRY_DSN__` and `__SENTRY_DSN_US__`, and synced to the Worker as secrets.
