@@ -178,6 +178,14 @@ export function installBridge(instance: Worker): void {
     const response = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
       pending.set(id, { resolve, reject });
     });
+    init?.signal?.addEventListener(
+      "abort",
+      () => {
+        pending.get(id)?.reject(new DOMException("stopped", "AbortError"));
+        pending.delete(id);
+      },
+      { once: true },
+    );
     worker.postMessage({
       type: "request",
       id,

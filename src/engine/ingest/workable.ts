@@ -28,8 +28,10 @@ export function detectWorkable(url: URL, name?: string): Detection | null {
   if (host === "apply.workable.com") slug = segments[0] ?? "";
   else if (host.endsWith(".workable.com") && host !== "jobs.workable.com") {
     slug = host.slice(0, -".workable.com".length);
+  } else return null;
+  if (!slug || !/^[a-z0-9][a-z0-9-]{0,62}$/i.test(slug)) {
+    throw new Error("could not find a Workable board in that URL");
   }
-  if (!slug || !/^[a-z0-9][a-z0-9-]{0,62}$/i.test(slug)) return null;
   return { company: { name: name ?? slug, source: "workable", slug } };
 }
 
@@ -94,9 +96,12 @@ export const workable: Source = {
     const jobs: Job[] = [];
     const errors: SourceResult["errors"] = [];
     const seen = new Set<string>();
-    const add = (job: Job | null) => {
-      if (!job || seen.has(job.id)) return;
-      seen.add(job.id);
+    const add = (job: Job | null, providerId?: string) => {
+      if (!job) return;
+      const keys = [`job:${job.id}`];
+      if (providerId) keys.push(`provider:${providerId}`);
+      if (keys.some((key) => seen.has(key))) return;
+      for (const key of keys) seen.add(key);
       jobs.push(job);
     };
     const country = ctx.market.country_names?.[0] ?? ctx.market.country;
@@ -137,6 +142,7 @@ export const workable: Source = {
               },
               ctx.market,
             ),
+            id,
           );
         }
         token = data.nextPageToken;
@@ -156,17 +162,24 @@ export const workable: Source = {
         } | null;
         if (!data || typeof data !== "object" || !Array.isArray(data.jobs)) {
           errors.push({ source: "workable", message: `${company.name}: invalid workable widget response` });
-          return [] as Job[];
+          return [] as { job: Job; providerId?: string }[];
         }
-        return asArray<Record<string, unknown>>(data.jobs)
-          .map((raw) => widgetJob(raw, company, slug, ctx.market))
-          .filter((job): job is Job => Boolean(job));
+        const entries: { job: Job; providerId?: string }[] = [];
+        for (const raw of asArray<Record<string, unknown>>(data.jobs)) {
+          const job = widgetJob(raw, company, slug, ctx.market);
+          if (!job) continue;
+          const providerId = pick<string>(raw, ["shortcode", "code", "id"]) ?? undefined;
+          entries.push({ job, providerId });
+        }
+        return entries;
       } catch (err) {
         errors.push({ source: "workable", message: `${company.name}: ${(err as Error).message}` });
-        return [] as Job[];
+        return [] as { job: Job; providerId?: string }[];
       }
     });
-    for (const batch of widgetResults) for (const job of batch) add(job);
+    for (const batch of widgetResults) {
+      for (const { job, providerId } of batch) add(job, providerId);
+    }
 
     return { jobs, errors };
   },

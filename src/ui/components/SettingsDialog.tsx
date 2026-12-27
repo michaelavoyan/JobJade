@@ -244,7 +244,7 @@ export function SettingsDialog({
           </p>
 
           <h3>{t("Add a company")}</h3>
-          <AddCompanyForm />
+          <AddCompanyForm disabled={searching || busy !== null} />
 
           <input
             ref={importInput}

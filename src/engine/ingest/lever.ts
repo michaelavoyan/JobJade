@@ -16,6 +16,7 @@ export function detectLever(url: URL, name?: string): Detection | null {
   const host = url.hostname.replace(/^www\./, "");
   if (host !== "jobs.lever.co") return null;
   const segment = url.pathname.split("/").filter(Boolean)[0];
+  if (!segment) throw new Error("could not find a Lever board in that URL");
   return { company: { name: name ?? segment, source: "lever", slug: segment } };
 }
 

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderDigest } from "../src/engine/deliver/digest.ts";
 import { detect } from "../src/engine/discover.ts";
+import { envObject } from "../src/engine/util.ts";
 import type { Track } from "../src/engine/config.ts";
 import type { ScoredJob } from "../src/engine/types.ts";
 
@@ -101,6 +102,8 @@ test("detect parses supported ATS hosts, including Workday", async () => {
   const subdomain = await detect("https://acme.workable.com/");
   assert.equal(subdomain.company.source, "workable");
   assert.equal(subdomain.company.slug, "acme");
+  await assert.rejects(() => detect("https://apply.workable.com/"), /Workable board/);
+  await assert.rejects(() => detect("https://jobs.workable.com/view/acme"), /unsupported host/);
 });
 
 test("detect refuses unsupported hosts with a clear message", async () => {
@@ -132,6 +135,36 @@ test("Comeet detection rejects lookalike hosts, HTTP and redirects", async () =>
     await assert.rejects(() => detect("https://www.comeet.com/72.006"), /no public token/);
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+test("Comeet detection uses the ATS proxy in browser mode", async () => {
+  const env = envObject();
+  const saved = env.ATS_PROXY;
+  const realFetch = globalThis.fetch;
+  const calls: string[] = [];
+  env.ATS_PROXY = "1";
+  globalThis.fetch = (async (input: unknown) => {
+    const url = String(input);
+    calls.push(url);
+    if (!url.startsWith("/api/ats?url=")) throw new Error(`unexpected fetch ${url}`);
+    return new Response(JSON.stringify({ token: "public-token" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  try {
+    const found = await detect("https://www.comeet.com/careers/72.006", "Acme");
+    assert.equal(found.company.source, "comeet");
+    assert.equal(found.company.uid, "72.006");
+    assert.equal(found.company.token, "public-token");
+    assert.equal(found.company.name, "Acme");
+    assert.ok(found.note);
+    assert.ok(calls.length > 0);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (saved === undefined) delete env.ATS_PROXY;
+    else env.ATS_PROXY = saved;
   }
 });
 

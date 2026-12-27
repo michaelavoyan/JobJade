@@ -47,11 +47,12 @@ function getJson<T>(url: string): Promise<T> {
   return request<T>(url);
 }
 
-function postJson<T>(url: string, body: unknown): Promise<T> {
+function postJson<T>(url: string, body: unknown, signal?: AbortSignal): Promise<T> {
   return request<T>(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
 }
 
@@ -99,8 +100,12 @@ export const api = {
   syncCompanies: (): Promise<{ boards: number; builtAt?: string; reason?: string }> =>
     postJson("/api/companies/sync", {}),
 
-  discoverCompany: (url: string, name?: string): Promise<DiscoverResponse> =>
-    postJson<DiscoverResponse>("/api/discover", { url, ...(name ? { name } : {}) }),
+  discoverCompany: (
+    url: string,
+    name?: string,
+    signal?: AbortSignal,
+  ): Promise<DiscoverResponse> =>
+    postJson<DiscoverResponse>("/api/discover", { url, ...(name ? { name } : {}) }, signal),
 
 
   setMarket: async (market: string): Promise<MarketResponse> => {

@@ -576,6 +576,9 @@ function atsAllowed(url: URL, method: string): boolean {
       )
     );
   }
+  if (host === "comeet.com" || host.endsWith(".comeet.com")) {
+    return method === "GET" && !url.pathname.startsWith("/careers-api/");
+  }
   if (/^[a-z0-9-]+\.careers\.hibob\.com$/.test(host)) {
     // The jobs API is JSON; the root page is read only for its title during
     // near-slug discovery verification.
@@ -603,7 +606,7 @@ function isJsonResponse(response: Response): boolean {
   return type === "application/json" || type.endsWith("+json");
 }
 
-/** A narrow proxy for ATS JSON API endpoints that send no CORS headers or need a header. */
+/** A narrow proxy for allowlisted ATS JSON APIs plus HiBob/Comeet discovery pages. */
 async function ats(request: Request, env: Env): Promise<Response> {
   const started = Date.now();
   const target = new URL(request.url).searchParams.get("url") ?? "";
@@ -620,8 +623,11 @@ async function ats(request: Request, env: Env): Promise<Response> {
 
   const hibobPage =
     /^[a-z0-9-]+\.careers\.hibob\.com$/.test(url.hostname) && url.pathname === "/";
+  const comeetPage =
+    (url.hostname === "comeet.com" || url.hostname.endsWith(".comeet.com")) &&
+    !url.pathname.startsWith("/careers-api/");
   const headers: Record<string, string> = {
-    accept: hibobPage ? "text/html" : "application/json",
+    accept: hibobPage || comeetPage ? "text/html" : "application/json",
     "user-agent": "jobjade/0.1",
   };
   if (post) headers["content-type"] = "application/json";
@@ -652,15 +658,20 @@ async function ats(request: Request, env: Env): Promise<Response> {
     if (res.status >= 300 && res.status < 400) {
       return json({ error: "upstream redirect is not allowed" }, 502);
     }
-    if (hibobPage) {
+    if (hibobPage || comeetPage) {
       const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
       if (!res.ok || type !== "text/html") {
         logEvent("upstream_error", { operation: "ats", route: "/api/ats", status: 502, upstreamStatus: res.status });
         return json({ error: "upstream returned non-HTML" }, 502);
       }
       const html = await res.text();
-      const title = html.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim() ?? "";
-      return json({ title });
+      if (hibobPage) {
+        const title = html.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim() ?? "";
+        return json({ title });
+      }
+      const direct = html.match(/positions\?token=([A-Za-z0-9_-]{6,})/);
+      const quoted = html.match(/["']token["']\s*:\s*["']([A-Za-z0-9_-]{6,})["']/);
+      return json({ token: direct?.[1] ?? quoted?.[1] ?? "" });
     }
     if (!isJsonResponse(res)) {
       logEvent("upstream_error", { operation: "ats", route: "/api/ats", status: 502, upstreamStatus: res.status });

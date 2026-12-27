@@ -132,10 +132,14 @@ location is clearly outside the market; remote/unknown locations still fetch
 details. This surfaces Israel roles on large global boards without scanning
 every global posting.
 
-Workable is **not** a board-based source: its adapter reads the global country
-feed (`jobs.workable.com/api/v1/jobs?location=...`), so no Workable boards are
-needed in the index. Discovery no longer probes Workable widgets, which were
-unused by the collector.
+Workable's adapter reads the global country feed
+(`jobs.workable.com/api/v1/jobs?location=...`) and also collects per-company
+widget accounts for stored Workable boards (seeded, imported, or added from a
+careers URL). Widget and feed postings deduplicate by the provider job id, with
+a derived fallback. Discovery does not mass-probe Workable widgets by name, and
+Workable remains marked as a feed source so a missing posting in the country
+feed never deactivates another company's widget board. The shared catalog does
+not need Workable boards for feed coverage.
 
 Jooble for IL stays disabled until a key issued for `il.jooble.org` and
 per-market secret selection for the hosted Worker exist (the request endpoint

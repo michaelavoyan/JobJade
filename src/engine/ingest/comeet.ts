@@ -4,7 +4,8 @@ import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { keyForUrl, scheduler } from "../concurrency.ts";
-import { getRunSignal } from "../util.ts";
+import { env, getRunSignal } from "../util.ts";
+import { atsJson } from "./ats-fetch.ts";
 import type { Detection } from "./detect.ts";
 
 const BASE = "https://www.comeet.co/careers-api/2.0/company";
@@ -14,6 +15,14 @@ export function comeetPositionsUrl(uid: string, token: string, details = true): 
 }
 
 async function findComeetToken(pageUrl: string): Promise<string | undefined> {
+  if (env("ATS_PROXY")) {
+    try {
+      const data = (await atsJson(pageUrl)) as { token?: unknown } | null;
+      return typeof data?.token === "string" && data.token ? data.token : undefined;
+    } catch {
+      return undefined;
+    }
+  }
   try {
     const res = await scheduler.run(
       keyForUrl(pageUrl),

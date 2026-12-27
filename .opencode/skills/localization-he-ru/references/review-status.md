@@ -6,8 +6,8 @@ this repository.
 
 | Area | File(s) | Status |
 |---|---|---|
-| UI dictionary (Hebrew/Russian) | `src/ui/i18n/he.ts`, `src/ui/i18n/ru.ts` | Reviewed and approved (owner confirmation, 2026-12-18; 2026-12-19 additions confirmed 2026-12-20); 394 keys with placeholder parity; 2026-12-27 Add-a-company strings are draft pending native review. |
-| UI dictionary (Georgian) | `src/ui/i18n/ka.ts` | Reviewed and approved (owner confirmation, 2026-12-18; 2026-12-19 additions confirmed 2026-12-20); 394 keys with placeholder parity; 2026-12-27 Add-a-company strings are draft pending native review. |
+| UI dictionary (Hebrew/Russian) | `src/ui/i18n/he.ts`, `src/ui/i18n/ru.ts` | Reviewed and approved (owner confirmation, 2026-12-18; 2026-12-19 additions confirmed 2026-12-20); 391 keys with placeholder parity; 2026-12-27 Add-a-company strings are draft pending native review. |
+| UI dictionary (Georgian) | `src/ui/i18n/ka.ts` | Reviewed and approved (owner confirmation, 2026-12-18; 2026-12-19 additions confirmed 2026-12-20); 391 keys with placeholder parity; 2026-12-27 Add-a-company strings are draft pending native review. |
 | Legal copy translations | `he.ts`, `ru.ts`, `ka.ts` entries for `src/shared/legal.ts` | Reviewed and approved (owner confirmation, 2026-12-18); 2026-12-27 browser-storage sentence update is a draft pending native review. |
 | Public landing pages | `/he/`, `/ru/`, `/ka/` in `src/shared/seo-pages.ts` | Reviewed and approved; indexable and in the sitemap. |
 | Guide translations | `src/ui/components/Guide.tsx` keys | Reviewed and approved (owner confirmation, 2026-12-18). |

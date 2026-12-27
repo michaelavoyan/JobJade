@@ -786,6 +786,34 @@ test("the ATS proxy extracts only the title from a HiBob careers page", async ()
   }
 });
 
+test("the ATS proxy extracts only a Comeet careers token", async () => {
+  stubFetch(() =>
+    new Response(
+      '<html><script>window.careers={positionsUrl:"https://api.comeet.co/positions?token=abc12345"}</script></html>',
+      { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
+    ),
+  );
+  try {
+    const target = "https://www.comeet.com/careers/72.006";
+    const ok = await worker.fetch(
+      new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(target)}`),
+      env({}),
+    );
+    assert.equal(ok.status, 200);
+    assert.deepEqual(await ok.json(), { token: "abc12345" });
+
+    const api = await worker.fetch(
+      new Request(
+        `https://jobjade.com/api/ats?url=${encodeURIComponent("https://www.comeet.com/careers-api/2.0/company/72.006/positions?token=x")}`,
+      ),
+      env({}),
+    );
+    assert.equal(api.status, 400, "careers API stays outside the HTML page proxy");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test("the ATS proxy forwards only allowlisted hosts", async () => {
   let seen = "";
   let header = "";

@@ -201,8 +201,10 @@ same Worker-proxy pattern; Comeet stays off for the US.
 ## Companies
 
 Settings → **Your data → Add a company** accepts one public careers-page URL
-(Workday, Comeet, Greenhouse, Lever, Ashby or Workable) and stores the verified
-board; the page still has no full company-management screen. The signed
+(Workday, Comeet, Greenhouse, Lever, Ashby or Workable), validates/parses it
+through the provider detector, and stores the board identity; it does not
+probe live postings at add time. The page still has no full company-management
+screen. The signed
 weekly index supplies the directory when available; otherwise **a scan builds
 it**: it probes the market's public company list against the ATS platforms that
 accept a slug and keeps boards that report open roles. Curated Comeet and
@@ -235,8 +237,9 @@ repository. The shared signed index v2 carries employer segments and optional
 Comeet tokens, so a CV plan can narrow collection to matching segments (with
 unclassified boards still eligible and a full-directory fallback).
 
-There is no search provider or search proxy. RemoteOK and Workable are global
-posting feeds available in every mode; the CLI can still build a directory
+There is no search provider or search proxy. RemoteOK is a global posting feed
+and Workable reads its country feed plus per-company widget boards for stored
+companies; both are available in every mode; the CLI can still build a directory
 (`discover-list`, `discover -- <url>`) and **Import data** brings it in. Import
 lives in Settings in both modes, so owner mode has it too.
 
@@ -390,11 +393,11 @@ Cloudflare Worker, which adds the owner key; see
 
 - Greenhouse, Lever, Ashby, Comeet, SmartRecruiters postings, RemoteOK, the
   company directory and its Supabase endpoint: CORS allowed
-- Workable's country feed and per-company widget accounts, HiBob (`/api/job-ad` plus the
-  root careers page title used for discovery verification), Workday, and the
-  SmartRecruiters and HiBob slug probes: forwarded by the Worker's `/api/ats`,
-  which is allowlisted, adds HiBob's tenant header and forwards Workday's POST
-  body
+- Workable's country feed and per-company widget accounts, HiBob (`/api/job-ad`
+  plus the root careers page title used for discovery verification), Comeet
+  careers-page token discovery, Workday, and the SmartRecruiters and HiBob slug
+  probes: forwarded by the Worker's `/api/ats`, which is allowlisted, adds
+  HiBob's tenant header and forwards Workday's POST body
 - Anthropic, OpenCode Go, DeepSeek and OpenAI: CORS allowed; Anthropic needs
   its direct-browser header, which the client sends, and OpenCode Go sends its
   session header (the Worker forwards or generates it)

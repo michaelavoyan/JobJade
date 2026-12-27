@@ -1,70 +1,89 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client.ts";
 import { keys } from "../state/queries.ts";
 import { useI18n } from "../i18n/index.ts";
 
 /** Adds one company from a public careers-page URL through the shared API. */
-export function AddCompanyForm() {
+export function AddCompanyForm({ disabled = false }: { disabled?: boolean }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const [url, setUrl] = useState("");
-  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [validation, setValidation] = useState<"empty" | null>(null);
+  const controllerRef = useRef<AbortController | null>(null);
+  useEffect(() => () => controllerRef.current?.abort(), []);
   const add = useMutation({
-    mutationFn: (value: string) => api.discoverCompany(value),
-    onMutate: () => setFeedback(null),
-    onSuccess: (result) => {
+    mutationFn: (value: string) => {
+      controllerRef.current?.abort();
+      const controller = new AbortController();
+      controllerRef.current = controller;
+      return api.discoverCompany(value, undefined, controller.signal);
+    },
+    onSuccess: () => {
       setUrl("");
-      setFeedback({
-        ok: true,
-        text: t("Added {company} ({source}).", {
-          company: result.company.name,
-          source: result.company.source,
-        }),
-      });
       void queryClient.invalidateQueries({ queryKey: keys.state });
     },
-    onError: (reason) =>
-      setFeedback({
-        ok: false,
-        text: (reason as Error).message || t("Could not add that company."),
-      }),
   });
+  const busy = disabled || add.isPending;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (busy) return;
     const value = url.trim();
     if (!value) {
-      setFeedback({ ok: false, text: t("Enter a careers page URL.") });
+      setValidation("empty");
       return;
     }
+    setValidation(null);
     add.mutate(value);
   };
+
+  const errorText = validation === "empty"
+    ? t("Enter a careers page URL.")
+    : add.isError
+      ? (add.error as Error).message || t("Could not add that company.")
+      : null;
+  const hasFeedback = Boolean(errorText || add.isSuccess);
+  const describedBy = hasFeedback
+    ? "add-company-hint add-company-feedback"
+    : "add-company-hint";
 
   return (
     <form className="inline settings-import" onSubmit={submit}>
       <input
-        type="text"
-        inputMode="url"
+        type="url"
         aria-label={t("Company careers URL")}
+        aria-describedby={describedBy}
         placeholder="https://…"
         value={url}
-        disabled={add.isPending}
-        onChange={(event) => setUrl(event.target.value)}
+        disabled={busy}
+        onChange={(event) => {
+          setUrl(event.target.value);
+          setValidation(null);
+          add.reset();
+        }}
       />
-      <button type="submit" className="ghost" disabled={add.isPending}>
+      <button type="submit" className="ghost" disabled={busy}>
         {add.isPending ? t("Adding…") : t("Add company")}
       </button>
-      <span className="note">
+      <span id="add-company-hint" className="note">
         {t("Add a Workday, Comeet, Greenhouse, Lever, Ashby or Workable careers page URL.")}
       </span>
-      {feedback ? (
-        <p
-          className={feedback.ok ? "note" : "note bad"}
-          role={feedback.ok ? "status" : "alert"}
-        >
-          {feedback.text}
+      {errorText ? (
+        <p id="add-company-feedback" className="note bad" role="alert">
+          {errorText}
         </p>
+      ) : null}
+      {add.isSuccess ? (
+        <div id="add-company-feedback" className="note" role="status">
+          <p>
+            {t("Added {company} ({source}).", {
+              company: add.data.company.name,
+              source: add.data.company.source,
+            })}
+          </p>
+          {add.data.note ? <p>{add.data.note}</p> : null}
+        </div>
       ) : null}
     </form>
   );

@@ -54,7 +54,7 @@ Company career pages, read from their public APIs — never scraped:
 | 🔵 | **Lever** | companies' own job boards |
 | 🟣 | **Ashby** | companies' own job boards |
 | 🟠 | **Comeet** | Israeli companies' careers sites |
-| 🟡 | **Workable** | a country-wide feed |
+| 🟡 | **Workable** | a country-wide feed plus per-company boards |
 | ⚪ | **HiBob** | companies that run careers on HiBob |
 | 🟤 | **Workday** | enterprise career sites |
 | 🔴 | **SmartRecruiters** | companies that run careers on SmartRecruiters |
@@ -64,7 +64,8 @@ Company career pages, read from their public APIs — never scraped:
 
 Comeet and Workday boards come from curated public seeds in
 [`seeds/il-boards.json`](seeds/il-boards.json) where name probing cannot reach
-them; Workable and RemoteOK are global posting feeds.
+them; Workable reads both a global posting feed and per-company boards for
+stored companies, and RemoteOK is a global posting feed.
 
 A company-list scan probes the public name lists and ATS slugs (no search key
 is needed). **Start setup and search** imports the signed weekly index when
@@ -131,8 +132,10 @@ Support is voluntary and changes nothing: the full product stays free. See
 Company names come from the weekly signed index (Israeli high-tech directory,
 Israel Corporations Authority registry, US Wikipedia categories and USAspending
 recipients, plus curated Comeet/Workday seeds), the public name lists probed by a
-scan, or a careers URL added with `npm run discover -- <url>`. RemoteOK and
-Workable are posting feeds, not directory seeds. No web-search key is required.
+scan, or a careers URL added with `npm run discover -- <url>` or **Settings →
+Your data → Add a company**. RemoteOK is a global posting feed; Workable is a
+feed plus per-company boards for stored companies. No web-search key is
+required.
 
 To build the public pages and the app: `IS_SETTINGS_ON=true npm run build:web`,
 then run

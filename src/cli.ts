@@ -16,7 +16,6 @@ import {
   recordDecision,
   setConstraintStatus,
   STAGES,
-  upsertBoards,
 } from "./storage/db.ts";
 import {
   fieldsForProfile,
@@ -32,6 +31,7 @@ import { withEnvTuning } from "./engine/run/tuning.ts";
 import { runAll, runCollect, runDigest, runScan, runScore } from "./engine/pipeline.ts";
 import { runEval, printStats, funnelLines } from "./engine/report.ts";
 import { detect } from "./engine/discover.ts";
+import { addCompanyFromUrl } from "./engine/discover-add.ts";
 import { runCompanyListDiscovery } from "./engine/discover-run.ts";
 import { executePlan } from "./engine/agent/execute.ts";
 import { planDay } from "./engine/agent/plan.ts";
@@ -469,18 +469,10 @@ async function main(): Promise<void> {
       if (!url) fail("usage: npm run discover -- <careers-page-url> [--name \"Acme\"]");
       const nameIndex = args.indexOf("--name");
       const name = nameIndex >= 0 ? args[nameIndex + 1] : undefined;
-      const { company, note } = await detect(url, name);
       const db = open();
-      upsertBoards(db, [
-        {
-          ats: company.source,
-          ident: company.slug ?? company.uid!,
-          token: company.token,
-          name: company.name,
-        },
-      ]);
-      log(`added to the directory: ${company.name} (${company.source})`);
-      if (note) warn(note);
+      const result = await addCompanyFromUrl(db, url, name);
+      log(`added to the directory: ${result.company.name} (${result.company.source})`);
+      if (result.note) warn(result.note);
       log("verify with: npm run sources");
       return;
     }

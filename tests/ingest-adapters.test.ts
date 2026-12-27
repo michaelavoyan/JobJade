@@ -351,7 +351,7 @@ test("Workable fetches per-company widgets and dedupes feed overlap", async () =
             description: "<p>Lead.</p>",
             locations: ["Tel Aviv, Israel"],
             location: { city: "Tel Aviv", countryName: "Israel" },
-            company: { title: "Acme" },
+            company: { title: "Acme Ltd" },
           },
         ],
       });
@@ -370,6 +370,35 @@ test("Workable fetches per-company widgets and dedupes feed overlap", async () =
     ]);
     assert.ok(requests.some((url) => url.includes("widget/accounts/acme")), "widget is fetched");
     assert.ok(requests.some((url) => url.includes("jobs.workable.com")), "feed is fetched");
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("Workable reports invalid widget responses and accepts empty widget boards", async () => {
+  const real = globalThis.fetch;
+  let widgetBody: unknown = { unexpected: true };
+  globalThis.fetch = (async (input: unknown) => {
+    const url = String(input);
+    if (url.includes("apply.workable.com")) return respond(widgetBody);
+    return respond({ jobs: [] });
+  }) as typeof fetch;
+  try {
+    const invalid = await workable.fetch({
+      ...ctx("workable", "acme"),
+      market: { ...market, country_names: ["Israel"] },
+    });
+    assert.equal(invalid.jobs.length, 0);
+    assert.equal(invalid.errors.length, 1);
+    assert.match(invalid.errors[0].message, /invalid workable widget response/);
+
+    widgetBody = { jobs: [] };
+    const empty = await workable.fetch({
+      ...ctx("workable", "acme"),
+      market: { ...market, country_names: ["Israel"] },
+    });
+    assert.equal(empty.jobs.length, 0);
+    assert.equal(empty.errors.length, 0);
   } finally {
     globalThis.fetch = real;
   }
