@@ -27,7 +27,8 @@ npm exec -- wrangler secret put DEBUG_IPS   # e.g. 2a0d:6fc0:315:e800::/64,203.0
 ```
 
 With the list empty, nobody sees diagnostics. There is no query-parameter
-override; the local dev and preview servers answer `/debug` with true instead.
+override; the Vite dev and preview servers answer `/debug` with true instead.
+The optional Node UI server does not implement `/debug`.
 
 The second mode uses the Worker proxy in `src/worker/`. The browser calls
 `/api/llm`; the Worker adds the key and forwards to the provider. Web-search

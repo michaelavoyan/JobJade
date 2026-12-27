@@ -69,8 +69,10 @@ is testable without a model.
                 storage/db.ts · storage/backup.ts
 ```
 
-The server never reimplements the pipeline, so the page and the terminal
-cannot disagree.
+The page and terminal share the engine functions, but their HTTP adapters are
+not fully unified: the local server spawns the CLI while the browser worker
+calls the engine in-process, and some routes/state differ (see SERVER.md and
+issue #136).
 
 ---
 

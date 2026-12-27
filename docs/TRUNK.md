@@ -49,9 +49,8 @@ A flagged change is mergeable before it is complete. The flag is the contract:
 
 ```bash
 DISCOVER_ON_RUN=1      # probe unseen company names before collect
-COMPANY_LIST=1         # probe the market's public company list
 COMPANY_LIST_TTL_DAYS=7 # re-probe a name that found no board after a week
-SKIP_COMPANY_LIST=1    # one run without the company-list sweep
+                       # CLI: pass --no-company-list for one run without the sweep
 ATS_CONCURRENCY=10     # per ATS host, 1-16
 WORKDAY_CONCURRENCY=2  # per Workday tenant, 1-3
 COMPANY_CONCURRENCY=20 # names/companies fetched at once

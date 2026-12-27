@@ -3,6 +3,13 @@
 > **Optional.** The product is the local-first site in [`WEB.md`](./WEB.md).
 > This server still powers the CLI, the scheduler and the engine's HTTP tests;
 > the site does not use it.
+>
+> **Parity note.** The local server and browser worker are separate HTTP
+> adapters over the same engine. The local server currently lacks the browser
+> worker's `/api/settings`, `/api/export`, `/api/import`,
+> `/api/companies/sync` and `run?action=follow` routes; see issue #136 for the
+> consolidation work. The CLI-only `profile` action is intentionally not
+> exposed over HTTP.
 
 Diagrams only. For the engine see [`ENGINE.md`](./ENGINE.md); for the package
 rules see [`../AGENTS.md`](../AGENTS.md).
@@ -64,7 +71,9 @@ runs the CLI — the same command a person would type.
 ```
 
 Seventeen API endpoints, plus the built page and its hashed assets. Writes are
-only ever in response to an explicit user action.
+only ever in response to an explicit user action. The local server performs
+some state mutations directly and spawns the CLI for runs; moving domain
+policy/SQL behind engine and storage boundaries is tracked by issues #136/#138.
 
 `POST /api/undo` takes either `{ "jobId": "…" }` or `{ "all": true }`; the
 second clears every decision in one transaction and returns the count.

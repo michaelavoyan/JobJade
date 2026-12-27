@@ -90,7 +90,8 @@ CV's years line are the owner's diagnostics, not the product. The page asks
 `/debug` once per load; the Worker answers true only when `DEBUG_UI` is on and
 the caller's address is in `DEBUG_IPS`. See [`PROXY.md`](./PROXY.md).
 
-`./start.sh` (the optional Node page) uses the same gate.
+`./start.sh` (the optional Node page) is a separate legacy adapter and does
+not implement the Worker `/debug` gate; Vite preview answers `/debug` true.
 
 ## The first run
 
