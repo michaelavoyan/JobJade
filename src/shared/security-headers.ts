@@ -1,7 +1,7 @@
 /** Shared browser security headers mirrored by the Worker, local server and preview. */
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' https://static.cloudflareinsights.com",
+  "script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",

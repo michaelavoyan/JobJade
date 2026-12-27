@@ -787,6 +787,7 @@ export function startServer(options: ServerOptions = {}) {
         }
 
         res.writeHead(200, {
+          ...API_HEADERS,
           "content-type": "text/event-stream; charset=utf-8",
           "cache-control": "no-cache, no-transform",
           connection: "keep-alive",

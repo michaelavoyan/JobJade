@@ -178,7 +178,7 @@ The database is in each visitor’s browser, so a rollback changes only the code
 ## Verify
 
 ```bash
-curl -sI https://jobjade.com/ | grep -iE 'x-robots-tag|cross-origin|cache-control'
+curl -sI https://jobjade.com/ | grep -iE 'x-robots-tag|cross-origin|cache-control|content-security-policy|x-frame-options|strict-transport-security|x-content-type-options'
 curl -sI https://jobjade.com/guides | grep -iE 'HTTP/|location'
 curl -sI https://jobjade.com/how-it-works/ | grep -iE 'HTTP/|location'
 curl -sI https://jobjade.com/privacy/ | grep -iE 'HTTP/|location'
@@ -188,7 +188,7 @@ curl -s https://jobjade.com/robots.txt
 curl -s https://jobjade.com/sitemap.xml
 ```
 
-Expected: `/` is the app shell, carrying `X-Robots-Tag: noindex, nofollow`,
+Expected: `/` is the app shell, carrying `X-Robots-Tag: noindex, nofollow`, CSP/X-Frame-Options/HSTS/nosniff,
 `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp` (SQLite in OPFS and its module
 worker need that isolation, or the app will not start); `/app` redirects 301 to

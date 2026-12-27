@@ -15,7 +15,7 @@ import {
   isStaticRoute,
   staticPathRedirect,
 } from "../src/shared/seo-routes.ts";
-import { APP_ISOLATION_HEADERS, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
+import { API_HEADERS, APP_ISOLATION_HEADERS, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist", "web");
@@ -114,7 +114,7 @@ const server = createServer((req, res) => {
 
   if (pathname === "/debug") {
     send(req, res, 200, {
-      ...SECURITY,
+      ...API_HEADERS,
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       "X-Robots-Tag": "noindex",
@@ -124,7 +124,7 @@ const server = createServer((req, res) => {
 
   if (isApiPath(pathname)) {
     send(req, res, 404, {
-      ...SECURITY,
+      ...API_HEADERS,
       "Content-Type": "application/json; charset=utf-8",
       "X-Robots-Tag": "noindex",
       "Cache-Control": "no-store",

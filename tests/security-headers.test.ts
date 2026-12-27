@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import worker, { type Env } from "../src/worker/index.ts";
-import { CONTENT_SECURITY_POLICY } from "../src/shared/security-headers.ts";
+import { API_HEADERS, APP_ISOLATION_HEADERS, CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 
 function env(): Env {
   return { ASSETS: { fetch: async () => new Response("asset", { status: 200 }) } };
@@ -23,10 +23,11 @@ test("app and API responses carry CSP, frame, HSTS and nosniff headers", async (
   assert.match(api.headers.get("strict-transport-security") ?? "", /max-age=63072000/);
 });
 
-test("static _headers file mirrors the CSP and frame/HSTS headers", () => {
-  const headers = readFileSync("src/web/public/_headers", "utf8");
-  assert.match(headers, /X-Frame-Options: DENY/);
-  assert.match(headers, /Strict-Transport-Security: max-age=63072000/);
-  assert.match(headers, /Content-Security-Policy: default-src 'self'/);
-  assert.match(headers, /frame-ancestors 'none'/);
+test("static _headers file mirrors every shared security header exactly", () => {
+  const headers = readFileSync(new URL("../src/web/public/_headers", import.meta.url), "utf8");
+  for (const [name, value] of Object.entries({ ...SECURITY_HEADERS, ...API_HEADERS })) {
+    assert.ok(headers.includes(`${name}: ${value}`), `_headers missing exact ${name}`);
+  }
+  assert.match(CONTENT_SECURITY_POLICY, /'wasm-unsafe-eval'/);
+  assert.equal(APP_ISOLATION_HEADERS["Cross-Origin-Opener-Policy"], "same-origin");
 });
