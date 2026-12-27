@@ -44,7 +44,7 @@ export function buildInitialReviewPrompt(state, extra = "") {
   lines.push(
     "",
     "Work locally and read-only. Do not use GitHub or edit anything. Inspect git diff against main, surrounding code, tests and docs using the allowed read-only git metadata; test execution is intentionally disabled, so state that you did not run tests.",
-    "Act as project architect as well as code reviewer: verify package boundaries, file placement, dependency direction, consolidation without duplicate implementations, and that architecture rules, tests and docs remain consistent and enforced. Architecture violations are blocking.",
+    "Act as project architect as well as code reviewer: enforce software design best practices (SOLID, separation of concerns, dependency inversion/abstractions, DRY/single source of truth, provider-specific logic in provider modules, generic orchestration depending on abstractions) and, for UI changes, the AGENTS.md frontend/React practices (feature boundaries, composition/hooks, correct state ownership, network boundary/AbortSignal, runtime validation, worker/leaf/virtualization/code splitting, strict discriminated-union types, accessibility and unit/component/browser coverage), not only package boundaries. Existing bad patterns are not precedent; require refactoring the cause if the change copies or extends one. Verify package boundaries, file placement, dependency direction, consolidation without duplicate implementations, and that architecture rules, tests and docs remain consistent and enforced. Any architecture or design-practice violation is blocking.",
     "Return APPROVE, REQUEST_CHANGES, or NEEDS_INFO with blocking issues (file/line and evidence), architecture assessment, non-blocking suggestions, and what you verified and did not verify.",
   );
   return lines.join("\n");
@@ -61,7 +61,7 @@ export function buildFollowUpPrompt(state, round, message) {
     "Implementer response / changes for this round:",
     message.trim() || "Please re-review the current branch changes and prior findings.",
     "",
-    "Re-review the current diff against the base branch and previous findings as the project architect. Check correctness, architecture boundaries and consolidation, and whether rules/tests/docs stay consistent. Work locally and read-only; do not use GitHub or edit anything. Return an updated APPROVE, REQUEST_CHANGES, or NEEDS_INFO verdict with evidence.",
+    "Re-review the current diff against the base branch and previous findings as the project architect. Check correctness, design best practices (SOLID, abstractions/dependency inversion, separation of concerns, provider-specific logic in provider modules, refactoring instead of copying bad patterns), AGENTS.md frontend/React practices when UI changes, package boundaries and consolidation, and whether rules/tests/docs stay consistent. Work locally and read-only; do not use GitHub or edit anything. Return an updated APPROVE, REQUEST_CHANGES, or NEEDS_INFO verdict with evidence.",
   ].join("\n");
 }
 

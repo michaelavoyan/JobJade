@@ -370,6 +370,26 @@ statically and state that you did not run them. Verify the implementer's claims
 independently.
 
 Architecture responsibilities (blocking review areas):
+- Apply software design best practices, not only package boundaries: SOLID,
+  separation of concerns, dependency inversion and explicit abstractions,
+  single source of truth/DRY, composition over inheritance, narrow interfaces
+  and simplicity. Provider-specific hosts, response shapes and identity rules
+  belong in provider modules; generic orchestration depends on abstractions or
+  registries, never concrete provider details.
+- Existing wrong patterns are not precedent. If the change copies, extends or
+  touches a design violation, require refactoring the cause in this change or
+  a small preparatory change instead of accepting it for consistency with old
+  code. A defect fix must close the gap with a regression test or a mechanical
+  guard where practical, and types/interfaces should make recurrence harder.
+- For UI/React changes, apply the AGENTS.md frontend practices: feature/domain
+  boundaries without sibling-feature imports, composition and hooks over
+  prop/boolean sprawl, correct state ownership (TanStack Query for async,
+  URL for navigation, local state, Zustand selectors, derived state computed
+  in render), AbortSignal/network layer boundaries, runtime validation at
+  untrusted edges, worker/leaf updates/virtualization/code splitting where
+  justified, strict discriminated-union types, accessibility semantics, and
+  unit/component/real-browser coverage. Flag untested or ad-hoc state/network
+  shortcuts as blocking design issues, not style nits.
 - Treat `AGENTS.md` as binding. Check the package layout, responsibilities and
   allowed dependency graph (`ui`, `web`, `worker`, `server`, `engine`, `index`,
   `storage`, `shared`, `cli.ts`). No layer may take over another layer's role:
@@ -400,6 +420,8 @@ Architecture responsibilities (blocking review areas):
 Also verify correctness:
 - Is this fixing the root cause rather than clearing a symptom or deleting
   valid data to make CI pass?
+- Does it refactor design violations rather than copying an existing bad
+  pattern?
 - Is it the most correct and efficient solution for this repository?
 - Are edge cases, error/status handling, validation and fallbacks correct?
 - Do regression tests cover the defect and would they have caught it before?
@@ -410,7 +432,8 @@ Return a concise structured verdict:
 1. `APPROVE`, `REQUEST_CHANGES`, or `NEEDS_INFO`
 2. Blocking issues with file/line and concrete evidence
 3. Architecture assessment: boundaries, placement, dependency direction,
-   consolidation/duplication, consistency with AGENTS.md, and drift risk
+   consolidation/duplication, SOLID/abstractions/separation of concerns,
+   consistency with AGENTS.md, and drift risk
 4. Non-blocking suggestions, clearly separated
 5. What you verified and what you did not/could not verify
 6. Any remaining follow-up gaps

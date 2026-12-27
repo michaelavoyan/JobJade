@@ -98,13 +98,20 @@ test("review prompts carry task and round context without raw shell commands", (
   assert.match(initial, /project architect/i);
   assert.match(initial, /package boundaries/i);
   assert.match(initial, /consolidation/i);
+  assert.match(initial, /SOLID/i);
+  assert.match(initial, /software design best practices/i);
+  assert.match(initial, /provider-specific logic in provider modules/i);
+  assert.match(initial, /frontend\/React practices/i);
+  assert.match(initial, /Existing bad patterns are not precedent/i);
   assert.doesNotMatch(initial, /gh pr create/);
 
   const followUp = buildFollowUpPrompt(state, 2, "Added the requested regression test.");
   assert.match(followUp, /Review round 2/);
   assert.match(followUp, /Added the requested regression test/);
   assert.match(followUp, /project architect/i);
-  assert.match(followUp, /architecture boundaries and consolidation/i);
+  assert.match(followUp, /package boundaries and consolidation/i);
+  assert.match(followUp, /SOLID/i);
+  assert.match(followUp, /provider-specific logic in provider modules/i);
 });
 
 test("open_pr creates a PR, persists state and starts a reviewer", async () => {
@@ -363,7 +370,30 @@ test("code-reviewer carries project-architect responsibilities", () => {
   assert.match(body, /`shared\/` imports only its own files/);
   assert.match(body, /tests\/structure\.test\.ts/);
   assert.match(body, /duplicate/i);
+  assert.match(body, /SOLID/);
+  assert.match(body, /software design best practices/i);
+  assert.match(body, /Existing wrong patterns are not precedent/);
+  assert.match(body, /provider modules/i);
+  assert.match(body, /feature\/domain\s+boundaries/);
+  assert.match(body, /state ownership/i);
   assert.match(body, /Architecture assessment:/);
+});
+
+test("binding architecture rules and manual review command require design best practices", () => {
+  const rules = readFileSync("AGENTS.md", "utf8");
+  assert.match(rules, /## Engineering design principles/);
+  assert.match(rules, /Best practices are the primary design rule/);
+  assert.match(rules, /SOLID/);
+  assert.match(rules, /Provider-specific details belong in provider modules/);
+  assert.match(rules, /## Frontend and React practices/);
+  assert.match(rules, /Feature boundaries/);
+  assert.match(rules, /State ownership/);
+  assert.match(rules, /TanStack Query/);
+  assert.match(rules, /Design-practice violations|design-practice violations/);
+  const command = readFileSync(".opencode/commands/review-pr.md", "utf8");
+  assert.match(command, /SOLID/);
+  assert.match(command, /frontend\/React practices/i);
+  assert.match(command, /refactoring of bad patterns/i);
 });
 
 test("specialist agents keep narrow read-only permissions", () => {
