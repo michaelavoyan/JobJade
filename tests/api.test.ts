@@ -8,6 +8,7 @@ import { setConfigDir } from "../src/engine/util.ts";
 import { decisionHistory, listDecisions, open, saveScores, upsertJobs } from "../src/storage/db.ts";
 import type { Job } from "../src/engine/types.ts";
 import { startServer } from "../src/server/server.ts";
+import { CONTENT_SECURITY_POLICY } from "../src/shared/security-headers.ts";
 
 /**
  * A disposable config. The suite must never read or write the installation the
@@ -96,6 +97,20 @@ const json = (body: unknown) => ({
   method: "POST",
   headers: { "content-type": "application/json" },
   body: JSON.stringify(body),
+});
+
+test("the local server sends shared security headers on page and API responses", async () => {
+  const page = await fetch(`${base}/`);
+  assert.equal(page.headers.get("content-security-policy"), CONTENT_SECURITY_POLICY);
+  assert.equal(page.headers.get("x-frame-options"), "DENY");
+  assert.match(page.headers.get("strict-transport-security") ?? "", /max-age=63072000/);
+  assert.equal(page.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(page.headers.get("cross-origin-opener-policy"), "same-origin");
+
+  const api = await fetch(`${base}/api/health`);
+  assert.equal(api.headers.get("x-content-type-options"), "nosniff");
+  assert.match(api.headers.get("content-security-policy") ?? "", /default-src 'none'/);
+  assert.match(api.headers.get("strict-transport-security") ?? "", /max-age=63072000/);
 });
 
 test("the built page is served with its assets", async () => {
