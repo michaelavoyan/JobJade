@@ -402,7 +402,10 @@ issued for `jooble.org` and disabled for IL (an `il.jooble.org` key is required,
 and hosted IL also needs per-market secret selection). Both are proxied by the
 Worker with server-side secrets (or use `.env` keys for CLI/self-hosted runs).
 There is no JobJade application server; the Worker relays model, Adzuna, Jooble
-and the allowlisted ATS hosts, and stores nothing.
+and the allowlisted ATS hosts, and stores nothing. Collection defaults are 2
+Workday pages / 40 details, 5 SmartRecruiters pages of 100 / 100 details, and
+40 Workable feed pages; the corresponding env knobs are listed in
+[`ALGORITHM.md`](./ALGORITHM.md).
 
 ## Importing a `.env`
 

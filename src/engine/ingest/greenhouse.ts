@@ -3,6 +3,12 @@ import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
+import { sameCompany } from "../company-name.ts";
+import {
+  discoveryGet,
+  type DiscoveryHit,
+  type DiscoveryProbeContext,
+} from "./discovery-probe.ts";
 
 export const greenhouse: Source = {
   name: "greenhouse",
@@ -66,3 +72,19 @@ export const greenhouse: Source = {
     return { jobs, errors };
   },
 };
+
+export async function probeGreenhouseSlug(
+  { name, slug, fetchFn }: DiscoveryProbeContext,
+): Promise<DiscoveryHit | null> {
+  const gh = await discoveryGet(fetchFn, `https://boards-api.greenhouse.io/v1/boards/${slug}`);
+  if (!gh?.ok) return null;
+  const board = (await gh.json()) as { name?: string };
+  if (!sameCompany(name, board.name ?? "")) return null;
+  const jobs = await discoveryGet(
+    fetchFn,
+    `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=false`,
+  );
+  const list = jobs?.ok ? ((await jobs.json()) as { jobs?: unknown[] }).jobs ?? [] : [];
+  if (list.length === 0) return null;
+  return { name: board.name ?? name, source: "greenhouse", ident: slug, openRoles: list.length };
+}

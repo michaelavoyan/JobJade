@@ -128,7 +128,9 @@ RUN(db):
   name against every platform the market enables (the page names them); roughly
   six minutes.
 - **Collection:** one request per board, plus description requests for Workday
-  and SmartRecruiters; Workable and RemoteOK page their country/global feeds.
+  and SmartRecruiters; Workday defaults to 2 pages / 40 details per company,
+  SmartRecruiters to 5 pages of 100 and 100 details, and Workable to 40 feed
+  pages (each configurable through env); RemoteOK reads its single global feed.
 - **Scoring:** one model call per batch of up to 40 pending postings, four
   starting calls in flight. Every prefilter survivor is scored on a full pass;
   a repeat run with the same prompt identity scores only new or changed
@@ -138,7 +140,9 @@ Knobs: `ATS_CONCURRENCY` (per host, 1–16; starts at 10), `WORKDAY_CONCURRENCY`
 (per tenant, 1–3), `COMPANY_CONCURRENCY`, `LLM_CONCURRENCY` (start only),
 `LLM_MAX_CONCURRENCY` (ceiling, default 12), `GLOBAL_CONCURRENCY` (0 or unset =
 no fuse), `COMPANY_LIST_TTL_DAYS`, `DISCOVER_ON_RUN`, `DISCOVER_LIMIT`,
-`BATCH_SIZE`, `SCORE_SAMPLES`, `MIN_SCORE`, `REPLAN`; the CLI flag
+`WORKDAY_PAGES`, `WORKDAY_DETAILS`, `SMART_RECRUITERS_MAX_PAGES`,
+`SMART_RECRUITERS_DETAILS`, `WORKABLE_MAX_PAGES`, `BATCH_SIZE`,
+`SCORE_SAMPLES`, `MIN_SCORE`, `REPLAN`; the CLI flag
 `--no-company-list` skips the company-list sweep for one run. `DISCOVER_ON_RUN`
 probes up to `DISCOVER_LIMIT` unseen names from the market's
 `company_list_categories` before collection. The early search runs `follow`:

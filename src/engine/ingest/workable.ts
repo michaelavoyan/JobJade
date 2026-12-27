@@ -3,9 +3,10 @@ import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, pick } from "./types.ts";
 import { atsJson } from "./ats-fetch.ts";
 import { buildJob } from "../enrich/index.ts";
+import { numEnv } from "../util.ts";
 
 const PAGE = "https://jobs.workable.com/api/v1/jobs";
-const MAX_PAGES = 25;
+const DEFAULT_MAX_PAGES = 40;
 
 /**
  * One global feed filtered by country. Workable's per-company widget is the
@@ -20,9 +21,10 @@ export const workable: Source = {
     const jobs: Job[] = [];
     const errors: SourceResult["errors"] = [];
     const country = ctx.market.country_names?.[0] ?? ctx.market.country;
+    const maxPages = Math.max(1, numEnv("WORKABLE_MAX_PAGES", DEFAULT_MAX_PAGES));
 
     let token: string | undefined;
-    for (let page = 0; page < MAX_PAGES; page++) {
+    for (let page = 0; page < maxPages; page++) {
       const url = new URL(PAGE);
       url.searchParams.set("location", country);
       if (token) url.searchParams.set("pageToken", token);

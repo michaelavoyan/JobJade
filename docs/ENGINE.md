@@ -112,7 +112,12 @@ provider or credential is involved.
   domains) and the US reads Wikipedia US technology/software categories. Names
   already stored or attempted within `COMPANY_LIST_TTL_DAYS` (7) are skipped;
   slug guesses are verified against the board's own identity (Greenhouse,
-  Ashby, Lever, SmartRecruiters, HiBob).
+  Ashby, Lever, SmartRecruiters, and HiBob by direct tenant match or its
+  public careers-page title). `DISCOVER_ON_RUN` runs the market's configured
+  category list during `scan` and `run` before collection. Provider slug probes
+  live in each `engine/ingest/<source>.ts` module behind the
+  `ingest/discovery.ts` registry; `discover-list.ts` only orchestrates names,
+  slugs and provider probes.
 - Workday and Comeet cannot be found from a company name alone; their public
   board locators live in `seeds/il-boards.json` (Workday `host/site`, Comeet UID
   + public token) and are health-checked and included in the signed weekly

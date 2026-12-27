@@ -11,6 +11,8 @@ export interface CompanyListDiscoveryOptions {
   limit: number;
   /** Wiki categories for list-based discovery when the caller supplies them. */
   categories?: readonly string[];
+  /** Re-probe names whose last failed attempt is older than this (default 7). */
+  ttlDays?: number;
   /** Injection point for tests and the agent plan. */
   discover?: typeof discoverFromList;
 }
@@ -35,7 +37,9 @@ export async function runCompanyListDiscovery(
   const boards = listBoards(db, false);
   const known = new Set(boards.map((board) => norm(board.name)));
   const knownIds = new Set(boards.map((board) => `${board.ats}:${board.ident}`));
-  const skip = new Set([...known, ...[...attemptedNames(db)].map(norm)]);
+  const days = Math.max(0, options.ttlDays ?? 7);
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const skip = new Set([...known, ...[...attemptedNames(db, since)].map(norm)]);
 
   const result = await (options.discover ?? discoverFromList)({
     limit: options.limit,

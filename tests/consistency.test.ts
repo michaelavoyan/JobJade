@@ -115,6 +115,31 @@ test("engine and shared DTO shapes come from shared/api.ts", () => {
   assert.doesNotMatch(engineSource, /type (Job|ScoredJob|Comp)\s*=/);
 });
 
+test("provider-specific discovery probes stay in their ingest modules", () => {
+  const generic = readFileSync(join(SRC, "engine", "discover-list.ts"), "utf8");
+  for (const [host, source] of [
+    ["boards-api.greenhouse.io", "greenhouse.ts"],
+    ["api.ashbyhq.com", "ashby.ts"],
+    ["api.lever.co", "lever.ts"],
+    ["api.smartrecruiters.com", "smartrecruiters.ts"],
+    ["careers.hibob.com", "hibob.ts"],
+  ] as const) {
+    assert.ok(!generic.includes(host), `discover-list.ts hardcodes ${host}; keep it in ${source}`);
+    const provider = readFileSync(join(SRC, "engine", "ingest", source), "utf8");
+    assert.ok(provider.includes(host), `${source} owns its discovery host ${host}`);
+  }
+  const registry = readFileSync(join(SRC, "engine", "ingest", "discovery.ts"), "utf8");
+  for (const probe of [
+    "probeGreenhouseSlug",
+    "probeAshbySlug",
+    "probeLeverSlug",
+    "probeSmartRecruitersSlug",
+    "probeHibobSlug",
+  ]) {
+    assert.ok(registry.includes(probe), `discovery registry includes ${probe}`);
+  }
+});
+
 test("provider env keys and base URLs are not duplicated outside shared/providers.ts", () => {
   const keys = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey);
   const urls = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].baseUrl.replace(/^https:\/\//, ""));

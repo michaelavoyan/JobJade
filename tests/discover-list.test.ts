@@ -99,6 +99,28 @@ test("HiBob is accepted only for the company it names", async () => {
   assert.equal(mismatch.hits.length, 0, "the tenant is the name or it is not accepted");
 });
 
+test("HiBob accepts a near-slug tenant when the careers page names the company", async () => {
+  const fetchFn = (async (input: string) => {
+    const url = String(input);
+    if (url.endsWith("/api/job-ad")) return response({ jobAdDetails: [{}, {}] });
+    if (url === "https://exampleco.careers.hibob.com/") {
+      return new Response("<html><head><title>Example Co Careers</title></head></html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      });
+    }
+    return response({ status: 404 }, 404);
+  }) as unknown as typeof fetch;
+
+  const result = await discoverFromList({
+    names: ["Example Co Software Technologies International Ltd"],
+    fetchFn,
+  });
+  assert.deepEqual(result.hits, [
+    { name: "Example Co Software Technologies International Ltd", source: "hibob", ident: "exampleco", openRoles: 2 },
+  ]);
+});
+
 test("companies already in the directory are not probed again", async () => {
   let probes = 0;
   const fetchFn = (async (input: string) => {
@@ -220,4 +242,24 @@ test("company-list discovery orchestration stores fresh boards and remembers att
   assert.equal(result.alreadyKnown, 1);
   assert.deepEqual(listBoards(db).map((board) => board.name).sort(), ["Existing Co", "Fresh Co"]);
   assert.deepEqual([...attemptedNames(db)].sort(), ["Existing Co", "Fresh Co", "Old Co"]);
+});
+
+test("failed company discoveries are retried after the TTL", async () => {
+  const db = open(":memory:");
+  recordAttempts(db, ["Stale Co", "Recent Co"]);
+  db.prepare("UPDATE discovery_attempts SET at = ? WHERE name = ?").run(
+    new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
+    "Stale Co",
+  );
+  let seenSkip: Set<string> | undefined;
+  await runCompanyListDiscovery(db, {
+    limit: 5,
+    ttlDays: 7,
+    discover: async (options) => {
+      seenSkip = options?.skip;
+      return { names: 0, probed: 0, hits: [], checked: [], errors: [] };
+    },
+  });
+  assert.equal(seenSkip?.has("staleco"), false, "an old failed attempt is eligible again");
+  assert.equal(seenSkip?.has("recentco"), true, "a recent attempt is still skipped");
 });

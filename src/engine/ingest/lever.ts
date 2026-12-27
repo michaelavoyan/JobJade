@@ -3,6 +3,13 @@ import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
+import { normCompanyName, sameCompany } from "../company-name.ts";
+import {
+  discoveryGet,
+  discoveryPageTitle,
+  type DiscoveryHit,
+  type DiscoveryProbeContext,
+} from "./discovery-probe.ts";
 
 export const lever: Source = {
   name: "lever",
@@ -65,3 +72,21 @@ export const lever: Source = {
     return { jobs, errors };
   },
 };
+
+export async function probeLeverSlug(
+  { name, slug, fetchFn }: DiscoveryProbeContext,
+): Promise<DiscoveryHit | null> {
+  const lever = await discoveryGet(
+    fetchFn,
+    `https://api.lever.co/v0/postings/${slug}?mode=json`,
+  );
+  if (!lever?.ok) return null;
+  const data = await lever.json();
+  const count = Array.isArray(data) ? data.length : 0;
+  if (!count) return null;
+  const title = await discoveryPageTitle(fetchFn, `https://jobs.lever.co/${slug}`);
+  if (title ? sameCompany(name, title) : normCompanyName(name) === slug) {
+    return { name, source: "lever", ident: slug, openRoles: count };
+  }
+  return null;
+}

@@ -98,8 +98,8 @@ export const workday: Source = {
     const jobs: Job[] = [];
     const errors: SourceResult["errors"] = [];
     const targets = ctx.companies.filter((c) => c.source === "workday" && c.slug);
-    const pages = Math.max(1, numEnv("WORKDAY_PAGES", 1));
-    const details = Math.max(0, numEnv("WORKDAY_DETAILS", 20));
+    const pages = Math.max(1, numEnv("WORKDAY_PAGES", 2));
+    const details = Math.max(0, numEnv("WORKDAY_DETAILS", 40));
     const searchText = marketSearchText(ctx.market);
 
     const results = await scheduler.map(targets, () => "company", async (company) => {

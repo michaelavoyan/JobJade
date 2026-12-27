@@ -3,6 +3,13 @@ import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
+import { normCompanyName, sameCompany } from "../company-name.ts";
+import {
+  discoveryGet,
+  discoveryPageTitle,
+  type DiscoveryHit,
+  type DiscoveryProbeContext,
+} from "./discovery-probe.ts";
 
 function ashbyComp(raw: unknown): Comp | undefined {
   const summary = pick<unknown>(raw, ["compensationTierSummary", "compensation"]);
@@ -86,3 +93,21 @@ export const ashby: Source = {
     return { jobs, errors };
   },
 };
+
+export async function probeAshbySlug(
+  { name, slug, fetchFn }: DiscoveryProbeContext,
+): Promise<DiscoveryHit | null> {
+  const ashby = await discoveryGet(
+    fetchFn,
+    `https://api.ashbyhq.com/posting-api/job-board/${slug}`,
+  );
+  if (!ashby?.ok) return null;
+  const data = (await ashby.json()) as { jobs?: unknown[] };
+  const count = data.jobs?.length ?? 0;
+  if (!count) return null;
+  const title = await discoveryPageTitle(fetchFn, `https://jobs.ashbyhq.com/${slug}`);
+  if (title ? sameCompany(name, title) : normCompanyName(name) === slug) {
+    return { name, source: "ashby", ident: slug, openRoles: count };
+  }
+  return null;
+}

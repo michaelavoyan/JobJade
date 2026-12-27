@@ -280,6 +280,41 @@ test("a non-200 answer becomes an error, not a crash", async (t) => {
 
 /* ---------- Workable global feed ---------- */
 
+test("Workable honors WORKABLE_MAX_PAGES", async () => {
+  const real = globalThis.fetch;
+  const env = envObject();
+  const before = env.WORKABLE_MAX_PAGES;
+  env.WORKABLE_MAX_PAGES = "1";
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    return respond({
+      jobs: [
+        {
+          id: "job-1",
+          title: "Engineering Manager",
+          url: "https://jobs.workable.com/view/1",
+          locations: ["Tel Aviv, Israel"],
+          company: { title: "Example Name" },
+        },
+      ],
+      nextPageToken: "next",
+    });
+  }) as typeof fetch;
+  try {
+    const result = await workable.fetch({
+      ...ctx("workable"),
+      market: { ...market, country_names: ["Israel"] },
+    });
+    assert.equal(result.jobs.length, 1);
+    assert.equal(calls, 1, "the page cap stops pagination");
+  } finally {
+    globalThis.fetch = real;
+    if (before === undefined) delete env.WORKABLE_MAX_PAGES;
+    else env.WORKABLE_MAX_PAGES = before;
+  }
+});
+
 test("Workable pages through the country feed", async () => {
   const real = globalThis.fetch;
   const seen: string[] = [];
@@ -723,6 +758,50 @@ test("SmartRecruiters skips detail requests for postings outside the market", as
   assert.equal(foreign?.description, "");
 });
 
+test("SmartRecruiters pages through postings and honors configurable detail limits", async () => {
+  const real = globalThis.fetch;
+  const env = envObject();
+  const before = {
+    details: env.SMART_RECRUITERS_DETAILS,
+    pages: env.SMART_RECRUITERS_MAX_PAGES,
+  };
+  env.SMART_RECRUITERS_DETAILS = "1";
+  env.SMART_RECRUITERS_MAX_PAGES = "2";
+  const offsets: number[] = [];
+  const details: string[] = [];
+  const posting = (id: number) => ({
+    id: String(id),
+    name: `Engineering Manager ${id}`,
+    location: { fullLocation: "Tel Aviv, Israel" },
+  });
+  globalThis.fetch = (async (input: unknown) => {
+    const url = String(input);
+    if (url.includes("/postings/")) {
+      details.push(url);
+      return respond({ jobAd: { sections: { jobDescription: { text: "Role details" } } } });
+    }
+    const offset = Number(new URL(url).searchParams.get("offset") ?? 0);
+    offsets.push(offset);
+    if (offset === 0) {
+      return respond({ totalFound: 101, content: Array.from({ length: 100 }, (_, i) => posting(i)) });
+    }
+    return respond({ totalFound: 101, content: [posting(100)] });
+  }) as typeof fetch;
+  try {
+    const result = await smartrecruiters.fetch(ctx("smartrecruiters", "example-name"));
+    assert.equal(result.errors.length, 0);
+    assert.equal(result.jobs.length, 101);
+    assert.deepEqual(offsets, [0, 100]);
+    assert.equal(details.length, 1, "detail requests honor SMART_RECRUITERS_DETAILS");
+  } finally {
+    globalThis.fetch = real;
+    if (before.details === undefined) delete env.SMART_RECRUITERS_DETAILS;
+    else env.SMART_RECRUITERS_DETAILS = before.details;
+    if (before.pages === undefined) delete env.SMART_RECRUITERS_MAX_PAGES;
+    else env.SMART_RECRUITERS_MAX_PAGES = before.pages;
+  }
+});
+
 test("Workday asks for the market country and skips foreign details", async () => {
   const real = globalThis.fetch;
   const posts: string[] = [];
@@ -768,6 +847,52 @@ test("Workday asks for the market country and skips foreign details", async () =
     assert.ok(details.some((url) => url.includes("Remote_1")));
   } finally {
     globalThis.fetch = real;
+  }
+});
+
+test("Workday reads a second page by default and honors the detail cap", async () => {
+  const real = globalThis.fetch;
+  const env = envObject();
+  const before = { pages: env.WORKDAY_PAGES, details: env.WORKDAY_DETAILS };
+  delete env.WORKDAY_PAGES;
+  env.WORKDAY_DETAILS = "2";
+  const offsets: number[] = [];
+  const details: string[] = [];
+  const postings = (start: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      title: `Role ${start + i}`,
+      externalPath: `/job/Tel-Aviv/Role_${start + i}`,
+      locationsText: "Tel Aviv, Israel",
+    }));
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    const url = String(input);
+    if ((init?.method ?? "GET") === "POST") {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { offset?: number };
+      const offset = body.offset ?? 0;
+      offsets.push(offset);
+      return respond({
+        total: 25,
+        jobPostings: offset === 0 ? postings(0, 20) : postings(20, 5),
+      });
+    }
+    details.push(url);
+    return respond({ jobPostingInfo: { title: "Role", location: "Tel Aviv, Israel" } });
+  }) as typeof fetch;
+  try {
+    const result = await workday.fetch({
+      ...ctx("workday", "example.wd5.myworkdayjobs.com/ExampleCareers"),
+      market: { ...market, country_names: ["Israel"] },
+    });
+    assert.equal(result.errors.length, 0);
+    assert.equal(result.jobs.length, 25);
+    assert.deepEqual(offsets, [0, 20]);
+    assert.equal(details.length, 2);
+  } finally {
+    globalThis.fetch = real;
+    if (before.pages === undefined) delete env.WORKDAY_PAGES;
+    else env.WORKDAY_PAGES = before.pages;
+    if (before.details === undefined) delete env.WORKDAY_DETAILS;
+    else env.WORKDAY_DETAILS = before.details;
   }
 });
 

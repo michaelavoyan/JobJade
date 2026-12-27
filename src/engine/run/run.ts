@@ -102,6 +102,15 @@ export async function runScan(
     const before = listBoards(db, false).length;
     d.events?.stage?.("directory");
     const directoryStarted = Date.now();
+    if (options.discoverOnRun > 0) {
+      const found = await runCompanyListDiscovery(db, {
+        limit: options.discoverLimit,
+        ttlDays: options.companyListTtlDays,
+        categories: d.loadMarket().company_list_categories ?? [],
+        discover: d.discoverFromList,
+      });
+      log(`discovery: ${found.probed} company(ies) checked · ${found.fresh.length} new board(s)`);
+    }
     const directoryErrors = await growCompanyDirectory(db, d, options);
     if (directoryErrors.length) {
       throw new Error(`Could not build the company list: ${directoryErrors[0]}`);
@@ -518,6 +527,7 @@ export async function runAll(
     if (options.discoverOnRun > 0) {
       const found = await runCompanyListDiscovery(db, {
         limit: options.discoverLimit,
+        ttlDays: options.companyListTtlDays,
         categories: d.loadMarket().company_list_categories ?? [],
         discover: d.discoverFromList,
       });
