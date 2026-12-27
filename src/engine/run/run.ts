@@ -1,4 +1,4 @@
-import type { Db } from "../../storage/db.ts";
+import { BOARD_RETIRE_RUNS, type Db } from "../../storage/db.ts";
 import {
   listBoards,
   listBoardsForSegments,
@@ -600,7 +600,7 @@ export async function runAll(
     });
     if (yields.retired.length) {
       warn(
-        `${yields.retired.length} board(s) retired after 14 runs with no postings fetched: ` +
+        `${yields.retired.length} board(s) retired after ${BOARD_RETIRE_RUNS} runs with no postings fetched: ` +
           yields.retired.slice(0, 5).join(", "),
       );
     }

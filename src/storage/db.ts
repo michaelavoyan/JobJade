@@ -1337,14 +1337,10 @@ export function reviveBoards(db: Db, name?: string): number {
 }
 
 /**
- * Re-enables a disabled board that still has stored postings. The old rule
- * retired boards for being quiet — their jobs were already scored — so a
- * disabled board with postings is evidence of that mistake, not of a dead
- * employer. Matching is case-insensitive because a board name and its postings
- * can differ in case.
- *
- * Runs on every run, before collection. A manual prune of a board that still
- * has postings is therefore temporary.
+ * Re-enables legacy quiet-rule boards that still have stored postings, but
+ * never undoes a dead-feed retirement (14 consecutive zero-fetch runs).
+ * Matching is case-insensitive because a board name and its postings can
+ * differ in case. Runs on every run, before collection.
  */
 export function reviveProductiveBoards(db: Db): void {
   const rows = db
@@ -1358,16 +1354,18 @@ export function reviveProductiveBoards(db: Db): void {
           )`,
     )
     .all() as Row[];
-  const lastFetch = db.prepare(
-    "SELECT fetched FROM board_yield WHERE ats = ? AND ident = ? ORDER BY at DESC LIMIT 1",
+  const historyStmt = db.prepare(
+    `SELECT fetched FROM board_yield
+      WHERE ats = ? AND ident = ?
+      ORDER BY at DESC
+      LIMIT ?`,
   );
   const enable = db.prepare("UPDATE boards SET enabled = 1 WHERE ats = ? AND ident = ?");
   for (const row of rows) {
-    const latest = lastFetch.get(String(row.ats), String(row.ident)) as { fetched?: number } | undefined;
-    // Revive legacy quiet-rule boards; do not undo a dead-feed retirement.
-    if (latest === undefined || Number(latest.fetched) > 0) {
-      enable.run(String(row.ats), String(row.ident));
-    }
+    const history = (historyStmt.all(String(row.ats), String(row.ident), BOARD_RETIRE_RUNS) as {
+      fetched: number;
+    }[]).map((h) => Number(h.fetched));
+    if (!isDeadFeed(history)) enable.run(String(row.ats), String(row.ident));
   }
 }
 

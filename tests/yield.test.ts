@@ -286,3 +286,23 @@ test("dead-feed pruning ignores insufficient/mixed windows and survives repair",
   reviveProductiveBoards(db);
   assert.equal(listBoards(db, false).find((b) => b.name === "Dead")?.enabled, false);
 });
+
+
+test("repair revives legacy quiet-rule boards but not dead-feed retirements", () => {
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "legacy", name: "Legacy" },
+    { ats: "greenhouse", ident: "dead", name: "Dead" },
+  ]);
+  db.prepare("UPDATE boards SET enabled = 0 WHERE ident IN ('legacy','dead')").run();
+  upsertJobs(db, [job("legacy-job", "Legacy"), job("dead-job", "Dead")]);
+  addYieldHistory(db, "greenhouse", "legacy", 0, 1);
+  addYieldHistory(db, "greenhouse", "dead", 0, 14);
+  db.prepare(
+    "INSERT INTO board_yield (ats, ident, at, fetched, eligible, matched) VALUES ('greenhouse','dead',?,1,0,0)",
+  ).run(new Date(Date.now() - 30 * 86_400_000).toISOString());
+
+  reviveProductiveBoards(db);
+  assert.equal(listBoards(db, false).find((b) => b.name === "Legacy")?.enabled, true);
+  assert.equal(listBoards(db, false).find((b) => b.name === "Dead")?.enabled, false);
+});
