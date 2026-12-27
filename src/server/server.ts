@@ -206,11 +206,13 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
 export interface ServerOptions {
   port?: number;
   cfgDir?: string;
+  runsDir?: string;
 }
 
 export function startServer(options: ServerOptions = {}) {
   const port = options.port ?? 7788;
   const cfgDir = options.cfgDir;
+  const runsRoot = options.runsDir ?? runsDir();
 
   if (!existsSync(join(UI_ROOT, "index.html"))) {
     throw new Error("dist/ui is missing. Run: npm run build:ui");
@@ -809,9 +811,9 @@ export function startServer(options: ServerOptions = {}) {
 
         // The transcript is what the user actually saw, kept beside the
         // structured report the CLI writes.
-        const transcript = join(runsDir(), `${stamp}-ui-${spec.args[0] ?? "run"}.log`);
+        const transcript = join(runsRoot, `${stamp}-ui-${spec.args[0] ?? "run"}.log`);
         let captured = "";
-        mkdirSync(runsDir(), { recursive: true });
+        mkdirSync(runsRoot, { recursive: true });
 
         const pump = (stream: NodeJS.ReadableStream | null) => {
           stream?.on("data", (chunk: Buffer) => {
@@ -837,7 +839,7 @@ export function startServer(options: ServerOptions = {}) {
           // Hand the funnel back to the page so the result is not a blank stare.
           let summary: RunSummary | null = null;
           try {
-            const report = join(runsDir(), `${stamp}-${spec.args[0]}.json`);
+            const report = join(runsRoot, `${stamp}-${spec.args[0]}.json`);
             if (existsSync(report)) {
               summary = summarizeReport(
                 JSON.parse(readFileSync(report, "utf8")) as RunReport,

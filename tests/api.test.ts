@@ -78,7 +78,7 @@ saveScores(
   "hash",
 );
 
-const server = startServer({ port: 0 });
+const server = startServer({ port: 0, cfgDir: dir, runsDir: join(dir, "runs") });
 const port = await new Promise<number>((resolve) => {
   if (server.listening) {
     resolve((server.address() as AddressInfo).port);
