@@ -13,6 +13,12 @@ export { parseWorkdaySlug, type WorkdayBoard } from "../boards.ts";
 
 /** Workday caps a page at 20 postings; a larger limit is rejected. */
 const PAGE = 20;
+/**
+ * Current IL seeds measure up to 348 matching roles on one board (18 pages),
+ * so 20 pages / 400 details covers them with headroom.
+ */
+const DEFAULT_MAX_PAGES = 20;
+const DEFAULT_DETAILS = 400;
 
 function cxs(board: WorkdayBoard): string {
   return `https://${board.host}/wday/cxs/${encodeURIComponent(board.tenant)}/${encodeURIComponent(board.site)}`;
@@ -118,8 +124,8 @@ export const workday: Source = {
     const jobs: Job[] = [];
     const errors: SourceResult["errors"] = [];
     const targets = ctx.companies.filter((c) => c.source === "workday" && c.slug);
-    const pages = Math.max(1, numEnv("WORKDAY_PAGES", 2));
-    const details = Math.max(0, numEnv("WORKDAY_DETAILS", 40));
+    const pages = Math.max(1, numEnv("WORKDAY_PAGES", DEFAULT_MAX_PAGES));
+    const details = Math.max(0, numEnv("WORKDAY_DETAILS", DEFAULT_DETAILS));
     const searchText = marketSearchText(ctx.market);
 
     const results = await scheduler.map(targets, () => "company", async (company) => {
