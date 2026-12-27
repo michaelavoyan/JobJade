@@ -8,8 +8,6 @@ import { basename, extname, join, resolve, sep } from "node:path";
 import { parse, stringify } from "yaml";
 import { spawn } from "node:child_process";
 import {
-  clearAllDecisions,
-  clearDecision,
   countScored,
   findJobByPrefix,
   listBoards,
@@ -58,6 +56,7 @@ import { summarizeReport, type RunReport } from "./run-summary.ts";
 import { detect } from "../engine/discover.ts";
 import { provider } from "../engine/score/llm.ts";
 import { buildLearning, LEARNING_VERSION } from "../engine/learn.ts";
+import { clearAllDecisions, clearDecision } from "../engine/decisions.ts";
 import { classifyNote, describeConstraint } from "../engine/notes.ts";
 import type { ConstraintKind } from "../engine/notes.ts";
 import { shadowStats } from "../engine/report.ts";

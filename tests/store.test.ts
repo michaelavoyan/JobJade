@@ -18,13 +18,13 @@ import {
   replaceRejects,
   clearDecision,
   listBoards,
-  recordBoardMiss,
   upsertBoards,
   funnelCounts,
   topScored,
   countScored,
   recordDecision,
 } from "../src/storage/db.ts";
+import { recordBoardMiss } from "../src/engine/boards.ts";
 import type { Job } from "../src/engine/types.ts";
 
 function makeJob(over: Partial<Job> = {}): Job {

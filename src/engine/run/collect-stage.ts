@@ -8,8 +8,6 @@ import {
   recordRejects,
   attemptedNames,
   recordAttempts,
-  recordBoardYield,
-  reviveProductiveBoards,
   saveScores,
   getMeta,
   setMeta,
@@ -22,6 +20,7 @@ import {
   upsertBoards,
   upsertJobs,
 } from "../../storage/db.ts";
+import { reviveProductiveBoards } from "../boards.ts";
 import {
   enabledTracksForFields,
   fieldsForProfile,

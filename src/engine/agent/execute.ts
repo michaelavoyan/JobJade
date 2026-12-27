@@ -1,7 +1,6 @@
 import type { Db } from "../../storage/db.ts";
 import {
   finishRun,
-  recordBoardYield,
   recordPolicyRun,
   startRun,
 } from "../../storage/db.ts";
@@ -10,7 +9,8 @@ import { runCompanyListDiscovery } from "../discover-run.ts";
 import { loadMarket } from "../config.ts";
 import { runCollect, runDigest, runScore } from "../pipeline.ts";
 import { join } from "node:path";
-import { backupIfNeeded } from "../../storage/backup.ts";
+import { backupIfNeeded } from "../backup.ts";
+import { recordBoardYield } from "../boards.ts";
 import { configDir, log, nowIso, numEnv } from "../util.ts";
 import { policyVersion } from "./plan.ts";
 import type { AgentPolicy, Plan } from "./plan.ts";

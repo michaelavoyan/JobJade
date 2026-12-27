@@ -2,18 +2,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   listBoards,
-  pruneSilentBoards,
-  reviveBoards,
   latestBoardYield,
   open,
-  recordBoardYield,
-  reviveProductiveBoards,
   saveScores,
   upsertBoards,
   upsertJobs,
 } from "../src/storage/db.ts";
 import type { Job } from "../src/engine/types.ts";
-import { pruneBoards, reviveRetiredBoards } from "../src/engine/boards.ts";
+import {
+  pruneBoards,
+  pruneSilentBoards,
+  recordBoardYield,
+  reviveBoards,
+  reviveProductiveBoards,
+  reviveRetiredBoards,
+} from "../src/engine/boards.ts";
 
 function job(id: string, company: string): Job {
   return {

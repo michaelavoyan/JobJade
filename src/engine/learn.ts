@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Constraint, Db } from "../storage/db.ts";
-import { listConstraints } from "../storage/db.ts";
+import { learningRows, listConstraints, type LearningRow } from "../storage/db.ts";
 import { fieldsForProfile, tracksForField } from "./config.ts";
 import type { Profile, Track } from "./config.ts";
 import { describeConstraint } from "./notes.ts";
@@ -124,8 +124,6 @@ function parseReasons(raw: string): string[] {
   }
 }
 
-type Row = Record<string, unknown>;
-
 /**
  * Everything the agent can honestly conclude from the labels so far.
  *
@@ -139,16 +137,7 @@ export function buildLearning(
   profile?: Profile,
   tracks?: Track[],
 ): LearningProfile {
-  const all = db
-    .prepare(
-      `SELECT d.label AS label, d.job_id AS jobId, s.track AS track, s.score AS score,
-              s.reasons AS reasons, j.title AS title, j.company AS company,
-              j.description AS description
-       FROM decisions d
-       JOIN scores s ON s.job_id = d.job_id
-       JOIN jobs j ON j.id = d.job_id`,
-    )
-    .all() as Row[];
+  const all = learningRows(db);
 
   // Decisions are per posting, and a posting carries scores for its field's
   // tracks. Reading every track would let a Hi-Tech threshold or example reach
@@ -200,11 +189,11 @@ export function buildLearning(
     }
   }
 
-  const toExample = (r: Row): LearningExample => ({
-    title: String(r.title),
-    company: String(r.company),
-    score: Number(r.score),
-    reasons: parseReasons(String(r.reasons ?? "[]")),
+  const toExample = (r: LearningRow): LearningExample => ({
+    title: r.title,
+    company: r.company,
+    score: r.score,
+    reasons: parseReasons(r.reasons),
   });
 
   /**
@@ -212,7 +201,7 @@ export function buildLearning(
    * brief), then nearest that group's median. The first term keeps examples
    * relevant; the second keeps outliers out.
    */
-  const pick = (rows: Row[], query: string, count: number, minimum: number): LearningExample[] => {
+  const pick = (rows: LearningRow[], query: string, count: number, minimum: number): LearningExample[] => {
     if (rows.length < minimum) return [];
     const scores = rows.map((r) => Number(r.score));
     const centre = median(scores) ?? 0;
@@ -270,7 +259,7 @@ export function buildLearning(
  * This is correlation in a small sample, so it is reported as a hint and gated
  * on both frequency and lift. A term seen twice is an anecdote.
  */
-function derivePreferences(rows: Row[], profile: Profile): Preference[] {
+function derivePreferences(rows: LearningRow[], profile: Profile): Preference[] {
   const applied = rows.filter((r) => isPositive(String(r.label)));
   const skipped = rows.filter((r) => isNegative(String(r.label)));
   if (!applied.length || !skipped.length) return [];
@@ -284,7 +273,7 @@ function derivePreferences(rows: Row[], profile: Profile): Preference[] {
 
   const scored: Preference[] = [];
   for (const term of terms) {
-    const has = (r: Row) => String(r.description ?? "").toLowerCase().includes(term);
+    const has = (r: LearningRow) => r.description.toLowerCase().includes(term);
     const a = applied.filter(has).length;
     const s = skipped.filter(has).length;
     if (a + s < MIN_TERM) continue;

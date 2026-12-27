@@ -100,13 +100,15 @@ backup state beside the indexed tables.
                                 discovery_attempts · meta (backup)
 ```
 
-Most tables are owned by `src/storage/db.ts`. Current boundary exceptions are
-raw SQL in `engine/run/score-stage.ts` (score clears), `engine/agent/state.ts`,
-`engine/aggregation/catalog.ts`, `engine/report.ts` (stats/report queries),
-`engine/learn.ts` (learning input joins) and backup metadata in
-`storage/backup.ts`; consolidating them is tracked by issue #138.
-Decisions are written by the page and `npm run feedback`, and constraints from
-the page and CLI through shared storage functions.
+SQL is confined to `src/storage/db.ts`, with two documented exceptions enforced
+by `tests/structure.test.ts`: `src/engine/aggregation/catalog.ts` owns the
+separate build-time aggregation catalog schema and queries, and
+`src/web/shims/sqlite.ts` adapts SQLite WASM to the Node-style API. Business
+policy lives in engine functions that pass explicit decisions to storage:
+board retirement in `engine/boards.ts`, constraint withdrawal in
+`engine/decisions.ts`, and backup retention/signature policy in
+`engine/backup.ts`. Decisions are written by the page and `npm run feedback`,
+and constraints from the page and CLI through shared storage functions.
 
 ---
 

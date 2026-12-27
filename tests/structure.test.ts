@@ -228,6 +228,24 @@ test("the web app may use the engine and storage, never the server", () => {
   }
 });
 
+test("SQL is confined to storage/db.ts and documented exceptions", () => {
+  const allowed = new Set([
+    "storage/db.ts",
+    "engine/aggregation/catalog.ts",
+    "web/shims/sqlite.ts",
+  ]);
+  for (const file of allowed) {
+    assert.ok(statSync(join(SRC, file)).isFile(), `${file} is a documented SQL exception`);
+  }
+  const sqlCall = /\.prepare\s*\(|\bdb\.exec\s*\(|VACUUM\s+INTO/i;
+  for (const file of sources) {
+    const rel = relative(SRC, file).split("\\").join("/");
+    if (allowed.has(rel)) continue;
+    const text = readFileSync(file, "utf8");
+    assert.doesNotMatch(text, sqlCall, `${rel} executes SQL outside storage/db.ts`);
+  }
+});
+
 test("package imports stay inside the allowed dependency graph", () => {
   const allowed: Record<string, Set<string>> = {
     shared: new Set(["shared"]),

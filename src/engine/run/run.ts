@@ -1,4 +1,4 @@
-import { BOARD_RETIRE_RUNS, type Db } from "../../storage/db.ts";
+import type { Db } from "../../storage/db.ts";
 import {
   listBoards,
   listBoardsForSegments,
@@ -6,8 +6,6 @@ import {
   markEvaluated,
   recordLearningRun,
   recordRejects,
-  recordBoardYield,
-  reviveProductiveBoards,
   saveScores,
   getMeta,
   setMeta,
@@ -48,7 +46,8 @@ import { buildLearning, hasLearning, LEARNING_VERSION, renderLearning } from "..
 import { renderDigest, writeDigest } from "../deliver/digest.ts";
 import { pushTelegram } from "../deliver/telegram.ts";
 import { configDir, log, nowIso, setRunSignal, warn } from "../util.ts";
-import { backupIfNeeded } from "../../storage/backup.ts";
+import { backupIfNeeded } from "../backup.ts";
+import { BOARD_RETIRE_RUNS, recordBoardYield } from "../boards.ts";
 import { join } from "node:path";
 import type { Score, SourceError } from "../types.ts";
 

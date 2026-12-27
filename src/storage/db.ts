@@ -826,15 +826,13 @@ export function listBoardsForSegments(
   return rows.map(rowToBoard);
 }
 
-/** A board that stops answering is retired rather than retried forever. */
-export function recordBoardMiss(db: Db, ats: string, ident: string, limit = 14): boolean {
-  db.prepare(
-    "UPDATE boards SET misses = misses + 1, enabled = CASE WHEN misses + 1 >= ? THEN 0 ELSE enabled END WHERE ats = ? AND ident = ?",
-  ).run(limit, ats, ident);
-  const row = db.prepare("SELECT enabled FROM boards WHERE ats = ? AND ident = ?").get(ats, ident) as
+/** Increment consecutive failures for one board and return the new count. */
+export function incrementBoardMiss(db: Db, ats: string, ident: string): number {
+  db.prepare("UPDATE boards SET misses = misses + 1 WHERE ats = ? AND ident = ?").run(ats, ident);
+  const row = db.prepare("SELECT misses FROM boards WHERE ats = ? AND ident = ?").get(ats, ident) as
     | Row
     | undefined;
-  return row ? Number(row.enabled) === 0 : false;
+  return row ? Number(row.misses ?? 0) : 0;
 }
 
 function rowToJob(r: Row): Job {
@@ -1006,6 +1004,20 @@ export function saveScores(
   }
 }
 
+/** Remove stored scores and bounded reject samples before a full rescore. */
+export function clearScores(db: Db): void {
+  db.exec("BEGIN");
+  try {
+    db.exec("DELETE FROM scores");
+    db.exec("DELETE FROM rejects");
+    db.exec("DELETE FROM reject_stats");
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
 /**
  * A posting that no longer passes a track's filters must not keep a score for
  * that track. Without this, tightening a filter leaves its old verdicts on the
@@ -1146,6 +1158,25 @@ export function setConstraintStatus(db: Db, id: string, status: Constraint["stat
   return Number(res.changes) > 0;
 }
 
+/** Proposed constraint ids attached to the given decisions. */
+export function proposedConstraintIdsForJobs(db: Db, jobIds: readonly string[]): string[] {
+  if (!jobIds.length) return [];
+  const rows = db
+    .prepare(
+      `SELECT id FROM learning_constraints
+       WHERE status = 'proposed' AND job_id IN (${jobIds.map(() => "?").join(", ")})`,
+    )
+    .all(...jobIds) as Row[];
+  return rows.map((row) => String(row.id));
+}
+
+export function allProposedConstraintIds(db: Db): string[] {
+  const rows = db
+    .prepare("SELECT id FROM learning_constraints WHERE status = 'proposed'")
+    .all() as Row[];
+  return rows.map((row) => String(row.id));
+}
+
 /**
  * Postings scored both ways **under the given rules**. Pairs from another rule
  * set are a different measurement and are deliberately excluded.
@@ -1249,6 +1280,89 @@ export function runHistory(db: Db, limit = 5): RunRecord[] {
   });
 }
 
+export interface AgentMetrics {
+  matchesLast7: number;
+  spendLast30Usd: number;
+  lastDiscoveryAt: string | null;
+}
+
+/** Raw counters for the agent planner; policy thresholds and windows are passed in. */
+export function agentMetrics(
+  db: Db,
+  options: { threshold: number; sinceWeek: string; sinceMonth: string },
+): AgentMetrics {
+  const matches = db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM scores s
+       LEFT JOIN decisions d ON d.job_id = s.job_id
+       WHERE s.score >= ? AND s.scored_at >= ? AND d.job_id IS NULL`,
+    )
+    .get(options.threshold, options.sinceWeek) as { n: number };
+  const spend = db
+    .prepare("SELECT COALESCE(SUM(cost_usd), 0) AS v FROM runs WHERE started >= ?")
+    .get(options.sinceMonth) as { v: number };
+  const discovery = db
+    .prepare("SELECT MAX(at) AS at FROM discovery_attempts")
+    .get() as { at: string | null };
+  return {
+    matchesLast7: Number(matches.n ?? 0),
+    spendLast30Usd: Number(spend.v ?? 0),
+    lastDiscoveryAt: discovery.at ? String(discovery.at) : null,
+  };
+}
+
+export interface EvalRow {
+  jobId: string;
+  track: string;
+  score: number;
+  label: string;
+}
+
+/** Scored postings with decisions for the selected tracks, ranked per track. */
+export function evalRows(db: Db, tracks: readonly string[]): EvalRow[] {
+  if (!tracks.length) return [];
+  return (
+    db
+      .prepare(
+        `SELECT d.job_id AS jobId, s.track, s.score, d.label
+         FROM scores s JOIN decisions d ON d.job_id = s.job_id
+         WHERE s.track IN (${tracks.map(() => "?").join(", ")})
+         ORDER BY s.track, s.score DESC`,
+      )
+      .all(...tracks) as Row[]
+  ).map((row) => ({
+    jobId: String(row.jobId),
+    track: String(row.track),
+    score: Number(row.score),
+    label: String(row.label),
+  }));
+}
+
+export interface LanguageScoreStats {
+  lang: string;
+  n: number;
+  avg: number;
+}
+
+/** Score averages by posting language for diagnostics; tracks are passed in. */
+export function languageScoreStats(db: Db, tracks: readonly string[]): LanguageScoreStats[] {
+  if (!tracks.length) return [];
+  return (
+    db
+      .prepare(
+        `SELECT j.lang, COUNT(*) AS n, ROUND(AVG(s.score), 1) AS avg
+         FROM scores s JOIN jobs j ON j.id = s.job_id
+         WHERE s.track IN (${tracks.map(() => "?").join(", ")})
+         GROUP BY j.lang ORDER BY n DESC`,
+      )
+      .all(...tracks) as Row[]
+  ).map((row) => ({
+    lang: String(row.lang),
+    n: Number(row.n),
+    avg: Number(row.avg),
+  }));
+}
+
 export function learningRuns(db: Db, limit = 20): LearningRun[] {
   return (
     db
@@ -1263,6 +1377,63 @@ export function learningRuns(db: Db, limit = 20): LearningRun[] {
   }));
 }
 
+export interface LearningRow {
+  label: string;
+  jobId: string;
+  track: string;
+  score: number;
+  reasons: string;
+  title: string;
+  company: string;
+  description: string;
+}
+
+/** Decided postings joined with their scores and text for learning derivation. */
+export function learningRows(db: Db): LearningRow[] {
+  return (
+    db
+      .prepare(
+        `SELECT d.label AS label, d.job_id AS jobId, s.track AS track, s.score AS score,
+                s.reasons AS reasons, j.title AS title, j.company AS company,
+                j.description AS description
+         FROM decisions d
+         JOIN scores s ON s.job_id = d.job_id
+         JOIN jobs j ON j.id = d.job_id`,
+      )
+      .all() as Row[]
+  ).map((row) => ({
+    label: String(row.label),
+    jobId: String(row.jobId),
+    track: String(row.track),
+    score: Number(row.score),
+    reasons: String(row.reasons ?? "[]"),
+    title: String(row.title),
+    company: String(row.company),
+    description: String(row.description ?? ""),
+  }));
+}
+
+export interface BackupSignatureData {
+  decisions: { n: number; t: string };
+  constraints: { id: string; status: string }[];
+}
+
+/** Raw irreplaceable-data state used to decide whether a backup is needed. */
+export function backupSignatureData(db: Db): BackupSignatureData {
+  const decisions = db
+    .prepare("SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), '') AS t FROM decisions")
+    .get() as { n: number; t: string };
+  const constraints = db
+    .prepare("SELECT id, status FROM learning_constraints ORDER BY id")
+    .all() as { id: string; status: string }[];
+  return { decisions: { n: Number(decisions.n), t: String(decisions.t) }, constraints };
+}
+
+/** Consistent single-file snapshot; paths are escaped by the storage layer. */
+export function vacuumDatabaseInto(db: Db, file: string): void {
+  db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+}
+
 export interface YieldRow {
   ats: string;
   ident: string;
@@ -1272,70 +1443,46 @@ export interface YieldRow {
   matched: number;
 }
 
-/** Consecutive zero-fetch runs before a feed is considered dead. */
-export const BOARD_RETIRE_RUNS = 14;
-
-/** A feed is dead only after the full window of consecutive zero-fetch runs. */
-export function isDeadFeed(history: readonly number[], keep = BOARD_RETIRE_RUNS): boolean {
-  return history.length >= keep && history.slice(0, keep).every((value) => value === 0);
+export interface BoardKey {
+  ats: string;
+  ident: string;
 }
 
-/**
- * Manually disables boards whose recent yield history is a dead feed: the last
- * 14 recorded runs all returned zero postings. Quiet boards that keep returning
- * postings are never retired by this action.
- */
-export function pruneSilentBoards(db: Db): { disabled: string[]; kept: number } {
+/** Recent per-run fetch counts for one board, newest first. */
+export function boardFetchHistory(db: Db, ats: string, ident: string, limit: number): number[] {
   const rows = db
-    .prepare("SELECT ats, ident, name FROM boards WHERE enabled = 1")
-    .all() as Row[];
-  const historyStmt = db.prepare(
-    `SELECT fetched FROM board_yield
-      WHERE ats = ? AND ident = ?
-      ORDER BY at DESC
-      LIMIT ${BOARD_RETIRE_RUNS}`,
-  );
-  const disable = db.prepare("UPDATE boards SET enabled = 0 WHERE ats = ? AND ident = ?");
-  const disabled: string[] = [];
-  let kept = 0;
+    .prepare(
+      `SELECT fetched FROM board_yield
+        WHERE ats = ? AND ident = ?
+        ORDER BY at DESC
+        LIMIT ?`,
+    )
+    .all(ats, ident, Math.max(0, limit)) as { fetched: number }[];
+  return rows.map((row) => Number(row.fetched));
+}
+
+/** Enable or disable an explicit set of boards in one transaction. */
+export function setBoardsEnabled(
+  db: Db,
+  keys: readonly BoardKey[],
+  enabled: boolean,
+): number {
+  if (!keys.length) return 0;
+  const stmt = db.prepare("UPDATE boards SET enabled = ? WHERE ats = ? AND ident = ?");
+  let changed = 0;
   db.exec("BEGIN");
   try {
-    for (const row of rows) {
-      const ats = String(row.ats);
-      const ident = String(row.ident);
-      const history = (historyStmt.all(ats, ident) as { fetched: number }[]).map((h) => Number(h.fetched));
-      if (isDeadFeed(history)) {
-        disable.run(ats, ident);
-        disabled.push(String(row.name));
-      } else {
-        kept++;
-      }
-    }
+    for (const key of keys) changed += Number(stmt.run(enabled ? 1 : 0, key.ats, key.ident).changes);
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
     throw err;
   }
-  return { disabled, kept };
+  return changed;
 }
 
-/** Re-enables disabled boards, all or by a case-insensitive name match. */
-export function reviveBoards(db: Db, name?: string): number {
-  const result = name
-    ? db
-        .prepare("UPDATE boards SET enabled = 1 WHERE enabled = 0 AND lower(name) LIKE ?")
-        .run(`%${name.toLowerCase()}%`)
-    : db.prepare("UPDATE boards SET enabled = 1 WHERE enabled = 0").run();
-  return Number(result.changes);
-}
-
-/**
- * Re-enables legacy quiet-rule boards that still have stored postings, but
- * never undoes a dead-feed retirement (14 consecutive zero-fetch runs).
- * Matching is case-insensitive because a board name and its postings can
- * differ in case. Runs on every run, before collection.
- */
-export function reviveProductiveBoards(db: Db): void {
+/** Disabled boards that still have postings stored, for explicit revival policy. */
+export function disabledBoardsWithPostings(db: Db): BoardKey[] {
   const rows = db
     .prepare(
       `SELECT b.ats AS ats, b.ident AS ident
@@ -1347,42 +1494,40 @@ export function reviveProductiveBoards(db: Db): void {
           )`,
     )
     .all() as Row[];
-  const historyStmt = db.prepare(
-    `SELECT fetched FROM board_yield
-      WHERE ats = ? AND ident = ?
-      ORDER BY at DESC
-      LIMIT ?`,
-  );
-  const enable = db.prepare("UPDATE boards SET enabled = 1 WHERE ats = ? AND ident = ?");
-  for (const row of rows) {
-    const history = (historyStmt.all(String(row.ats), String(row.ident), BOARD_RETIRE_RUNS) as {
-      fetched: number;
-    }[]).map((h) => Number(h.fetched));
-    if (!isDeadFeed(history)) enable.run(String(row.ats), String(row.ident));
-  }
+  return rows.map((row) => ({ ats: String(row.ats), ident: String(row.ident) }));
 }
 
-export function recordBoardYield(
+export interface BoardYieldCandidate {
+  ats: string;
+  ident: string;
+  name: string;
+  enabled: boolean;
+  fetched: number;
+  eligible: number;
+  matched: number;
+  /** Prior fetch counts, newest first, excluding the row about to be written. */
+  previousFetches: number[];
+}
+
+export interface BoardYieldCandidateOptions {
+  runStart: string;
+  threshold: number;
+  keep: number;
+  /** Counts from this run's collected postings, keyed by source + company. */
+  fetched?: Readonly<Record<string, number>>;
+}
+
+/** Gather all raw inputs for one yield recording without applying retirement policy. */
+export function collectBoardYieldCandidates(
   db: Db,
-  options: {
-    at: string;
-    runStart: string;
-    threshold: number;
-    scored: boolean;
-    keep?: number;
-    /** Counts from this run's collected postings, keyed by source + company. */
-    fetched?: Readonly<Record<string, number>>;
-  },
-): { rows: YieldRow[]; retired: string[] } {
-  const keep = options.keep ?? BOARD_RETIRE_RUNS;
+  options: BoardYieldCandidateOptions,
+): BoardYieldCandidate[] {
   const boards = listBoards(db, false);
-  if (!boards.length) return { rows: [], retired: [] };
+  if (!boards.length) return [];
 
   const fetchedStmt = db.prepare(
     "SELECT COUNT(*) AS n FROM jobs WHERE source = ? AND company = ? AND last_seen >= ?",
   );
-  // Lifetime scores, not this run's, in one grouped pass: per-board JOINs over
-  // 31k jobs made yield recording finish the run very slowly.
   const scoreRows = db
     .prepare(
       `SELECT j.source AS source, lower(trim(j.company)) AS company,
@@ -1399,8 +1544,6 @@ export function recordBoardYield(
       matched: Number(row.matched),
     });
   }
-  // History without per-board queries. The current row is added in the loop;
-  // keep-1 prior rows are enough to decide retirement.
   const historyRows = db
     .prepare(
       `SELECT ats, ident, fetched FROM (
@@ -1409,7 +1552,7 @@ export function recordBoardYield(
          FROM board_yield
        ) WHERE rn <= ?`,
     )
-    .all(Math.max(0, keep - 1)) as Row[];
+    .all(Math.max(0, options.keep - 1)) as Row[];
   const historyByBoard = new Map<string, number[]>();
   for (const row of historyRows) {
     const key = `${String(row.ats)}\u0000${String(row.ident)}`;
@@ -1417,45 +1560,50 @@ export function recordBoardYield(
     list.push(Number(row.fetched));
     historyByBoard.set(key, list);
   }
+
+  return boards.map((board) => {
+    const boardKey = `${board.ats}\u0000${board.name.trim().toLowerCase()}`;
+    const fetched = options.fetched
+      ? options.fetched[boardKey] ?? 0
+      : Number(
+          (fetchedStmt.get(board.ats, board.name, options.runStart) as { n: number }).n ?? 0,
+        );
+    const score = scoresByKey.get(boardKey);
+    return {
+      ats: board.ats,
+      ident: board.ident,
+      name: board.name,
+      enabled: board.enabled,
+      fetched,
+      eligible: score?.eligible ?? 0,
+      matched: score?.matched ?? 0,
+      previousFetches: historyByBoard.get(`${board.ats}\u0000${board.ident}`) ?? [],
+    };
+  });
+}
+
+/** Persist yield rows and explicit board disables atomically. */
+export function writeBoardYield(
+  db: Db,
+  at: string,
+  rows: readonly YieldRow[],
+  disable: readonly BoardKey[],
+): void {
   const insert = db.prepare(
     "INSERT OR REPLACE INTO board_yield (ats, ident, at, fetched, eligible, matched) VALUES (?, ?, ?, ?, ?, ?)",
   );
   const retire = db.prepare("UPDATE boards SET enabled = 0 WHERE ats = ? AND ident = ?");
-
-  const rows: YieldRow[] = [];
-  const retired: string[] = [];
   db.exec("BEGIN");
   try {
-    for (const board of boards) {
-      const boardKey = `${board.ats}\u0000${board.name.trim().toLowerCase()}`;
-      const fetched = options.fetched
-        ? options.fetched[boardKey] ?? 0
-        : Number(
-            (fetchedStmt.get(board.ats, board.name, options.runStart) as { n: number }).n ?? 0,
-          );
-      const score = scoresByKey.get(boardKey);
-      const eligible = score?.eligible ?? 0;
-      const matched = score?.matched ?? 0;
-      insert.run(board.ats, board.ident, options.at, fetched, eligible, matched);
-      rows.push({ ats: board.ats, ident: board.ident, name: board.name, fetched, eligible, matched });
-
-      if (options.scored && board.enabled && fetched === 0) {
-        // A dead feed retires; a board that keeps returning postings is only
-        // quiet, and retiring it deletes the employer from every future run.
-        const previous = historyByBoard.get(`${board.ats}\u0000${board.ident}`) ?? [];
-        const history = [fetched, ...previous].slice(0, keep);
-        if (isDeadFeed(history, keep)) {
-          retire.run(board.ats, board.ident);
-          retired.push(board.name);
-        }
-      }
+    for (const row of rows) {
+      insert.run(row.ats, row.ident, at, row.fetched, row.eligible, row.matched);
     }
+    for (const key of disable) retire.run(key.ats, key.ident);
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
     throw err;
   }
-  return { rows, retired };
 }
 
 export function recordPolicyRun(
@@ -1657,14 +1805,12 @@ function inTransaction<T>(db: Db, work: () => T): T {
   }
 }
 
-/** A proposal dies with the decision it came from; a confirmed rule does not. */
-function withdrawProposed(db: Db, jobIds: string[]): number {
-  if (!jobIds.length) return 0;
-  const stmt = db.prepare(
-    "DELETE FROM learning_constraints WHERE status = 'proposed' AND job_id = ?",
-  );
+/** Delete exactly the constraint ids the caller chose to withdraw. */
+function deleteConstraintIds(db: Db, ids: readonly string[]): number {
+  if (!ids.length) return 0;
+  const stmt = db.prepare("DELETE FROM learning_constraints WHERE id = ?");
   let removed = 0;
-  for (const id of jobIds) removed += Number(stmt.run(id).changes);
+  for (const id of ids) removed += Number(stmt.run(id).changes);
   return removed;
 }
 
@@ -1690,8 +1836,12 @@ export function funnelCounts(db: Db): { stage: string; n: number }[] {
   return STAGES.map((stage) => ({ stage, n: byStage.get(stage) ?? 0 })).filter((r) => r.n > 0);
 }
 
-/** Forgets a decision so the posting can appear again. */
-export function clearDecision(db: Db, jobId: string): boolean {
+/** Forgets a decision; optional constraint ids are withdrawn explicitly by the caller. */
+export function clearDecision(
+  db: Db,
+  jobId: string,
+  options: { withdrawConstraintIds?: readonly string[] } = {},
+): boolean {
   return inTransaction(db, () => {
     const previous = db
       .prepare("SELECT label, note FROM decisions WHERE job_id = ?")
@@ -1703,7 +1853,7 @@ export function clearDecision(db: Db, jobId: string): boolean {
       note: previous.note ? String(previous.note) : undefined,
       action: "cleared",
     });
-    withdrawProposed(db, [jobId]);
+    deleteConstraintIds(db, options.withdrawConstraintIds ?? []);
     return true;
   });
 }
@@ -1713,7 +1863,10 @@ export function clearDecision(db: Db, jobId: string): boolean {
  * destructive on purpose: the labels are the eval set, and the caller must
  * confirm it first.
  */
-export function clearAllDecisions(db: Db): number {
+export function clearAllDecisions(
+  db: Db,
+  options: { withdrawConstraintIds?: readonly string[] } = {},
+): number {
   const rows = db.prepare("SELECT job_id, label, note FROM decisions").all() as Row[];
   if (!rows.length) return 0;
 
@@ -1721,7 +1874,6 @@ export function clearAllDecisions(db: Db): number {
   const log = db.prepare(
     "INSERT INTO decision_log (job_id, label, note, action, at) VALUES (?, ?, ?, 'cleared', ?)",
   );
-  const ids = rows.map((row) => String(row.job_id));
   inTransaction(db, () => {
     for (const row of rows) {
       log.run(
@@ -1732,7 +1884,7 @@ export function clearAllDecisions(db: Db): number {
       );
     }
     db.prepare("DELETE FROM decisions").run();
-    withdrawProposed(db, ids);
+    deleteConstraintIds(db, options.withdrawConstraintIds ?? []);
   });
   return rows.length;
 }
