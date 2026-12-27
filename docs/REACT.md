@@ -120,6 +120,10 @@ dist/web/                  build output, gitignored
 vite.web.config.ts
 ```
 
+Feature folders do not import each other's internals. `App` composes the
+`hidden` and `learning` panels into `Matches` as children, keeping the results
+layout intact without coupling sibling features.
+
 ---
 
 ## 4. Runtime

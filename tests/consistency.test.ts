@@ -201,6 +201,25 @@ test("UI query keys are defined only in state/queries.ts", () => {
   }
 });
 
+test("UI features do not import sibling feature internals", () => {
+  const components = join(SRC, "ui", "components");
+  for (const file of files(components).filter((path) => /\.(ts|tsx)$/.test(path))) {
+    const rel = relative(components, file).split("\\").join("/");
+    const parts = rel.split("/");
+    if (parts.length < 2) continue;
+    const feature = parts[0];
+    const text = readFileSync(file, "utf8");
+    for (const match of text.matchAll(/from\s+"(\.[^"]+)"/g)) {
+      const target = relative(components, resolve(file, "..", match[1])).split("\\").join("/");
+      const targetFeature = target.split("/")[0];
+      const isSiblingFeature =
+        !target.startsWith("..") && target.includes("/") && targetFeature !== feature;
+      if (!isSiblingFeature) continue;
+      assert.fail(`${rel} imports sibling feature ${target} (${feature} -> ${targetFeature})`);
+    }
+  }
+});
+
 test("provider env keys and base URLs are not duplicated outside shared/providers.ts", () => {
   const keys = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey);
   const urls = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].baseUrl.replace(/^https:\/\//, ""));

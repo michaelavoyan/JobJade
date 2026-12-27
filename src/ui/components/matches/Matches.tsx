@@ -1,11 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client.ts";
 import { keys } from "../../state/queries.ts";
 import { useResultsStore } from "../../state/results.ts";
 import { useRunStore } from "../../state/run.ts";
-import { HiddenPanel } from "../hidden/HiddenPanel.tsx";
-import { LearningPanel } from "../learning/LearningPanel.tsx";
 import { JobCard } from "./JobCard.tsx";
 import { useI18n } from "../../i18n/index.ts";
 import { JobSkeletonCards, LoadingBar, ResultsLoading } from "../Loading.tsx";
@@ -25,7 +23,7 @@ function fromUrl(): { band: number; q: string; remote: boolean } {
   };
 }
 
-export function Matches() {
+export function Matches({ children }: { children?: ReactNode } = {}) {
   // A run replaces these cards when it finishes; until then they are the
   // previous answer, so they stay readable but clearly not current.
   const { t } = useI18n();
@@ -190,8 +188,7 @@ export function Matches() {
         </div>
       )}
 
-      <HiddenPanel />
-      <LearningPanel />
+      {children}
     </section>
   );
 }
