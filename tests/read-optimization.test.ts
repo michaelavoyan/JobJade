@@ -7,7 +7,6 @@ import { DatabaseSync } from "node:sqlite";
 import { SEGMENT_IDS } from "../src/shared/segments.ts";
 import {
   BOARD_SEGMENT_IDS,
-  clearDecision,
   getJob,
   listBoards,
   listBoardsForSegments,
@@ -19,6 +18,7 @@ import {
   upsertBoards,
   upsertJobs,
 } from "../src/storage/db.ts";
+import { clearDecision } from "../src/engine/decisions.ts";
 import type { Job } from "../src/engine/types.ts";
 import { openCatalog } from "../src/engine/aggregation/catalog.ts";
 

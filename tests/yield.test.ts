@@ -11,9 +11,7 @@ import {
 import type { Job } from "../src/engine/types.ts";
 import {
   pruneBoards,
-  pruneSilentBoards,
   recordBoardYield,
-  reviveBoards,
   reviveProductiveBoards,
   reviveRetiredBoards,
 } from "../src/engine/boards.ts";
@@ -178,7 +176,7 @@ test("pruning retires only boards with 14 consecutive zero-fetch runs", () => {
   addYieldHistory(db, "greenhouse", "d", 0);
   addYieldHistory(db, "greenhouse", "n", 0, 5);
 
-  const result = pruneSilentBoards(db);
+  const result = pruneBoards(db);
   assert.deepEqual(result.disabled, ["Dead"]);
   assert.equal(result.kept, 3);
   assert.deepEqual(listBoards(db).map((b) => b.name).sort(), ["Acme", "Beta", "New"]);
@@ -193,14 +191,14 @@ test("a pruned board can be revived by name or wholesale", () => {
   for (const ident of ["a", "b"]) {
     addYieldHistory(db, "greenhouse", ident, 0);
   }
-  const pruned = pruneSilentBoards(db);
+  const pruned = pruneBoards(db);
   assert.equal(pruned.disabled.length, 2);
   assert.equal(listBoards(db).length, 0);
 
-  assert.equal(reviveBoards(db, "acme"), 1);
+  assert.equal(reviveRetiredBoards(db, { name: "acme" }).revived, 1);
   assert.deepEqual(listBoards(db).map((b) => b.name), ["Acme"]);
 
-  assert.equal(reviveBoards(db), 1);
+  assert.equal(reviveRetiredBoards(db, { all: true }).revived, 1);
   assert.equal(listBoards(db).length, 2);
 });
 
@@ -280,7 +278,7 @@ test("dead-feed pruning ignores insufficient/mixed windows and survives repair",
   addYieldHistory(db, "greenhouse", "oldrun", 1, 3);
   addYieldHistory(db, "greenhouse", "dead", 0);
 
-  const result = pruneSilentBoards(db);
+  const result = pruneBoards(db);
   assert.deepEqual(result.disabled, ["Dead"]);
   assert.equal(result.kept, 3);
   assert.equal(listBoards(db, false).find((b) => b.name === "Dead")?.enabled, false);

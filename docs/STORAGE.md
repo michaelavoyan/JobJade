@@ -100,10 +100,11 @@ backup state beside the indexed tables.
                                 discovery_attempts · meta (backup)
 ```
 
-SQL is confined to `src/storage/db.ts`, with two documented exceptions enforced
-by `tests/structure.test.ts`: `src/engine/aggregation/catalog.ts` owns the
-separate build-time aggregation catalog schema and queries, and
-`src/web/shims/sqlite.ts` adapts SQLite WASM to the Node-style API. Business
+Under `src/`, SQL is confined to `src/storage/db.ts`, with two documented
+exceptions enforced by `tests/structure.test.ts`: `src/engine/aggregation/catalog.ts`
+owns the separate build-time aggregation catalog schema and queries, and
+`src/web/shims/sqlite.ts` adapts SQLite WASM to the Node-style API. Operator
+audit scripts under `scripts/` may run read-only queries directly. Business
 policy lives in engine functions that pass explicit decisions to storage:
 board retirement in `engine/boards.ts`, constraint withdrawal in
 `engine/decisions.ts`, and backup retention/signature policy in

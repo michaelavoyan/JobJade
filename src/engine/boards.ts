@@ -49,7 +49,7 @@ export function isDeadFeed(history: readonly number[], keep = BOARD_RETIRE_RUNS)
 }
 
 /** Manually disable boards whose recorded feed history is a dead feed. */
-export function pruneSilentBoards(db: Db): { disabled: string[]; kept: number } {
+function pruneSilentBoards(db: Db): { disabled: string[]; kept: number } {
   const disable: BoardKey[] = [];
   const disabled: string[] = [];
   let kept = 0;
@@ -68,7 +68,7 @@ export function pruneSilentBoards(db: Db): { disabled: string[]; kept: number } 
 }
 
 /** Re-enable disabled boards, all or by a case-insensitive substring match. */
-export function reviveBoards(db: Db, name?: string): number {
+function reviveBoards(db: Db, name?: string): number {
   const needle = name?.toLowerCase();
   const targets = listBoards(db, false)
     .filter((board) => !board.enabled && (needle === undefined || board.name.toLowerCase().includes(needle)))

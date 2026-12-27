@@ -15,7 +15,7 @@ function files(dir: string): string[] {
   });
 }
 
-type Token = { kind: "id" | "string" | "punct" | "other"; value: string };
+type Token = { kind: "id" | "string" | "punct" | "other"; value: string; quoted?: boolean };
 
 /** Small JS lexer sufficient for import/export/require syntax, skipping comments. */
 function tokensOf(text: string): Token[] {
@@ -63,7 +63,7 @@ function tokensOf(text: string): Token[] {
         i += 1;
       }
       i += 1;
-      tokens.push({ kind: dynamic ? "other" : "string", value });
+      tokens.push({ kind: dynamic ? "other" : "string", value, quoted: true });
       continue;
     }
     if (/[A-Za-z_$]/.test(ch)) {
@@ -228,6 +228,37 @@ test("the web app may use the engine and storage, never the server", () => {
   }
 });
 
+const SQL_STATEMENT =
+  /\b(?:SELECT\b[\s\S]{0,200}?\bFROM\b|INSERT\s+(?:OR\s+\w+\s+)?INTO\b|UPDATE\s+\w+\s+SET\b|DELETE\s+FROM\b|CREATE\s+(?:TABLE|INDEX|UNIQUE\s+INDEX)\b|ALTER\s+TABLE\b|DROP\s+TABLE\b|VACUUM\s+INTO\b|PRAGMA\s+\w+|BEGIN;|COMMIT;|ROLLBACK;)/i;
+
+function sqlViolations(path: string): string[] {
+  const text = readFileSync(path, "utf8");
+  const violations: string[] = [];
+  if (rawImportsOf(path).some((spec) => spec === "node:sqlite" || spec === "sqlite")) {
+    violations.push("sqlite import");
+  }
+  if (/\.prepare\s*\(/.test(text)) violations.push("prepare");
+  const regexVars = new Set(
+    [...text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\/(?![/*])/g)].map(
+      (match) => match[1],
+    ),
+  );
+  for (const match of text.matchAll(/([A-Za-z_$][\w$]*)\s*\??\.\s*exec\s*\(/g)) {
+    const receiver = match[1];
+    if (regexVars.has(receiver)) continue;
+    if (text[match.index - 1] === "/") continue;
+    violations.push("exec");
+    break;
+  }
+  if (/\.\s*exec\s*\(\s*[`"']/.test(text)) violations.push("exec with literal");
+  const quoted = tokensOf(text)
+    .filter((token) => token.quoted)
+    .map((token) => token.value)
+    .join("\n");
+  if (SQL_STATEMENT.test(quoted)) violations.push("raw SQL statement");
+  return violations;
+}
+
 test("SQL is confined to storage/db.ts and documented exceptions", () => {
   const allowed = new Set([
     "storage/db.ts",
@@ -237,12 +268,36 @@ test("SQL is confined to storage/db.ts and documented exceptions", () => {
   for (const file of allowed) {
     assert.ok(statSync(join(SRC, file)).isFile(), `${file} is a documented SQL exception`);
   }
-  const sqlCall = /\.prepare\s*\(|\bdb\.exec\s*\(|VACUUM\s+INTO/i;
-  for (const file of sources) {
+  for (const file of files(SRC)) {
+    if (!/\.(ts|tsx)$/.test(file) || /\.test\.(ts|tsx)$/.test(file)) continue;
     const rel = relative(SRC, file).split("\\").join("/");
     if (allowed.has(rel)) continue;
-    const text = readFileSync(file, "utf8");
-    assert.doesNotMatch(text, sqlCall, `${rel} executes SQL outside storage/db.ts`);
+    assert.deepEqual(sqlViolations(file), [], `${rel} executes SQL outside storage/db.ts`);
+  }
+});
+
+test("SQL confinement rejects fixture bypasses", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-sql-fixture-"));
+  const cases: [string, string][] = [
+    ["prepare", `const stmt = connection.prepare("SELECT * FROM decisions");`],
+    ["aliased exec", `const conn = db; conn.exec("DELETE FROM jobs");`],
+    ["exec variable", `const runner = db; runner.exec(sql);`],
+    ["exec literal receiver", `runner.exec("DELETE FROM jobs");`],
+    ["raw SQL helper", `runSql("DELETE FROM jobs");`],
+    ["raw SQL template", "runSql(`INSERT INTO jobs (id) VALUES (?)`);"],
+    ["node sqlite", `import { DatabaseSync } from "node:sqlite";\nexport const x = DatabaseSync;`],
+  ];
+  try {
+    cases.forEach(([name, source], index) => {
+      const file = join(dir, `case-${index}.tsx`);
+      writeFileSync(file, source);
+      assert.ok(sqlViolations(file).length > 0, `fixture ${name} must be rejected`);
+    });
+    const clean = join(dir, "clean.tsx");
+    writeFileSync(clean, `export const selectAll = "Select all items";\n// DELETE FROM jobs is only a comment`);
+    assert.deepEqual(sqlViolations(clean), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

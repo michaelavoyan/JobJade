@@ -1868,7 +1868,13 @@ export function clearAllDecisions(
   options: { withdrawConstraintIds?: readonly string[] } = {},
 ): number {
   const rows = db.prepare("SELECT job_id, label, note FROM decisions").all() as Row[];
-  if (!rows.length) return 0;
+  if (!rows.length) {
+    const withdrawConstraintIds = options.withdrawConstraintIds ?? [];
+    if (withdrawConstraintIds.length) {
+      inTransaction(db, () => deleteConstraintIds(db, withdrawConstraintIds));
+    }
+    return 0;
+  }
 
   const at = nowIso();
   const log = db.prepare(
