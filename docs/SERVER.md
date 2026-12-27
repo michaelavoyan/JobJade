@@ -1,8 +1,8 @@
 # Server architecture
 
 > **Optional.** The product is the local-first site in [`WEB.md`](./WEB.md).
-> This server still powers the CLI, the scheduler and the engine's HTTP tests;
-> the site does not use it.
+> This server powers the optional Node page and engine HTTP tests; the CLI and
+> scheduler run without it, and the site does not use it.
 >
 > **Parity note.** The local server and browser worker are separate HTTP
 > adapters over the same engine. The local server currently lacks the browser

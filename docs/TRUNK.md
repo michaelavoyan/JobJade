@@ -94,7 +94,7 @@ migrations.
 
 ## Releases
 
-- A release is a tag on trunk: `v0.9.86`. The tag also deploys the site; see
+- A release is a tag on trunk: `vX.Y.Z`. The tag also deploys the site; see
   [`DEPLOY.md`](./DEPLOY.md).
 - No release branch, no cherry-picks, no hotfix branch. A bug on a released
   version is fixed on trunk and released again.

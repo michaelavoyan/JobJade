@@ -62,7 +62,7 @@ is testable without a model.
       └───────────────┬───────────────┴───────────────────────┘
                       ▼
                   engine/
-     pipeline · concurrency · discovery · discover-list · ingest · enrich
+     run/run.ts (exported via pipeline) · concurrency · discovery · discover-list · ingest · enrich
      filter · score · learn · profile · deliver · report · schedule
                       │
                       ▼
@@ -101,9 +101,9 @@ provider or credential is involved.
                                boards with ≥1 open role → storage.boards
 ```
 
-- Web-search discovery was removed; `discover-web`, `/api/search` and search keys
-  no longer exist. Discovery uses public name lists, registries and curated
-  seeds only.
+- Web-search discovery was removed; `/api/search` and search keys no longer
+  exist and the CLI rejects the leftover `discover-web` script. Discovery uses
+  public name lists, registries and curated seeds only.
 - The company-list sweep runs for `scan`/`follow` modes; CLI `run` enables it
   unless `--no-company-list` is passed, while browser search disables it. When
   enabled, Israel reads the israelhightech.com directory (~900 names with
@@ -177,7 +177,7 @@ A scanned PDF is refused rather than turned into an empty profile.
 ## 6. Packages
 
 ```
-src/web (site/worker) ──▶ src/ui, src/engine, src/storage, src/index, src/shared
+src/web (site/worker) ──▶ src/ui, src/engine, src/storage, src/index, src/shared, templates
 src/engine ──▶ src/storage, src/index, src/shared
 src/server (optional) ──▶ src/engine, src/storage, src/shared
 ```
