@@ -50,6 +50,7 @@ import { basename, join, resolve } from "node:path";
 import { readCv, extractProfile } from "./engine/profile/extract.ts";
 import { renderProfileYaml, writeProfile } from "./engine/profile/write.ts";
 import { provider } from "./engine/score/llm.ts";
+import { LLM_PROVIDER_IDS, LLM_PROVIDERS } from "./shared/providers.ts";
 import { writeRunReport } from "./engine/audit.ts";
 import { buildLearning } from "./engine/learn.ts";
 import { classifyNote, describeConstraint } from "./engine/notes.ts";
@@ -405,7 +406,11 @@ async function main(): Promise<void> {
     case "profile": {
       const target = args.find((a) => !a.startsWith("--"));
       if (!target) fail("usage: npm run profile -- <cv.pdf|.txt|.md> [--force] [--dry]");
-      if (!provider()) fail("no LLM key. Set ANTHROPIC_API_KEY or OPENAI_API_KEY in .env first.");
+      if (!provider()) {
+        fail(
+          `no LLM key. Set ${LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey).join(", ")} in .env first.`,
+        );
+      }
 
       const cvText = await readCv(resolve(process.cwd(), target));
       log(`read ${cvText.length} characters from ${basename(target)}`);

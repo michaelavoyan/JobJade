@@ -73,7 +73,7 @@ import { enabledSources } from "../engine/ingest/index.ts";
 import { defaultOptions } from "../engine/run/types.ts";
 import { verifyIndex } from "../index/verify.ts";
 import { MAX_INDEX_AGE_MS } from "../index/schema.ts";
-import { INDEX_PUBLIC_KEY } from "./build.ts";
+import { INDEX_PUBLIC_KEY } from "../index/public-key.ts";
 import { withEnvTuning } from "../engine/run/tuning.ts";
 import { provider } from "../engine/score/llm.ts";
 import { extractProfile, readCv } from "../engine/profile/extract.ts";

@@ -1,17 +1,7 @@
 import { useEffect, useState } from "react";
-import type { Decision, Stage } from "../../../shared/api.ts";
+import { STAGES, type Decision, type Stage } from "../../../shared/api.ts";
 import { useChangeStage, useRestoreDecision } from "../../hooks/useDecisions.ts";
 import { useI18n } from "../../i18n/index.ts";
-
-const STAGES: Stage[] = [
-  "shortlisted",
-  "applied",
-  "screening",
-  "interview",
-  "offer",
-  "rejected",
-  "skipped",
-];
 
 export function HiddenRow({ entry }: { entry: Decision }) {
   const changeStage = useChangeStage();

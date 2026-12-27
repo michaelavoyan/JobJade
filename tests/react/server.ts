@@ -29,6 +29,7 @@ export const jobFixture: ScoredJob = {
   url: "https://example.com/1",
   locations: ["Tel Aviv"],
   remote: false,
+  description: "",
   lang: "en",
   country: "IL",
   track: "b_senior_em",

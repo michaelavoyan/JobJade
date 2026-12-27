@@ -4,6 +4,11 @@ import { api } from "../api/client.ts";
 import { parseEnv } from "../env.ts";
 import { keys } from "../state/queries.ts";
 import { useI18n } from "../i18n/index.ts";
+import {
+  DEFAULT_LLM_PROVIDER,
+  LLM_PROVIDER_DISPLAY_ORDER,
+  LLM_PROVIDERS,
+} from "../../shared/providers.ts";
 
 /**
  * Keys belong to the person using the page. They are stored in this browser
@@ -24,7 +29,7 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
   const current = settings.data;
   const envInput = useRef<HTMLInputElement>(null);
   const [envNote, setEnvNote] = useState<{ text: string; bad?: boolean } | null>(null);
-  const [provider, setProvider] = useState<string>(current?.provider ?? "deepseek");
+  const [provider, setProvider] = useState<string>(current?.provider ?? DEFAULT_LLM_PROVIDER);
   const [model, setModel] = useState(current?.model ?? "");
   const [llmKey, setLlmKey] = useState("");
   const [showLlm, setShowLlm] = useState(false);
@@ -42,7 +47,7 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
   useEffect(() => {
     if (!current || initialised.current) return;
     initialised.current = true;
-    setProvider(current.provider ?? "deepseek");
+    setProvider(current.provider ?? DEFAULT_LLM_PROVIDER);
     setModel(current.model ?? "");
   }, [current]);
 
@@ -92,10 +97,11 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
               persist({ provider: event.target.value });
             }}
           >
-            <option value="deepseek">DeepSeek</option>
-            <option value="openai">OpenAI</option>
-            <option value="anthropic">Anthropic</option>
-            <option value="opencode">OpenCode Go</option>
+            {LLM_PROVIDER_DISPLAY_ORDER.map((id) => (
+              <option key={id} value={id}>
+                {LLM_PROVIDERS[id].label}
+              </option>
+            ))}
           </select>
         </div>
         <div className="field">

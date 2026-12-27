@@ -1,0 +1,134 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { STAGES, isStage, type Stage } from "../src/shared/api.ts";
+import { BOARD_SEGMENT_IDS, STAGES as DB_STAGES, isStage as dbIsStage } from "../src/storage/db.ts";
+import { SEGMENT_IDS } from "../src/shared/segments.ts";
+import {
+  LLM_PROVIDER_DISPLAY_ORDER,
+  LLM_PROVIDER_IDS,
+  LLM_PROVIDERS,
+} from "../src/shared/providers.ts";
+import { parseEnv } from "../src/ui/env.ts";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const SRC = join(ROOT, "src");
+
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((entry) => {
+    const path = join(dir, entry);
+    return statSync(path).isDirectory() ? files(path) : [path];
+  });
+}
+
+test("stages are defined once and storage uses the shared definition", () => {
+  assert.equal(DB_STAGES, STAGES);
+  assert.equal(dbIsStage, isStage);
+  assert.deepEqual([...STAGES], [
+    "shortlisted",
+    "applied",
+    "screening",
+    "interview",
+    "offer",
+    "rejected",
+    "skipped",
+  ]);
+  for (const stage of STAGES) assert.equal(isStage(stage), true);
+  assert.equal(isStage("hired"), false);
+  const stage: Stage = "offer";
+  assert.equal(stage, "offer");
+  const stageCount = files(SRC)
+    .filter((file) => /\.(ts|tsx)$/.test(file))
+    .flatMap((file) => [...readFileSync(file, "utf8").matchAll(/export const STAGES\b/g)])
+    .length;
+  assert.equal(stageCount, 1, "only shared/api.ts defines STAGES with export const");
+});
+
+test("board segment mask order is derived from the shared taxonomy and pinned", () => {
+  assert.equal(BOARD_SEGMENT_IDS, SEGMENT_IDS);
+  assert.deepEqual([...SEGMENT_IDS], [
+    "tech",
+    "food",
+    "hospitality",
+    "healthcare",
+    "finance",
+    "retail",
+    "manufacturing",
+    "construction",
+    "education",
+    "public",
+    "logistics",
+    "media",
+    "energy",
+    "services",
+    "agriculture",
+    "nonprofit",
+  ]);
+});
+
+test("the index public key has one defining source in index/", () => {
+  assert.equal(existsSync(join(SRC, "index", "public-key.ts")), true);
+  const definitions = files(SRC)
+    .filter((file) => /\.(ts|tsx)$/.test(file))
+    .filter((file) => /export const INDEX_PUBLIC_KEY\b/.test(readFileSync(file, "utf8")))
+    .map((file) => relative(SRC, file).split("\\").join("/"));
+  assert.deepEqual(definitions, ["index/public-key.ts"]);
+  const key = readFileSync(join(SRC, "index", "public-key.ts"), "utf8");
+  assert.match(key, /declare const __INDEX_PUBLIC_KEY__: string;/);
+  const build = readFileSync(join(SRC, "web", "build.ts"), "utf8");
+  assert.doesNotMatch(build, /__INDEX_PUBLIC_KEY__|export const INDEX_PUBLIC_KEY/);
+  const api = readFileSync(join(SRC, "web", "api.ts"), "utf8");
+  assert.match(api, /import \{ INDEX_PUBLIC_KEY \} from "\.\.\/index\/public-key\.ts";/);
+});
+
+test("provider metadata is the single source for env keys and UI choices", () => {
+  assert.deepEqual([...LLM_PROVIDER_IDS], ["anthropic", "opencode", "deepseek", "openai"]);
+  assert.deepEqual([...LLM_PROVIDER_DISPLAY_ORDER], ["deepseek", "openai", "anthropic", "opencode"]);
+  const expected: Record<string, string> = {
+    anthropic: "ANTHROPIC_API_KEY",
+    opencode: "OPENCODE_API_KEY",
+    deepseek: "DEEPSEEK_API_KEY",
+    openai: "OPENAI_API_KEY",
+  };
+  for (const id of LLM_PROVIDER_IDS) {
+    const info = LLM_PROVIDERS[id];
+    assert.equal(info.id, id);
+    assert.equal(info.envKey, expected[id]);
+    assert.ok(info.label);
+    assert.match(info.baseUrl, /^https:\/\//);
+    const parsed = parseEnv(`${info.envKey}=test-key\nLLM_MODEL=test-model\n`);
+    assert.equal(parsed.settings.provider, id);
+    assert.equal(parsed.settings.llmKey, "test-key");
+  }
+});
+
+test("engine and shared DTO shapes come from shared/api.ts", () => {
+  const api = readFileSync(join(SRC, "shared", "api.ts"), "utf8");
+  assert.match(api, /export interface Comp\b/);
+  assert.match(api, /export interface Job\b/);
+  assert.match(api, /export interface ScoredJob\b/);
+  assert.equal(existsSync(join(SRC, "shared", "jobs.ts")), false);
+  const engineSource = readFileSync(join(SRC, "engine", "types.ts"), "utf8");
+  assert.match(engineSource, /from "\.\.\/shared\/api\.ts"/);
+  assert.doesNotMatch(engineSource, /export interface (Job|ScoredJob|Comp)\b/);
+  assert.doesNotMatch(engineSource, /type (Job|ScoredJob|Comp)\s*=/);
+});
+
+test("provider env keys and base URLs are not duplicated outside shared/providers.ts", () => {
+  const keys = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey);
+  const urls = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].baseUrl.replace(/^https:\/\//, ""));
+  for (const file of files(SRC).filter((path) => /\.(ts|tsx)$/.test(path))) {
+    const rel = relative(SRC, file).split("\\").join("/");
+    if (rel === "shared/providers.ts") continue;
+    const text = readFileSync(file, "utf8");
+    for (const key of keys) {
+      assert.ok(!text.includes(key), `${rel} repeats provider env key ${key}`);
+    }
+    // CSP allowlist intentionally names provider origins; it is checked separately.
+    if (rel === "shared/security-headers.ts") continue;
+    for (const url of urls) {
+      assert.ok(!text.includes(url), `${rel} repeats provider URL ${url}`);
+    }
+  }
+});

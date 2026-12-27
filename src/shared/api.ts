@@ -6,21 +6,60 @@
  * instead of surprising the page.
  */
 
-export type Stage =
-  | "shortlisted"
-  | "applied"
-  | "screening"
-  | "interview"
-  | "offer"
-  | "rejected"
-  | "skipped";
+import type { LlmProvider } from "./providers.ts";
 
-export interface CompFloor {
+export const STAGES = [
+  "shortlisted",
+  "applied",
+  "screening",
+  "interview",
+  "offer",
+  "rejected",
+  "skipped",
+] as const;
+
+export type Stage = (typeof STAGES)[number];
+
+export function isStage(value: string): value is Stage {
+  return (STAGES as readonly string[]).includes(value);
+}
+
+/** Shared domain shapes used by the engine, storage, wire API and page. */
+export type Period = "month" | "year" | "hour" | "day";
+export type Lang = "he" | "en" | "mixed" | "und";
+
+export interface Comp {
   amount?: number;
   currency?: string;
-  period?: string;
+  period?: Period;
   raw?: string;
 }
+
+export interface Job {
+  id: string;
+  source: string;
+  company: string;
+  title: string;
+  url: string;
+  /** Canonical city names, empty when unknown. */
+  locations: string[];
+  remote: boolean;
+  description: string;
+  postedAt?: string;
+  comp?: Comp;
+  lang: Lang;
+  country: string;
+}
+
+export interface ScoredJob extends Job {
+  track: string;
+  score: number;
+  reasons: string[];
+  flags: string[];
+}
+
+/** Kept as an alias for the profile summary's salary floor. */
+export type CompFloor = Comp;
 
 export interface ProfileSummary {
   name: string;
@@ -112,27 +151,6 @@ export interface StateResponse {
   sources: { name: string; label: string }[];
   markets: string[];
   running: boolean;
-}
-
-export interface Job {
-  id: string;
-  source: string;
-  company: string;
-  title: string;
-  url: string;
-  locations: string[];
-  remote: boolean;
-  description?: string;
-  postedAt?: string;
-  lang: string;
-  country: string;
-}
-
-export interface ScoredJob extends Job {
-  track: string;
-  score: number;
-  reasons: string[];
-  flags: string[];
 }
 
 export interface JobsResponse {
@@ -244,7 +262,7 @@ export interface RunDone {
 /* ---------- local settings ---------- */
 
 export interface SettingsView {
-  provider: "anthropic" | "opencode" | "deepseek" | "openai" | null;
+  provider: LlmProvider | null;
   model: string | null;
   hasLlmKey: boolean;
 }
