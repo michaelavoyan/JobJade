@@ -135,7 +135,7 @@ try {
   await page.waitForSelector("#search, #drop", { state: "attached", timeout: 20_000 });
 
   // Import clears settings and the run plan; enter the key again and restore
-  // the pre-generated plan so the offline smoke never calls a model.
+  // the fixture plan so the offline smoke reuses it without calling a model.
   const afterImport = (await page.evaluate(async () => (await fetch("/api/settings")).json())) as {
     provider: string | null;
     hasLlmKey: boolean;

@@ -97,6 +97,9 @@ export function applyOwnerMode(model: string): void {
   env.LLM_PROXY = "1";
   if (model.trim()) env.LLM_MODEL = model.trim();
   else delete env.LLM_MODEL;
+  // The owner model now owns LLM_MODEL; clearing saved user settings must not
+  // delete it when the saved model happened to equal the owner model.
+  managedModelValue = null;
 }
 
 export function saveSettings(settings: Settings): void {

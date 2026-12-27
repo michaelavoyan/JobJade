@@ -165,7 +165,7 @@ test("local server smoke covers settings, export/import, follow and run", async 
     assert.equal(existsSync(join(dir, "settings.json")), false, "import clears saved settings");
     assert.equal(existsSync(join(dir, "run-plan.json")), false, "import clears the stale run plan");
     assert.equal(process.env.DEEPSEEK_API_KEY, undefined, "import clears the applied settings key");
-    savePlan(PLAN); // the next run regenerates the plan once a model key is configured
+    savePlan(PLAN); // restore the fixture plan so the offline smoke reuses it
 
     for (const action of ["run", "follow"]) {
       const response = await fetch(`${base}/api/run?action=${action}`);

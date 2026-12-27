@@ -82,8 +82,8 @@ Signed index built `2026-12-23T05:55:18.937Z` (52.4h old at audit time):
   5,390 catalog companies (1,580 with segments). `ica_backfill_completed_at` is
   `2026-12-23T05:55:18.937Z`; the ICA sweep cursor is back at 0.
 - **Local runtime sample (`config/jobs.db`):** 222 boards in this local
-  checkout, 212 enabled and 10 retired; one board always fetched zero
-  one board always fetched zero (22 runs), and 10 boards had 14 consecutive empty runs.
+  checkout, 212 enabled and 10 retired; one board always fetched zero (22 runs),
+  and 10 boards had 14 consecutive empty runs.
   This reflects one local database, not the shared catalog.
 - **Coverage note:** this baseline predates `seeds/il-boards.json`; the rebuilt
   index below includes the curated seeds. Curated public Comeet (UID + public

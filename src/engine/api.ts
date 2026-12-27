@@ -358,7 +358,10 @@ export class ApiBackend {
       await adapter.writeDatabase(database);
       this.db = open();
       closed = false;
-      if (this.applyStoredSettings) applySettings({});
+      // Clear settings-managed env values in every adapter. In owner mode
+      // applyOwnerMode has already released LLM_MODEL, so its proxy and model
+      // stay intact.
+      applySettings({});
       return { status: 200, body: { ok: true } };
     } catch {
       let rollbackFailed = false;

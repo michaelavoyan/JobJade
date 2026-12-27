@@ -258,7 +258,7 @@ deliberately excludes API keys, settings, the run plan and digest/report files.
 
 ## Starting over
 
-**Settings → Your data → Clear data** deletes everything this browser holds — the CV, job history, scores, decisions, notes, keys and settings — after its own confirmation dialog. It removes the OPFS database and config, the IndexedDB mirror, stored settings and cached responses, strips the address filters (`min`, `q`, `remote`), clears browser storage keys starting with `jobjade` (such as the theme, language choice and monthly support-prompt timestamps) and performs a fresh navigation rather than a reload, so no Matches value survives. It cannot be undone; export first. Disabled while a run is in progress.
+**Settings → Your data → Clear data** deletes everything this browser holds — the CV, job history, scores, decisions, notes, keys and settings — after its own confirmation dialog. It removes the OPFS database and config, the IndexedDB mirror, stored settings and cached responses, strips the address filters (`min`, `q`, `remote`), clears browser storage keys starting with `jobjade` (such as the theme, language choice and monthly support-prompt timestamps) and the session scroll position, and performs a fresh navigation rather than a reload, so no Matches value survives. It cannot be undone; export first. Disabled while a run is in progress.
 
 ## Privacy notice
 
