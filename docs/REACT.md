@@ -179,7 +179,6 @@ One helper, `invalidateAfterDecision`, names what a decision touches: `jobs`,
 | feedback, undo, restore all, finished run | jobs, decisions, learning, state |
 | constraint confirm / reject | `learning` |
 | CV, field, market, interests | `state` |
-| add company | `state`, `jobs` |
 
 **Optimistic feedback only.** A decision removes the card and prepends the
 hidden row before the server answers, offers Undo in the toast, and restores
