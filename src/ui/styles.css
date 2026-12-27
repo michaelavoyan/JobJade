@@ -390,7 +390,7 @@ main {
 .drop.done { border-style: solid; border-color: var(--done); }
 .muted { color: var(--muted); font-size: 12px; }
 
-input[type="text"], input[type="url"], input[type="password"], input[type="search"], input[type="number"], select {
+input[type="text"], input[type="password"], input[type="search"], input[type="number"], select {
   width: 100%; background: var(--bg); border: 1px solid var(--border);
   color: var(--text); border-radius: 9px; padding: 9px 11px; font: inherit;
   transition: border-color .12s ease, box-shadow .12s ease;
@@ -775,7 +775,6 @@ button.link-button:not(:disabled):active {
   background: transparent; border-color: transparent; box-shadow: none; transform: none;
 }
 .settings-import { margin-top: 12px; flex-wrap: wrap; }
-.settings-import input { flex: 1 1 220px; min-width: 0; }
 .settings-import button { flex: none; white-space: nowrap; }
 .settings-import .note { margin: 0; flex: 1 1 180px; }
 .settings-actions {

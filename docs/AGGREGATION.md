@@ -134,8 +134,8 @@ every global posting.
 
 Workable's adapter reads the global country feed
 (`jobs.workable.com/api/v1/jobs?location=...`) and also collects per-company
-widget accounts for stored Workable boards (seeded, imported, or added from a
-careers URL). Widget and feed postings deduplicate by the provider job id, with
+widget accounts for stored Workable boards (seeded, imported, or added by the
+operator CLI/API). Widget and feed postings deduplicate by the provider job id, with
 a derived fallback. Discovery does not mass-probe Workable widgets by name, and
 Workable remains marked as a feed source so a missing posting in the country
 feed never deactivates another company's widget board. The shared catalog does

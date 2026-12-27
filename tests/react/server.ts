@@ -58,9 +58,6 @@ interface Options {
   failCv?: boolean;
   failRegions?: boolean;
   failRemoteAbroad?: boolean;
-  failDiscover?: boolean;
-  discoverGate?: Promise<void> | null;
-  discoverNote?: string | null;
   regionsGate?: Promise<void> | null;
 }
 
@@ -113,9 +110,6 @@ export function fakeServer(options: Options = {}) {
     failCv: options.failCv ?? false,
     failRegions: options.failRegions ?? false,
     failRemoteAbroad: options.failRemoteAbroad ?? false,
-    failDiscover: options.failDiscover ?? false,
-    discoverGate: options.discoverGate ?? null,
-    discoverNote: options.discoverNote ?? null,
     regionsGate: options.regionsGate ?? null,
     cvGate: null as Promise<void> | null,
     sharedBoards: options.sharedBoards ?? [],
@@ -287,32 +281,6 @@ export function fakeServer(options: Options = {}) {
         const interests = (bodyOf(init).interests ?? []) as string[];
         server.state = { ...server.state, interests };
         return json({ interests });
-      }
-
-      if (url.includes("/api/discover")) {
-        if (server.discoverGate) await server.discoverGate;
-        if (server.failDiscover) return json({ error: "unsupported host: example.com" }, 400);
-        const target = String(bodyOf(init).url ?? "");
-        if (!/^https?:\/\//i.test(target)) {
-          return json({ error: "a careers page URL is required" }, 400);
-        }
-        const source = target.includes("myworkdayjobs.com")
-          ? "workday"
-          : target.includes("workable.com")
-            ? "workable"
-            : target.includes("comeet.com")
-              ? "comeet"
-              : "lever";
-        const name = source === "workable" ? "example-co" : "Example";
-        server.state = { ...server.state, boards: server.state.boards + 1 };
-        return json({
-          company: { name, source },
-          boards: server.state.boards,
-          note:
-            source === "comeet"
-              ? (server.discoverNote ?? "token scraped from the careers page; verify it still works")
-              : (server.discoverNote ?? null),
-        });
       }
 
       if (url.includes("/api/feedback")) {

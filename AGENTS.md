@@ -195,6 +195,10 @@ suite.
   The optional local server still builds its standalone page to `dist/ui`;
   `./start.sh` does that and refuses to start without it.
 - Dependencies stay few. A new dependency needs a reason in the PR.
+- The page never manages companies and has no manual add-company control.
+  Companies enter through discovery, the signed index or Import; the CLI
+  `discover` command and shared add-company seam are operator tooling only.
+  Do not add company-adding UI without deliberately changing this rule.
 - `config/`, `.env`, `runs/` and `out/` are gitignored. Nothing personal ships.
 - Every post starts at the directory in the database, never a file in the repo.
 - Tests are offline by default: no network, no model calls.

@@ -308,9 +308,6 @@ try {
   await context.route("https://jobs.workable.com/**", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ jobs: [] }) }),
   );
-  await context.route("https://apply.workable.com/**", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ jobs: [] }) }),
-  );
 
   let extraRemoteJob = false;
   await context.route("https://remoteok.com/api", async (route) => {
@@ -589,20 +586,8 @@ try {
   );
   await page.getByRole("group", { name: "Area" }).waitFor({ state: "visible", timeout: 20_000 });
 
-  // Add a company from Settings through the real browser/worker path, including
-  // the unsupported-host error state and a URL-only Workable provider.
-  await page.getByRole("button", { name: "Settings" }).click();
-  const addCompanyDialog = page.getByRole("dialog");
-  await addCompanyDialog.getByLabel("Company careers URL").fill("https://example.com/careers");
-  await addCompanyDialog.getByRole("button", { name: "Add company" }).click();
-  await addCompanyDialog.getByText("unsupported host: example.com").waitFor({ timeout: 10_000 });
-  await addCompanyDialog.getByLabel("Company careers URL").fill("https://apply.workable.com/example-co/");
-  await addCompanyDialog.getByRole("button", { name: "Add company" }).click();
-  await addCompanyDialog.getByText("Added example-co (workable).").waitFor({ timeout: 10_000 });
-  await addCompanyDialog.getByRole("button", { name: "Close" }).click();
-
-  // The site now requires a company list before Find jobs. Seed one Lever board
-  // through the API too, then reload so the state sees both boards.
+  // The site now requires a company list before Find jobs. Seed one board via
+  // the operator/API route, then reload so the state sees it.
   await page.evaluate(async () => {
     await fetch("/api/discover", {
       method: "POST",

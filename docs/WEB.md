@@ -200,11 +200,7 @@ same Worker-proxy pattern; Comeet stays off for the US.
 
 ## Companies
 
-Settings → **Your data → Add a company** accepts one public careers-page URL
-(Workday, Comeet, Greenhouse, Lever, Ashby or Workable), validates/parses it
-through the provider detector, and stores the board identity; it does not
-probe live postings at add time. The page still has no full company-management
-screen. The signed
+The page has no company management or manual add-company control. The signed
 weekly index supplies the directory when available; otherwise **a scan builds
 it**: it probes the market's public company list against the ATS platforms that
 accept a slug and keeps boards that report open roles. Curated Comeet and
@@ -381,7 +377,7 @@ One panel, opened from the header, with four sections:
 - Fixed title and footer around a scrolling body; Close and the save status are always visible. Escape closes Settings; from Clear data it closes only the reset dialog; focus returns to the opener.
 - **Model and search** — visible label, Saved badge and Show/Hide toggle for the key; text fields save on blur, selects on change; the footer says **Saving…** then **Saved**. The label is legacy: the section has a provider select, model field and model key, with no web-search fields. Owner mode has no fields.
 - **Appearance** — System, Light or Dark (the only theme control in the app).
-- **Your data** — export, import (with its own confirmation and clean navigation), red-tinted clear, **Refresh company list** for a later market sweep, and **Add a company** from a careers-page URL.
+- **Your data** — export, import (with its own confirmation and clean navigation), red-tinted clear, and **Refresh company list** for a later market sweep.
 - **About** — **How it works**, privacy notice, terms, support.
 
 ## Providers

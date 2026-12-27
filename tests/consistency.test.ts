@@ -179,6 +179,17 @@ test("provider-specific hosts and URLs stay in their ingest modules", () => {
   }
 });
 
+test("the page has no manual add-company control", () => {
+  assert.equal(existsSync(join(SRC, "ui", "components", "AddCompanyForm.tsx")), false);
+  for (const file of files(join(SRC, "ui")).filter((path) => /\.(ts|tsx)$/.test(path))) {
+    const rel = relative(SRC, file).split("\\").join("/");
+    const text = readFileSync(file, "utf8");
+    assert.ok(!text.includes("/api/discover"), `${rel} must not wire manual company discovery`);
+    assert.ok(!text.includes("discoverCompany"), `${rel} must not expose discoverCompany`);
+    assert.ok(!text.includes("AddCompanyForm"), `${rel} must not reference AddCompanyForm`);
+  }
+});
+
 test("provider env keys and base URLs are not duplicated outside shared/providers.ts", () => {
   const keys = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey);
   const urls = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].baseUrl.replace(/^https:\/\//, ""));
