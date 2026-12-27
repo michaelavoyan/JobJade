@@ -123,7 +123,7 @@ export async function probeHibobSlug(
   if (!count) return null;
   const title = hibobIdentityMatches(name, slug)
     ? ""
-    : await discoveryPageTitle(fetchFn, hibobCareersUrl(slug));
+    : await discoveryPageTitle(fetchFn, hibobCareersUrl(slug), { viaProxy: true });
   if (!hibobIdentityMatches(name, slug, title)) return null;
   return { name, source: "hibob", ident: slug, openRoles: count };
 }

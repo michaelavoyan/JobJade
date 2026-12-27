@@ -129,10 +129,14 @@ test("Comeet detection rejects lookalike hosts, HTTP and redirects", async () =>
   await assert.rejects(() => detect("https://comeet.com.attacker.example/72.006"), /unsupported host/);
   await assert.rejects(() => detect("http://www.comeet.com/72.006"), /requires an https URL/);
   const realFetch = globalThis.fetch;
-  globalThis.fetch = (async () =>
-    new Response("", { status: 302, headers: { location: "https://evil.example/" } })) as typeof fetch;
+  let redirectMode: RequestRedirect | undefined;
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    redirectMode = init?.redirect;
+    return new Response("", { status: 302, headers: { location: "https://evil.example/" } });
+  }) as typeof fetch;
   try {
     await assert.rejects(() => detect("https://www.comeet.com/72.006"), /no public token/);
+    assert.equal(redirectMode, "manual", "Comeet detection must not follow redirects");
   } finally {
     globalThis.fetch = realFetch;
   }

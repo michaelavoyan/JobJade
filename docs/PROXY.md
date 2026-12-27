@@ -143,8 +143,8 @@ responses pass through as `application/json` with `no-store` and `nosniff`.
 Allowlisted HTML discovery pages must answer 2xx `text/html`, are limited to
 256 KiB and pass through raw as `text/html; charset=utf-8` with `no-store` and
 `nosniff`; HTML parsing (HiBob page title, Comeet public token) stays in the
-engine's provider modules, never in the Worker. No key is involved and nothing
-is stored.
+engine's ingest/provider modules, never in the Worker. No key is involved and
+nothing is stored.
 
 ## Configure owner mode
 

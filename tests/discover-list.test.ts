@@ -180,6 +180,60 @@ test("HiBob near-slug title verification works through the ATS proxy in the web 
   }
 });
 
+test("Lever and Ashby title verification stays direct in browser mode", async () => {
+  const env = envObject();
+  const savedProxy = env.ATS_PROXY;
+  const realFetch = globalThis.fetch;
+  const proxied: string[] = [];
+  env.ATS_PROXY = "1";
+  globalThis.fetch = (async (input: unknown) => {
+    const url = String(input);
+    if (url.startsWith("/api/ats")) proxied.push(url);
+    return response({ status: 404 }, 404);
+  }) as typeof fetch;
+  const company = "Example Co Software Technologies International Ltd";
+  const leverFetch = (async (input: string) => {
+    const url = String(input);
+    if (url.includes("api.lever.co/v0/postings/exampleco")) {
+      return response([{ text: "Engineering Manager", categories: { location: "Tel Aviv" } }]);
+    }
+    if (url === "https://jobs.lever.co/exampleco") {
+      return new Response("<html><head><title>Example Co Careers</title></head></html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      });
+    }
+    return response({ status: 404 }, 404);
+  }) as unknown as typeof fetch;
+  const ashbyFetch = (async (input: string) => {
+    const url = String(input);
+    if (url.includes("api.ashbyhq.com") && url.includes("exampleco")) {
+      return response({ jobs: [{ title: "Engineering Manager", location: "Tel Aviv" }] });
+    }
+    if (url === "https://jobs.ashbyhq.com/exampleco") {
+      return new Response("<html><head><title>Example Co Careers</title></head></html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      });
+    }
+    return response({ status: 404 }, 404);
+  }) as unknown as typeof fetch;
+  try {
+    const lever = await discoverFromList({ names: [company], fetchFn: leverFetch });
+    assert.equal(lever.hits[0]?.source, "lever");
+    assert.equal(lever.hits[0]?.ident, "exampleco");
+
+    const ashby = await discoverFromList({ names: [company], fetchFn: ashbyFetch });
+    assert.equal(ashby.hits[0]?.source, "ashby");
+    assert.equal(ashby.hits[0]?.ident, "exampleco");
+    assert.deepEqual(proxied, [], "CORS-readable Lever/Ashby pages bypass /api/ats");
+  } finally {
+    globalThis.fetch = realFetch;
+    if (savedProxy === undefined) delete env.ATS_PROXY;
+    else env.ATS_PROXY = savedProxy;
+  }
+});
+
 test("companies already in the directory are not probed again", async () => {
   let probes = 0;
   const fetchFn = (async (input: string) => {

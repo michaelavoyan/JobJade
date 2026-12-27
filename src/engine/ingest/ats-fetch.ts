@@ -56,6 +56,7 @@ export async function atsText(url: string): Promise<string> {
   if (!env("ATS_PROXY")) {
     const res = await scheduledAtsFetch(key, url, {
       headers: { accept: "text/html", "user-agent": "JobJade/0.1" },
+      redirect: "manual",
     });
     if (!res.ok) {
       throw new HttpError(

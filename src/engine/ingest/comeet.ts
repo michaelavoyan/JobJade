@@ -22,7 +22,7 @@ function comeetTokenFromPage(html: string): string | undefined {
 
 async function findComeetToken(pageUrl: string): Promise<string | undefined> {
   try {
-    const html = await discoveryPageHtml(fetch, pageUrl);
+    const html = await discoveryPageHtml(fetch, pageUrl, { viaProxy: true });
     return comeetTokenFromPage(html);
   } catch {
     return undefined;
