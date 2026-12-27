@@ -200,7 +200,11 @@ same Worker-proxy pattern; Comeet stays off for the US.
 
 ## Companies
 
-The page has no company management, and it does not need one. The signed
+Settings → **Your data → Add a company** accepts one public careers-page URL
+(Workday, Comeet, Greenhouse, Lever, Ashby or Workable), validates/parses it
+through the provider detector, and stores the board identity; it does not
+probe live postings at add time. The page still has no full company-management
+screen. The signed
 weekly index supplies the directory when available; otherwise **a scan builds
 it**: it probes the market's public company list against the ATS platforms that
 accept a slug and keeps boards that report open roles. Curated Comeet and
@@ -233,8 +237,9 @@ repository. The shared signed index v2 carries employer segments and optional
 Comeet tokens, so a CV plan can narrow collection to matching segments (with
 unclassified boards still eligible and a full-directory fallback).
 
-There is no search provider or search proxy. RemoteOK and Workable are global
-posting feeds available in every mode; the CLI can still build a directory
+There is no search provider or search proxy. RemoteOK is a global posting feed
+and Workable reads its country feed plus per-company widget boards for stored
+companies; both are available in every mode; the CLI can still build a directory
 (`discover-list`, `discover -- <url>`) and **Import data** brings it in. Import
 lives in Settings in both modes, so owner mode has it too.
 
@@ -376,7 +381,7 @@ One panel, opened from the header, with four sections:
 - Fixed title and footer around a scrolling body; Close and the save status are always visible. Escape closes Settings; from Clear data it closes only the reset dialog; focus returns to the opener.
 - **Model and search** — visible label, Saved badge and Show/Hide toggle for the key; text fields save on blur, selects on change; the footer says **Saving…** then **Saved**. The label is legacy: the section has a provider select, model field and model key, with no web-search fields. Owner mode has no fields.
 - **Appearance** — System, Light or Dark (the only theme control in the app).
-- **Your data** — export, import (with its own confirmation and clean navigation), red-tinted clear, and **Refresh company list** for a later market sweep.
+- **Your data** — export, import (with its own confirmation and clean navigation), red-tinted clear, **Refresh company list** for a later market sweep, and **Add a company** from a careers-page URL.
 - **About** — **How it works**, privacy notice, terms, support.
 
 ## Providers
@@ -388,11 +393,11 @@ Cloudflare Worker, which adds the owner key; see
 
 - Greenhouse, Lever, Ashby, Comeet, SmartRecruiters postings, RemoteOK, the
   company directory and its Supabase endpoint: CORS allowed
-- Workable's country feed and widget accounts, HiBob (`/api/job-ad` plus the
-  root careers page title used for discovery verification), Workday, and the
-  SmartRecruiters and HiBob slug probes: forwarded by the Worker's `/api/ats`,
-  which is allowlisted, adds HiBob's tenant header and forwards Workday's POST
-  body
+- Workable's country feed and per-company widget accounts, HiBob (`/api/job-ad`
+  plus the root careers page title used for discovery verification), Comeet
+  careers-page token discovery, Workday, and the SmartRecruiters and HiBob slug
+  probes: forwarded by the Worker's `/api/ats`, which is allowlisted, adds
+  HiBob's tenant header and forwards Workday's POST body
 - Anthropic, OpenCode Go, DeepSeek and OpenAI: CORS allowed; Anthropic needs
   its direct-browser header, which the client sends, and OpenCode Go sends its
   session header (the Worker forwards or generates it)

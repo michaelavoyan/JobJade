@@ -50,6 +50,30 @@ export async function atsJson(
   return res.json();
 }
 
+/** HTML from a discovery page; the Worker relays bounded HTML, providers parse it. */
+export async function atsText(url: string): Promise<string> {
+  const key = keyForUrl(url);
+  if (!env("ATS_PROXY")) {
+    const res = await scheduledAtsFetch(key, url, {
+      headers: { accept: "text/html", "user-agent": "JobJade/0.1" },
+      redirect: "manual",
+    });
+    if (!res.ok) {
+      throw new HttpError(
+        res.status,
+        `HTTP ${res.status} ${res.statusText}`,
+        retryAfterMs(res.headers.get("retry-after")),
+      );
+    }
+    return res.text();
+  }
+  const res = await scheduledAtsFetch(key, `/api/ats?url=${encodeURIComponent(url)}`, {
+    headers: { accept: "text/html", ...marketHeader() },
+  });
+  if (!res.ok) throw proxyError(res, await res.text());
+  return res.text();
+}
+
 /** The same route for an endpoint that only answers POST, such as Workday. */
 export async function atsPost(url: string, body: unknown): Promise<unknown> {
   const key = keyForUrl(url);

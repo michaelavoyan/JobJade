@@ -15,6 +15,7 @@ export function detectGreenhouse(url: URL, name?: string): Detection | null {
   const host = url.hostname.replace(/^www\./, "");
   if (host !== "boards.greenhouse.io" && host !== "job-boards.greenhouse.io") return null;
   const segment = url.pathname.split("/").filter(Boolean)[0];
+  if (!segment) throw new Error("could not find a Greenhouse board in that URL");
   return { company: { name: name ?? segment, source: "greenhouse", slug: segment } };
 }
 

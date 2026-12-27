@@ -51,13 +51,14 @@ import { loadPlan, plannedProfile } from "./plan.ts";
 import { getActiveMarket, setActiveMarket } from "../shared/market.ts";
 import { captureSentryError } from "../shared/sentry.ts";
 import type {
+  DiscoverResponse,
   JobsResponse,
   MarketSummary,
   ProfileSummary,
   StateResponse,
 } from "../shared/api.ts";
 import { isRunAction } from "../shared/api-routes.ts";
-import { detect } from "./discover.ts";
+import { addCompanyFromUrl } from "./discover-add.ts";
 import { buildLearning, LEARNING_VERSION } from "./learn.ts";
 import { classifyNote, describeConstraint, type ConstraintKind } from "./notes.ts";
 import { shadowStats } from "./report.ts";
@@ -1003,33 +1004,15 @@ export class ApiBackend {
   }
 
   private async discover(body: Body): Promise<ApiResponse> {
+    if (this.running) return { status: 409, body: { error: "a run is in progress" } };
     const url = String(body.url ?? "").trim();
     const name = body.name ? String(body.name).trim() : undefined;
     if (!/^https?:\/\//i.test(url)) {
       return { status: 400, body: { error: "a careers page URL is required" } };
     }
     try {
-      const found = await detect(url, name);
-      const ident = found.company.slug ?? found.company.uid!;
-      const existing = listBoards(this.db, false).find(
-        (board) => board.ats === found.company.source && board.ident === ident,
-      );
-      upsertBoards(this.db, [
-        {
-          ats: found.company.source,
-          ident,
-          token: found.company.token,
-          name: existing?.name ?? found.company.name,
-        },
-      ]);
-      return {
-        status: 200,
-        body: {
-          company: { name: found.company.name, source: found.company.source },
-          boards: listBoards(this.db).length,
-          note: found.note ?? null,
-        },
-      };
+      const result = await addCompanyFromUrl(this.db, url, name);
+      return { status: 200, body: result satisfies DiscoverResponse };
     } catch (error) {
       return { status: 400, body: { error: (error as Error).message } };
     }

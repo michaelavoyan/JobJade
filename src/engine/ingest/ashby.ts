@@ -42,6 +42,7 @@ export function detectAshby(url: URL, name?: string): Detection | null {
   const host = url.hostname.replace(/^www\./, "");
   if (host !== "jobs.ashbyhq.com") return null;
   const segment = url.pathname.split("/").filter(Boolean)[0];
+  if (!segment) throw new Error("could not find an Ashby board in that URL");
   return { company: { name: name ?? segment, source: "ashby", slug: segment } };
 }
 

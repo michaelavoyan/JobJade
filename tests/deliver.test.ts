@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderDigest } from "../src/engine/deliver/digest.ts";
 import { detect } from "../src/engine/discover.ts";
+import { envObject } from "../src/engine/util.ts";
 import type { Track } from "../src/engine/config.ts";
 import type { ScoredJob } from "../src/engine/types.ts";
 
@@ -94,6 +95,15 @@ test("detect parses supported ATS hosts, including Workday", async () => {
   );
   assert.equal(workday.company.source, "workday");
   assert.equal(workday.company.slug, "example.wd5.myworkdayjobs.com/ExampleCareers");
+
+  const workable = await detect("https://apply.workable.com/acme/");
+  assert.equal(workable.company.source, "workable");
+  assert.equal(workable.company.slug, "acme");
+  const subdomain = await detect("https://acme.workable.com/");
+  assert.equal(subdomain.company.source, "workable");
+  assert.equal(subdomain.company.slug, "acme");
+  await assert.rejects(() => detect("https://apply.workable.com/"), /Workable board/);
+  await assert.rejects(() => detect("https://jobs.workable.com/view/acme"), /unsupported host/);
 });
 
 test("detect refuses unsupported hosts with a clear message", async () => {
@@ -119,12 +129,46 @@ test("Comeet detection rejects lookalike hosts, HTTP and redirects", async () =>
   await assert.rejects(() => detect("https://comeet.com.attacker.example/72.006"), /unsupported host/);
   await assert.rejects(() => detect("http://www.comeet.com/72.006"), /requires an https URL/);
   const realFetch = globalThis.fetch;
-  globalThis.fetch = (async () =>
-    new Response("", { status: 302, headers: { location: "https://evil.example/" } })) as typeof fetch;
+  let redirectMode: RequestRedirect | undefined;
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    redirectMode = init?.redirect;
+    return new Response("", { status: 302, headers: { location: "https://evil.example/" } });
+  }) as typeof fetch;
   try {
     await assert.rejects(() => detect("https://www.comeet.com/72.006"), /no public token/);
+    assert.equal(redirectMode, "manual", "Comeet detection must not follow redirects");
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+test("Comeet detection uses the ATS proxy in browser mode", async () => {
+  const env = envObject();
+  const saved = env.ATS_PROXY;
+  const realFetch = globalThis.fetch;
+  const calls: string[] = [];
+  env.ATS_PROXY = "1";
+  globalThis.fetch = (async (input: unknown) => {
+    const url = String(input);
+    calls.push(url);
+    if (!url.startsWith("/api/ats?url=")) throw new Error(`unexpected fetch ${url}`);
+    return new Response(
+      '<html><script>const positions = "/positions?token=public-token";</script></html>',
+      { status: 200, headers: { "content-type": "text/html" } },
+    );
+  }) as typeof fetch;
+  try {
+    const found = await detect("https://www.comeet.com/careers/72.006", "Acme");
+    assert.equal(found.company.source, "comeet");
+    assert.equal(found.company.uid, "72.006");
+    assert.equal(found.company.token, "public-token");
+    assert.equal(found.company.name, "Acme");
+    assert.ok(found.note);
+    assert.ok(calls.length > 0);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (saved === undefined) delete env.ATS_PROXY;
+    else env.ATS_PROXY = saved;
   }
 });
 

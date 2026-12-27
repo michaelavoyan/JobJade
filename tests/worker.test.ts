@@ -752,9 +752,9 @@ test("the company index is served from the bucket and cannot be written", async 
   assert.equal(broken.status, 503);
 });
 
-test("the ATS proxy extracts only the title from a HiBob careers page", async () => {
+test("the ATS proxy relays bounded discovery HTML without parsing provider details", async () => {
   let type = "text/html";
-  let body = "<html><head><title> Example Co Careers </title></head><body>ignored</body></html>";
+  let body = '<html><head><title> Example Co Careers </title></head><body>ignored</body></html>';
   stubFetch(() => new Response(body, { status: 200, headers: { "content-type": type } }));
   try {
     const target = "https://example-name.careers.hibob.com/";
@@ -763,7 +763,8 @@ test("the ATS proxy extracts only the title from a HiBob careers page", async ()
       env({}),
     );
     assert.equal(ok.status, 200);
-    assert.deepEqual(await ok.json(), { title: "Example Co Careers" });
+    assert.match(ok.headers.get("content-type") ?? "", /text\/html/);
+    assert.equal(await ok.text(), body);
 
     type = "application/json";
     const wrongType = await worker.fetch(
@@ -773,14 +774,42 @@ test("the ATS proxy extracts only the title from a HiBob careers page", async ()
     assert.equal(wrongType.status, 502);
     assert.match(((await wrongType.json()) as { error: string }).error, /non-HTML/);
 
-    body = "<html><head></head><body>no title</body></html>";
     type = "text/html";
-    const noTitle = await worker.fetch(
+    body = `<html>${"x".repeat(300 * 1024)}</html>`;
+    const huge = await worker.fetch(
       new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(target)}`),
       env({}),
     );
-    assert.equal(noTitle.status, 200);
-    assert.deepEqual(await noTitle.json(), { title: "" });
+    assert.equal(huge.status, 502);
+    assert.match(((await huge.json()) as { error: string }).error, /too large/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the ATS proxy relays Comeet careers HTML but rejects lookalikes and the API path", async () => {
+  const html = '<html><script>window.careers={positionsUrl:"https://api.comeet.co/positions?token=abc12345"}</script></html>';
+  stubFetch(() => new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }));
+  try {
+    const target = "https://www.comeet.com/careers/72.006";
+    const ok = await worker.fetch(
+      new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(target)}`),
+      env({}),
+    );
+    assert.equal(ok.status, 200);
+    assert.equal(await ok.text(), html);
+
+    for (const blocked of [
+      "https://www.comeet.com/careers-api/2.0/company/72.006/positions?token=x",
+      "https://evilcomeet.com/careers/72.006",
+      "https://comeet.com.attacker.example/careers/72.006",
+    ]) {
+      const response = await worker.fetch(
+        new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(blocked)}`),
+        env({}),
+      );
+      assert.equal(response.status, 400, blocked);
+    }
   } finally {
     globalThis.fetch = realFetch;
   }

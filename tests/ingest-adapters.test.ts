@@ -304,6 +304,7 @@ test("Workable honors WORKABLE_MAX_PAGES", async () => {
   try {
     const result = await workable.fetch({
       ...ctx("workable"),
+      companies: [],
       market: { ...market, country_names: ["Israel"] },
     });
     assert.equal(result.jobs.length, 1);
@@ -312,6 +313,94 @@ test("Workable honors WORKABLE_MAX_PAGES", async () => {
     globalThis.fetch = real;
     if (before === undefined) delete env.WORKABLE_MAX_PAGES;
     else env.WORKABLE_MAX_PAGES = before;
+  }
+});
+
+test("Workable fetches per-company widgets and dedupes feed overlap", async () => {
+  const real = globalThis.fetch;
+  const requests: string[] = [];
+  globalThis.fetch = (async (input: unknown) => {
+    const url = String(input);
+    requests.push(url);
+    if (url.includes("apply.workable.com/api/v1/widget/accounts/acme")) {
+      return respond({
+        jobs: [
+          {
+            title: "Engineering Manager",
+            shortcode: "job-1",
+            location: { city: "Tel Aviv", country: "Israel" },
+            description: "<p>Lead.</p>",
+            published_on: "2026-12-01T00:00:00Z",
+          },
+          {
+            title: "Product Manager",
+            shortcode: "job-2",
+            location: { city: "Tel Aviv", country: "Israel" },
+            requirements: "<ul><li>Product</li></ul>",
+          },
+        ],
+      });
+    }
+    if (url.includes("jobs.workable.com/api/v1/jobs")) {
+      return respond({
+        jobs: [
+          {
+            id: "job-1",
+            title: "Engineering Manager",
+            url: "https://jobs.workable.com/view/1",
+            description: "<p>Lead.</p>",
+            locations: ["Tel Aviv, Israel"],
+            location: { city: "Tel Aviv", countryName: "Israel" },
+            company: { title: "Acme Ltd" },
+          },
+        ],
+      });
+    }
+    return respond({ status: 404 });
+  }) as typeof fetch;
+  try {
+    const result = await workable.fetch({
+      ...ctx("workable", "acme"),
+      market: { ...market, country_names: ["Israel"] },
+    });
+    assert.equal(result.errors.length, 0);
+    assert.deepEqual(result.jobs.map((job) => job.title).sort(), [
+      "Engineering Manager",
+      "Product Manager",
+    ]);
+    assert.ok(requests.some((url) => url.includes("widget/accounts/acme")), "widget is fetched");
+    assert.ok(requests.some((url) => url.includes("jobs.workable.com")), "feed is fetched");
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("Workable reports invalid widget responses and accepts empty widget boards", async () => {
+  const real = globalThis.fetch;
+  let widgetBody: unknown = { unexpected: true };
+  globalThis.fetch = (async (input: unknown) => {
+    const url = String(input);
+    if (url.includes("apply.workable.com")) return respond(widgetBody);
+    return respond({ jobs: [] });
+  }) as typeof fetch;
+  try {
+    const invalid = await workable.fetch({
+      ...ctx("workable", "acme"),
+      market: { ...market, country_names: ["Israel"] },
+    });
+    assert.equal(invalid.jobs.length, 0);
+    assert.equal(invalid.errors.length, 1);
+    assert.match(invalid.errors[0].message, /invalid workable widget response/);
+
+    widgetBody = { jobs: [] };
+    const empty = await workable.fetch({
+      ...ctx("workable", "acme"),
+      market: { ...market, country_names: ["Israel"] },
+    });
+    assert.equal(empty.jobs.length, 0);
+    assert.equal(empty.errors.length, 0);
+  } finally {
+    globalThis.fetch = real;
   }
 });
 

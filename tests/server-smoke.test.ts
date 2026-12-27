@@ -178,6 +178,37 @@ test("local server smoke covers settings, export/import, follow and run", async 
       assert.equal(payload.code, 0, `${action} succeeds: ${payload.error ?? ""}`);
       assert.ok(payload.summary, `${action} carries a summary`);
     }
+
+    const addedBoard = await post("/api/discover", {
+      url: "https://apply.workable.com/example-co/",
+    });
+    assert.equal(addedBoard.status, 200);
+    const addedBody = (await addedBoard.json()) as {
+      company: { name: string; source: string };
+      boards: number;
+      note: string | null;
+    };
+    assert.deepEqual(addedBody.company, { name: "example-co", source: "workable" });
+    assert.equal(addedBody.note, null);
+    const boardsAfterAdd = addedBody.boards;
+    assert.ok(boardsAfterAdd >= 1);
+    const renamed = await post("/api/discover", {
+      url: "https://apply.workable.com/example-co/",
+      name: "Renamed",
+    });
+    assert.equal(renamed.status, 200);
+    const renamedBody = (await renamed.json()) as {
+      company: { name: string; source: string };
+      boards: number;
+    };
+    assert.equal(renamedBody.company.name, "example-co", "existing board name is preserved");
+    assert.equal(renamedBody.boards, boardsAfterAdd);
+    const malformed = await post("/api/discover", { url: "https://jobs.lever.co/" });
+    assert.equal(malformed.status, 400);
+    assert.match(((await malformed.json()) as { error: string }).error, /Lever board/);
+    const unsupported = await post("/api/discover", { url: "https://example.com/careers" });
+    assert.equal(unsupported.status, 400);
+    assert.match(((await unsupported.json()) as { error: string }).error, /unsupported host/);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     for (const [key, value] of Object.entries(savedEnv)) {
