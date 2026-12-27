@@ -200,11 +200,24 @@ test("local server settings preserve .env keys, and reset clears settings env", 
     assert.equal(savedModel.status, 200);
     assert.equal(process.env.DEEPSEEK_API_KEY, "env-key", "saving a model keeps .env keys");
     assert.equal(process.env.LLM_MODEL, "ui-model");
+    assert.equal(provider(), "deepseek");
 
     backend.db.close();
     backend = createNodeBackend();
     assert.equal(process.env.DEEPSEEK_API_KEY, "env-key", "restart keeps .env keys");
     assert.equal(process.env.LLM_MODEL, "ui-model");
+    assert.equal(provider(), "deepseek");
+
+    const explicit = await backend.request("/api/settings", "POST", {
+      provider: "openai",
+      llmKey: "sk-openai",
+      model: "gpt-smoke",
+    });
+    assert.equal(explicit.status, 200);
+    assert.equal(provider(), "openai", "explicit Settings provider overrides ambient .env");
+    assert.equal(process.env.OPENAI_API_KEY, "sk-openai");
+    assert.equal(process.env.DEEPSEEK_API_KEY, undefined, "other ambient provider keys are suppressed");
+    assert.equal(process.env.LLM_MODEL, "gpt-smoke");
 
     const reset = await backend.request("/api/reset", "POST", {});
     assert.equal(reset.status, 200);

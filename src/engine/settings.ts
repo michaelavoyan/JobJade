@@ -30,13 +30,24 @@ export function loadSettings(): Settings {
 
 const managedProviderValues = new Map<string, string>();
 let managedModelValue: string | null = null;
+/** Ambient provider keys hidden while Settings explicitly selects another one. */
+const suppressedAmbient = new Map<string, string>();
+
+function restoreSuppressed(env: Record<string, string | undefined>): void {
+  for (const [key, value] of suppressedAmbient) {
+    if (env[key] === undefined) env[key] = value;
+  }
+  suppressedAmbient.clear();
+}
 
 /**
  * Apply saved settings over the environment without deleting unrelated `.env`
  * credentials. Only values this settings layer set are cleared or replaced.
+ * An explicit provider+key pair takes precedence over ambient provider keys.
  */
 export function applySettings(settings: Settings): void {
   const env = envObject();
+  restoreSuppressed(env);
   for (const [key, value] of managedProviderValues) {
     if (env[key] === value) delete env[key];
   }
@@ -47,9 +58,18 @@ export function applySettings(settings: Settings): void {
   managedModelValue = null;
 
   if (settings.provider && settings.llmKey) {
-    const key = LLM_PROVIDERS[settings.provider].envKey;
-    env[key] = settings.llmKey;
-    managedProviderValues.set(key, settings.llmKey);
+    const activeKey = LLM_PROVIDERS[settings.provider].envKey;
+    for (const id of LLM_PROVIDER_IDS) {
+      const key = LLM_PROVIDERS[id].envKey;
+      if (key === activeKey) continue;
+      const value = env[key];
+      if (value) {
+        suppressedAmbient.set(key, value);
+        delete env[key];
+      }
+    }
+    env[activeKey] = settings.llmKey;
+    managedProviderValues.set(activeKey, settings.llmKey);
   }
   if (settings.model) {
     env.LLM_MODEL = settings.model;
@@ -59,8 +79,13 @@ export function applySettings(settings: Settings): void {
 
 /** Clear settings-managed and ambient provider credentials (used by Clear data). */
 export function clearProviderEnv(): void {
-  applySettings({});
   const env = envObject();
+  for (const [key, value] of managedProviderValues) {
+    if (env[key] === value) delete env[key];
+  }
+  managedProviderValues.clear();
+  managedModelValue = null;
+  suppressedAmbient.clear();
   for (const id of LLM_PROVIDER_IDS) delete env[LLM_PROVIDERS[id].envKey];
   delete env.LLM_MODEL;
   delete env.LLM_PROXY;
