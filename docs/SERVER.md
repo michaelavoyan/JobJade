@@ -7,8 +7,8 @@
 > **Parity note.** The local server and browser worker are separate HTTP
 > adapters over the same engine. The local server currently lacks the browser
 > worker's `/api/settings`, `/api/export`, `/api/import`,
-> `/api/companies/sync` and `run?action=follow` routes; see issue #136 for the
-> consolidation work. The CLI-only `profile` action is intentionally not
+> `/api/companies`, `/api/companies/sync` and `run?action=follow` routes; see
+> issue #136 for the consolidation work. The CLI-only `profile` action is intentionally not
 > exposed over HTTP.
 
 Diagrams only. For the engine see [`ENGINE.md`](./ENGINE.md); for the package
@@ -42,8 +42,10 @@ rules see [`../AGENTS.md`](../AGENTS.md).
                     └──────────────┘
 ```
 
-The server holds no domain rules. It serves files, validates requests, and
-runs the CLI — the same command a person would type.
+The server is an HTTP adapter: it serves files, validates requests, performs
+some state reads/mutations directly and spawns the CLI for runs. Moving the
+remaining state/domain work behind engine/storage boundaries is tracked by
+issues #136/#138.
 
 ---
 

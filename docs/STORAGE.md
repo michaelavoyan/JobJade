@@ -102,8 +102,10 @@ backup state beside the indexed tables.
 
 Most tables are owned by `src/storage/db.ts`. Current boundary exceptions are
 raw SQL in `src/cli.ts` (learning reset), `engine/run/score-stage.ts` (score
-clears), `engine/agent/state.ts`, `engine/aggregation/catalog.ts` and backup
-metadata in `storage/backup.ts`; consolidating them is tracked by issue #138.
+clears), `engine/agent/state.ts`, `engine/aggregation/catalog.ts`,
+`engine/report.ts` (stats/report queries), `engine/learn.ts` (learning input
+joins) and backup metadata in `storage/backup.ts`; consolidating them is
+tracked by issue #138.
 Decisions are written by the page and `npm run feedback`, and constraints from
 the page and CLI through shared storage functions.
 
