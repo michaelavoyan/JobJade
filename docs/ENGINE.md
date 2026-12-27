@@ -128,11 +128,11 @@ provider or credential is involved.
   bounded USAspending recipient page per segment for US; curated seeds are
   merged before classification.
 - `discover-list` remembers probed names with `COMPANY_LIST_TTL_DAYS` (7), so
-  recent failed guesses are skipped and older ones are retried; `npm run
-  discover -- <url>` or Settings → **Add a company** detects supported
-  ATS/Workday/Comeet/Workable URLs through the provider detector registry.
-  Workable also reads per-company widget boards for stored Workable companies
-  and dedupes them against its country feed.
+  recent failed guesses are skipped and older ones are retried; the operator
+  command `npm run discover -- <url>` detects supported ATS/Workday/Comeet/
+  Workable URLs through the provider detector registry. Workable also reads
+  per-company widget boards for stored Workable companies and dedupes them
+  against its country feed.
 - Each adapter fetches its companies in parallel under the `company` key; the
   `ats:<host>` keys keep one employer's platform from being hammered.
 - `collect` reads `boards` from storage. There is no company file.

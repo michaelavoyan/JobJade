@@ -132,10 +132,9 @@ Support is voluntary and changes nothing: the full product stays free. See
 Company names come from the weekly signed index (Israeli high-tech directory,
 Israel Corporations Authority registry, US Wikipedia categories and USAspending
 recipients, plus curated Comeet/Workday seeds), the public name lists probed by a
-scan, or a careers URL added with `npm run discover -- <url>` or **Settings →
-Your data → Add a company**. RemoteOK is a global posting feed; Workable is a
-feed plus per-company boards for stored companies. No web-search key is
-required.
+scan, or a careers URL added by the operator with `npm run discover -- <url>`.
+RemoteOK is a global posting feed; Workable is a feed plus per-company boards
+for stored companies. No web-search key is required.
 
 To build the public pages and the app: `IS_SETTINGS_ON=true npm run build:web`,
 then run
