@@ -381,6 +381,15 @@ Architecture responsibilities (blocking review areas):
   a small preparatory change instead of accepting it for consistency with old
   code. A defect fix must close the gap with a regression test or a mechanical
   guard where practical, and types/interfaces should make recurrence harder.
+- For UI/React changes, apply the AGENTS.md frontend practices: feature/domain
+  boundaries without sibling-feature imports, composition and hooks over
+  prop/boolean sprawl, correct state ownership (TanStack Query for async,
+  URL for navigation, local state, Zustand selectors, derived state computed
+  in render), AbortSignal/network layer boundaries, runtime validation at
+  untrusted edges, worker/leaf updates/virtualization/code splitting where
+  justified, strict discriminated-union types, accessibility semantics, and
+  unit/component/real-browser coverage. Flag untested or ad-hoc state/network
+  shortcuts as blocking design issues, not style nits.
 - Treat `AGENTS.md` as binding. Check the package layout, responsibilities and
   allowed dependency graph (`ui`, `web`, `worker`, `server`, `engine`, `index`,
   `storage`, `shared`, `cli.ts`). No layer may take over another layer's role:

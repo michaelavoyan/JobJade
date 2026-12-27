@@ -20,6 +20,53 @@ block (`REQUEST_CHANGES`) on violations of these principles, including
 pre-existing patterns the change extends, and must not accept convention or
 prior code as justification.
 
+## Frontend and React practices
+
+These apply to UI changes; the local-first Vite SPA and engine worker remain
+the architecture, so do not add Next.js, SSR or module-federation machinery
+without a deliberate architecture change.
+
+- **Feature boundaries.** Group cohesive UI behavior by domain/feature (as
+  `ui/components/wizard`, `matches`, `hidden`, `learning` already do) and keep
+  shared primitives in `ui/components`, `ui/hooks`, `ui/state` or `shared/`.
+  Features do not import another feature's internals; expose a narrow public
+  entry only when a feature genuinely needs cross-feature use. Component props
+  and state types stay with their feature. Prefer one feature seam over
+  copy-pasted variants; do not reorganize unrelated files merely for fashion.
+- **Composition and hooks.** Prefer composition, children/slots and focused
+  custom hooks over configuration-heavy components or boolean-prop sprawl.
+  Keep JSX components focused on layout/rendering; put state, effects and data
+  transformations in hooks/handlers. Use controlled inputs only where
+  validation, formatting or cross-field sync needs them.
+- **State ownership.** Server/async state belongs in TanStack Query with the
+  shared query keys and explicit invalidation; URL/navigation state belongs in
+  URL search params; local UI state in `useState`/`useReducer` colocated with
+  its component; shared client state in Zustand through atomic selectors; static
+  configuration through props/context. Do not duplicate derived state in
+  effects — compute it during render — and model complex async or multi-step
+  flows with discriminated unions or reducers so impossible states are
+  unrepresentable.
+- **Network boundary.** HTTP calls go through `src/ui/api/client.ts` or the
+  engine's adapter boundary, never ad hoc inside components. Use AbortSignal
+  for cancellable requests, central retry/timeout handling, runtime guards for
+  untrusted external payloads, and rollback optimistic updates on failure.
+- **Rendering and performance.** Push rapidly changing state into leaf
+  components, offload heavy computation to the worker/off the UI thread,
+  virtualize long lists and code-split heavy/route widgets where justified, and
+  use transitions/deferred rendering for expensive UI. Do not add manual memo
+  wrappers without a measured reason or an explicit compiler strategy; measure
+  bundle and render impact. Keep accessibility semantics and keyboard behavior
+  in shared/accessible primitives.
+- **TypeScript and resilience.** Keep strict TypeScript, use discriminated
+  unions for async/variant state, avoid `any`/unsafe casts, and type native
+  element wrappers with their real DOM props. Error boundaries isolate
+  independent UI regions; never inject unsanitized HTML; respect the documented
+  local-first key storage model and never introduce new secret stores casually.
+- **Tests.** Cover pure logic/hooks/reducers with unit tests, user flows with
+  React Testing Library and accessible queries, and critical real-browser paths
+  with Playwright. New behavior needs config/data validation, unit logic,
+  boundary/API and UI-state/interaction coverage before it is finished.
+
 ## Layout
 
 ```
@@ -190,10 +237,13 @@ Before asking the user for merge approval on an implementation PR:
    They inspect the diff, code, tests, docs and architecture through restricted
    read-only git metadata and file reads, and return `APPROVE`,
    `REQUEST_CHANGES` or `NEEDS_INFO` with evidence. They own architectural
-   integrity and block on broken package boundaries or dependency direction,
-   misplaced code, duplicate or parallel implementations, weakened structure
-   tests, or architecture changes that are not deliberate and documented. They
-   cannot run branch code; implementers run tests and report results.
+   integrity and block on design-practice violations (SOLID, separation of
+   concerns, dependency inversion/abstractions, provider-specific logic outside
+   provider modules, copied bad patterns), broken package boundaries or
+   dependency direction, misplaced code, duplicate or parallel implementations,
+   weakened structure tests, or architecture changes that are not deliberate
+   and documented. They cannot run branch code; implementers run tests and
+   report results.
 4. On `REQUEST_CHANGES` or `NEEDS_INFO`, fix the blocking items and push to the
    PR branch, then call `request_pr_review({ url, message })` to send the next
    round to the same reviewer session. Repeat until the reviewer returns

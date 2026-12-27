@@ -18,7 +18,7 @@ and code reviewer, mission specialists, and a human merge gate.
 |---|---|---|---|
 | `build` (implementer) | Primary session | Implements, tests, commits, pushes, calls orchestrator tools, fixes review blockers | Yes |
 | `agents-orchestrator` | `.opencode/plugins/agents-orchestrator/` | Stores run state, starts child sessions, routes follow-up rounds; `open_pr` creates PRs via `gh` | GitHub PR creation only; no repo edits, commits, pushes, merges or tags |
-| `code-reviewer` (project architect) | `.opencode/agents/code-reviewer.md` | Reviews correctness and owns architecture: boundaries, dependency direction, placement, consolidation and consistency against the task and acceptance criteria | No — file reads plus allowlisted read-only git commands |
+| `code-reviewer` (project architect) | `.opencode/agents/code-reviewer.md` | Reviews correctness and owns architecture/design: SOLID, abstractions, separation of concerns, provider ownership, boundaries, dependency direction, placement, consolidation and consistency against the task and acceptance criteria | No — file reads plus allowlisted read-only git commands |
 | `security-reviewer` | `.opencode/agents/security-reviewer.md` | Reviews trust boundaries, secrets, permissions, CI and network safety | No |
 | `docs-reviewer` | `.opencode/agents/docs-reviewer.md` | Checks docs and instructions against implementation | No |
 | `release-auditor` | `.opencode/agents/release-auditor.md` | Checks versioning, release notes, scope and tags | No |
@@ -87,10 +87,16 @@ only as a line-level reviewer. Architecture violations are blocking
   truth, composition over inheritance, narrow interfaces and simplicity.
   Provider hosts, response shapes and identity rules belong in provider
   modules; generic orchestration depends on abstractions or registries, never
-  concrete providers. Existing bad patterns are not precedent: if the change
-  copies, extends or touches one, require refactoring the cause in the change
-  or a small preparatory change. Defect fixes close gaps with tests or
-  mechanical guards. Design-practice violations are blocking.
+  concrete providers. For UI/React changes also enforce feature/domain
+  boundaries, composition/hooks, correct state ownership (TanStack Query,
+  URL, local, Zustand selectors), network/AbortSignal boundaries, runtime
+  validation at untrusted edges, worker/leaf/virtualization/code splitting
+  where justified, strict discriminated-union types, accessibility semantics,
+  and unit/component/real-browser coverage. Existing bad patterns are not
+  precedent: if the change copies, extends or touches one, require refactoring
+  the cause in the change or a small preparatory change. Defect fixes close
+  gaps with tests or mechanical guards. Design-practice violations are
+  blocking.
 - **Boundaries and placement.** Respect the package responsibilities, allowed
   dependency graph, and "Where new code goes" rules in `AGENTS.md`: no domain
   rules in `server/`, `storage/`, `worker/`, or `cli.ts`; `shared/` imports
