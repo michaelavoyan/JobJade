@@ -23,7 +23,7 @@ function fromUrl(): { band: number; q: string; remote: boolean } {
   };
 }
 
-export function Matches({ children }: { children?: ReactNode } = {}) {
+export function Matches({ children }: { children?: ReactNode }) {
   // A run replaces these cards when it finishes; until then they are the
   // previous answer, so they stay readable but clearly not current.
   const { t } = useI18n();

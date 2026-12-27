@@ -23,6 +23,7 @@ test("hidden jobs are listed with a stage and a way back", async () => {
   const { container } = renderWithClient(<App />);
 
   expect(await screen.findByText("2 hidden")).toBeTruthy();
+  expect(container.querySelector(".results > #hiddenBox")).toBeTruthy();
   const rows = container.querySelectorAll(".hidden-row");
   expect(rows.length).toBe(2);
   expect(rows[0].textContent).toMatch(/Via/);
