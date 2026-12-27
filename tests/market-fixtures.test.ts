@@ -53,6 +53,20 @@ test("the committed market manifest matches the templates", () => {
   assert.equal(LEGACY_ROOT_INDEX_MARKET, "IL");
 });
 
+test("the manifest rejects a template whose filename slug differs from its country code", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-market-slug-"));
+  try {
+    writeFileSync(
+      join(dir, "market.uk.yaml"),
+      FIXTURE_MARKET.replace("country: ZZ", "country: GB"),
+      "utf8",
+    );
+    assert.throws(() => buildMarketManifest(dir), /slug "uk" must match country code "GB"/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a fixture market appears in manifest consumers without code switches", () => {
   const dir = fixtureTemplates();
   try {

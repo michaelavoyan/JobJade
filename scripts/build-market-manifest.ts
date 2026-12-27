@@ -43,6 +43,9 @@ export function buildMarketManifest(templatesDir: string): MarketManifestEntry[]
     if (seenCodes.has(code)) throw new Error(`${file}: duplicate market country ${code}`);
     seenCodes.add(code);
     const slug = file.slice("market.".length, -".yaml".length);
+    if (slug !== code.toLowerCase()) {
+      throw new Error(`${file}: filename slug "${slug}" must match country code "${code}"`);
+    }
     const categories = Array.isArray(parsed?.company_list_categories)
       ? parsed!.company_list_categories.map(String).filter(Boolean)
       : undefined;
@@ -127,7 +130,16 @@ function main(): void {
   const root = resolve(import.meta.dirname, "..");
   const entries = buildMarketManifest(join(root, "templates"));
   const target = join(root, "src", "shared", "market-manifest.ts");
-  writeFileSync(target, renderMarketManifest(entries), "utf8");
+  const rendered = renderMarketManifest(entries);
+  if (process.argv.includes("--check")) {
+    const committed = readFileSync(target, "utf8");
+    if (committed !== rendered) {
+      throw new Error("src/shared/market-manifest.ts is stale. Run: npm run build:markets");
+    }
+    console.log(`market manifest up to date: ${entries.map((entry) => entry.code).join(", ")}`);
+    return;
+  }
+  writeFileSync(target, rendered, "utf8");
   console.log(`market manifest: ${entries.map((entry) => entry.code).join(", ")} → src/shared/market-manifest.ts`);
 }
 

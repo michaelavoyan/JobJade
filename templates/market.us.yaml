@@ -6,12 +6,11 @@
 
 country: US
 currency: USD
-comp_period: year
+comp_period: year            # US salaries are quoted annually
 country_names:
   - "United States"
   - "USA"
   - "U.S."
-           # US salaries are quoted annually
 adzuna_country: us          # country code for the Adzuna feed
 company_list: us_wikipedia
 company_list_categories:

@@ -141,7 +141,7 @@ keep-tab-open/owner-cost note. The explanatory paragraph is not repeated there;
 the pre-CV guide already explained the weekly directory and automatic fallback.
 **Start setup and search** runs the scan, then the search.
 
-The action first checks the signed company index (`GET /api/companies?market=IL|US`), verifies its Ed25519 signature and age, and imports it when present, so a later visitor can skip the scan; importing it also replaces the first-run screen with the normal search. Otherwise it finds companies that hire for the candidate's kind
+The action first checks the signed company index (`GET /api/companies?market=<market code from the template manifest>`), verifies its Ed25519 signature and age, and imports it when present, so a later visitor can skip the scan; importing it also replaces the first-run screen with the normal search. Otherwise it finds companies that hire for the candidate's kind
 of role — reading the CV, checking the public directory against the platforms
 the market enables, no postings and no scoring — then searches their open
 positions and scores them. In owner mode the note on the first-run screen adds that
@@ -173,7 +173,8 @@ Each market template also declares its company-list provider/categories, seed
 search text and aggregation registry keys. `npm run build:markets` regenerates
 `src/shared/market-manifest.ts` from `templates/market.*.yaml`; browser seeding,
 Worker index routing, the index build and the index CI matrix read that single
-manifest. `npm run build:web` regenerates it before building.
+manifest before `npm run build:web`; `npm run check:markets` fails when the
+committed manifest is stale.
 
 `templates/market.us.yaml` defines the US market with USD/year salaries, US
 clearance/citizenship filters, full US state names, expanded major-city aliases

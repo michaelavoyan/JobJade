@@ -33,17 +33,16 @@ RUN(db):
        VACUUM INTO one snapshot; keep only the newest
 
   ── 3. GROW THE DIRECTORY (scan/follow action, not a plain search) ──
-  if DISCOVER_ON_RUN:
-      names = next bounded unseen names from the public Wikipedia IL categories
+  if DISCOVER_ON_RUN or the discover-list action:
+      categories = market.company_list_categories
+      names = next bounded unseen names from those public Wikipedia categories
       probe unseen names; add verified boards; remember attempts
 
-  if companyList is enabled and market.country == "IL":
-      companies = GET israelhightech.com/directory   # anon key read from its bundle
+  if companyList is enabled and market.company_list names a provider:
+      companies = provider.fetch()   # IL: israelhightech.com directory;
+                                     # US: Wikipedia categories from market config
       probe names as below
-  if companyList is enabled and market.country == "US":
-      companies = GET Wikipedia US technology/software company categories
-      probe names as below
-      (both lists are public; names are fetched at runtime and never committed)
+      (lists are public; names are fetched at runtime and never committed)
   for each name not already in boards and not probed in the last 7 days:
       probe Greenhouse, Ashby, Lever, SmartRecruiters, HiBob
       store each board as it is found (batches of 10), so a sweep stopped

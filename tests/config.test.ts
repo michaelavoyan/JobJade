@@ -598,3 +598,47 @@ test("the US market maps every state and city alias into a state under a Census 
   }
   assert.deepEqual(Object.keys(template("market.il.yaml")).includes("location_ambiguous"), false);
 });
+
+
+test("an older market.yaml inherits the new provider and aggregation keys from the manifest", () => {
+  const before = configDir();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-old-market-keys-"));
+  try {
+    writeFileSync(
+      join(dir, "market.yaml"),
+      [
+        "country: US",
+        "currency: USD",
+        "comp_period: year",
+        "country_names: [United States]",
+        "currency_markers: { USD: [$] }",
+        "sources: {}",
+        "clearance_patterns: []",
+        "exclude_title_patterns: []",
+        "city_aliases: {}",
+        "remote_deny_regions: []",
+      ].join("\n"),
+      "utf8",
+    );
+    setConfigDir(dir);
+    const market = loadMarket();
+    assert.equal(market.company_list, "us_wikipedia");
+    assert.ok((market.company_list_categories ?? []).includes("Category:Software companies of the United States"));
+    assert.equal(market.seed_search_text, "United States");
+    assert.equal(market.aggregation?.sweep, "usaspending");
+    assert.equal(market.aggregation?.backfill_sweep, "us_registries");
+
+    writeFileSync(
+      join(dir, "market.yaml"),
+      readFileSync(join(dir, "market.yaml"), "utf8").replace(
+        "sources: {}",
+        "company_list_categories: not-a-list\nsources: {}",
+      ),
+      "utf8",
+    );
+    assert.throws(() => loadMarket(), /company_list_categories must be a list/);
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
