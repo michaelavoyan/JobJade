@@ -174,9 +174,11 @@ npm exec -- wrangler secret put OWNER_LLM_KEY
 ```
 
 They are stored by Cloudflare, not in the repository. The key is never in the
-bundle; the non-secret provider/model identity is baked into the browser build
-as `LLM_MODEL`, so supply `LLM_MODEL=<same model>` when building owner mode and
-keep the Worker `OWNER_LLM_MODEL` secret matching it. Deploy syncs owner secrets
+bundle; the non-secret model identity is baked into the browser build as
+`LLM_MODEL`, so supply `LLM_MODEL=<same model>` when building owner mode and
+keep the Worker `OWNER_LLM_MODEL` secret matching it. `OWNER_LLM_PROVIDER` is
+not part of the browser prompt key; changing only the provider without changing
+the model does not invalidate stored scores. Deploy syncs owner secrets
 before uploading the new bundle so the identity and Worker model switch
 together.
 

@@ -10,11 +10,12 @@ token.
 `routes` with `custom_domain: true`; the Worker serves the canonical apex and
 301-redirects `www.jobjade.com` to `jobjade.com`. `wrangler deploy` creates the
 Worker, attaches the domains and creates their DNS records on the Cloudflare
-zone. The deploy workflow syncs the owner keys to the Worker after deploy.
+zone. The deploy workflow syncs the owner keys to the Worker before deploying
+the new bundle, so model identity and Worker model switch together.
 
 ```
 version PR merged → tag vX.Y.Z on main → deploy workflow
-                                      → tests, build, wrangler deploy
+                                      → verify tag → tests → build → sync owner secrets → deploy
 ```
 
 The tag must be on `main`, exist, and match `package.json`; both `release` and
