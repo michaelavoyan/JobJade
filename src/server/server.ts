@@ -84,7 +84,6 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
 export interface ServerOptions {
   port?: number;
   cfgDir?: string;
-  runsDir?: string;
 }
 
 export function startServer(options: ServerOptions = {}) {

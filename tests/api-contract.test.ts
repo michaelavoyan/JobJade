@@ -10,6 +10,7 @@ import { open, saveScores, upsertJobs } from "../src/storage/db.ts";
 import { Backend } from "../src/web/api.ts";
 import { startServer } from "../src/server/server.ts";
 import { LLM_PROVIDER_IDS, LLM_PROVIDERS } from "../src/shared/providers.ts";
+import { API_ROUTES } from "../src/shared/api-routes.ts";
 
 const ENV_KEYS = [
   "LLM_MODEL",
@@ -25,6 +26,7 @@ interface FixtureRequest {
 
 const FIXTURE_REQUESTS: FixtureRequest[] = [
   { url: "/api/state" },
+  { url: "/api/health" },
   { url: "/api/jobs?min=0" },
   { url: "/api/decisions" },
   { url: "/api/learning" },
@@ -37,6 +39,11 @@ const FIXTURE_REQUESTS: FixtureRequest[] = [
   { url: "/api/interests", method: "POST", body: { interests: ["platform", " node "] } },
   { url: "/api/feedback", method: "POST", body: { jobId: "job-1", label: "skipped", note: "too far and no more adtech" } },
   { url: "/api/learning" },
+  {
+    url: "/api/learning/constraint",
+    method: "POST",
+    body: { id: "domain_penalty:adtech", status: "confirmed" },
+  },
   { url: "/api/decisions" },
   { url: "/api/undo", method: "POST", body: { jobId: "job-1" } },
   { url: "/api/decisions" },
@@ -229,5 +236,30 @@ test("Node server and browser backend return the same route contract", async () 
     setConfigDir(beforeDir);
     rmSync(browserDir, { recursive: true, force: true });
     rmSync(serverDir, { recursive: true, force: true });
+  }
+});
+
+
+test("the parity fixture covers every JSON route or names its dedicated transport test", () => {
+  const covered = new Set(
+    FIXTURE_REQUESTS.map(
+      (request) => `${request.method ?? "GET"} ${request.url.split("?")[0]}`,
+    ),
+  );
+  // Binary/stream/reset routes are exercised by server-smoke, upload tests and
+  // the browser smoke because they are transport-specific or destructive.
+  const dedicated = new Set([
+    "GET /api/export",
+    "POST /api/cv",
+    "POST /api/import",
+    "GET /api/run",
+    "POST /api/reset",
+  ]);
+  for (const route of API_ROUTES) {
+    const key = `${route.method} ${route.path}`;
+    assert.ok(
+      covered.has(key) || dedicated.has(key),
+      `${key} needs a parity request or a dedicated transport test`,
+    );
   }
 });

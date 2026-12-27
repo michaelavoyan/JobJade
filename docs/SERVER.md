@@ -49,24 +49,27 @@ import route to `engine/api.ts` through the Node adapter (`server/api-adapter.ts
 ## 2. Routes
 
 ```
-  read-only                        writes                     stream
- ┌──────────────────────┐  ┌───────────────────────────┐  ┌────────────────┐
- │ GET /                │  │ POST /api/cv?name=<file>  │  │ GET /api/run   │
- │ GET /assets/*        │  │ POST /api/market          │  │   ?action=…    │
- │                      │  │ POST /api/field           │  │                │
- │ GET /api/state       │  │ POST /api/regions         │  │ Server-Sent    │
- │ GET /api/jobs        │  │ POST /api/remote-abroad   │  │ Events:        │
- │ GET /api/health      │  │ POST /api/interests       │  │   log          │
- │ GET /api/decisions   │  │ POST /api/feedback        │  │   done         │
- │ GET /api/learning    │  │ POST /api/undo            │  │                │
- │                      │  │ POST /api/discover        │  │                │
- │                      │  │ POST /api/learning/       │  │                │
- │                      │  │        constraint         │  │                │
- │                      │  │ POST /api/reset           │  │                │
- └──────────────────────┘  └───────────────────────────┘  └────────────────┘
-        │                             │                          │
-        ▼                             ▼                          ▼
-   read with queries          validate, then write         call + stream
+  read-only                         writes                        stream
+ ┌────────────────────────┐  ┌────────────────────────────┐  ┌────────────────┐
+ │ GET /                  │  │ POST /api/cv?name=<file>   │  │ GET /api/run   │
+ │ GET /assets/*          │  │ POST /api/market            │  │   ?action=…    │
+ │ GET /api/state         │  │ POST /api/field             │  │                │
+ │ GET /api/jobs          │  │ POST /api/regions           │  │ Server-Sent    │
+ │ GET /api/health        │  │ POST /api/remote-abroad     │  │ Events:        │
+ │ GET /api/decisions     │  │ POST /api/interests         │  │   log          │
+ │ GET /api/learning      │  │ POST /api/feedback          │  │   done         │
+ │ GET /api/companies     │  │ POST /api/undo              │  │                │
+ │ GET /api/settings      │  │ POST /api/discover          │  │                │
+ │ GET /api/export        │  │ POST /api/learning/         │  │                │
+ │                        │  │        constraint           │  │                │
+ │                        │  │ POST /api/reset             │  │                │
+ │                        │  │ POST /api/companies/sync     │  │                │
+ │                        │  │ POST /api/settings           │  │                │
+ │                        │  │ POST /api/import             │  │                │
+ └────────────────────────┘  └────────────────────────────┘  └────────────────┘
+        │                              │                           │
+        ▼                              ▼                           ▼
+   read with queries           validate, then write          call + stream
 ```
 
 Twenty-three API endpoints in the canonical `shared/api-routes.ts` contract,

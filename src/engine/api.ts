@@ -1,11 +1,10 @@
 import { CV_FORMAT_HINT, CV_SIZE_MB, MAX_ARCHIVE_ENTRIES, MAX_CV_BYTES, MAX_IMPORT_BYTES, MAX_IMPORT_UNCOMPRESSED_BYTES, safeCvFilename } from "../shared/upload.ts";
 import { unzipBounded } from "./profile/archive.ts";
-import { basename, extname, join } from "node:path";
+import { join } from "node:path";
 import {
   copyFileSync,
   existsSync,
   readFileSync,
-  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -36,7 +35,6 @@ import {
   setMeta,
 } from "../storage/db.ts";
 import {
-  fieldsForProfile,
   invalidFieldSelection,
   fieldsWithTracks,
   loadMarket,
@@ -88,6 +86,7 @@ import {
   saveSettings,
   settingsView,
   applySettings,
+  clearProviderEnv,
   type Settings,
 } from "./settings.ts";
 
@@ -117,6 +116,8 @@ export interface ApiBackendAdapter {
 export interface ApiBackendOptions {
   adapter: ApiBackendAdapter;
   initialMarket?: string;
+  /** Apply settings.json over the environment on startup (Node server). */
+  applyStoredSettings?: boolean;
 }
 
 /** Refresh the in-worker market used by Sentry routing; broken config keeps the last value. */
@@ -152,8 +153,10 @@ export class ApiBackend {
     } catch {
       // A market that cannot be initialised surfaces when the engine reads it.
     }
-    const saved = loadSettings();
-    if (Object.keys(saved).length) applySettings(saved);
+    if (options.applyStoredSettings) {
+      const saved = loadSettings();
+      if (Object.keys(saved).length) applySettings(saved);
+    }
     this.db = open();
   }
 
@@ -189,6 +192,7 @@ export class ApiBackend {
       if (this.running) return { status: 409, body: { error: "a run is in progress" } };
       this.db.close();
       const fresh = await this.adapter.reset();
+      clearProviderEnv();
       if (fresh) this.db = fresh;
       return { status: 200, body: { ok: true } };
     }
@@ -894,6 +898,7 @@ export class ApiBackend {
   }
 
   private field(body: Body): ApiResponse {
+    if (this.running) return { status: 409, body: { error: "a run is in progress" } };
     const field = String(body.field ?? "");
     const also = Array.isArray(body.also) ? body.also.map(String) : [];
     const invalid = invalidFieldSelection(field, also);
@@ -1012,7 +1017,6 @@ export class ApiBackend {
         body: {
           company: { name: found.company.name, source: found.company.source },
           boards: listBoards(this.db).length,
-      lastScan: getMeta(this.db, "scan.at") ?? null,
           note: found.note ?? null,
         },
       };

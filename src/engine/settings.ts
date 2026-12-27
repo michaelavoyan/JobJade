@@ -28,15 +28,42 @@ export function loadSettings(): Settings {
   }
 }
 
+const managedProviderValues = new Map<string, string>();
+let managedModelValue: string | null = null;
+
+/**
+ * Apply saved settings over the environment without deleting unrelated `.env`
+ * credentials. Only values this settings layer set are cleared or replaced.
+ */
 export function applySettings(settings: Settings): void {
+  const env = envObject();
+  for (const [key, value] of managedProviderValues) {
+    if (env[key] === value) delete env[key];
+  }
+  managedProviderValues.clear();
+  if (managedModelValue !== null && env.LLM_MODEL === managedModelValue) {
+    delete env.LLM_MODEL;
+  }
+  managedModelValue = null;
+
+  if (settings.provider && settings.llmKey) {
+    const key = LLM_PROVIDERS[settings.provider].envKey;
+    env[key] = settings.llmKey;
+    managedProviderValues.set(key, settings.llmKey);
+  }
+  if (settings.model) {
+    env.LLM_MODEL = settings.model;
+    managedModelValue = settings.model;
+  }
+}
+
+/** Clear settings-managed and ambient provider credentials (used by Clear data). */
+export function clearProviderEnv(): void {
+  applySettings({});
   const env = envObject();
   for (const id of LLM_PROVIDER_IDS) delete env[LLM_PROVIDERS[id].envKey];
   delete env.LLM_MODEL;
-
-  if (settings.provider && settings.llmKey) {
-    env[LLM_PROVIDERS[settings.provider].envKey] = settings.llmKey;
-  }
-  if (settings.model) env.LLM_MODEL = settings.model;
+  delete env.LLM_PROXY;
 }
 
 /** Configure owner mode: proxy calls plus the baked model identity for score invalidation. */

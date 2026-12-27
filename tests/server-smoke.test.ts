@@ -177,3 +177,51 @@ test("local server smoke covers settings, export/import, follow and run", async 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("local server settings preserve .env keys, and reset clears settings env", async () => {
+  const { createNodeBackend } = await import("../src/server/api-adapter.ts");
+  const { provider } = await import("../src/engine/score/llm.ts");
+  const beforeDir = configDir();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-server-settings-"));
+  const keys = ["LLM_PROXY", "LLM_MODEL", "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENCODE_API_KEY"] as const;
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  seedConfig(dir);
+  for (const key of keys) delete process.env[key];
+  process.env.DEEPSEEK_API_KEY = "env-key";
+  process.env.LLM_MODEL = "env-model";
+  let backend: ReturnType<typeof createNodeBackend> | null = null;
+  try {
+    backend = createNodeBackend();
+    const savedModel = await backend.request("/api/settings", "POST", {
+      provider: "deepseek",
+      model: "ui-model",
+    });
+    assert.equal(savedModel.status, 200);
+    assert.equal(process.env.DEEPSEEK_API_KEY, "env-key", "saving a model keeps .env keys");
+    assert.equal(process.env.LLM_MODEL, "ui-model");
+
+    backend.db.close();
+    backend = createNodeBackend();
+    assert.equal(process.env.DEEPSEEK_API_KEY, "env-key", "restart keeps .env keys");
+    assert.equal(process.env.LLM_MODEL, "ui-model");
+
+    const reset = await backend.request("/api/reset", "POST", {});
+    assert.equal(reset.status, 200);
+    assert.equal(provider(), null);
+    assert.equal("DEEPSEEK_API_KEY" in process.env, false);
+    assert.equal("LLM_MODEL" in process.env, false);
+    const settings = await backend.request("/api/settings", "GET");
+    assert.equal((settings.body as { hasLlmKey: boolean }).hasLlmKey, false);
+    const state = await backend.request("/api/state", "GET");
+    assert.equal((state.body as { llm: { configured: boolean } }).llm.configured, false);
+  } finally {
+    backend?.db.close();
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+    setConfigDir(beforeDir);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

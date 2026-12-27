@@ -120,6 +120,7 @@ suite.
 | A new scoring rule or prompt change | `engine/score/` |
 | A new screen or control | `src/ui/components/` and, if it needs data, a route in `src/server/` |
 | A request or response shape | `src/shared/api.ts`, imported by both sides |
+| A new `/api` route | `src/shared/api-routes.ts` plus its handler in `src/engine/api.ts` |
 | A new table or query | `src/storage/db.ts` |
 | A new command | `src/cli.ts` plus a script in `package.json` |
 

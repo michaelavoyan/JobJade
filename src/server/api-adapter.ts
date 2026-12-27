@@ -85,5 +85,5 @@ export function nodeApiAdapter(): ApiBackendAdapter {
 }
 
 export function createNodeBackend(initialMarket = "il"): ApiBackend {
-  return new ApiBackend({ adapter: nodeApiAdapter(), initialMarket });
+  return new ApiBackend({ adapter: nodeApiAdapter(), initialMarket, applyStoredSettings: true });
 }
