@@ -99,6 +99,23 @@ const json = (body: unknown) => ({
   body: JSON.stringify(body),
 });
 
+test("the local server rejects unsupported CV names and oversized CV uploads", async () => {
+  const bad = await fetch(`${base}/api/cv?name=cv.exe`, {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream" },
+    body: new Uint8Array([1, 2, 3]),
+  });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json() as { error: string }).error, /unsupported CV filename/);
+
+  const huge = await fetch(`${base}/api/cv?name=cv.pdf`, {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream" },
+    body: Buffer.alloc(12 * 1024 * 1024 + 1),
+  });
+  assert.equal(huge.status, 413);
+});
+
 test("the local server sends shared security headers on page and API responses", async () => {
   const page = await fetch(`${base}/`);
   assert.equal(page.headers.get("content-security-policy"), CONTENT_SECURITY_POLICY);

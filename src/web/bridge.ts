@@ -4,6 +4,8 @@
  * page code does not need to know the difference.
  */
 
+import { CV_SIZE_MB, MAX_CV_BYTES, MAX_IMPORT_BYTES } from "../shared/upload.ts";
+
 interface Pending {
   resolve: (response: { status: number; body: unknown }) => void;
   reject: (error: Error) => void;
@@ -118,6 +120,12 @@ export function installBridge(instance: Worker): void {
 
     const body = init?.body;
     if (body instanceof File && url === "/api/import") {
+      if (body.size > MAX_IMPORT_BYTES) {
+        return new Response(JSON.stringify({ error: "that export file is too large" }), {
+          status: 413,
+          headers: { "content-type": "application/json" },
+        });
+      }
       const id = nextId();
       const response = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
         pending.set(id, { resolve, reject });
@@ -134,6 +142,12 @@ export function installBridge(instance: Worker): void {
     }
 
     if (body instanceof File) {
+      if (body.size > MAX_CV_BYTES) {
+        return new Response(JSON.stringify({ error: `CV files are limited to ${CV_SIZE_MB} MB` }), {
+          status: 413,
+          headers: { "content-type": "application/json" },
+        });
+      }
       const id = nextId();
       const response = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
         pending.set(id, { resolve, reject });

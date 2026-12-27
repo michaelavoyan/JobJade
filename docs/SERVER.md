@@ -69,6 +69,10 @@ only ever in response to an explicit user action.
 `POST /api/undo` takes either `{ "jobId": "…" }` or `{ "all": true }`; the
 second clears every decision in one transaction and returns the count.
 
+`POST /api/cv` accepts only `.pdf`, `.docx`, `.md` or `.markdown` filenames up
+to 12 MB; the filename is sanitized before use. DOCX archives are bounded in
+entry count and unpacked size.
+
 ---
 
 ## 3. A run, over SSE
