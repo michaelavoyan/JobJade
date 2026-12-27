@@ -7,7 +7,7 @@ import { APP_VERSION, OWNER_LLM_MODEL, SENTRY_DSN, SENTRY_DSN_US, SETTINGS_ON } 
 import { getActiveMarket } from "../shared/market.ts";
 import { captureSentryError, installSentryErrorHandlers } from "../shared/sentry.ts";
 import { envObject } from "../engine/util.ts";
-import { applyOwnerMode, applySettings, loadSettings } from "./settings.ts";
+import { applyOwnerMode, applySettings, loadSettings } from "../engine/settings.ts";
 import { availableMarkets } from "../engine/setup.ts";
 import { configDir } from "../engine/util.ts";
 import { existsSync } from "./shims/fs.ts";

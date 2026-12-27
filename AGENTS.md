@@ -45,14 +45,16 @@ ATS/feed requests in every mode, and proxies model requests in owner mode so
 keys stay in Worker secrets. It may import `shared/` and its own files only. It
 holds no domain logic: it forwards, it does not filter or score.
 
-**`server/`** — the optional local HTTP server, SSE, static files, request
-validation. It may import `engine/`, `storage/`, `shared/` and its own files.
-It must not contain domain rules: no filtering, no scoring, no parsing.
+**`server/`** — the optional local HTTP transport: SSE, static files, request
+validation and the Node adapter for the shared API backend in `engine/api.ts`.
+It may import `engine/`, `storage/`, `shared/` and its own files. It must not
+contain domain rules: no filtering, no scoring, no parsing.
 
 **`engine/`** — everything that decides. Pipeline, discovery, ingestion,
-enrichment, filtering, scoring, profile extraction, delivery, reporting. It may
-import `storage/`, `index/`, `shared/` and its own files; never `server/` or
-`ui/`.
+enrichment, filtering, scoring, profile extraction, delivery, reporting, and
+the shared `/api` backend (`engine/api.ts`) used by both the browser worker and
+local server. It may import `storage/`, `index/`, `shared/` and its own files;
+never `server/` or `ui/`.
 
 **`index/`** — the shared company index: schema, canonical JSON, signing,
 browser verification and public key. It may import `shared/` and its own files,
@@ -118,6 +120,7 @@ suite.
 | A new scoring rule or prompt change | `engine/score/` |
 | A new screen or control | `src/ui/components/` and, if it needs data, a route in `src/server/` |
 | A request or response shape | `src/shared/api.ts`, imported by both sides |
+| A new `/api` route | `src/shared/api-routes.ts` plus its handler in `src/engine/api.ts` |
 | A new table or query | `src/storage/db.ts` |
 | A new command | `src/cli.ts` plus a script in `package.json` |
 

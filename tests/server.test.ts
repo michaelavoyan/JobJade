@@ -1,92 +1,55 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildRunSpec } from "../src/server/server.ts";
+import {
+  API_ROUTES,
+  RUN_ACTIONS,
+  apiRoute,
+  isRunAction,
+} from "../src/shared/api-routes.ts";
 
-const q = (params: Record<string, string>) => new URLSearchParams(params);
-
-test("results report the true total, not just the visible page", () => {
-  // Guards the contract used by the UI: total >= jobs.length, and total is
-  // unaffected by the display limit.
-  const limit = 40;
-  const total = 137;
-  assert.ok(total > limit, "the fixture must exceed the page size");
+test("the canonical route contract has unique method/path pairs", () => {
+  const keys = API_ROUTES.map((route) => `${route.method} ${route.path}`);
+  assert.equal(new Set(keys).size, keys.length);
+  for (const path of [
+    "/api/state",
+    "/api/settings",
+    "/api/export",
+    "/api/import",
+    "/api/cv",
+    "/api/companies/sync",
+    "/api/run",
+  ]) {
+    assert.ok(API_ROUTES.some((route) => route.path === path), `${path} is in the contract`);
+  }
 });
 
-test("rejects an action that is not allow-listed", () => {
-  assert.throws(() => buildRunSpec(q({ action: "rm -rf /" })), /unknown action/);
+test("body kinds describe how each adapter reads the request", () => {
+  assert.equal(apiRoute("GET", "/api/export")?.kind, "download");
+  assert.equal(apiRoute("GET", "/api/run")?.kind, "stream");
+  assert.equal(apiRoute("POST", "/api/import")?.kind, "raw");
+  assert.equal(apiRoute("POST", "/api/cv")?.kind, "raw");
+  assert.equal(apiRoute("POST", "/api/settings")?.kind, "json");
+  assert.equal(apiRoute("POST", "/api/settings")?.method, "POST");
+  assert.equal(apiRoute("GET", "/api/settings")?.method, "GET");
+  assert.equal(apiRoute("POST", "/api/state"), undefined);
 });
 
-test("score parameters become environment overrides", () => {
-  const spec = buildRunSpec(q({ action: "score", batchSize: "4", concurrency: "3" }));
-  assert.deepEqual(spec.args, ["score"]);
-  assert.equal(spec.env.BATCH_SIZE, "4");
-  assert.equal(spec.env.LLM_CONCURRENCY, "3");
+test("only the three UI run actions are allowed", () => {
+  assert.deepEqual([...RUN_ACTIONS], ["scan", "follow", "run"]);
+  for (const action of RUN_ACTIONS) assert.equal(isRunAction(action), true);
 });
 
-test("a scan is an allow-listed action", () => {
-  const spec = buildRunSpec(q({ action: "scan" }));
-  assert.deepEqual(spec.args, ["scan"]);
-});
-
-test("a run can skip company discovery", () => {
-  const spec = buildRunSpec(q({ action: "run", skipCompanyList: "1" }));
-  assert.ok(spec.args.includes("--no-company-list"));
-});
-
-test("digest parameters are not applied to score", () => {
-  const spec = buildRunSpec(q({ action: "score", minScore: "10" }));
-  assert.equal(spec.env.MIN_SCORE, undefined);
-});
-
-test("run applies both score and digest parameters", () => {
-  const spec = buildRunSpec(q({ action: "run", minScore: "70", maxRows: "5" }));
-  assert.equal(spec.env.MIN_SCORE, "70");
-  assert.equal(spec.env.MAX_DIGEST_ROWS, "5");
-});
-
-test("numeric parameters are clamped to safe bounds", () => {
-  const spec = buildRunSpec(q({ action: "run", minScore: "-20", batchSize: "999" }));
-  assert.equal(spec.env.MIN_SCORE, "0");
-  assert.equal(spec.env.BATCH_SIZE, "100");
-});
-
-test("non-numeric parameters are rejected", () => {
-  assert.throws(() => buildRunSpec(q({ action: "run", batchSize: "lots" })), /must be a number/);
-});
-
-test("empty parameters fall back to the CLI defaults", () => {
-  const spec = buildRunSpec(q({ action: "run", batchSize: "" }));
-  assert.equal(spec.env.BATCH_SIZE, undefined);
-});
-
-test("rescore adds the flag", () => {
-  const spec = buildRunSpec(q({ action: "score", rescore: "1" }));
-  assert.deepEqual(spec.args, ["score", "--rescore"]);
-});
-
-test("search-based discovery is not an allowed action", () => {
-  assert.throws(() => buildRunSpec(q({ action: "discover-web" })), /unknown action/);
-});
-
-test("profile is not an HTTP action", () => {
-  assert.throws(() => buildRunSpec(q({ action: "profile", cv: "/tmp/cv.pdf" })), /unknown action/);
-});
-
-test("init defaults to the israeli market", () => {
-  const spec = buildRunSpec(q({ action: "init" }));
-  assert.deepEqual(spec.args, ["init", "--market", "il"]);
-});
-
-test("init rejects a malformed market code", () => {
-  assert.throws(() => buildRunSpec(q({ action: "init", market: "usa" })), /two-letter code/);
-});
-
-test("a config directory is appended for every action", () => {
-  const spec = buildRunSpec(q({ action: "stats" }), "/tmp/cfg");
-  assert.deepEqual(spec.args, ["stats", "--config", "/tmp/cfg"]);
-});
-
-test("unknown actions and shell metacharacters never reach the CLI", () => {
-  assert.throws(() => buildRunSpec(q({ action: "profile", cv: "/tmp/a.pdf; rm -rf /" })), /unknown action/);
-  assert.throws(() => buildRunSpec(q({ action: "init", market: "il;rm -rf /" })), /two-letter code/);
+test("unknown actions and shell metacharacters never reach a run", () => {
+  for (const value of [
+    "rm -rf /",
+    "discover-web",
+    "profile",
+    "run; rm -rf /",
+    "collect",
+    "stats",
+    "eval",
+    "init",
+  ]) {
+    assert.equal(isRunAction(value), false, value);
+  }
 });

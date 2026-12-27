@@ -78,7 +78,7 @@ test("the index public key has one defining source in index/", () => {
   assert.match(key, /declare const __INDEX_PUBLIC_KEY__: string;/);
   const build = readFileSync(join(SRC, "web", "build.ts"), "utf8");
   assert.doesNotMatch(build, /__INDEX_PUBLIC_KEY__|export const INDEX_PUBLIC_KEY/);
-  const api = readFileSync(join(SRC, "web", "api.ts"), "utf8");
+  const api = readFileSync(join(SRC, "engine", "api.ts"), "utf8");
   assert.match(api, /import \{ INDEX_PUBLIC_KEY \} from "\.\.\/index\/public-key\.ts";/);
 });
 

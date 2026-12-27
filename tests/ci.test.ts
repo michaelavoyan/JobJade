@@ -24,6 +24,14 @@ test("the required check runs the declared floor and cannot write", () => {
   assert.doesNotMatch(JSON.stringify(wf), /secrets\./, "PR jobs never receive a repository secret");
 });
 
+test("the web smoke job also runs the local-server browser smoke", () => {
+  const wf = read(".github/workflows/test.yml");
+  const web = wf.jobs.web;
+  const steps = JSON.stringify(web.steps);
+  assert.match(steps, /build:ui/, "the local server serves the built UI");
+  assert.match(steps, /test:server/, "the local-server browser smoke runs with Chromium");
+});
+
 test("deployment is a version tag, not every merge", () => {
   const wf = read(".github/workflows/deploy.yml");
   assert.deepEqual(Object.keys(wf.on).sort(), ["push", "workflow_dispatch"]);

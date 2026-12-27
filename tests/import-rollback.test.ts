@@ -1,11 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zipSync, strToU8 } from "fflate";
 import { configDir, setConfigDir } from "../src/engine/util.ts";
-import { writeFileSync, readFileSync, flushFs } from "../src/web/shims/fs.ts";
 import { Backend } from "../src/web/api.ts";
 
 function installFakeIndexedDb(): void {
@@ -71,8 +70,7 @@ test("browser import restores previous database and config after a late failure"
   const dir = mkdtempSync(join(tmpdir(), "jobjade-import-rollback-"));
   const beforeDir = configDir();
   setConfigDir(dir);
-  writeFileSync("/config/profile.yaml", "old profile");
-  await flushFs();
+  writeFileSync(join(dir, "profile.yaml"), "old profile");
   const oldDb = new Uint8Array([9, 9, 9]);
   const opfs = new Map<string, Uint8Array>([["jobs.db", oldDb]]);
   let failNextClose = true;
@@ -87,7 +85,7 @@ test("browser import restores previous database and config after a late failure"
     const result = await Backend.prototype.importBundle.call(fake as unknown as InstanceType<typeof Backend>, zip);
     assert.equal(result.status, 500);
     assert.match((result.body as { error: string }).error, /existing data kept/);
-    assert.equal(readFileSync("/config/profile.yaml", "utf8"), "old profile");
+    assert.equal(readFileSync(join(dir, "profile.yaml"), "utf8"), "old profile");
     assert.deepEqual(opfs.get("jobs.db"), oldDb, "old DB bytes restored");
     (fake.db as { close?: () => void }).close?.();
   } finally {

@@ -54,26 +54,27 @@ is testable without a model.
 ## 2. Entry points
 
 ```
-   cli.ts                       server/server.ts        web/worker.ts
- (npm run …)                    (optional HTTP)         (the page)
+   cli.ts                      server/server.ts        web/worker.ts
+ (npm run …)                   (optional HTTP)         (the page)
       │                               │                       │
-      │ direct calls                  │ direct calls          │ hosts the
-      │                               │ + SSE                 │ engine, SSE
-      └───────────────┬───────────────┴───────────────────────┘
-                      ▼
-                  engine/
+      │ direct calls                  │ Node adapter          │ browser adapter
+      │                               │ + SSE                 │ + SSE
+      │                               └──────────┬────────────┘
+      │                                          ▼
+      │                                engine/api.ts (shared /api backend)
+      │                                          │
+      └──────────────────────────────────────────┼──────────▶ engine/
      run/run.ts (exported via pipeline) · concurrency · discovery · discover-list/run · ingest · enrich
      filter · score · learn · profile · deliver · report · schedule
      agent/plan · agent/status · agent/execute · boards
-                      │
-                      ▼
+                                                 │
+                                                 ▼
                 storage/db.ts (plus build-time aggregation/catalog.ts and browser web/shims/sqlite.ts)
 ```
 
-The page and terminal share the engine functions, but their HTTP adapters are
-not fully unified: the local server spawns the CLI while the browser worker
-calls the engine in-process, and some routes/state differ (see SERVER.md and
-issue #136).
+The browser worker and local server use the same API backend and route contract
+(`engine/api.ts`, `shared/api-routes.ts`); only transport and storage adapters
+differ. The CLI remains a direct engine entry point.
 
 ---
 

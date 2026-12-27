@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyOwnerMode } from "../src/web/settings.ts";
+import { applyOwnerMode } from "../src/engine/settings.ts";
 import { envObject } from "../src/engine/util.ts";
 
 test("owner mode sets proxy mode and the effective model identity", () => {
@@ -30,4 +30,49 @@ test("owner model identity is wired from deploy config through Vite and worker",
   assert.match(vite, /__LLM_MODEL__:\s*JSON\.stringify\([^\n]*process\.env\.LLM_MODEL/);
   assert.match(build, /export const OWNER_LLM_MODEL/);
   assert.match(worker, /applyOwnerMode\(OWNER_LLM_MODEL\)/);
+});
+
+
+test("owner mode model identity survives a saved settings.json and backend construction", async () => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { configDir, setConfigDir } = await import("../src/engine/util.ts");
+  const { applySettings, loadSettings } = await import("../src/engine/settings.ts");
+  const { ApiBackend } = await import("../src/engine/api.ts");
+  const { nodeApiAdapter, createNodeBackend } = await import("../src/server/api-adapter.ts");
+  const { provider } = await import("../src/engine/score/llm.ts");
+  const env = envObject();
+  const keys = ["LLM_PROXY", "LLM_MODEL", "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENCODE_API_KEY"] as const;
+  const saved = Object.fromEntries(keys.map((key) => [key, env[key]]));
+  const beforeDir = configDir();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-owner-settings-"));
+  try {
+    setConfigDir(dir);
+    writeFileSync(
+      join(dir, "settings.json"),
+      JSON.stringify({ provider: "deepseek", llmKey: "saved-key", model: "saved-model" }),
+      "utf8",
+    );
+    for (const key of keys) delete env[key];
+    // Worker order: saved settings first, owner mode second, backend last.
+    applySettings(loadSettings());
+    applyOwnerMode("owner-model");
+    const backend = new ApiBackend({ adapter: nodeApiAdapter() });
+    try {
+      assert.equal(provider(), "proxy");
+      assert.equal(env.LLM_MODEL, "owner-model");
+    } finally {
+      backend.db.close();
+    }
+    const nodeBackend = createNodeBackend();
+    nodeBackend.db.close();
+  } finally {
+    setConfigDir(beforeDir);
+    rmSync(dir, { recursive: true, force: true });
+    for (const key of keys) {
+      if (saved[key] === undefined) delete env[key];
+      else env[key] = saved[key];
+    }
+  }
 });

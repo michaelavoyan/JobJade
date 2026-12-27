@@ -75,7 +75,7 @@ and cancellation defined per stage.
 
 `src/engine/pipeline.ts` splits into `run/run.ts` (orchestrator),
 `run/collect-stage.ts`, `run/score-stage.ts`, `run/queue.ts`, `run/types.ts`.
-`src/web/api.ts` builds `RunOptions`; `src/cli.ts` maps flags.
+`src/engine/api.ts` builds `RunOptions`; `src/cli.ts` maps flags.
 
 ### Tests
 
@@ -157,7 +157,7 @@ first batch is the best set.
 
 `src/ui/state/run.ts`, `src/ui/run/session.ts`,
 `src/ui/components/RunPanel.tsx`, `src/ui/components/matches/Matches.tsx`,
-`src/web/api.ts`, `src/web/bridge.ts`.
+`src/engine/api.ts`, `src/web/bridge.ts`.
 
 **Done when** no code parses log text for state and no polling timer exists in
 the match list.
@@ -193,7 +193,7 @@ that finishes a scan. It is advisory by construction.
 ### Files
 
 `.github/workflows/index.yml`, `src/index/` (schema, canonical JSON, sign,
-verify), `src/worker/index.ts`, `src/web/api.ts`, UI labels,
+verify), `src/worker/index.ts`, `src/engine/api.ts`, UI labels,
 `docs/PROXY.md`.
 
 ### Tests

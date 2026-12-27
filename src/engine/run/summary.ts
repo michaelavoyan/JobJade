@@ -1,4 +1,4 @@
-import type { RunSummary, SearchFailure } from "../shared/api.ts";
+import type { RunSummary, SearchFailure } from "../../shared/api.ts";
 
 export interface RunReport {
   detail?: Record<string, unknown>;
@@ -23,10 +23,35 @@ function failure(value: unknown): SearchFailure | null {
  * One place, so a new action cannot add detail that the page silently drops.
  * A field the report does not have is null, never a guessed zero.
  */
+export type RunSummaryFields = Partial<Omit<RunSummary, "failure">> & {
+  failure?: string | null;
+};
+
+/** One complete wire summary; omitted fields are null, never guessed zeros. */
+export function runSummary(fields: RunSummaryFields = {}): RunSummary {
+  return {
+    collected: fields.collected ?? null,
+    inserted: fields.inserted ?? null,
+    evaluated: fields.evaluated ?? null,
+    eligible: fields.eligible ?? null,
+    scored: fields.scored ?? null,
+    matches: fields.matches ?? null,
+    found: fields.found ?? null,
+    stored: fields.stored ?? null,
+    added: fields.added ?? null,
+    matchedRoles: fields.matchedRoles ?? null,
+    errors: fields.errors ?? null,
+    ...(fields.failed !== undefined ? { failed: fields.failed } : {}),
+    ...(fields.seconds !== undefined ? { seconds: fields.seconds } : {}),
+    ...(fields.sources !== undefined ? { sources: fields.sources } : {}),
+    failure: failure(fields.failure),
+  };
+}
+
 export function summarizeReport(report: RunReport | null): RunSummary | null {
   if (!report) return null;
   const detail = report.detail ?? {};
-  return {
+  return runSummary({
     collected: count(detail.collected),
     inserted: count(detail.inserted),
     evaluated: count(detail.evaluated),
@@ -38,6 +63,6 @@ export function summarizeReport(report: RunReport | null): RunSummary | null {
     added: count(detail.added),
     matchedRoles: count(detail.matchedRoles),
     errors: count(detail.errors),
-    failure: failure(detail.failure),
-  };
+    failure: typeof detail.failure === "string" ? detail.failure : null,
+  });
 }
