@@ -21,7 +21,9 @@
     // Owner-funded abuse control. One full run is roughly 250 model calls;
     // these allow a run or two per IP per day. Set 0 to disable.
     "OWNER_LLM_DAILY": "1000",
+    "OWNER_LLM_DAILY_TOKENS": "2000000",
     "OWNER_ADZUNA_DAILY": "300",
+    "OWNER_ADZUNA_COUNTRIES": "us",
     "OWNER_JOOBLE_DAILY": "100"
   },
   "durable_objects": {

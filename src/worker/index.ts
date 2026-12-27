@@ -48,8 +48,12 @@ export interface Env {
   RUN_LIMIT?: LimitNamespace;
   /** Owner-funded requests per address per day; 0 disables the limit. */
   OWNER_LLM_DAILY?: string;
+  /** Owner-funded model tokens per address per day; defaults to 2,000,000. */
+  OWNER_LLM_DAILY_TOKENS?: string;
   OWNER_ADZUNA_DAILY?: string;
   OWNER_JOOBLE_DAILY?: string;
+  /** Comma-separated Adzuna country codes allowed through the feed proxy. */
+  OWNER_ADZUNA_COUNTRIES?: string;
   /** Adzuna country job feed credentials; server-side only. */
   ADZUNA_APP_ID?: string;
   ADZUNA_APP_KEY?: string;
@@ -181,6 +185,7 @@ const MAX_JOOBLE_BODY_BYTES = 2048;
 const MAX_ANALYTICS_BODY_BYTES = 512;
 
 const DAILY_DEFAULTS = { llm: 1000, adzuna: 300, jooble: 100 } as const;
+const DAILY_TOKEN_DEFAULT = 2_000_000;
 
 /** Read a request body without buffering more than `maxBytes`. */
 async function readLimitedText(request: Request, maxBytes: number): Promise<string | Response> {
@@ -256,10 +261,26 @@ function missing(name: string): Response {
  * Object, so concurrent requests cannot race past the threshold. A 429 tells
  * the page to fall back to the user's own key.
  */
+function parseLimit(
+  raw: string | undefined,
+  fallback: number,
+  reason: string,
+  route: string,
+): number | Response {
+  if (raw === undefined) return fallback;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    logEvent("worker_misconfigured", { route, status: 503, reason });
+    return json({ error: "owner rate limit is not configured" }, 503);
+  }
+  return Number(trimmed);
+}
+
 async function dailyLimit(
   request: Request,
   env: Env,
   kind: "llm" | "adzuna" | "jooble",
+  reserveTokens = 0,
 ): Promise<Response | null> {
   const ownerKey =
     kind === "llm"
@@ -276,18 +297,24 @@ async function dailyLimit(
       : kind === "adzuna"
         ? env.OWNER_ADZUNA_DAILY
         : env.OWNER_JOOBLE_DAILY;
-  let limit: number;
-  if (raw === undefined) {
-    limit = DAILY_DEFAULTS[kind];
-  } else {
-    const trimmed = raw.trim();
-    if (!/^\d+$/.test(trimmed)) {
-      logEvent("worker_misconfigured", { route, status: 503, reason: "OWNER_DAILY_LIMIT" });
-      return json({ error: "owner rate limit is not configured" }, 503);
-    }
-    limit = Number(trimmed);
+  const limit = parseLimit(raw, DAILY_DEFAULTS[kind], "OWNER_DAILY_LIMIT", route);
+  if (limit instanceof Response) return limit;
+  // Explicitly disabling the LLM request cap is the documented full opt-out.
+  if (kind === "llm" && raw?.trim() === "0") return null;
+  if (limit === 0 && kind !== "llm") return null;
+
+  let tokenLimit = 0;
+  if (kind === "llm") {
+    const parsed = parseLimit(
+      env.OWNER_LLM_DAILY_TOKENS,
+      DAILY_TOKEN_DEFAULT,
+      "OWNER_LLM_DAILY_TOKENS",
+      route,
+    );
+    if (parsed instanceof Response) return parsed;
+    tokenLimit = parsed;
   }
-  if (limit === 0) return null;
+  if (limit === 0 && tokenLimit === 0) return null;
   if (!env.RUN_LIMIT) {
     logEvent("worker_misconfigured", { route, status: 503, reason: "RUN_LIMIT" });
     return json({ error: "owner rate limiter is not configured" }, 503);
@@ -295,15 +322,17 @@ async function dailyLimit(
 
   const ip = limiterAddress(request.headers.get("cf-connecting-ip") ?? "");
   const stub = env.RUN_LIMIT.get(env.RUN_LIMIT.idFromName(ip));
-  const res = await stub.fetch(`https://rate-limit/?kind=${kind}&limit=${limit}`);
+  const params = new URLSearchParams({
+    kind,
+    limit: String(limit),
+    ...(kind === "llm"
+      ? { tokenLimit: String(tokenLimit), tokens: String(Math.max(0, Math.round(reserveTokens))) }
+      : {}),
+  });
+  const res = await stub.fetch(`https://rate-limit/?${params.toString()}`);
   if (!res.ok) {
     logEvent("daily_limit", {
-      route:
-        kind === "llm"
-          ? "/api/llm"
-          : kind === "adzuna"
-            ? "/api/adzuna"
-            : "/api/jooble",
+      route,
       operation: kind,
       status: res.status,
     });
@@ -370,6 +399,14 @@ async function llm(request: Request, env: Env): Promise<Response> {
     Math.max(1, Math.round(Number.isFinite(Number(body.maxTokens)) ? Number(body.maxTokens) : 4096)),
   );
   if (!user) return json({ error: "user is required" }, 400);
+
+  const limited = await dailyLimit(
+    request,
+    env,
+    "llm",
+    reserveLlmTokens(system, user, maxTokens),
+  );
+  if (limited) return limited;
 
   try {
     if (!isLlmProvider(provider)) {
@@ -635,6 +672,21 @@ async function ats(request: Request, env: Env): Promise<Response> {
   }
 }
 
+/** Conservative daily-token reservation: estimated input tokens plus output ceiling. */
+function reserveLlmTokens(system: string, user: string, maxTokens: number): number {
+  return Math.ceil((system.length + user.length) / 3) + maxTokens;
+}
+
+function allowedAdzunaCountries(env: Env): Set<string> | null {
+  const raw = env.OWNER_ADZUNA_COUNTRIES ?? "us";
+  const values = raw
+    .split(",")
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  if (!values.length || values.some((entry) => !/^[a-z]{2}$/.test(entry))) return null;
+  return new Set(values);
+}
+
 /** A narrow Adzuna country-feed proxy; keys stay in Worker secrets. */
 async function adzunaProxy(request: Request, env: Env, url: URL): Promise<Response> {
   const started = Date.now();
@@ -650,6 +702,18 @@ async function adzunaProxy(request: Request, env: Env, url: URL): Promise<Respon
   }
   const country = (url.searchParams.get("country") ?? "").trim().toLowerCase();
   if (!/^[a-z]{2}$/.test(country)) return json({ error: "country must be a two-letter code" }, 400);
+  const countries = allowedAdzunaCountries(env);
+  if (!countries) {
+    logEvent("worker_misconfigured", {
+      route: "/api/adzuna",
+      status: 503,
+      reason: "OWNER_ADZUNA_COUNTRIES",
+    });
+    return json({ error: "Adzuna feed routing is not configured" }, 503);
+  }
+  if (!countries.has(country)) {
+    return json({ error: "country is not enabled for this feed" }, 400);
+  }
   const pageRaw = url.searchParams.get("page") ?? "1";
   if (!/^\d+$/.test(pageRaw)) return json({ error: "page must be an integer from 1 to 10" }, 400);
   const page = Number(pageRaw);
@@ -933,10 +997,6 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
       const forbidden = browserRequestAllowed(request, url);
       if (forbidden) return apiResponse(forbidden);
       if (!isJsonContentType(request)) return apiResponse(json({ error: "body must be JSON" }, 415));
-      const limited = await dailyLimit(request, env, "llm");
-      if (limited) {
-        return apiResponse(limited);
-      }
       return apiResponse(await llm(request, env));
     }
     if (url.pathname === "/debug") {

@@ -198,13 +198,19 @@ static assets from `dist/web`.
 spend the owner's key. Four layers apply:
 
 - **Daily limit per address.** A Durable Object counts owner-funded model
-  calls (`OWNER_LLM_DAILY`, default 1000), Adzuna proxy calls
-  (`OWNER_ADZUNA_DAILY`, default 300) and Jooble proxy calls
+  calls (`OWNER_LLM_DAILY`, default 1000), reserved model tokens
+  (`OWNER_LLM_DAILY_TOKENS`, default 2,000,000; each call reserves
+  `ceil(input chars / 3) + requested maxTokens` before forwarding), Adzuna
+  proxy calls (`OWNER_ADZUNA_DAILY`, default 300) and Jooble proxy calls
   (`OWNER_JOOBLE_DAILY`, default 100); IPv6 callers are keyed by `/64` prefix.
-  At the limit it answers 429 with `Retry-After`; the counter resets at UTC
-  midnight. Owner mode has no own-key fallback for model calls. Explicitly set
-  a value to `0` to disable its limit; a missing `RUN_LIMIT` binding (unless explicitly
-  set to `0`) or empty/whitespace/malformed limit fails closed.
+  At a limit it answers 429 with `Retry-After`; counters reset at UTC midnight.
+  Owner mode has no own-key fallback for model calls. Explicitly setting
+  `OWNER_LLM_DAILY` to `0` disables both LLM call and token limits; setting
+  another count limit to `0` disables that feed limit. A missing `RUN_LIMIT`
+  binding (unless all applicable limits are explicitly `0`) or
+  empty/whitespace/malformed limit fails closed. The Adzuna proxy routes only
+  the comma-separated countries in `OWNER_ADZUNA_COUNTRIES` (default `us`);
+  malformed values fail closed.
 - **Request checks.** Browser-facing proxy routes reject foreign `Origin` and
   any `Sec-Fetch-Site` other than `same-origin`/`none` (missing headers are
   allowed for non-browser clients), require JSON where a body is JSON, and cap
