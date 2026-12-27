@@ -1,5 +1,9 @@
-const REMOTE = /\b(remote|fully remote|work from home|wfh|distributed)\b|מרחוק|עבודה מהבית|היברידי|hybrid/i;
-const HYBRID = /היברידי|hybrid/i;
+import {
+  HYBRID_LOCALE_TERMS,
+  REMOTE_LOCALE_TERMS,
+  includesLocaleTerm,
+  matchAliases,
+} from "../location-match.ts";
 
 export interface CanonLocation {
   cities: string[];
@@ -25,21 +29,20 @@ export function canonicalLocation(
     const text = item.trim();
     if (!text) continue;
 
-    if (REMOTE.test(text)) {
+    const isRemote = includesLocaleTerm(text, REMOTE_LOCALE_TERMS);
+    if (isRemote) {
       remote = true;
-      if (HYBRID.test(text)) hybrid = true;
+      if (includesLocaleTerm(text, HYBRID_LOCALE_TERMS)) hybrid = true;
     }
 
     let matched = false;
-    for (const [alias, canonical] of Object.entries(aliases)) {
-      if (text.toLowerCase().includes(alias.toLowerCase())) {
-        if (canonical === "Remote") remote = true;
-        else if (canonical === "Hybrid") hybrid = true;
-        else cities.add(canonical);
-        matched = true;
-      }
+    for (const [, canonical] of matchAliases(text, aliases)) {
+      if (canonical === "Remote") remote = true;
+      else if (canonical === "Hybrid") hybrid = true;
+      else cities.add(canonical);
+      matched = true;
     }
-    if (!matched && !REMOTE.test(text)) cities.add(titleCaseCity(text));
+    if (!matched && !isRemote) cities.add(titleCaseCity(text));
   }
 
   return { cities: [...cities], remote, hybrid };
