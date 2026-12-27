@@ -522,9 +522,13 @@ export async function runAll(
     // One consistent snapshot, kept only when the candidate's decisions or
     // confirmed rules changed, with a weekly floor. Jobs are refetchable and
     // scores recomputed, so a copy of those on every run was mostly waste.
-    const backup = backupIfNeeded(db, join(configDir(), "backups"));
-    if (backup.path) log(`backup: ${backup.path} (${backup.reason})`);
-    else log("backup: not needed · decisions unchanged");
+    if (options.backup !== false) {
+      const backup = backupIfNeeded(db, join(configDir(), "backups"));
+      if (backup.path) log(`backup: ${backup.path} (${backup.reason})`);
+      else log("backup: not needed · decisions unchanged");
+    } else {
+      log("backup: skipped in browser (Export data is the backup)");
+    }
     stopIfCancelled(options.signal);
 
     // Optional: grow the directory before collecting, so a new board is used

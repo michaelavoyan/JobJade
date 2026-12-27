@@ -96,14 +96,37 @@ export async function hydrateFs(): Promise<void> {
   for (const [key, value] of entries) files.set(key, value);
 }
 
+let writeChain: Promise<void> = Promise.resolve();
+let writeError: unknown = null;
+
 function persist(path: string): void {
-  void idb().then((db) => {
-    const tx = db.transaction("files", "readwrite");
-    const store = tx.objectStore("files");
-    const entry = files.get(path);
-    if (entry === undefined) store.delete(path);
-    else store.put(entry, path);
-  });
+  writeChain = writeChain
+    .then(async () => {
+      const db = await idb();
+      const entry = files.get(path);
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction("files", "readwrite");
+        const store = tx.objectStore("files");
+        if (entry === undefined) store.delete(path);
+        else store.put(entry, path);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    })
+    .catch((error) => {
+      writeError = writeError ?? error;
+    });
+}
+
+/** Wait until every queued virtual-filesystem write has committed to IndexedDB. */
+export async function flushFs(): Promise<void> {
+  await writeChain;
+  if (writeError) {
+    const error = writeError;
+    writeError = null;
+    throw error;
+  }
 }
 
 export function existsSync(path: string): boolean {

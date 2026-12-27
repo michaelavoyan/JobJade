@@ -1,5 +1,6 @@
 import { CV_FORMAT_HINT, CV_SIZE_MB, MAX_ARCHIVE_ENTRIES, MAX_CV_BYTES, MAX_IMPORT_BYTES, MAX_IMPORT_UNCOMPRESSED_BYTES, safeCvFilename } from "../shared/upload.ts";
 import { unzipBounded } from "../engine/profile/archive.ts";
+import { flushFs } from "./shims/fs.ts";
 import { basename, extname, join } from "node:path";
 import {
   copyFileSync,
@@ -272,20 +273,57 @@ export class Backend {
     const database = entries["jobs.db"];
     if (!database) return { status: 400, body: { error: "the export has no jobs.db" } };
 
-    for (const name of ["profile.yaml", "market.yaml", "tracks.yaml"]) {
-      const entry = entries[name];
-      if (entry) writeFileSync(`/config/${name}`, strFromU8(entry));
+    const names = ["profile.yaml", "market.yaml", "tracks.yaml"] as const;
+    const previousConfig = new Map<string, string | undefined>();
+    for (const name of names) {
+      const path = `/config/${name}`;
+      previousConfig.set(path, existsSync(path) ? String(readFileSync(path, "utf8")) : undefined);
     }
 
     this.db.close();
     const root = await navigator.storage.getDirectory();
     const config = await root.getDirectoryHandle("config", { create: true });
-    const file = await config.getFileHandle("jobs.db", { create: true });
-    const writable = await file.createWritable();
-    await writable.write(database.slice().buffer as ArrayBuffer);
-    await writable.close();
-    this.db = open();
-    return { status: 200, body: { ok: true } };
+    let previousDb: Uint8Array | null = null;
+    try {
+      const old = await config.getFileHandle("jobs.db");
+      previousDb = new Uint8Array(await (await old.getFile()).arrayBuffer());
+    } catch {
+      /* no previous database */
+    }
+
+    try {
+      for (const name of names) {
+        const entry = entries[name];
+        if (entry) writeFileSync(`/config/${name}`, strFromU8(entry));
+      }
+      await flushFs();
+      const file = await config.getFileHandle("jobs.db", { create: true });
+      const writable = await file.createWritable();
+      await writable.write(database.slice().buffer as ArrayBuffer);
+      await writable.close();
+      this.db = open();
+      return { status: 200, body: { ok: true } };
+    } catch {
+      for (const [path, previous] of previousConfig) {
+        if (previous === undefined) rmSync(path, { force: true });
+        else writeFileSync(path, previous);
+      }
+      await flushFs().catch(() => undefined);
+      try {
+        if (previousDb) {
+          const restore = await config.getFileHandle("jobs.db", { create: true });
+          const writable = await restore.createWritable();
+          await writable.write(previousDb.slice().buffer as ArrayBuffer);
+          await writable.close();
+        } else {
+          await config.removeEntry("jobs.db");
+        }
+      } catch {
+        /* best-effort rollback; reopen below */
+      }
+      this.db = open();
+      return { status: 500, body: { error: "could not import that export; existing data kept" } };
+    }
   }
 
   async uploadCv(
@@ -474,6 +512,7 @@ export class Backend {
             signal: this.active?.signal,
             companyList: false,
             scoreNew: parsed.searchParams.get("newOnly") === "1",
+            backup: false,
           }),
           events: {
             progress: (value) => emit("progress", value),

@@ -16,6 +16,8 @@ export interface RunOptions {
   mode: RunMode;
   /** Cancels the run at its next checkpoint and aborts requests in flight. */
   signal?: AbortSignal;
+  /** Automatic Node filesystem snapshots; the browser uses Export instead. */
+  backup?: boolean;
   /** Probe the public company directory. */
   companyList: boolean;
   /** Keep the scores already stored; score only what arrived. */

@@ -92,8 +92,7 @@ function backend(): Promise<Backend> {
       void navigator.storage.persist?.();
 
       const root = await navigator.storage.getDirectory();
-      const config = await root.getDirectoryHandle("config", { create: true });
-      await config.getDirectoryHandle("backups", { create: true });
+      await root.getDirectoryHandle("config", { create: true });
 
       const sqlite3 = await sqlite3InitModule();
       setSqlite3(sqlite3);
