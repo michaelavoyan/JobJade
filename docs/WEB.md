@@ -91,8 +91,8 @@ CV's years line are the owner's diagnostics, not the product. The page asks
 the caller's address is in `DEBUG_IPS`. See [`PROXY.md`](./PROXY.md).
 
 `./start.sh` (the optional Node page) is separate and does not implement the
-Worker `/debug` gate; Vite dev/preview (`scripts/serve-web.ts`) answer `/debug`
-true.
+Worker `/debug` gate; Vite dev and `npm run preview:web`
+(`scripts/serve-web.ts`) answer `/debug` true.
 
 ## The first run
 
