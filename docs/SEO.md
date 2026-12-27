@@ -50,7 +50,7 @@ development hosts) to the canonical apex, and `workers.dev` is disabled.
 | `src/web/public/` | `robots.txt`, `manifest.webmanifest`, `site.css`, icons, Open Graph image and `_headers` |
 | `src/worker/index.ts` | Canonical and legacy `/app` redirects, `/` noindex and isolation headers, API noindex, 404 handling |
 
-`npm run build:web` runs in this order:
+`IS_SETTINGS_ON=true npm run build:web` runs in this order:
 
 1. remove `dist/web`;
 2. Vite builds the app with `base: "/"` into `dist/web` (`index.html`, `assets/`);
@@ -58,8 +58,9 @@ development hosts) to the canonical apex, and `workers.dev` is disabled.
    sitemap and 404 page into `dist/web` without overwriting the app's
    `index.html`, and versions `/theme.js` in the app shell.
 
-`npm run dev:web` serves the app at `http://127.0.0.1:5174/`. To inspect the
-full site, static docs pages and headers locally, run `npm run build:web` then
+`IS_SETTINGS_ON=true npm run dev:web` serves the app at
+`http://127.0.0.1:5174/`. To inspect the full site, static docs pages and
+headers locally, run `IS_SETTINGS_ON=true npm run build:web` then
 `npm run preview:web` and open `http://127.0.0.1:5174/`.
 
 ## Metadata and structured data
@@ -86,7 +87,8 @@ salary data are emitted.
 The Hebrew, Russian and Georgian UI and landing pages were reviewed and approved
 by the owner (owner confirmation 2026-12-18; the expanded UI strings added
 2026-12-19 were confirmed 2026-12-20; reviewer names are not recorded in this
-repository). The landing pages at `/he/`, `/ru/` and `/ka/` are indexable,
+repository). The 2026-12-27 browser-storage privacy sentence update is a draft
+pending native review. The landing pages at `/he/`, `/ru/` and `/ka/` are indexable,
 appear in the sitemap, cross-link `hreflang` `he`/`ru`/`ka`, and point
 `hreflang="x-default"` at `https://jobjade.com/`. Hebrew sets
 `lang="he" dir="rtl"`; Russian sets `lang="ru"` and Georgian sets `lang="ka"`.

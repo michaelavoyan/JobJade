@@ -13,10 +13,13 @@ About, privacy notice and terms live in the app. See [`SEO.md`](./SEO.md).
 
 ```bash
 npm install
-npm run dev:web      # app only, http://127.0.0.1:5174/
-npm run build:web    # dist/web: app at /, static docs pages at their paths
-npm run preview:web  # serve dist/web on http://127.0.0.1:5174
+IS_SETTINGS_ON=true npm run dev:web    # app only, http://127.0.0.1:5174/
+IS_SETTINGS_ON=true npm run build:web  # dist/web: app at /, static docs pages at their paths
+npm run preview:web                    # serve dist/web on http://127.0.0.1:5174
 ```
+
+`IS_SETTINGS_ON` is required by Vite (`true` for per-user keys, `false` for
+the owner proxy); a dev server or build without it fails.
 
 The deployed site is <https://jobjade.com>. Deployment
 is a `v*` tag; see [`DEPLOY.md`](./DEPLOY.md).
@@ -62,7 +65,7 @@ While a run replaces the list, the previous cards fade but stay readable:
 `--stale-opacity` is `.55` in dark and `.72` in light, because a uniform 35%
 fade on white read as a broken page rather than as stale results. The light
 surfaces follow the graphite palette: body `#eff2f1`, header, footer and panels
-`#ffffff`, border `#ccd8e4`.
+`#ffffff`, border `#ccd6d3`.
 
 The icon (`favicon-mirror.svg`, `docs/icon.svg`) is the chosen graphite tile with the mirrored jade J pair; the header mark uses the same vector mark. The mobile browser chrome (`theme-color`) follows the page surface. Bundle size is a documented target, not a CI gate.
 
@@ -158,7 +161,7 @@ Newly found company names are streamed through a `companies` event and capped in
 the panel. The elapsed timer lives only in the run panel. Once ten companies
 exist, the progress panel offers **Search the 37 companies found so far**.
 
-That action runs one interleaved search (`action=follow`): the companies already found are collected while the scoring plan is generated in parallel, then scored and shown while the directory sweep continues. If collection finishes first the status says `Preparing scoring for the companies found…`. Three workers then run at once — the sweep probes names, one collector fetches each batch of ten boards it finds, and one scoring worker consumes postings as they arrive. Only new postings are scored (`SCORE_NEW_ONLY`). The market sweep is left to **Refresh company list**. Stopping stops all workers.
+That action runs `action=follow`. It first waits for the CV plan (the status says `Preparing scoring for the companies found…` while the plan is generated), selects stored boards by the plan's segments, collects them and scores their new postings. Then three workers run at once — the sweep probes the market's public company list, one collector fetches each batch of ten boards it finds, and one scoring worker consumes postings as they arrive. Only new or changed postings are scored (the follow run sets `newOnly` for scoring). The market sweep continues inside the same run rather than waiting for **Refresh company list**. Stopping stops all workers.
 
 There is no separate step strip; the first-run screen and the live status carry the sequence. The directory line reads `221 companies in the directory · last checked 13 Dec` and is hidden while a run refreshes it. **Settings →
 Your data → Refresh company list** runs the same scan on demand. A non-empty directory from
@@ -212,7 +215,7 @@ panel and **Stop** live above the wizard, so a scan started from Settings keeps
 running after that dialog closes, and a scan started before a CV still shows its
 progress. **Stop** aborts the request in flight, not only the next stage.
 
-**Settings → Your data** holds **Refresh company list**, which runs the same market sweep on demand. The directory count and platform list are no longer shown in Settings; one plain note says "Look again for companies hiring in your field and update the list." It reports companies added and roles found, and the run panel shows progress.
+**Settings → Your data** holds **Refresh company list**, which runs the same market sweep on demand. The directory count and platform list are no longer shown in Settings; one plain note says "Look again for companies hiring in your field and update the list." It reports the companies added, and the run panel shows progress.
 
 For Israel a scan reads a public company directory
 ([israelhightech.com/directory](https://www.israelhightech.com/directory/));
@@ -240,18 +243,22 @@ lives in Settings in both modes, so owner mode has it too.
 | Data | Place |
 |---|---|
 | jobs, scores, decisions, boards, constraints | SQLite in OPFS (`/config/jobs.db`) |
-| profile, market, run plan | YAML and JSON files in a virtual filesystem mirrored to IndexedDB |
-| settings and API keys | `/config/settings.json`, IndexedDB |
-| runs, digests, reports | virtual files; visible only through export |
-| backups | not files: **Settings → Export data** produces a zip |
+| profile, market, tracks | YAML files in a virtual filesystem mirrored to IndexedDB |
+| run plan | JSON file in the virtual filesystem; cleared by Import and Clear |
+| settings and API keys | `/config/settings.json`, IndexedDB; cleared by Import and Clear |
+| SQLite `runs` rows | inside `jobs.db`, so included in Export |
+| browser digest files | virtual files in the browser filesystem; not included in Export |
+| CLI report snapshots | `runs/<stamp>-<action>.json` on disk (CLI/Node only) |
+| backups | not files: **Settings → Export data** produces a zip of `jobs.db`, `README.txt`, `profile.yaml`, `market.yaml` and `tracks.yaml` |
 
 `navigator.storage.persist()` is requested at boot, but browsers may still
-evict. **Export before clearing site data.** The export contains the database
-and the YAML config; it deliberately excludes API keys.
+evict. **Export before clearing site data.** The export zip contains `jobs.db`,
+`README.txt`, `profile.yaml`, `market.yaml` and `tracks.yaml` when present. It
+deliberately excludes API keys, settings, the run plan and digest/report files.
 
 ## Starting over
 
-**Settings → Your data → Clear data** deletes everything this browser holds — the CV, job history, scores, decisions, notes, keys and settings — after its own confirmation dialog. It removes the OPFS database and config, the IndexedDB mirror, stored settings and cached responses, strips the address filters (`min`, `q`, `remote`) and performs a fresh navigation rather than a reload, so no Matches value survives; the first-visit guide flag is cleared too. It cannot be undone; export first. Disabled while a run is in progress.
+**Settings → Your data → Clear data** deletes everything this browser holds — the CV, job history, scores, decisions, notes, keys and settings — after its own confirmation dialog. It removes the OPFS database and config, the IndexedDB mirror, stored settings and cached responses, strips the address filters (`min`, `q`, `remote`), clears browser storage keys starting with `jobjade` (such as the theme, language choice and monthly support-prompt timestamps) and the session scroll position, and performs a fresh navigation rather than a reload, so no Matches value survives. It cannot be undone; export first. Disabled while a run is in progress.
 
 ## Privacy notice
 
@@ -282,11 +289,12 @@ paragraphs from `src/shared/legal.ts`. The old static `/privacy/`, `/terms/` and
 
 ## Support
 
-**Support** in the footer and **Settings → About** open a voluntary dialog. The
-link goes to an external payment provider; the app sees no donor identity and
-stores no donation record. An after-value card appears once a month after an
-Applied or Interview decision, never after a skip, and only when the build sets
-`SUPPORT_URL`.
+**Support** in the header, footer and **Settings → About** open a voluntary
+dialog when the build sets `SUPPORT_URL` or `TIP_URL`. The link goes to an
+external payment provider; the app sees no donor identity and stores no
+donation record. The after-value card appears once a month after an Applied or
+Interview decision, never after a skip, and only when either URL is set; when
+both are unset the Support entries and card are hidden.
 
 Nothing is gated. The prompt is dismissible and rate-limited by
 `localStorage`. Cost protection for owner-funded runs is a separate Cloudflare
@@ -329,9 +337,11 @@ English, Hebrew, Russian and Georgian. Hebrew switches `<html>` to
 raw postings, company names and model reasons stay in their source language.
 All four languages were reviewed and approved (owner confirmation, 2026-12-18;
 the expanded 2026-12-19 strings were confirmed by the owner on 2026-12-20;
-reviewer names are not recorded in this repository); use the project-local
-`.opencode/skills/localization-he-ru` skill and its glossary/QA checklist before
-editing translations, and update its `review-status.md` after a review. The
+reviewer names are not recorded in this repository). The 2026-12-27
+browser-storage privacy sentence update is a draft pending native review; use
+the project-local `.opencode/skills/localization-he-ru` skill and its
+glossary/QA checklist before editing translations, and update its
+`review-status.md` after a review. The
 public site's `/he/`, `/ru/` and `/ka/` landing pages are indexable and included
 in the sitemap; the site switches language with a no-JavaScript `<details>` menu
 of links styled like the app picker, not an automatic redirect. Its header also
@@ -342,7 +352,7 @@ has the shared System/Light/Dark theme picker.
 Fields are not limited to the starter presets. The model reads the field,
 tracks and exclusions from the CV during planning; that dynamic `plan.field`
 drives scoring prompts, prefilter exclusions, learning, digest labels and
-Adzuna/Jooble keywords. `src/engine/fields.ts` provides 20 broad starter presets
+Jooble keywords (Adzuna is a country-wide feed without keyword input). `src/engine/fields.ts` provides 20 broad starter presets
 (Hi-Tech & Software, Product & Design, Data & Analytics, Sales, Marketing,
 Finance, HR, Healthcare, Education, Trades, Manufacturing, Logistics, Retail,
 Public Sector, Creative, Science, Administrative and more) for fallback/no-plan
@@ -364,7 +374,7 @@ is a set of CSS variables; no rule is duplicated.
 One panel, opened from the header, with four sections:
 
 - Fixed title and footer around a scrolling body; Close and the save status are always visible. Escape closes Settings; from Clear data it closes only the reset dialog; focus returns to the opener.
-- **Model and search** — visible label, Saved badge and Show/Hide toggle for the key; text fields save on blur, selects on change; the footer says **Saving…** then **Saved**. The label is legacy; only the model key remains, with no web-search fields. Owner mode has no fields.
+- **Model and search** — visible label, Saved badge and Show/Hide toggle for the key; text fields save on blur, selects on change; the footer says **Saving…** then **Saved**. The label is legacy: the section has a provider select, model field and model key, with no web-search fields. Owner mode has no fields.
 - **Appearance** — System, Light or Dark (the only theme control in the app).
 - **Your data** — export, import (with its own confirmation and clean navigation), red-tinted clear, and **Refresh company list** for a later market sweep.
 - **About** — **How it works**, privacy notice, terms, support.
@@ -376,13 +386,15 @@ In owner mode (`IS_SETTINGS_ON=false`) model calls go to `/api/llm` on the
 Cloudflare Worker, which adds the owner key; see
 [`PROXY.md`](./PROXY.md). The provider list is the same:
 
-- Greenhouse, Lever, Ashby, Comeet, SmartRecruiters, RemoteOK, the company
-  directory and its Supabase endpoint: CORS allowed
-- Workable's country feed, HiBob, Workday, and the SmartRecruiters, Workable and
-  HiBob slug probes: forwarded by the Worker's `/api/ats`, which is allowlisted,
-  adds HiBob's tenant header and forwards Workday's POST body
-- OpenAI, Anthropic, DeepSeek: CORS allowed; Anthropic needs its
-  direct-browser header, which the client sends
+- Greenhouse, Lever, Ashby, Comeet, SmartRecruiters postings, RemoteOK, the
+  company directory and its Supabase endpoint: CORS allowed
+- Workable's country feed and widget accounts, HiBob, Workday, and the
+  SmartRecruiters and HiBob slug probes: forwarded by the Worker's `/api/ats`,
+  which is allowlisted, adds HiBob's tenant header and forwards Workday's POST
+  body
+- Anthropic, OpenCode Go, DeepSeek and OpenAI: CORS allowed; Anthropic needs
+  its direct-browser header, which the client sends, and OpenCode Go sends its
+  session header (the Worker forwards or generates it)
 
 Adzuna and Jooble need keys that Settings does not collect. Adzuna is enabled
 for the US only (no Israeli coverage); Jooble is enabled for the US with a key
@@ -414,10 +426,14 @@ The values are stored in this browser, like keys typed by hand.
 
 ## Moving an existing installation
 
-Zip the contents of `config/` — `jobs.db`, `profile.yaml`, `market.yaml`,
-`run-plan.json` — and use **Import data** in Settings. The import replaces the
-browser database and config; API keys are not included and must be entered
-again.
+Zip `jobs.db` from `config/` with `profile.yaml`, `market.yaml` and
+`tracks.yaml` when present, and use **Import data** in Settings. The importer
+accepts only those four files: it ignores `run-plan.json`, backup snapshots
+and other files. On success it writes the supplied database and config files,
+clears saved settings and the run plan, and replaces the browser database;
+a failure restores the previous files and database. API keys and settings are
+not included in the backup and must be entered again, and the next run
+generates a new plan if needed.
 
 ## What is gone, on purpose
 

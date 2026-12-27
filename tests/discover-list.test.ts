@@ -11,8 +11,8 @@ const response = (data: unknown, status = 200): Response =>
   });
 
 test("slugs are derived from the name and its meaningful words", () => {
-  const slugs = slugCandidates("Check Point Software Technologies Ltd");
-  assert.ok(slugs.includes("checkpoint"), "legal and category words are stripped");
+  const slugs = slugCandidates("Example Name Software Technologies Ltd");
+  assert.ok(slugs.includes("examplename"), "legal and category words are stripped");
   assert.ok(!slugs.some((s) => s.includes("ltd")));
   assert.ok(slugs.length <= 4, "a handful of candidates, not a combinatorial explosion");
   assert.ok(
@@ -22,8 +22,8 @@ test("slugs are derived from the name and its meaningful words", () => {
 });
 
 test("a company is only accepted when the board names it", () => {
-  assert.equal(sameCompany("Wix", "Wix.com Ltd"), true);
-  assert.equal(sameCompany("Melio", "Torq"), false);
+  assert.equal(sameCompany("Example", "Example.com Ltd"), true);
+  assert.equal(sameCompany("Alpha", "Beta"), false);
   assert.equal(sameCompany("Acme", ""), false);
 });
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
@@ -130,6 +130,8 @@ test("local server smoke covers settings, export/import, follow and run", async 
     });
     assert.equal(process.env.DEEPSEEK_API_KEY, "sk-test");
     assert.equal(process.env.LLM_MODEL, "smoke-model");
+    assert.ok(existsSync(join(dir, "run-plan.json")));
+    assert.ok(existsSync(join(dir, "settings.json")));
 
     const exported = await fetch(`${base}/api/export`);
     assert.equal(exported.status, 200);
@@ -155,6 +157,15 @@ test("local server smoke covers settings, export/import, follow and run", async 
     assert.equal(imported.status, 200);
     assert.deepEqual(await imported.json(), { ok: true });
     assert.deepEqual(await (await fetch(`${base}/api/decisions`)).json(), { decisions: [] });
+    assert.deepEqual(await (await fetch(`${base}/api/settings`)).json(), {
+      provider: null,
+      model: null,
+      hasLlmKey: false,
+    });
+    assert.equal(existsSync(join(dir, "settings.json")), false, "import clears saved settings");
+    assert.equal(existsSync(join(dir, "run-plan.json")), false, "import clears the stale run plan");
+    assert.equal(process.env.DEEPSEEK_API_KEY, undefined, "import clears the applied settings key");
+    savePlan(PLAN); // restore the fixture plan so the offline smoke reuses it
 
     for (const action of ["run", "follow"]) {
       const response = await fetch(`${base}/api/run?action=${action}`);

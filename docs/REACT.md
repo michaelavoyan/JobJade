@@ -41,8 +41,8 @@ Written into `AGENTS.md` before the first React commit:
 - `src/ui/` holds the React components; `src/web/` is the entry and worker,
   built by Vite to `dist/web/`.
 - `dist/` is gitignored. CI and the deploy workflow build the site.
-- `src/ui/` may import its own files and **types** from `src/shared/`; never
-  server or engine code.
+- `src/ui/` may import its own files and shared types and browser-safe helpers
+  from `src/shared/`; never server or engine code.
 - `src/web/` may use the engine and storage; it never imports the server.
 - One screen, so no router.
 
@@ -127,7 +127,7 @@ vite.web.config.ts
 ```
 development                         production
 ────────────                        ──────────
-npm run dev:web   :5174             npm run build:web
+IS_SETTINGS_ON=true npm run dev:web  :5174   IS_SETTINGS_ON=true npm run build:web
   worker + HMR                        any static host with COOP/COEP
   browser storage                     dist/web
 ```
@@ -227,8 +227,10 @@ Visitor status renders `progressLine ?? stageLine`; the run panel adds outcome s
 
 ### 5.5 Dependencies
 
-Runtime: `react`, `react-dom`, `@tanstack/react-query`, `zustand`. Everything
-else is dev-only (Vite, Vitest, Testing Library, Playwright, types).
+Runtime: `react`, `react-dom`, `@tanstack/react-query`, `zustand`, plus
+browser-engine packages `yaml`, `fflate`, `unpdf`, `@sqlite.org/sqlite-wasm`,
+`@noble/hashes` and `path-browserify`. Everything else is dev-only (Vite,
+Vitest, Testing Library, Playwright, types).
 
 ---
 
@@ -282,11 +284,13 @@ type-checks and runs the Node suite; `npm run test:ui` runs the page's tests.
 
 ## 9. Build and CI
 
-- `npm run build:web` → `dist/web`.
+- `IS_SETTINGS_ON=true npm run build:web` → `dist/web`.
 - `npm test` builds the legacy page first (`pretest`) because the optional API
   tests assert it; the site is built separately by CI and the deploy workflow.
-- Required CI job: `npm ci && npm run build:ui && npm run build:web && npm test
-  && npm run test:ui`; a browser job runs `npm run test:web`.
+- Required CI job: `npm ci && npm run check:markets && npm run build:ui`, then
+  `IS_SETTINGS_ON=true npm run build:web`, `npm test` and `npm run test:ui`; the
+  browser job builds `dist/web` with `IS_SETTINGS_ON=true` and runs
+  `npm run test:web` and `npm run test:server`.
 - Releases are source releases; the install builds. `dist/` is not committed.
 - The `size` workflow measures the PR diff (excluding tests, docs and lockfiles), not bundle size.
 

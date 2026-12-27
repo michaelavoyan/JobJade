@@ -32,10 +32,10 @@ RUN(db):
      OR no snapshot exists:
        VACUUM INTO one snapshot; keep only the newest
 
-  ── 3. GROW THE DIRECTORY (scan/follow action, not a plain search) ──
+  ── 3. GROW THE DIRECTORY (scan/follow; CLI run unless --no-company-list) ──
   if DISCOVER_ON_RUN or the discover-list action:
       categories = market.company_list_categories
-      names = next bounded unseen names from those public Wikipedia categories
+      names = bounded unseen names from those public Wikipedia categories
       probe unseen names; add verified boards; remember attempts
 
   if companyList is enabled and market.company_list names a provider:
@@ -137,11 +137,13 @@ RUN(db):
 Knobs: `ATS_CONCURRENCY` (per host, 1–16; starts at 10), `WORKDAY_CONCURRENCY`
 (per tenant, 1–3), `COMPANY_CONCURRENCY`, `LLM_CONCURRENCY` (start only),
 `LLM_MAX_CONCURRENCY` (ceiling, default 12), `GLOBAL_CONCURRENCY` (0 or unset =
-no fuse), `COMPANY_LIST_TTL_DAYS`, `DISCOVER_ON_RUN`, `BATCH_SIZE`,
-`SCORE_SAMPLES`, `MIN_SCORE`, `REPLAN`; the CLI flag `--no-company-list` skips
-the company-list sweep for one run. The
-early search runs `follow`: collect existing boards while the plan is prepared,
-then sweep + collector + scorer concurrently; only new postings are scored.
+no fuse), `COMPANY_LIST_TTL_DAYS`, `DISCOVER_ON_RUN`, `DISCOVER_LIMIT`,
+`BATCH_SIZE`, `SCORE_SAMPLES`, `MIN_SCORE`, `REPLAN`; the CLI flag
+`--no-company-list` skips the company-list sweep for one run. `DISCOVER_ON_RUN`
+probes up to `DISCOVER_LIMIT` unseen names from the market's
+`company_list_categories` before collection. The early search runs `follow`:
+it waits for the plan, collects and scores stored boards, then runs the sweep,
+collector and scorer concurrently; only new or changed postings are scored.
 
 Every outbound call goes through one keyed scheduler. A 429 halves that key's
 limit and pauses only that key; successes raise it again. The scheduler never

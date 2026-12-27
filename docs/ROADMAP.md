@@ -2,7 +2,8 @@
 
 **Status: all four items implemented (see Progress at the bottom).** This is
 the plan of record for replacing the shortcut designs left by the incremental
-work up to v0.15.0; the "Current state" sections describe the state *before*
+work historically labeled up to v0.15.0 (a planning label, not a released
+package version); the "Current state" sections describe the state *before*
 each item, kept for context.
 
 Decisions taken for this plan:
@@ -25,11 +26,12 @@ and cancellation defined per stage.
 
 ### Current state
 
-- `pipeline.ts` reads `env()` for behaviour: `SKIP_DISCOVERY`,
-  `SKIP_COMPANY_LIST`, `SCORE_NEW_ONLY`, `COMPANY_LIST`, `DISCOVER_ON_RUN`,
-  `BATCH_SIZE`, `LLM_CONCURRENCY`, `SCORE_SAMPLES`, `LEARNING_SHADOW`,
-  `MIN_SCORE`, `COMPANY_LIST_TTL_DAYS`, `MAX_DIGEST_ROWS`. One of them
-  (`SKIP_DISCOVERY`) was silently dead.
+- `pipeline.ts` reads `env()` for behaviour (historical names; later replaced
+  by `RunOptions` and some removed): `SKIP_DISCOVERY`, `SKIP_COMPANY_LIST`,
+  `SCORE_NEW_ONLY`, `COMPANY_LIST`, `DISCOVER_ON_RUN`, `BATCH_SIZE`,
+  `LLM_CONCURRENCY`, `SCORE_SAMPLES`, `LEARNING_SHADOW`, `MIN_SCORE`,
+  `COMPANY_LIST_TTL_DAYS`, `MAX_DIGEST_ROWS`. One of them (`SKIP_DISCOVERY`)
+  was silently dead.
 - `runFollow` runs three inline loops with `setTimeout(100)` polling and an
   unbounded `queue: Board[][]`.
 - A failed batch is logged and dropped.
@@ -229,7 +231,7 @@ write it.
       enforced by the follow orchestrator; a plain search has no cap yet.
 - [x] 3. UI events — the run store carries the stage and batch counters, the
       panel maps stage names to steps, and a batch invalidates the job list.
-      The 4-second poll is gone. The final event carries structured `RunProgress` (`directory`/`collect`/`score`, done/total, found/postings), the visitor status renders plain sentences, the elapsed timer lives only in the panel, and the follow run starts collecting existing companies while the plan is generated.
+      The 4-second poll is gone. The final event carries structured `RunProgress` (`directory`/`collect`/`score`, done/total, found/postings), the visitor status renders plain sentences, the elapsed timer lives only in the panel, and the follow run waits for the plan, collects the existing companies, then continues the sweep while new batches are collected and scored.
 - [x] 4. Company index — schema, Ed25519 signing, browser verification, a
       Worker route that only reads R2, and a weekly CI build. The unauthenticated
       write route is gone. Requires the one-time bucket, key and variable setup

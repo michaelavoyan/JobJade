@@ -36,12 +36,12 @@ test("the USAspending adapter requests recipients by NAICS and cleans the page",
     requests.push({ url: String(input), init });
     return response({
       results: [
-        { name: "Sodexo Management Inc.", recipient_id: "r1", uei: "UEI1", amount: 10 },
-        { name: "SODEXO MANAGEMENT INC.", recipient_id: "r2", uei: "UEI2", amount: 5 },
+        { name: "Alpha Management Inc.", recipient_id: "r1", uei: "UEI1", amount: 10 },
+        { name: "ALPHA MANAGEMENT INC.", recipient_id: "r2", uei: "UEI2", amount: 5 },
         { name: "Miscellaneous Foreign Awardees", recipient_id: null, uei: "X" },
         { name: "", recipient_id: "r3" },
         { name: "AB", recipient_id: "r4" },
-        { name: "Compass Group USA", recipient_id: "r5", uei: "UEI5", amount: 2 },
+        { name: "Beta Group USA", recipient_id: "r5", uei: "UEI5", amount: 2 },
       ],
       page_metadata: { page: 2, hasNext: true },
     });
@@ -50,8 +50,8 @@ test("the USAspending adapter requests recipients by NAICS and cleans the page",
   const page = await usaspendingRecipients("food", { page: 2, limit: 50, fetchFn });
   assert.deepEqual(page, {
     recipients: [
-      { name: "Sodexo Management Inc.", uei: "UEI1", recipientId: "r1", amount: 10 },
-      { name: "Compass Group USA", uei: "UEI5", recipientId: "r5", amount: 2 },
+      { name: "Alpha Management Inc.", uei: "UEI1", recipientId: "r1", amount: 10 },
+      { name: "Beta Group USA", uei: "UEI5", recipientId: "r5", amount: 2 },
     ],
     page: 2,
     hasNext: true,
@@ -114,7 +114,7 @@ test("the US sweep pages each segment, labels hits and advances cursors", async 
       if (segment === "food") {
         return {
           recipients: [
-            { name: "Sodexo Management", recipientId: "1" },
+            { name: "Alpha Management", recipientId: "1" },
             { name: "Known Co", recipientId: "2" },
           ],
           page,
@@ -122,7 +122,7 @@ test("the US sweep pages each segment, labels hits and advances cursors", async 
         };
       }
       return {
-        recipients: [{ name: "TriWest Healthcare", recipientId: "3" }],
+        recipients: [{ name: "Beta Healthcare", recipientId: "3" }],
         page,
         hasNext: false,
       };
@@ -135,8 +135,8 @@ test("the US sweep pages each segment, labels hits and advances cursors", async 
     { segment: "healthcare", page: 1 },
   ]);
   assert.deepEqual(probedBySegment, {
-    food: ["Sodexo Management"],
-    healthcare: ["TriWest Healthcare"],
+    food: ["Alpha Management"],
+    healthcare: ["Beta Healthcare"],
   });
   assert.equal(result.segments, 2);
   assert.equal(result.fetched, 3);
@@ -148,8 +148,8 @@ test("the US sweep pages each segment, labels hits and advances cursors", async 
   assert.deepEqual(
     boards.map((board) => [board.name, board.segments]),
     [
-      ["Sodexo Management", ["food"]],
-      ["TriWest Healthcare", ["healthcare"]],
+      ["Alpha Management", ["food"]],
+      ["Beta Healthcare", ["healthcare"]],
     ],
   );
   assert.deepEqual(unclassifiedCatalogBoards(db, "US"), []);

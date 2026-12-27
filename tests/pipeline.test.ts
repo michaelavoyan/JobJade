@@ -1257,10 +1257,17 @@ test("a scan saves each company as it is found and reports the count", async () 
 
 test("a run can grow the directory before collecting", async () => {
   const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8") +
+      '\ncompany_list_categories:\n  - "Category:Example companies"\n',
+    "utf8",
+  );
   const db = open(":memory:");
   upsertBoards(db, [{ ats: "greenhouse", ident: "old", name: "Old Co" }]);
 
   let skipSeen: Set<string> | undefined;
+  let categoriesSeen: readonly string[] | undefined;
   const summary = await withEnv({ DISCOVER_ON_RUN: "1", DISCOVER_LIMIT: "5" }, () =>
     withConfig(dir, async () =>
       runAll(db, {
@@ -1268,6 +1275,7 @@ test("a run can grow the directory before collecting", async () => {
         options: { ...defaultOptions("search"), discoverOnRun: 1, discoverLimit: 5 },
         discoverFromList: async (options) => {
           skipSeen = options?.skip;
+          categoriesSeen = options?.categories;
           return {
             names: 2,
             probed: 2,
@@ -1290,6 +1298,7 @@ test("a run can grow the directory before collecting", async () => {
   assert.deepEqual(names, ["Ghost Co", "New Co", "Old Co"]);
   assert.equal(summary.collected, 0);
   assert.ok(skipSeen?.has("oldco"), "known companies are not probed again");
+  assert.deepEqual(categoriesSeen, ["Category:Example companies"]);
   assert.deepEqual([...attemptedNames(db)].sort(), ["Ghost Co", "New Co"]);
 });
 

@@ -46,6 +46,7 @@ classification.
 | `JOOBLE_KEY` | Jooble US keyword feed via `/api/jooble` proxy (an IL key must be issued for `il.jooble.org` and needs per-market worker selection) | `deploy` -> Worker secret, `validate-market` workflows | **yes** (when Jooble is enabled) |
 | `DEBUG_IPS` | addresses allowed to see diagnostics | Worker secret | Cloudflare |
 | `DEBUG_UI` | whether diagnostics exist at all | Worker variable, `wrangler.jsonc` | no |
+| `OWNER_LLM_DAILY`, `OWNER_LLM_DAILY_TOKENS`, `OWNER_ADZUNA_DAILY`, `OWNER_ADZUNA_COUNTRIES`, `OWNER_JOOBLE_DAILY` | owner-funded per-address daily call/token limits and Adzuna country allowlist | Worker variables, `wrangler.jsonc` | no |
 | `INDEX_SIGNING_KEY` | signs the weekly company index | `company-index`, `ica-backfill`, `us-backfill` workflows | **yes** |
 | `SENTRY_DSN`, `SENTRY_DSN_US` | HTTPS public client DSNs for error reporting (default/EU and US market; HTTP/malformed ignored) | build, Worker secrets | no (repository variables; public client keys) |
 | `APP_VERSION` | release string for `/api/health` | Worker secret, synced from `package.json` | no (derived) |
