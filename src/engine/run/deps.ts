@@ -51,7 +51,6 @@ import { buildLearning, hasLearning, LEARNING_VERSION, renderLearning } from "..
 import { renderDigest, writeDigest } from "../deliver/digest.ts";
 import { pushTelegram } from "../deliver/telegram.ts";
 import { configDir, log, nowIso, setRunSignal, warn } from "../util.ts";
-import { backupIfNeeded } from "../../storage/backup.ts";
 import { join } from "node:path";
 import type { Score, SourceError } from "../types.ts";
 

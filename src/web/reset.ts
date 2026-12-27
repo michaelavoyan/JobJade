@@ -1,4 +1,4 @@
-import { closeFs } from "./shims/fs.ts";
+import { closeFs, flushFs } from "./shims/fs.ts";
 
 /**
  * Everything the page owns: the config and database in OPFS, the mirror in
@@ -6,6 +6,7 @@ import { closeFs } from "./shims/fs.ts";
  * settings file, so they go with it.
  */
 export async function clearLocalData(): Promise<void> {
+  await flushFs().catch(() => undefined);
   closeFs();
 
   try {

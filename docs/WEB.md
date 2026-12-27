@@ -413,7 +413,7 @@ again.
 
 - the daily scheduler and the agent: a closed tab runs nothing
 - the CLI: the page is the interface
-- server-side backups: export is the backup
+- server-side backups: export is the backup; automatic filesystem snapshots are CLI/Node only, and browser imports wait for config commit with rollback on failure
 
 ## Limits
 

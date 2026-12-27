@@ -139,3 +139,40 @@ test("browser bridge rejects oversized File uploads and imports before posting",
     globalThis.EventSource = realEventSource;
   }
 });
+
+test("browser import rejects active runs and reports storage failure without throwing", async () => {
+  const { Backend } = await import("../src/web/api.ts");
+  const validZip = zipSync({ "jobs.db": new Uint8Array([1, 2, 3]) });
+  const active = await Backend.prototype.importBundle.call(
+    { running: true, db: { close() {} } } as unknown as InstanceType<typeof Backend>,
+    validZip,
+  );
+  assert.equal(active.status, 409);
+
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { configDir, setConfigDir } = await import("../src/engine/util.ts");
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-import-config-"));
+  const realNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { storage: { getDirectory: async () => { throw new Error("OPFS down"); } } },
+  });
+  const beforeDir = configDir();
+  setConfigDir(dir);
+  try {
+    const fake = { running: false, db: { close() {} } };
+    const failed = await Backend.prototype.importBundle.call(
+      fake as unknown as InstanceType<typeof Backend>,
+      validZip,
+    );
+    assert.equal(failed.status, 500);
+    assert.match((failed.body as { error: string }).error, /import failed/);
+    (fake.db as { close?: () => void }).close?.();
+  } finally {
+    setConfigDir(beforeDir);
+    rmSync(dir, { recursive: true, force: true });
+    if (realNavigator) Object.defineProperty(globalThis, "navigator", realNavigator);
+  }
+});
