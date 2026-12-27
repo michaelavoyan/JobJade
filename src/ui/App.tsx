@@ -4,6 +4,8 @@ import { RunPanel } from "./components/RunPanel.tsx";
 import { SearchDiagnostics } from "./components/SearchDiagnostics.tsx";
 import { Header } from "./components/Header.tsx";
 import { Matches } from "./components/matches/Matches.tsx";
+import { HiddenPanel } from "./components/hidden/HiddenPanel.tsx";
+import { LearningPanel } from "./components/learning/LearningPanel.tsx";
 import { PrivacyGate } from "./components/Privacy.tsx";
 import { TermsGate } from "./components/Terms.tsx";
 import { SupportGate, SupportPrompt } from "./components/Support.tsx";
@@ -40,7 +42,10 @@ export default function App({
       />
       <main ref={board}>
         <Wizard ownerMode={!settingsOn} />
-        <Matches />
+        <Matches>
+          <HiddenPanel />
+          <LearningPanel />
+        </Matches>
       </main>
       <Footer version={version} supportUrl={supportEnabled ? (supportUrl || tipUrl) : undefined} />
       <SearchDiagnostics />

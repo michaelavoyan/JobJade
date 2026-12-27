@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { STAGES, isStage, type Stage } from "../src/shared/api.ts";
 import { BOARD_SEGMENT_IDS, STAGES as DB_STAGES, isStage as dbIsStage } from "../src/storage/db.ts";
 import { SEGMENT_IDS } from "../src/shared/segments.ts";
@@ -11,6 +12,7 @@ import {
   LLM_PROVIDERS,
 } from "../src/shared/providers.ts";
 import { parseEnv } from "../src/ui/env.ts";
+import { featureBoundaryViolations, relativeImportsOf } from "./imports.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SRC = join(ROOT, "src");
@@ -198,6 +200,50 @@ test("UI query keys are defined only in state/queries.ts", () => {
     const text = readFileSync(file, "utf8");
     const call = /\b(?:queryKey|invalidateQueries|cancelQueries|setQueriesData|getQueriesData|getQueryData|setQueryData)\s*[:=(]\s*\{?[^\n;]*?\[\s*["']/g;
     assert.equal(call.test(text), false, `${rel} uses a literal query key instead of keys`);
+  }
+});
+
+test("UI features do not import sibling feature internals", () => {
+  const components = join(SRC, "ui", "components");
+  for (const file of files(components).filter((path) => /\.(ts|tsx)$/.test(path))) {
+    assert.deepEqual(featureBoundaryViolations(file, components), [], relative(SRC, file));
+  }
+});
+
+test("feature boundary guard rejects every import form", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-ui-boundary-"));
+  try {
+    for (const feature of ["matches", "hidden", "learning", "wizard"]) {
+      mkdirSync(join(dir, feature), { recursive: true });
+    }
+    const rejected = [
+      'import { HiddenPanel } from "../hidden/HiddenPanel.tsx";',
+      "import { LearningPanel } from '../learning/LearningPanel.tsx';",
+      'import {\n  HiddenPanel,\n} from "../hidden/HiddenPanel.tsx";',
+      'import "../hidden/side-effect.ts";',
+      'void import("../learning/LearningPanel.tsx");',
+      'export { HiddenPanel } from "../hidden/index.ts";',
+      'import { HiddenPanel } from "../hidden";',
+    ];
+    rejected.forEach((source, index) => {
+      const file = join(dir, "matches", `bad-${index}.tsx`);
+      writeFileSync(file, source);
+      assert.ok(featureBoundaryViolations(file, dir).length > 0, `fixture ${index} must be rejected`);
+    });
+    const allowed = [
+      'import { Loading } from "../Loading.tsx";',
+      'import { JobCard } from "./JobCard.tsx";',
+      'import { api } from "../../api/client.ts";',
+      'import { useEffect } from "react";',
+      '// import { HiddenPanel } from "../hidden/HiddenPanel.tsx";\nconst text = \'from "../hidden/HiddenPanel.tsx"\';',
+    ];
+    allowed.forEach((source, index) => {
+      const file = join(dir, "matches", `good-${index}.tsx`);
+      writeFileSync(file, source);
+      assert.deepEqual(featureBoundaryViolations(file, dir), [], `fixture ${index} must be allowed`);
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

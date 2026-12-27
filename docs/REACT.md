@@ -120,6 +120,10 @@ dist/web/                  build output, gitignored
 vite.web.config.ts
 ```
 
+Feature folders do not import each other's internals. `App` composes the
+`hidden` and `learning` panels into `Matches` as children, keeping the results
+layout intact without coupling sibling features.
+
 ---
 
 ## 4. Runtime
@@ -249,11 +253,11 @@ App
 │  │  ├─ MarketStep       country, currency and period
 │  │  ├─ InterestsStep    chips: comma, Enter, blur, backspace
 │  │  └─ SearchRun        Find jobs / Start setup, live status, early search
-│  └─ Matches
+│  └─ Matches            accepts children at the results boundary
 │     ├─ results-top      heading, Search, min fit, Remote only, hint
 │     ├─ JobCard[]        score band, reasons, flags, Applied/Skip tints
-│     ├─ HiddenPanel → HiddenRow[]
-│     └─ LearningPanel → ConstraintRow[]
+│     ├─ HiddenPanel → HiddenRow[]     (supplied by App)
+│     └─ LearningPanel → ConstraintRow[] (supplied by App)
 ├─ Footer                 copyright, How it works, Privacy, Terms, License
 ├─ RunPanel               page-level progress and Stop
 ├─ GuideGate              on-demand guide dialog + reopen

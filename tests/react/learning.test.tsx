@@ -29,7 +29,7 @@ test("with enough decisions it shows the counts, the bar and a way to adopt it",
   const { container } = renderWithClient(<App />);
 
   expect(await screen.findByText("5 applied · 10 skipped")).toBeTruthy();
-  expect(container.querySelector("#learning")?.className).toMatch(/learning/);
+  expect(container.querySelector(".results > #learning")?.className).toMatch(/learning/);
 
   const evidence = container.querySelector("#learningEvidence") as HTMLElement;
   expect(evidence.textContent).toMatch(/around 85/);
