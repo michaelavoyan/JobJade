@@ -84,7 +84,7 @@ test("the index public key has one defining source in index/", () => {
 
 test("provider metadata is the single source for env keys and UI choices", () => {
   assert.deepEqual([...LLM_PROVIDER_IDS], ["anthropic", "opencode", "deepseek", "openai"]);
-  assert.deepEqual(new Set(LLM_PROVIDER_DISPLAY_ORDER), new Set(LLM_PROVIDER_IDS));
+  assert.deepEqual([...LLM_PROVIDER_DISPLAY_ORDER], ["deepseek", "openai", "anthropic", "opencode"]);
   const expected: Record<string, string> = {
     anthropic: "ANTHROPIC_API_KEY",
     opencode: "OPENCODE_API_KEY",
@@ -119,12 +119,13 @@ test("provider env keys and base URLs are not duplicated outside shared/provider
   const keys = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey);
   const urls = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].baseUrl.replace(/^https:\/\//, ""));
   for (const file of files(SRC).filter((path) => /\.(ts|tsx)$/.test(path))) {
-    const rel = relative(SRC, file);
+    const rel = relative(SRC, file).split("\\").join("/");
     if (rel === "shared/providers.ts") continue;
     const text = readFileSync(file, "utf8");
     for (const key of keys) {
       assert.ok(!text.includes(key), `${rel} repeats provider env key ${key}`);
     }
+    // CSP allowlist intentionally names provider origins; it is checked separately.
     if (rel === "shared/security-headers.ts") continue;
     for (const url of urls) {
       assert.ok(!text.includes(url), `${rel} repeats provider URL ${url}`);
