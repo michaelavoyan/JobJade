@@ -158,7 +158,8 @@ to Worker secrets.
 The deploy workflow syncs them from GitHub when `IS_SETTINGS_ON=false`:
 `OPENCODE_API_KEY` becomes `OWNER_LLM_KEY` and the `LLM_MODEL` variable becomes
 `OWNER_LLM_MODEL`. The provider comes from the `OWNER_LLM_PROVIDER` repository
-variable.
+variable. The build also bakes `LLM_MODEL` as the browser's effective model
+identity so changing the model invalidates stored scores on the next deploy.
 
 OpenCode Go requires `x-opencode-session` for routing and prompt caching. The
 page sends one per load; the Worker forwards it when it looks like an id and
@@ -172,7 +173,15 @@ npm exec -- wrangler secret put OWNER_LLM_MODEL      # e.g. deepseek-chat
 npm exec -- wrangler secret put OWNER_LLM_KEY
 ```
 
-They are stored by Cloudflare, not in the repository and not in the bundle.
+They are stored by Cloudflare, not in the repository. The key is never in the
+bundle; the non-secret model identity is baked into the browser build as
+`LLM_MODEL`, so supply `LLM_MODEL=<same model>` when building owner mode and
+keep the Worker `OWNER_LLM_MODEL` secret matching it. `OWNER_LLM_PROVIDER` is
+not part of the browser prompt key; changing only the provider without changing
+the model does not invalidate stored scores. Deploy syncs owner secrets
+before uploading the new bundle so a mismatch is self-correcting; on a fresh
+Cloudflare account run the initial deploy once so the Worker exists before
+secret sync.
 
 ### 3. Deploy
 
@@ -213,7 +222,7 @@ request. Rotate them like any shared credential.
 Worker secrets in `.dev.vars` when testing owner mode):
 
 ```bash
-IS_SETTINGS_ON=false npm run build:web
+IS_SETTINGS_ON=false LLM_MODEL=owner-model npm run build:web
 npm exec -- wrangler dev
 ```
 

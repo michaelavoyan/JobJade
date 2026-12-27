@@ -10,11 +10,12 @@ token.
 `routes` with `custom_domain: true`; the Worker serves the canonical apex and
 301-redirects `www.jobjade.com` to `jobjade.com`. `wrangler deploy` creates the
 Worker, attaches the domains and creates their DNS records on the Cloudflare
-zone. The deploy workflow syncs the owner keys to the Worker after deploy.
+zone. The deploy workflow syncs the owner keys to the Worker before deploying
+the new bundle, so model identity and Worker model switch together.
 
 ```
 version PR merged → tag vX.Y.Z on main → deploy workflow
-                                      → tests, build, wrangler deploy
+                                      → verify tag → tests → build → sync owner secrets → deploy
 ```
 
 The tag must be on `main`, exist, and match `package.json`; both `release` and
@@ -70,7 +71,7 @@ The deploy also syncs the owner values from GitHub to the Worker:
 | Worker secret | Source |
 |---|---|
 | `OWNER_LLM_PROVIDER` | repository variable `OWNER_LLM_PROVIDER` |
-| `OWNER_LLM_MODEL` | repository variable `LLM_MODEL` |
+| `OWNER_LLM_MODEL` | repository variable `LLM_MODEL` (also baked into the build as `LLM_MODEL` for score identity) |
 | `OWNER_LLM_KEY` | secret `OPENCODE_API_KEY` |
 
 So rotating the GitHub secret is enough; the next deploy updates the Worker.
@@ -153,8 +154,8 @@ Actions → **deploy** → Run workflow with an existing `vX.Y.Z` tag, or:
 gh workflow run deploy.yml -f tag=vX.Y.Z
 ```
 
-A local deploy needs `IS_SETTINGS_ON=false npm run build:web`, plus
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment:
+A local deploy needs `IS_SETTINGS_ON=false LLM_MODEL=<owner model> npm run build:web`,
+plus `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment:
 
 ```bash
 npm exec -- wrangler deploy

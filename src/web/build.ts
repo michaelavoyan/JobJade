@@ -1,5 +1,6 @@
 declare const __SETTINGS_ON__: boolean;
 declare const __APP_VERSION__: string;
+declare const __LLM_MODEL__: string;
 declare const __SUPPORT_URL__: string;
 declare const __TIP_URL__: string;
 declare const __INDEX_PUBLIC_KEY__: string;
@@ -11,6 +12,9 @@ export const SETTINGS_ON = typeof __SETTINGS_ON__ === "boolean" ? __SETTINGS_ON_
 
 /** The package version, shown in the footer. */
 export const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
+
+/** Owner-mode model identity baked at deploy so score invalidation sees model changes. */
+export const OWNER_LLM_MODEL = typeof __LLM_MODEL__ === "string" ? __LLM_MODEL__ : "";
 
 /** Empty when the deployment has no support page; the UI then hides every link. */
 export const SUPPORT_URL = typeof __SUPPORT_URL__ === "string" ? __SUPPORT_URL__ : "";
