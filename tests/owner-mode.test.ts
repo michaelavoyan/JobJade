@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyOwnerMode } from "../src/web/settings.ts";
+import { applyOwnerMode } from "../src/engine/settings.ts";
 import { envObject } from "../src/engine/util.ts";
 
 test("owner mode sets proxy mode and the effective model identity", () => {

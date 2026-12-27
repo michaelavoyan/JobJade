@@ -44,6 +44,7 @@
     "build:web": "node scripts/build-seo.ts --clean && vite build --config vite.web.config.ts && node scripts/build-seo.ts",
     "preview:web": "node scripts/serve-web.ts --port 5174",
     "test:web": "node scripts/web-smoke.ts",
+    "test:server": "node scripts/server-smoke.ts",
     "build": "npm run build:web",
     "scan": "node src/cli.ts scan",
     "build:index": "node scripts/build-index.ts",

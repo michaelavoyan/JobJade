@@ -1,137 +1,14 @@
-import { CV_FORMAT_HINT, MAX_CV_BYTES, safeCvFilename } from "../shared/upload.ts";
 import { APP_ISOLATION_HEADERS, API_HEADERS, SECURITY_HEADERS } from "../shared/security-headers.ts";
+import { MAX_CV_BYTES, MAX_IMPORT_BYTES } from "../shared/upload.ts";
+import { apiRoute, type ApiRoute } from "../shared/api-routes.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, extname, join, resolve, sep } from "node:path";
-import { parse, stringify } from "yaml";
-import { spawn } from "node:child_process";
-import {
-  countScored,
-  findJobByPrefix,
-  listBoards,
-  listConstraints,
-  proposeConstraints,
-  setConstraintStatus,
-  shadowPairs,
-  upsertBoards,
-  getJob,
-  isStage,
-  open,
-  getMeta,
-  recordDecision,
-  STAGES,
-  listDecisions,
-  rejectSummary,
-  rejectTitles,
-  stats,
-  topScored,
-  type Db,
-} from "../storage/db.ts";
-import {
-  enabledTracksForFields,
-  fieldsForProfile,
-  invalidFieldSelection,
-  fieldsWithTracks,
-  loadMarket,
-  loadProfile,
-  loadTracks,
-} from "../engine/config.ts";
-import { loadPlan, plannedProfile } from "../engine/plan.ts";
-import { enabledSources } from "../engine/ingest/index.ts";
-import {
-  marketEligibility,
-  selectedRegionKeys,
-  selectedRegions,
-} from "../engine/filter/location.ts";
-import type {
-  JobsResponse,
-  MarketSummary,
-  ProfileSummary,
-  RunSummary,
-  StateResponse,
-} from "../shared/api.ts";
-import { summarizeReport, type RunReport } from "./run-summary.ts";
-import { detect } from "../engine/discover.ts";
+import { existsSync } from "node:fs";
+import { extname, join, resolve, sep } from "node:path";
+import { configDir, env, fail, loadEnv, log, ROOT, setConfigDir } from "../engine/util.ts";
 import { provider } from "../engine/score/llm.ts";
-import { buildLearning, LEARNING_VERSION } from "../engine/learn.ts";
-import { clearAllDecisions, clearDecision } from "../engine/decisions.ts";
-import { classifyNote, describeConstraint } from "../engine/notes.ts";
-import type { ConstraintKind } from "../engine/notes.ts";
-import { shadowStats } from "../engine/report.ts";
-import { configDir, env, fail, loadEnv, log, ROOT, setConfigDir, templatesDir, today } from "../engine/util.ts";
-import { runsDir } from "../engine/audit.ts";
-import { extractProfile, readCv } from "../engine/profile/extract.ts";
-import { availableMarkets } from "../engine/setup.ts";
-import { profilePath, renderProfileYaml, writeProfile } from "../engine/profile/write.ts";
-
-const ACTIONS = new Set([
-  "scan",
-  "sources",
-  "collect",
-  "score",
-  "digest",
-  "run",
-  "stats",
-  "eval",
-  "init",
-]);
-
-export interface RunSpec {
-  args: string[];
-  env: Record<string, string>;
-}
-
-function intParam(
-  q: URLSearchParams,
-  name: string,
-  min: number,
-  max: number,
-): number | undefined {
-  const raw = q.get(name);
-  if (raw === null || raw.trim() === "") return undefined;
-  const n = Number(raw);
-  if (!Number.isFinite(n)) throw new Error(`${name} must be a number`);
-  return Math.min(max, Math.max(min, Math.round(n)));
-}
-
-/**
- * Turns UI parameters into a CLI invocation. Wholly allow-listed: the browser
- * can choose an action and numeric bounds, never an arbitrary command.
- */
-export function buildRunSpec(q: URLSearchParams, cfgDir?: string): RunSpec {
-  const action = q.get("action") ?? "";
-  if (!ACTIONS.has(action)) throw new Error(`unknown action "${action}"`);
-
-  const args: string[] = [action];
-  const env: Record<string, string> = {};
-
-  if (action === "score" || action === "run") {
-    if (q.get("skipCompanyList") === "1") args.push("--no-company-list");
-    if (q.get("rescore") === "1") args.push("--rescore");
-    const batch = intParam(q, "batchSize", 1, 100);
-    if (batch) env.BATCH_SIZE = String(batch);
-    const concurrency = intParam(q, "concurrency", 1, 8);
-    if (concurrency) env.LLM_CONCURRENCY = String(concurrency);
-  }
-
-  if (action === "digest" || action === "run") {
-    const minScore = intParam(q, "minScore", 0, 100);
-    if (minScore !== undefined) env.MIN_SCORE = String(minScore);
-    const rows = intParam(q, "maxRows", 1, 100);
-    if (rows) env.MAX_DIGEST_ROWS = String(rows);
-  }
-
-  if (action === "init") {
-    const market = q.get("market") ?? "il";
-    if (!/^[a-z]{2}$/.test(market)) throw new Error("market must be a two-letter code");
-    args.push("--market", market);
-  }
-
-  if (cfgDir) args.push("--config", cfgDir);
-  return { args, env };
-}
+import { createNodeBackend } from "./api-adapter.ts";
+import type { ApiBackend } from "../engine/api.ts";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -212,14 +89,13 @@ export interface ServerOptions {
 
 export function startServer(options: ServerOptions = {}) {
   const port = options.port ?? 7788;
-  const cfgDir = options.cfgDir;
-  const runsRoot = options.runsDir ?? runsDir();
+  if (options.cfgDir) setConfigDir(options.cfgDir);
 
   if (!existsSync(join(UI_ROOT, "index.html"))) {
     throw new Error("dist/ui is missing. Run: npm run build:ui");
   }
 
-  const db: Db = open();
+  const backend: ApiBackend = createNodeBackend();
 
   /**
    * The page is served from this host. Anything else is another site in the
@@ -244,7 +120,70 @@ export function startServer(options: ServerOptions = {}) {
     return true;
   }
 
-  let running: ReturnType<typeof spawn> | null = null;
+  async function runStream(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+    res.writeHead(200, {
+      ...API_HEADERS,
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache, no-transform",
+      connection: "keep-alive",
+      "x-accel-buffering": "no",
+    });
+    res.on("close", () => {
+      if (!res.writableEnded) backend.cancel();
+    });
+    await backend.run(url.toString(), (event, data) => {
+      if (!res.writableEnded && !res.destroyed) {
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      }
+    });
+    if (!res.writableEnded) res.end();
+  }
+
+  function exportDownload(res: ServerResponse): void {
+    const bytes = backend.exportBundle();
+    res.writeHead(200, {
+      ...API_HEADERS,
+      "content-type": "application/zip",
+      "content-disposition": 'attachment; filename="jobjade-backup.zip"',
+      "content-length": bytes.byteLength,
+      "cache-control": "no-store",
+    });
+    res.end(Buffer.from(bytes));
+  }
+
+  async function handleRoute(
+    req: IncomingMessage,
+    res: ServerResponse,
+    url: URL,
+    route: ApiRoute,
+  ): Promise<void> {
+    if (route.kind === "stream") {
+      await runStream(req, res, url);
+      return;
+    }
+    if (route.kind === "download") {
+      exportDownload(res);
+      return;
+    }
+    if (route.kind === "raw") {
+      if (route.path === "/api/cv") {
+        const raw = await readRawBody(req, MAX_CV_BYTES);
+        const result = await backend.uploadCv(
+          url.searchParams.get("name") ?? "cv.pdf",
+          new Uint8Array(raw),
+        );
+        json(res, result.status, result.body);
+        return;
+      }
+      const raw = await readRawBody(req, MAX_IMPORT_BYTES);
+      const result = await backend.importBundle(new Uint8Array(raw));
+      json(res, result.status, result.body);
+      return;
+    }
+    const body = route.kind === "json" ? await readJsonBody(req) : {};
+    const result = await backend.request(`${url.pathname}${url.search}`, route.method, body);
+    json(res, result.status, result.body);
+  }
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -258,620 +197,12 @@ export function startServer(options: ServerOptions = {}) {
 
       if (await serveStatic(pathname, res)) return;
 
-      if (pathname === "/api/state" && req.method === "GET") {
-        let profile: ProfileSummary | null = null;
-        let profileError: string | null = null;
-        let configError: string | null = null;
-        try {
-          const p = loadProfile();
-          const tracks = plannedProfile(p).tracks.filter((track) => track.enabled);
-          profile = {
-            name: p.name ?? "",
-            cvFile: p.cv_file ?? null,
-            field: p.field ?? "it",
-            alsoFields: p.also_fields ?? [],
-            headline: p.headline ?? "",
-            years: p.experience.total_years,
-            managementYears: p.experience.management_years,
-            stack: p.stack.length,
-            domains: p.domains.length,
-            compFloor: p.comp_floor ?? null,
-            locations: p.locations.allowed.length + p.locations.regions.length,
-            tracks: tracks.map((t) => ({ key: t.key, label: t.label })),
-          };
-        } catch (err) {
-          profileError = (err as Error).message;
-        }
-
-        let market: MarketSummary | null = null;
-        let regions: string[] = [];
-        let remoteAbroad = false;
-        let sources: { name: string; label: string }[] = [];
-        try {
-          const m = loadMarket();
-          market = {
-            country: m.country,
-            currency: m.currency,
-            period: m.comp_period,
-            regions: Object.keys(m.location_regions ?? {}),
-            groups: m.location_groups ?? {},
-            labels: m.location_labels ?? {},
-          };
-          try {
-            const profileLocations = loadProfile();
-            regions = selectedRegions(profileLocations, m);
-            remoteAbroad = Boolean(profileLocations.locations.remote_abroad_ok);
-          } catch {
-            regions = [];
-            remoteAbroad = false;
-          }
-          sources = enabledSources(m);
-        } catch (error) {
-          if (!configError) configError = (error as Error).message || String(error);
-          market = null;
-          try {
-            const profileLocations = loadProfile();
-            regions = profileLocations.locations.regions ?? [];
-            remoteAbroad = Boolean(profileLocations.locations.remote_abroad_ok);
-          } catch {
-            regions = [];
-            remoteAbroad = false;
-          }
-        }
-
-        const payload = {
-          configDir: configDir(),
-          llm: { configured: Boolean(provider()), model: env("LLM_MODEL") ?? null },
-          profile,
-          profileError,
-          configError,
-          market,
-          regions,
-          remoteAbroad,
-          interests: (() => {
-            try {
-              return loadProfile().interests ?? [];
-            } catch {
-              return [];
-            }
-          })(),
-          stats: stats(db),
-          rejects: rejectSummary(db, 5),
-          rejectSamples: rejectTitles(db, "title_not_in_track"),
-          planError: null,
-          plan: (() => {
-            const plan = loadPlan();
-            return plan
-              ? {
-                  field: plan.field.label,
-                  tracks: plan.tracks.map((track) => ({ key: track.key, label: track.label })),
-                  exclusions: plan.field.excludeTitles,
-                }
-              : null;
-          })(),
-          activeTracks: [],
-          trackTerms: [],
-          tracksDebug: null,
-          fields: (() => {
-            try {
-              return fieldsWithTracks(loadTracks());
-            } catch (error) {
-              if (!configError) configError = (error as Error).message || String(error);
-              return [];
-            }
-          })(),
-          boards: listBoards(db).length,
-          lastScan: getMeta(db, "scan.at") ?? null,
-          platforms: new Set(listBoards(db).map((board) => board.ats)).size,
-          sources,
-          markets: availableMarkets(),
-          running: Boolean(running),
-        } satisfies StateResponse;
-        json(res, 200, payload);
+      const route = apiRoute(req.method ?? "GET", pathname);
+      if (!route) {
+        json(res, 404, { error: "not found" });
         return;
       }
-
-      if (pathname === "/api/reset" && req.method === "POST") {
-        // The browser build wipes its own storage; this server's data is the
-        // config directory on disk, which a running server must not delete
-        // under its open database.
-        json(res, 501, {
-          error:
-            "the local server keeps its data in config/; stop it and delete that directory to start over",
-        });
-        return;
-      }
-
-      if (pathname === "/api/cv" && req.method === "POST") {
-        if (running) {
-          json(res, 409, { error: "a run is in progress" });
-          return;
-        }
-        const safe = safeCvFilename(url.searchParams.get("name") ?? "cv.pdf");
-        if (!safe) {
-          json(res, 400, { error: `unsupported CV filename; ${CV_FORMAT_HINT}` });
-          return;
-        }
-        const name = safe.name;
-        const ext = safe.ext;
-        const raw = await readRawBody(req, MAX_CV_BYTES);
-        if (!raw.length) {
-          json(res, 400, { error: "the file is empty" });
-          return;
-        }
-
-        const temp = join(tmpdir(), `jobjade-cv-${Date.now()}${ext}`);
-        writeFileSync(temp, raw);
-        try {
-          const text = await readCv(temp);
-          const extracted = await extractProfile(text);
-
-          const target = profilePath();
-          const existed = existsSync(target);
-
-          const generated = parse(
-            renderProfileYaml(extracted, name, today()),
-          ) as Record<string, unknown>;
-
-          // A CV cannot express preferences. Uploading must not silently wipe the
-          // commute radius, salary floor or interests the user already set.
-          if (existed) {
-            const previous = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
-            for (const key of [
-            "locations",
-            "comp_floor",
-            "interests",
-            "authorization_must_pass",
-            "field",
-            "also_fields",
-          ]) {
-              if (previous[key] !== undefined) generated[key] = previous[key];
-            }
-          }
-
-          const header =
-            `# Generated by JobJade from ${name} on ${today()}.\n` +
-            "# Preferences (field, locations, comp_floor, interests) are preserved across uploads.\n";
-          writeProfile(header + stringify(generated, { lineWidth: 0 }), { force: true });
-          // The plan is the run's first step; an upload only needs one model
-          // call, the extraction.
-
-          json(res, 200, {
-            profile: {
-              name: extracted.name,
-              headline: extracted.headline ?? "",
-              years: extracted.experience.total_years,
-              managementYears: extracted.experience.management_years,
-              domains: extracted.domains,
-              stack: extracted.stack.slice(0, 12),
-            },
-            characters: text.length,
-          });
-        } finally {
-          rmSync(temp, { force: true });
-        }
-        return;
-      }
-
-      if (pathname === "/api/market" && req.method === "POST") {
-        if (running) {
-          json(res, 409, { error: "a run is in progress" });
-          return;
-        }
-        const body = await readJsonBody(req);
-        const code = String(body.market ?? "");
-        if (!/^[a-z]{2}$/.test(code)) {
-          json(res, 400, { error: "market must be a two-letter code" });
-          return;
-        }
-        const source = join(templatesDir(), `market.${code}.yaml`);
-        if (!existsSync(source)) {
-          const available = availableMarkets();
-          json(res, 400, { error: `unknown market "${code}". Available: ${available.join(", ")}` });
-          return;
-        }
-        const target = join(configDir(), "market.yaml");
-        copyFileSync(source, target);
-        const m = loadMarket();
-        json(res, 200, { market: { country: m.country, currency: m.currency, period: m.comp_period } });
-        return;
-      }
-
-      if (pathname === "/api/field" && req.method === "POST") {
-        const body = await readJsonBody(req);
-        const field = String(body.field ?? "");
-        const also = Array.isArray(body.also) ? body.also.map(String) : [];
-        const invalid = invalidFieldSelection(field, also);
-        if (invalid) {
-          json(res, 400, { error: invalid });
-          return;
-        }
-        const target = profilePath();
-        if (!existsSync(target)) {
-          json(res, 400, { error: "add your CV first" });
-          return;
-        }
-        const current = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
-        current.field = field;
-        if (also.length) current.also_fields = also;
-        else delete current.also_fields;
-        writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
-        json(res, 200, { field, also });
-        return;
-      }
-
-      if (pathname === "/api/regions" && req.method === "POST") {
-        if (running) {
-          json(res, 409, { error: "a run is in progress" });
-          return;
-        }
-        const body = await readJsonBody(req);
-        const regions = selectedRegionKeys(
-          Array.isArray(body.regions) ? body.regions : [],
-          loadMarket(),
-        );
-        const target = profilePath();
-        if (!existsSync(target)) {
-          json(res, 400, { error: "add your CV first" });
-          return;
-        }
-        const current = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
-        const rawLocations =
-          current.locations && typeof current.locations === "object"
-            ? (current.locations as Record<string, unknown>)
-            : {};
-        current.locations = { ...rawLocations, regions };
-        writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
-        json(res, 200, { regions });
-        return;
-      }
-
-      if (pathname === "/api/remote-abroad" && req.method === "POST") {
-        if (running) {
-          json(res, 409, { error: "a run is in progress" });
-          return;
-        }
-        const body = await readJsonBody(req);
-        if (typeof body.remoteAbroad !== "boolean") {
-          json(res, 400, { error: "remoteAbroad must be a boolean" });
-          return;
-        }
-        const target = profilePath();
-        if (!existsSync(target)) {
-          json(res, 400, { error: "add your CV first" });
-          return;
-        }
-        const current = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
-        const rawLocations =
-          current.locations && typeof current.locations === "object"
-            ? (current.locations as Record<string, unknown>)
-            : {};
-        current.locations = { ...rawLocations, remote_abroad_ok: body.remoteAbroad };
-        writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
-        json(res, 200, { remoteAbroad: body.remoteAbroad });
-        return;
-      }
-
-      if (pathname === "/api/interests" && req.method === "POST") {
-        if (running) {
-          json(res, 409, { error: "a run is in progress" });
-          return;
-        }
-        const body = await readJsonBody(req);
-        const raw = Array.isArray(body.interests) ? body.interests : String(body.interests ?? "").split(",");
-        const interests = raw
-          .map((v) => String(v).trim())
-          .filter(Boolean)
-          .map((v) => v.slice(0, 60))
-          .slice(0, 10);
-
-        const target = profilePath();
-        if (!existsSync(target)) {
-          json(res, 400, { error: "add your CV first" });
-          return;
-        }
-        const current = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
-        current.interests = interests;
-        writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
-        json(res, 200, { interests });
-        return;
-      }
-
-      if (pathname === "/api/jobs" && req.method === "GET") {
-        const min = Number(url.searchParams.get("min") ?? 1);
-        const limit = Number(url.searchParams.get("limit") ?? 100);
-        const threshold = Number.isFinite(min) ? Math.min(100, Math.max(1, min)) : 1;
-        const query = String(url.searchParams.get("q") ?? "").trim().slice(0, 80);
-        const remote = url.searchParams.get("remote") === "1";
-        const eligible = marketEligibility();
-        const rows = topScored(db, {
-          minScore: threshold,
-          limit: Number.isFinite(limit) ? Math.min(500, Math.max(1, limit)) : 100,
-          query,
-          remote,
-          ...(eligible ? { eligible } : {}),
-        });
-        const payload = {
-          jobs: rows,
-          total: countScored(db, threshold, query, remote, eligible),
-          postings: stats(db).active,
-        } satisfies JobsResponse;
-        json(res, 200, payload);
-        return;
-      }
-
-      if (pathname === "/api/health" && req.method === "GET") {
-        json(res, 200, { ok: true, running: Boolean(running) });
-        return;
-      }
-
-      if (pathname === "/api/feedback" && req.method === "POST") {
-        const body = await readJsonBody(req);
-        const id = String(body.jobId ?? "");
-        const label = String(body.label ?? "");
-        if (!isStage(label)) {
-          json(res, 400, { error: `label must be one of: ${STAGES.join(", ")}` });
-          return;
-        }
-        const job = getJob(db, id) ?? findJobByPrefix(db, id);
-        if (!job) {
-          json(res, 404, { error: `no posting for id "${id}"` });
-          return;
-        }
-        const note = body.note ? String(body.note).trim() : "";
-        recordDecision(db, job.id, label, note || undefined);
-
-        // A note may state a constraint. It is only ever proposed here.
-        const proposed = note
-          ? proposeConstraints(
-              db,
-              classifyNote(note).map((p) => ({
-                kind: p.kind,
-                value: p.value,
-                note,
-                jobId: job.id,
-              })),
-            )
-          : 0;
-
-        json(res, 200, {
-          ok: true,
-          job: { id: job.id, title: job.title, company: job.company },
-          proposed,
-        });
-        return;
-      }
-
-      if (pathname === "/api/discover" && req.method === "POST") {
-        const body = await readJsonBody(req);
-        const url = String(body.url ?? "").trim();
-        const name = body.name ? String(body.name).trim() : undefined;
-        if (!/^https?:\/\//i.test(url)) {
-          json(res, 400, { error: "a careers page URL is required" });
-          return;
-        }
-        try {
-          const found = await detect(url, name);
-          const ident = found.company.slug ?? found.company.uid!;
-          // A URL without --name infers a lower-case label from the slug. Never
-          // let that replace the name a board already has.
-          const existing = listBoards(db, false).find(
-            (b) => b.ats === found.company.source && b.ident === ident,
-          );
-          upsertBoards(db, [
-            {
-              ats: found.company.source,
-              ident,
-              token: found.company.token,
-              name: existing?.name ?? found.company.name,
-            },
-          ]);
-          json(res, 200, {
-            company: { name: found.company.name, source: found.company.source },
-            boards: listBoards(db).length,
-          lastScan: getMeta(db, "scan.at") ?? null,
-            note: found.note ?? null,
-          });
-        } catch (err) {
-          json(res, 400, { error: (err as Error).message });
-        }
-        return;
-      }
-
-      if (pathname === "/api/learning" && req.method === "GET") {
-        // Without a profile there are no preferences, but the labels and
-        // constraints are still worth showing.
-        let profile;
-        try {
-          profile = loadProfile();
-        } catch {
-          profile = undefined;
-        }
-        const planned = profile ? plannedProfile(profile) : null;
-        const learning = buildLearning(db, planned?.profile, planned?.tracks);
-
-        const pairs = shadowPairs(db, LEARNING_VERSION);
-        const labels = listDecisions(db);
-        const compared = pairs.length
-          ? shadowStats(
-              pairs.map((p) => ({
-                ...p,
-                label: labels.find((l) => l.jobId === p.jobId)?.label,
-              })),
-            )
-          : undefined;
-
-        json(res, 200, {
-          applied: learning.applied,
-          skipped: learning.skipped,
-          enoughLabels: learning.enoughLabels,
-          tracks: learning.trackCalibration,
-          suggestedMinScore: learning.suggestedMinScore ?? null,
-          preferences: learning.preferences,
-          constraints: listConstraints(db).map((c) => ({
-            id: c.id,
-            kind: c.kind,
-            value: c.value ?? null,
-            note: c.note,
-            status: c.status,
-            text: describeConstraint(c.kind as ConstraintKind, c.value),
-          })),
-          shadow: compared
-            ? {
-                n: compared.n,
-                labelled: compared.labelled,
-                meanDelta: compared.meanDelta,
-                agreement: compared.agreement,
-                needed: compared.needed,
-                solidAt: compared.solidAt,
-                // Absent until the sample can support it; the page says so
-                // rather than drawing a conclusion from four decisions.
-                comparison: compared.comparison
-                  ? {
-                      aucLearned: compared.comparison.aucLearned ?? null,
-                      aucBaseline: compared.comparison.aucBaseline ?? null,
-                      interval: compared.comparison.aucCi ?? null,
-                      precision: compared.comparison.precision ?? null,
-                    }
-                  : null,
-              }
-            : null,
-        });
-        return;
-      }
-
-      if (pathname === "/api/learning/constraint" && req.method === "POST") {
-        const body = await readJsonBody(req);
-        const id = String(body.id ?? "");
-        const status = String(body.status ?? "");
-        if (status !== "confirmed" && status !== "rejected") {
-          json(res, 400, { error: "status must be confirmed or rejected" });
-          return;
-        }
-        if (!setConstraintStatus(db, id, status)) {
-          json(res, 404, { error: `no constraint "${id}"` });
-          return;
-        }
-        json(res, 200, { ok: true });
-        return;
-      }
-
-      if (pathname === "/api/decisions" && req.method === "GET") {
-        json(res, 200, { decisions: listDecisions(db) });
-        return;
-      }
-
-      if (pathname === "/api/undo" && req.method === "POST") {
-        const body = await readJsonBody(req);
-        if (body.all === true) {
-          json(res, 200, { ok: true, cleared: clearAllDecisions(db) });
-          return;
-        }
-        const id = String(body.jobId ?? "");
-        if (!id) {
-          json(res, 400, { error: "jobId is required" });
-          return;
-        }
-        clearDecision(db, id);
-        json(res, 200, { ok: true });
-        return;
-      }
-
-      if (pathname === "/api/run" && req.method === "GET") {
-        if (running) {
-          json(res, 409, { error: "a run is already in progress" });
-          return;
-        }
-        let spec: RunSpec;
-        try {
-          spec = buildRunSpec(url.searchParams, cfgDir);
-        } catch (err) {
-          json(res, 400, { error: (err as Error).message });
-          return;
-        }
-
-        res.writeHead(200, {
-          ...API_HEADERS,
-          "content-type": "text/event-stream; charset=utf-8",
-          "cache-control": "no-cache, no-transform",
-          connection: "keep-alive",
-          "x-accel-buffering": "no",
-        });
-
-        const send = (event: string, data: unknown) => {
-          res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-        };
-
-        // One stamp for the whole session, so the transcript and the JSON
-        // report are obviously two halves of the same run.
-        const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-        const child = spawn(process.execPath, [join(ROOT, "src", "cli.ts"), ...spec.args], {
-          cwd: ROOT,
-          env: { ...process.env, ...spec.env, JOBJADE_SESSION: stamp },
-        });
-        running = child;
-
-        // The transcript is what the user actually saw, kept beside the
-        // structured report the CLI writes.
-        const transcript = join(runsRoot, `${stamp}-ui-${spec.args[0] ?? "run"}.log`);
-        let captured = "";
-        mkdirSync(runsRoot, { recursive: true });
-
-        const pump = (stream: NodeJS.ReadableStream | null) => {
-          stream?.on("data", (chunk: Buffer) => {
-            const text = chunk.toString();
-            captured += text;
-            send("log", { text });
-          });
-        };
-        pump(child.stdout);
-        pump(child.stderr);
-
-        const keepAlive = setInterval(() => res.write(": keep-alive\n\n"), 15_000);
-
-        const finish = (code: number | null) => {
-          clearInterval(keepAlive);
-          running = null;
-          try {
-            writeFileSync(transcript, captured, "utf8");
-          } catch {
-            /* a transcript failure must not break the run */
-          }
-
-          // Hand the funnel back to the page so the result is not a blank stare.
-          let summary: RunSummary | null = null;
-          try {
-            const report = join(runsRoot, `${stamp}-${spec.args[0]}.json`);
-            if (existsSync(report)) {
-              summary = summarizeReport(
-                JSON.parse(readFileSync(report, "utf8")) as RunReport,
-              );
-            }
-          } catch {
-            /* summary is optional */
-          }
-
-          send("done", { code, transcript: `runs/${transcript.split(/[/\\]/).pop()}`, summary });
-          res.end();
-        };
-
-        child.on("exit", (code) => finish(code));
-        child.on("error", (err) => {
-          send("log", { text: `failed to start: ${err.message}\n` });
-          finish(1);
-        });
-
-        res.on("close", () => {
-          clearInterval(keepAlive);
-          if (running === child) {
-            child.kill("SIGTERM");
-            running = null;
-          }
-        });
-        return;
-      }
-
-      json(res, 404, { error: "not found" });
+      await handleRoute(req, res, url, route);
     } catch (err) {
       const status = (err as { status?: number }).status ?? 500;
       if (!res.headersSent) {
@@ -881,6 +212,14 @@ export function startServer(options: ServerOptions = {}) {
       } else {
         res.end();
       }
+    }
+  });
+
+  server.on("close", () => {
+    try {
+      backend.db.close();
+    } catch {
+      // already closed by a reset
     }
   });
 

@@ -1,10 +1,12 @@
-import { readFileSync, writeFileSync } from "./shims/fs.ts";
-import { envObject } from "../engine/util.ts";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { configDir, envObject } from "./util.ts";
 import {
   LLM_PROVIDER_IDS,
   LLM_PROVIDERS,
   type LlmProvider,
 } from "../shared/providers.ts";
+import type { SettingsView } from "../shared/api.ts";
 
 export type { LlmProvider };
 
@@ -14,11 +16,13 @@ export interface Settings {
   model?: string;
 }
 
-const FILE = "/config/settings.json";
+function settingsPath(): string {
+  return join(configDir(), "settings.json");
+}
 
 export function loadSettings(): Settings {
   try {
-    return JSON.parse(readFileSync(FILE, "utf8") as string) as Settings;
+    return JSON.parse(readFileSync(settingsPath(), "utf8")) as Settings;
   } catch {
     return {};
   }
@@ -45,11 +49,11 @@ export function applyOwnerMode(model: string): void {
 
 export function saveSettings(settings: Settings): void {
   applySettings(settings);
-  writeFileSync(FILE, JSON.stringify(settings, null, 2));
+  writeFileSync(settingsPath(), JSON.stringify(settings, null, 2));
 }
 
 /** What the page may know: never the key itself. */
-export function settingsView(settings: Settings): Record<string, unknown> {
+export function settingsView(settings: Settings): SettingsView {
   return {
     provider: settings.provider ?? null,
     model: settings.model ?? null,

@@ -22,6 +22,7 @@
   "exclude": [
     "src/ui",
     "src/web",
-    "scripts/web-smoke.ts"
+    "scripts/web-smoke.ts",
+    "scripts/server-smoke.ts"
   ]
 }

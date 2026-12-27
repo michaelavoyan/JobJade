@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summarizeReport } from "../src/server/run-summary.ts";
+import { summarizeReport } from "../src/engine/run/summary.ts";
 
 test("a pipeline report becomes the funnel", () => {
   const summary = summarizeReport({

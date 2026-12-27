@@ -4,12 +4,10 @@
 > This server powers the optional Node page and engine HTTP tests; the CLI and
 > scheduler run without it, and the site does not use it.
 >
-> **Parity note.** The local server and browser worker are separate HTTP
-> adapters over the same engine. The local server currently lacks the browser
-> worker's `/api/settings`, `/api/export`, `/api/import`,
-> `/api/companies`, `/api/companies/sync` and `run?action=follow` routes; see
-> issue #136 for the consolidation work. The CLI-only `profile` action is intentionally not
-> exposed over HTTP.
+> The local server and browser worker are transport adapters around the same
+> backend (`src/engine/api.ts`) and canonical route list (`src/shared/api-routes.ts`),
+> so routes, state, settings, export/import and run summaries stay in parity.
+> The CLI-only `profile` command is intentionally not exposed over HTTP.
 
 Diagrams only. For the engine see [`ENGINE.md`](./ENGINE.md); for the package
 rules see [`../AGENTS.md`](../AGENTS.md).
@@ -27,24 +25,24 @@ rules see [`../AGENTS.md`](../AGENTS.md).
     │   src/server/server.ts     │
     │                            │
     │  origin guard   static     │
-    │  API            SSE        │
+    │  Node API adapter   SSE    │
     └───────┬────────────┬───────┘
             │            │
-            │ reads      │ spawns `cli.ts`
+            │ serves     │ calls
             ▼            ▼
-    ┌────────────┐  ┌──────────────┐
-    │  dist/ui   │  │    engine/   │
-    │  the built │  │  the pipeline│
-    └────────────┘  └──────┬───────┘
-                           ▼
-                    ┌──────────────┐
-                    │  storage/db  │
-                    └──────────────┘
+    ┌────────────┐  ┌────────────────────┐
+    │  dist/ui   │  │ engine/api.ts      │
+    │  the built │  │ shared API backend │
+    └────────────┘  └───────┬────────────┘
+                            ▼
+                     ┌──────────────┐
+                     │  storage/db  │
+                     └──────────────┘
 ```
 
-The server is an HTTP adapter: it serves files, validates requests, calls
-engine/storage helpers for state and spawns the CLI for runs. Remaining route
-and behavior parity with the browser API is tracked by issue #136.
+The server is an HTTP transport adapter: it serves files, validates requests,
+runs SSE on the shared backend, and delegates every JSON, upload, export and
+import route to `engine/api.ts` through the Node adapter (`server/api-adapter.ts`).
 
 ---
 
@@ -68,13 +66,13 @@ and behavior parity with the browser API is tracked by issue #136.
  └──────────────────────┘  └───────────────────────────┘  └────────────────┘
         │                             │                          │
         ▼                             ▼                          ▼
-   read with queries          validate, then write         spawn + stream
+   read with queries          validate, then write         call + stream
 ```
 
-Seventeen API endpoints, plus the built page and its hashed assets. Writes are
-only ever in response to an explicit user action. The local server calls
-engine/storage functions for mutations and spawns the CLI for runs; remaining
-route parity with the browser API is tracked by issue #136.
+Twenty-three API endpoints in the canonical `shared/api-routes.ts` contract,
+plus the built page and its hashed assets. Writes are only ever in response to
+an explicit user action. The local server transports requests to the shared
+`engine/api.ts` backend; it holds no route-specific domain logic.
 
 `POST /api/undo` takes either `{ "jobId": "…" }` or `{ "all": true }`; the
 second clears every decision in one transaction and returns the count.
@@ -88,34 +86,23 @@ entry count and unpacked size.
 ## 3. A run, over SSE
 
 ```
- browser                server                     cli.ts
+ browser                server                  engine/api.ts
     │                      │                          │
     │ GET /api/run?action  │                          │
-    ├─────────────────────▶│  already running?        │
-    │                      │    └─▶ 409, stop         │
-    │                      │                          │
-    │                      │  spawn ◀─────────────────│
-    │                      │──────────────▶ backup…   │
-    │                      │──────────────▶ collect…  │
-    │  event: log          │◀────── stdout ───────────│
+    ├─────────────────────▶│  shared Backend.run      │
+    │                      ├─────────────────────────▶│  plan · collect · score
+    │  event: log          │◀──── emit(log) ──────────│  (in process)
     │◀─────────────────────│                          │
-    │  event: log          │◀────── stdout ───────────│
+    │  event: done         │◀──── emit(done) ─────────│  summary
     │◀─────────────────────│                          │
-    │                      │        exit 0            │
-    │  event: done         │◀─────────────────────────│
-    │◀─────────────────────│                          │
-    │                      │  write runs/<stamp>.log  │
-    │                      │  read  runs/<stamp>.json │
-    │                      │  attach summary to done  │
+    │                      │  res.end()               │
     ▼                      ▼                          ▼
-  reload matches      release the lock          process gone
 ```
 
-Three guarantees in that sequence:
-
-- **one run at a time** — a second request gets `409` instead of two writers
-- **the transcript is real** — it is the child's stdout, not a re-rendering
-- **a dead client does not leak a process** — closing the stream kills the child
+The browser worker uses the same `Backend.run` method in its worker, so action
+allowlisting, progress events and summary shapes cannot drift. Cancelling the
+HTTP connection calls `Backend.cancel()`; the CLI commands remain separate
+entry points for terminals and schedules.
 
 ---
 
