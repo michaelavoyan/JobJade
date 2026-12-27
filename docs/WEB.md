@@ -141,7 +141,7 @@ keep-tab-open/owner-cost note. The explanatory paragraph is not repeated there;
 the pre-CV guide already explained the weekly directory and automatic fallback.
 **Start setup and search** runs the scan, then the search.
 
-The action first checks the signed company index (`GET /api/companies?market=IL|US`), verifies its Ed25519 signature and age, and imports it when present, so a later visitor can skip the scan; importing it also replaces the first-run screen with the normal search. Otherwise it finds companies that hire for the candidate's kind
+The action first checks the signed company index (`GET /api/companies?market=<market code from the template manifest>`), verifies its Ed25519 signature and age, and imports it when present, so a later visitor can skip the scan; importing it also replaces the first-run screen with the normal search. Otherwise it finds companies that hire for the candidate's kind
 of role — reading the CV, checking the public directory against the platforms
 the market enables, no postings and no scoring — then searches their open
 positions and scores them. In owner mode the note on the first-run screen adds that
@@ -168,6 +168,14 @@ page. If a run's tab is hidden, the page says a suspended tab can pause it.
 **Partial results.** With one model sample (the default), each scoring batch is saved as it completes and its `batch` event invalidates the job query (coalesced by a short timer), so matches stay visible and update as they are scored while the run continues. Apply/Skip stay locked until the run ends; open-posting links remain usable. With `SCORE_SAMPLES` above one, the saved batch is a single sample rather than the combined score, so nothing is saved per batch and the list appears at the end.
 
 ## US market (coming soon; owner-debug enabled)
+
+Each market template also declares its company-list provider/categories, seed
+search text and aggregation registry keys. Run `npm run build:markets` after
+adding or editing a template to regenerate `src/shared/market-manifest.ts` from
+`templates/market.*.yaml`; browser seeding, Worker index routing, the index
+build and the index CI matrix all read that single manifest. `npm run
+check:markets` verifies the committed manifest is current without modifying it
+and CI runs it before `npm run build:web`.
 
 `templates/market.us.yaml` defines the US market with USD/year salaries, US
 clearance/citizenship filters, full US state names, expanded major-city aliases

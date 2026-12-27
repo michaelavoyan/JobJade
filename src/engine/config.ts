@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { parse } from "yaml";
 import type { Comp } from "./types.ts";
 import { configDir, templatesDir, warn } from "./util.ts";
+import { MARKET_MANIFEST } from "../shared/market-manifest.ts";
 import { DEFAULT_FIELD, FIELDS } from "./fields.ts";
 import type { Field } from "./fields.ts";
 import { SEGMENT_IDS, normalizeSegmentIds } from "../shared/segments.ts";
@@ -89,6 +90,18 @@ export interface Market {
   currency_markers: Record<string, string[]>;
   /** Country code for the Adzuna feed, when this market has one. */
   adzuna_country?: string;
+  /** Public company-list provider key from the explicit provider registry. */
+  company_list?: string;
+  /** Wikipedia categories for category-based discovery providers. */
+  company_list_categories?: string[];
+  /** Locality text used when checking whether a seed board serves this market. */
+  seed_search_text?: string;
+  /** Aggregation sweep registry keys for this market. */
+  aggregation?: {
+    backfill?: string;
+    sweep?: string;
+    backfill_sweep?: string;
+  };
   /** How this country is written in postings. */
   country_names: string[];
   /** Full region/state names accepted as being in this market. */
@@ -336,6 +349,51 @@ export function loadMarket(): Market {
   m.remote_deny_regions = m.remote_deny_regions ?? [];
   m.country_names = m.country_names ?? [];
   m.region_names = m.region_names ?? [];
+  if (m.company_list !== undefined && typeof m.company_list !== "string") {
+    throw new Error("config/market.yaml: company_list must be a provider name");
+  }
+  if (
+    m.company_list_categories !== undefined &&
+    (!Array.isArray(m.company_list_categories) ||
+      m.company_list_categories.some((entry) => typeof entry !== "string"))
+  ) {
+    throw new Error("config/market.yaml: company_list_categories must be a list of strings");
+  }
+  if (
+    m.aggregation !== undefined &&
+    (!m.aggregation || typeof m.aggregation !== "object" || Array.isArray(m.aggregation))
+  ) {
+    throw new Error("config/market.yaml: aggregation must be a mapping");
+  }
+  const manifestEntry = MARKET_MANIFEST.find(
+    (entry) => entry.code.toUpperCase() === String(m.country).trim().toUpperCase(),
+  );
+  if (m.company_list === undefined && manifestEntry?.companyList) {
+    m.company_list = manifestEntry.companyList;
+  }
+  if (m.seed_search_text !== undefined && typeof m.seed_search_text !== "string") {
+    throw new Error("config/market.yaml: seed_search_text must be a string");
+  }
+  if (m.adzuna_country !== undefined && typeof m.adzuna_country !== "string") {
+    throw new Error("config/market.yaml: adzuna_country must be a string");
+  }
+  if (m.company_list_categories === undefined && manifestEntry?.companyListCategories?.length) {
+    m.company_list_categories = [...manifestEntry.companyListCategories];
+  }
+  if (m.seed_search_text === undefined && manifestEntry?.seedSearchText) {
+    m.seed_search_text = manifestEntry.seedSearchText;
+  }
+  if (m.aggregation === undefined && manifestEntry?.aggregation) {
+    const entry = manifestEntry.aggregation;
+    m.aggregation = {
+      ...(entry.backfill ? { backfill: entry.backfill } : {}),
+      ...(entry.sweep ? { sweep: entry.sweep } : {}),
+      ...(entry.backfillSweep ? { backfill_sweep: entry.backfillSweep } : {}),
+    };
+  }
+  if (m.adzuna_country === undefined && manifestEntry?.adzunaCountry) {
+    m.adzuna_country = manifestEntry.adzunaCountry;
+  }
   const hasRegions = Boolean(
     m.location_regions && Object.keys(m.location_regions).length > 0,
   );

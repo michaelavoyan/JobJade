@@ -105,8 +105,8 @@ function backend(): Promise<Backend> {
       // narrow /api/adzuna proxy instead of ever holding the keys.
       envObject().ADZUNA_PROXY = "1";
       envObject().JOOBLE_PROXY = "1";
-      // Each run reads the public Israeli company list as an extra source of
-      // names. It is IL-only and skipped for other markets in the pipeline.
+      // Directory sweeps read the public company list configured by each
+      // market template; providers are selected from market config.
 
       seedTemplates();
       applySettings(loadSettings());

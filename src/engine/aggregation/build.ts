@@ -35,6 +35,7 @@ import {
   setCatalogMeta,
   unclassifiedCatalogBoards,
   type CatalogBoardInput,
+  type CatalogDb,
 } from "./catalog.ts";
 import { loadSeedBoards } from "./seeds.ts";
 import {
@@ -61,6 +62,8 @@ export interface BuildMarketOptions {
   configuredPublicKey?: string;
   /** Durable SQLite catalog path; defaults to an in-memory catalog. */
   statePath?: string;
+  /** Template directory; defaults to the repository templates/. */
+  templatesRoot?: string;
   /** Override curated board seeds; default loads seeds/<market>-boards.json. */
   seedBoards?: CatalogBoardInput[];
   /** Verify live seed endpoints before recording (default true for auto-loaded seeds). */
@@ -124,14 +127,125 @@ export async function fetchPublishedIndex(
   }
 }
 
+interface SweepContext {
+  options: BuildMarketOptions;
+  catalog: CatalogDb;
+  skip: Set<string>;
+  now: () => Date;
+}
+
+interface SweepOutput {
+  summary: Record<string, unknown>;
+  message: string;
+  complete?: boolean;
+}
+
+type SweepSummaryKey = "sweep" | "usSweep" | "usRegistrySweep";
+
+interface SweepRegistryEntry {
+  summaryKey: SweepSummaryKey;
+  label: string;
+  run: (context: SweepContext) => Promise<SweepOutput>;
+}
+
+/** Explicit aggregation sweep providers selected by market config. */
+const AGGREGATION_SWEEPS: Record<string, SweepRegistryEntry> = {
+  israel_registry: {
+    summaryKey: "sweep",
+    label: "IL registry",
+    run: async ({ options, catalog, skip, now }) => {
+      const sweepFn = options.sweep ?? sweepIsraelRegistry;
+      const sweepInput: SweepInput = {
+        db: catalog,
+        skip,
+        ...(options.icaWindowRows ? { limit: options.icaWindowRows } : {}),
+        discover: async (request) =>
+          discoverFromList({
+            names: request.names,
+            limit: request.limit,
+          }),
+        now: () => now().toISOString(),
+      };
+      const result = await sweepFn(sweepInput);
+      return {
+        summary: {
+          total: result.total,
+          offset: result.offset,
+          names: result.names,
+          probed: result.probed,
+          hits: result.hits.length,
+          errors: result.errors.length,
+          nextCursor: result.nextCursor,
+        },
+        message: `IL registry: ${result.names} name(s) checked · ${result.hits.length} hit(s) · next cursor ${result.nextCursor}`,
+        complete: result.cycleComplete,
+      };
+    },
+  },
+  usaspending: {
+    summaryKey: "usSweep",
+    label: "US free seeds",
+    run: async ({ options, catalog, skip, now }) => {
+      const sweepFn = options.usSweep ?? sweepUsaSpending;
+      const result = await sweepFn({
+        db: catalog,
+        skip,
+        discover: async (request) =>
+          discoverFromList({
+            names: request.names,
+            limit: request.limit,
+          }),
+        now: () => now().toISOString(),
+      });
+      return {
+        summary: {
+          segments: result.segments,
+          fetched: result.fetched,
+          names: result.names,
+          probed: result.probed,
+          hits: result.hits,
+          errors: result.errors.length,
+        },
+        message: `US free seeds: ${result.segments} segment(s) · ${result.names} name(s) checked · ${result.hits} hit(s)`,
+      };
+    },
+  },
+  us_registries: {
+    summaryKey: "usRegistrySweep",
+    label: "US registry",
+    run: async ({ options, catalog, skip, now }) => {
+      const sweepFn = options.usRegistrySweep ?? sweepUsRegistries;
+      const result = await sweepFn({
+        db: catalog,
+        skip,
+        ...(options.usRegistryWindowRows ? { limit: options.usRegistryWindowRows } : {}),
+        discover: async (request) =>
+          discoverFromList({
+            names: request.names,
+            limit: request.limit,
+          }),
+        now: () => now().toISOString(),
+      });
+      return {
+        summary: {
+          source: result.source,
+          fetched: result.fetched,
+          names: result.names,
+          probed: result.probed,
+          hits: result.hits,
+          errors: result.errors.length,
+          cycleComplete: result.cycleComplete,
+          cursor: result.cursor,
+        },
+        message: `US registry${result.source ? ` (${result.source})` : ""}: ${result.names} name(s) checked · ${result.hits} hit(s)`,
+        complete: result.cycleComplete,
+      };
+    },
+  },
+};
+
 export async function buildMarketIndex(options: BuildMarketOptions): Promise<BuildMarketResult> {
   const code = options.market.code.toUpperCase();
-  if (options.icaOnly && code !== "IL") {
-    throw new Error("icaOnly is only supported for the IL market");
-  }
-  if (options.usBackfillOnly && code !== "US") {
-    throw new Error("usBackfillOnly is only supported for the US market");
-  }
   const log = options.log ?? ((message: string) => console.log(message));
   const warn = options.warn ?? ((message: string) => console.warn(message));
   const now = options.now ?? (() => new Date());
@@ -141,14 +255,23 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
     throw new Error("INDEX_PUBLIC_KEY does not match INDEX_SIGNING_KEY");
   }
 
+  const templatesRoot = options.templatesRoot ?? templatesDir();
   const dir = mkdtempSync(join(tmpdir(), `jobjade-index-${code.toLowerCase()}-`));
   const beforeDir = configDir();
-  cpSync(join(templatesDir(), "profile.yaml"), join(dir, "profile.yaml"));
-  cpSync(join(templatesDir(), options.market.file), join(dir, "market.yaml"));
+  cpSync(join(templatesRoot, "profile.yaml"), join(dir, "profile.yaml"));
+  cpSync(join(templatesRoot, options.market.file), join(dir, "market.yaml"));
   setConfigDir(dir);
   const catalog = openCatalog(options.statePath ?? ":memory:");
   const db = open();
   try {
+    const marketConfig = loadMarket();
+    const aggregation = marketConfig.aggregation ?? {};
+    if (options.icaOnly && aggregation.backfill !== "ica") {
+      throw new Error("icaOnly is only supported for markets with the ica backfill");
+    }
+    if (options.usBackfillOnly && aggregation.backfill !== "us") {
+      throw new Error("usBackfillOnly is only supported for markets with the us backfill");
+    }
 
     const existing = catalogBoards(catalog, code);
     if (!existing.length) {
@@ -234,111 +357,32 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       at,
     );
 
-    let sweepSummary: Record<string, unknown> | null = null;
-    let usSweepSummary: Record<string, unknown> | null = null;
-    let usRegistrySweepSummary: Record<string, unknown> | null = null;
+    const summaries: Record<SweepSummaryKey, Record<string, unknown> | null> = {
+      sweep: null,
+      usSweep: null,
+      usRegistrySweep: null,
+    };
     const skip = new Set([
       ...runtimeBoards.map((board) => keyOf(board.name)),
       ...[...attemptedNames(db)].map(keyOf),
     ]);
-    if (code === "IL") {
-      const sweepFn = options.sweep ?? sweepIsraelRegistry;
-      try {
-        const sweepInput: SweepInput = {
-          db: catalog,
-          skip,
-          ...(options.icaWindowRows ? { limit: options.icaWindowRows } : {}),
-          discover: async (request) =>
-            discoverFromList({
-              names: request.names,
-              limit: request.limit,
-            }),
-          now: () => now().toISOString(),
-        };
-        const result = await sweepFn(sweepInput);
-        if (options.icaOnly && result.cycleComplete) {
-          setCatalogMeta(catalog, "ica_backfill_completed_at", at);
+    const backfill = Boolean(options.icaOnly || options.usBackfillOnly);
+    const sweepName = backfill ? aggregation.backfill_sweep ?? aggregation.sweep : aggregation.sweep;
+    if (sweepName) {
+      const entry = AGGREGATION_SWEEPS[sweepName];
+      if (!entry) {
+        warn(`aggregation sweep "${sweepName}" is not registered; skipped`);
+      } else {
+        try {
+          const output = await entry.run({ options, catalog, skip, now });
+          summaries[entry.summaryKey] = output.summary;
+          log(output.message);
+          if (backfill && output.complete && aggregation.backfill) {
+            setCatalogMeta(catalog, `${aggregation.backfill}_backfill_completed_at`, at);
+          }
+        } catch (error) {
+          warn(`${entry.label} sweep skipped: ${(error as Error).message}`);
         }
-        sweepSummary = {
-          total: result.total,
-          offset: result.offset,
-          names: result.names,
-          probed: result.probed,
-          hits: result.hits.length,
-          errors: result.errors.length,
-          nextCursor: result.nextCursor,
-        };
-        log(
-          `IL registry: ${result.names} name(s) checked · ${result.hits.length} hit(s) · next cursor ${result.nextCursor}`,
-        );
-      } catch (error) {
-        warn(`IL registry sweep skipped: ${(error as Error).message}`);
-      }
-    }
-
-    if (code === "US" && options.usBackfillOnly) {
-      const usRegistrySweepFn = options.usRegistrySweep ?? sweepUsRegistries;
-      try {
-        const result = await usRegistrySweepFn({
-          db: catalog,
-          skip,
-          ...(options.usRegistryWindowRows
-            ? { limit: options.usRegistryWindowRows }
-            : {}),
-          discover: async (request) =>
-            discoverFromList({
-              names: request.names,
-              limit: request.limit,
-            }),
-          now: () => now().toISOString(),
-        });
-        if (result.cycleComplete) {
-          setCatalogMeta(catalog, "us_backfill_completed_at", at);
-        }
-        usRegistrySweepSummary = {
-          source: result.source,
-          fetched: result.fetched,
-          names: result.names,
-          probed: result.probed,
-          hits: result.hits,
-          errors: result.errors.length,
-          cycleComplete: result.cycleComplete,
-          cursor: result.cursor,
-        };
-        log(
-          `US registry${result.source ? ` (${result.source})` : ""}: ${result.names} name(s) checked · ${result.hits} hit(s)`,
-        );
-      } catch (error) {
-        warn(`US registry sweep skipped: ${(error as Error).message}`);
-      }
-    }
-
-    if (code === "US" && !options.usBackfillOnly) {
-      const usSweepFn = options.usSweep ?? sweepUsaSpending;
-      try {
-        const result = await usSweepFn({
-          db: catalog,
-          skip,
-          discover: async (request) =>
-            discoverFromList({
-              names: request.names,
-              limit: request.limit,
-            }),
-          now: () => now().toISOString(),
-        });
-        usSweepSummary = {
-          segments: result.segments,
-          fetched: result.fetched,
-          names: result.names,
-          probed: result.probed,
-          hits: result.hits,
-          errors: result.errors.length,
-        };
-        log(
-          `US free seeds: ${result.segments} segment(s) · ${result.names} name(s) checked · ${result.hits} hit(s)`,
-        );
-      } catch (error) {
-        warn(`US free seed sweep skipped: ${(error as Error).message}`);
       }
     }
 
@@ -412,9 +456,9 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       builtAt: at,
       boards: exportBoards.length,
       classified,
-      sweep: sweepSummary,
-      usSweep: usSweepSummary,
-      usRegistrySweep: usRegistrySweepSummary,
+      sweep: summaries.sweep,
+      usSweep: summaries.usSweep,
+      usRegistrySweep: summaries.usRegistrySweep,
     }, at);
     return { index, payload, signature, publicKey, boards: exportBoards.length, classified };
   } finally {

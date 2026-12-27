@@ -6,13 +6,24 @@
 
 country: US
 currency: USD
-comp_period: year
+comp_period: year            # US salaries are quoted annually
 country_names:
   - "United States"
   - "USA"
   - "U.S."
-           # US salaries are quoted annually
 adzuna_country: us          # country code for the Adzuna feed
+company_list: us_wikipedia
+company_list_categories:
+  - "Category:Software companies of the United States"
+  - "Category:Technology companies of the United States"
+  - "Category:Information technology companies of the United States"
+  - "Category:Internet technology companies of the United States"
+  - "Category:Electronics companies of the United States"
+seed_search_text: United States
+aggregation:
+  backfill: us
+  sweep: usaspending
+  backfill_sweep: us_registries
 
 currency_markers:
   USD: ["US$", "$", "usd", "dollars"]

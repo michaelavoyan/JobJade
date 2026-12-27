@@ -16,18 +16,24 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildMarketIndex } from "../src/engine/aggregation/build.ts";
+import { MARKET_MANIFEST } from "../src/shared/market-manifest.ts";
 
-export const MARKETS = [
-  { code: "IL", file: "market.il.yaml" },
-  { code: "US", file: "market.us.yaml" },
-] as const;
+export interface IndexMarket {
+  code: string;
+  file: string;
+}
 
-export type IndexMarket = (typeof MARKETS)[number];
+/** Markets come from the generated template manifest, not a hardcoded list. */
+export const MARKETS: readonly IndexMarket[] = MARKET_MANIFEST.map((entry) => ({
+  code: entry.code,
+  file: entry.file,
+}));
 
 /** `--market IL` / `--market=IL` / MARKET=IL selects one market; default is all. */
 export function selectedMarkets(
   args: readonly string[] = process.argv.slice(2),
   env: Record<string, string | undefined> = process.env,
+  markets: readonly IndexMarket[] = MARKETS,
 ): IndexMarket[] {
   let requested: string | undefined;
   for (let i = 0; i < args.length; i++) {
@@ -35,12 +41,12 @@ export function selectedMarkets(
     else if (args[i].startsWith("--market=")) requested = args[i].slice("--market=".length);
   }
   requested = requested ?? env.MARKET ?? env.INDEX_MARKET;
-  if (!requested?.trim()) return [...MARKETS];
+  if (!requested?.trim()) return [...markets];
   const code = requested.trim().toUpperCase();
-  const market = MARKETS.find((entry) => entry.code === code);
+  const market = markets.find((entry) => entry.code === code);
   if (!market) {
     throw new Error(
-      `unknown market "${requested}". Available: ${MARKETS.map((entry) => entry.code).join(", ")}`,
+      `unknown market "${requested}". Available: ${markets.map((entry) => entry.code).join(", ")}`,
     );
   }
   return [market];
@@ -54,7 +60,7 @@ async function main(): Promise<void> {
   );
   mkdirSync(resolve("dist"), { recursive: true });
 
-  for (const market of selectedMarkets()) {
+  for (const [index, market] of selectedMarkets().entries()) {
     const result = await buildMarketIndex({
       market,
       privateKey,
@@ -68,7 +74,7 @@ async function main(): Promise<void> {
     console.log(
       `index ${market.code}: ${result.boards} board(s), ${result.classified} classified, signed → ${target}`,
     );
-    if (market.code === "IL") console.log(`public key: ${result.publicKey}`);
+    if (index === 0) console.log(`public key: ${result.publicKey}`);
   }
 }
 

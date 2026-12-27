@@ -63,6 +63,7 @@ import { shadowStats } from "../engine/report.ts";
 import { configDir, env, fail, loadEnv, log, ROOT, setConfigDir, templatesDir, today } from "../engine/util.ts";
 import { runsDir } from "../engine/audit.ts";
 import { extractProfile, readCv } from "../engine/profile/extract.ts";
+import { availableMarkets } from "../engine/setup.ts";
 import { profilePath, renderProfileYaml, writeProfile } from "../engine/profile/write.ts";
 
 const ACTIONS = new Set([
@@ -363,9 +364,7 @@ export function startServer(options: ServerOptions = {}) {
           lastScan: getMeta(db, "scan.at") ?? null,
           platforms: new Set(listBoards(db).map((board) => board.ats)).size,
           sources,
-          markets: readdirSync(templatesDir())
-            .filter((f) => /^market\..+\.yaml$/.test(f))
-            .map((f) => f.slice(7, -5)),
+          markets: availableMarkets(),
           running: Boolean(running),
         } satisfies StateResponse;
         json(res, 200, payload);
@@ -467,9 +466,7 @@ export function startServer(options: ServerOptions = {}) {
         }
         const source = join(templatesDir(), `market.${code}.yaml`);
         if (!existsSync(source)) {
-          const available = readdirSync(templatesDir())
-            .filter((f) => /^market\..+\.yaml$/.test(f))
-            .map((f) => f.slice(7, -5));
+          const available = availableMarkets();
           json(res, 400, { error: `unknown market "${code}". Available: ${available.join(", ")}` });
           return;
         }

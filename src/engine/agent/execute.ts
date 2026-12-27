@@ -69,8 +69,15 @@ export async function executePlan(
   try {
     for (const action of plan.actions) {
       if (action.kind === "discover") {
+        let categories: readonly string[] = [];
+        try {
+          categories = d.loadMarket().company_list_categories ?? [];
+        } catch {
+          // No readable config: the injected list provider can still run.
+        }
         const found = await runCompanyListDiscovery(db, {
           limit: policy.discoveryLimit,
+          categories,
           discover: d.discoverFromList,
         });
         result.boardsAdded = found.fresh.length;

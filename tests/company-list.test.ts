@@ -1,14 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "yaml";
 import {
   ISRAEL_REGISTRY,
   israelHighTechCompanies,
   israelRegistryCompanies,
   israelRegistryMeta,
   usTechCompanies,
-  US_COMPANY_CATEGORIES,
 } from "../src/engine/company-list.ts";
-import { setRunSignal } from "../src/engine/util.ts";
+import { setRunSignal, templatesDir } from "../src/engine/util.ts";
+
+const US_COMPANY_CATEGORIES = (
+  parse(readFileSync(join(templatesDir(), "market.us.yaml"), "utf8")) as {
+    company_list_categories: string[];
+  }
+).company_list_categories;
 
 function jwt(payload: Record<string, unknown>): string {
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
@@ -120,7 +128,7 @@ test("US technology companies come from public Wikipedia categories", async () =
     return response(JSON.stringify({ query: { categorymembers: [] } }));
   }) as unknown as typeof fetch;
 
-  const list = await usTechCompanies(fetchFn);
+  const list = await usTechCompanies(fetchFn, US_COMPANY_CATEGORIES);
   assert.deepEqual(list, [{ name: "Acme" }, { name: "Beta" }, { name: "Gamma" }]);
   assert.equal(secondPageSeen, true, "category continuations are followed");
   assert.equal(calls.length, US_COMPANY_CATEGORIES.length + 1);
@@ -128,7 +136,7 @@ test("US technology companies come from public Wikipedia categories", async () =
 
 test("a refused US category list fails clearly instead of looking empty", async () => {
   const fetchFn = (async () => response("{}", 429)) as unknown as typeof fetch;
-  await assert.rejects(usTechCompanies(fetchFn), /429/);
+  await assert.rejects(usTechCompanies(fetchFn, US_COMPANY_CATEGORIES), /429/);
 });
 
 test("the Israeli registry adapter pages active companies with English names", async () => {

@@ -12,12 +12,6 @@ import { anySignal, env, getRunSignal } from "./util.ts";
 import { keyForUrl, scheduler } from "./concurrency.ts";
 import { atsJson } from "./ingest/ats-fetch.ts";
 
-const CATEGORIES = [
-  "Category:Technology_companies_of_Israel",
-  "Category:Software_companies_of_Israel",
-  "Category:Companies_of_Israel",
-];
-
 export interface BoardHit {
   name: string;
   source: "greenhouse" | "lever" | "ashby" | "smartrecruiters" | "hibob";
@@ -219,7 +213,7 @@ export interface ListOptions {
   skip?: Set<string>;
   limit?: number;
   fetchFn?: Fetcher;
-  categories?: string[];
+  categories?: readonly string[];
   /** Called after each name is probed, for a long first sweep. */
   onProgress?: (done: number, total: number) => void;
   /** Called for each board the moment its probe returns, so it can be stored
@@ -232,7 +226,7 @@ export interface ListOptions {
 
 export async function discoverFromList(options: ListOptions = {}): Promise<ListDiscovery> {
   const fetchFn = options.fetchFn ?? fetch;
-  const categories = options.categories ?? CATEGORIES;
+  const categories = options.categories ?? [];
 
   const errors: { name: string; message: string }[] = [];
   const seen = new Set<string>();
