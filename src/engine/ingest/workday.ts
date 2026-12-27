@@ -7,6 +7,7 @@ import { numEnv } from "../util.ts";
 import { scheduler } from "../concurrency.ts";
 import { locationsInMarket } from "../filter/location.ts";
 import { parseWorkdaySlug, type WorkdayBoard } from "../boards.ts";
+import type { Detection } from "./detect.ts";
 
 export { parseWorkdaySlug, type WorkdayBoard } from "../boards.ts";
 
@@ -17,8 +18,27 @@ function cxs(board: WorkdayBoard): string {
   return `https://${board.host}/wday/cxs/${encodeURIComponent(board.tenant)}/${encodeURIComponent(board.site)}`;
 }
 
-function workdayListUrl(board: WorkdayBoard): string {
+export function workdayListUrl(board: WorkdayBoard): string {
   return `${cxs(board)}/jobs`;
+}
+
+export function detectWorkday(url: URL, name?: string): Detection | null {
+  const host = url.hostname.replace(/^www\./, "");
+  if (!host.endsWith(".myworkdayjobs.com")) return null;
+  const workdayHost = host.match(/^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com$/)?.[0];
+  if (!workdayHost) throw new Error("not a Workday career-site host");
+  const segments = url.pathname.split("/").filter(Boolean);
+  const site = /^[a-z]{2}-[A-Z]{2}$/.test(segments[0] ?? "") ? segments[1] : segments[0];
+  if (!site) throw new Error("could not find a Workday career site in that URL");
+  const parsed = parseWorkdaySlug(`${workdayHost}/${site}`);
+  if (!parsed) throw new Error("invalid Workday career-site path");
+  return {
+    company: {
+      name: name ?? parsed.tenant,
+      source: "workday",
+      slug: `${parsed.host}/${parsed.site}`,
+    },
+  };
 }
 
 function workdayDetailUrl(board: WorkdayBoard, externalPath: string): string {
@@ -98,8 +118,8 @@ export const workday: Source = {
     const jobs: Job[] = [];
     const errors: SourceResult["errors"] = [];
     const targets = ctx.companies.filter((c) => c.source === "workday" && c.slug);
-    const pages = Math.max(1, numEnv("WORKDAY_PAGES", 1));
-    const details = Math.max(0, numEnv("WORKDAY_DETAILS", 20));
+    const pages = Math.max(1, numEnv("WORKDAY_PAGES", 2));
+    const details = Math.max(0, numEnv("WORKDAY_DETAILS", 40));
     const searchText = marketSearchText(ctx.market);
 
     const results = await scheduler.map(targets, () => "company", async (company) => {

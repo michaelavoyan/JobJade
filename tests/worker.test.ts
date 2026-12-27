@@ -752,6 +752,40 @@ test("the company index is served from the bucket and cannot be written", async 
   assert.equal(broken.status, 503);
 });
 
+test("the ATS proxy extracts only the title from a HiBob careers page", async () => {
+  let type = "text/html";
+  let body = "<html><head><title> Example Co Careers </title></head><body>ignored</body></html>";
+  stubFetch(() => new Response(body, { status: 200, headers: { "content-type": type } }));
+  try {
+    const target = "https://example-name.careers.hibob.com/";
+    const ok = await worker.fetch(
+      new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(target)}`),
+      env({}),
+    );
+    assert.equal(ok.status, 200);
+    assert.deepEqual(await ok.json(), { title: "Example Co Careers" });
+
+    type = "application/json";
+    const wrongType = await worker.fetch(
+      new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(target)}`),
+      env({}),
+    );
+    assert.equal(wrongType.status, 502);
+    assert.match(((await wrongType.json()) as { error: string }).error, /non-HTML/);
+
+    body = "<html><head></head><body>no title</body></html>";
+    type = "text/html";
+    const noTitle = await worker.fetch(
+      new Request(`https://jobjade.com/api/ats?url=${encodeURIComponent(target)}`),
+      env({}),
+    );
+    assert.equal(noTitle.status, 200);
+    assert.deepEqual(await noTitle.json(), { title: "" });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test("the ATS proxy forwards only allowlisted hosts", async () => {
   let seen = "";
   let header = "";

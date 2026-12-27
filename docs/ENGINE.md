@@ -112,7 +112,13 @@ provider or credential is involved.
   domains) and the US reads Wikipedia US technology/software categories. Names
   already stored or attempted within `COMPANY_LIST_TTL_DAYS` (7) are skipped;
   slug guesses are verified against the board's own identity (Greenhouse,
-  Ashby, Lever, SmartRecruiters, HiBob).
+  Ashby, Lever, SmartRecruiters, and HiBob by direct tenant match or its
+  public careers-page title, proxied through `/api/ats` in the browser).
+  `DISCOVER_ON_RUN` runs the market's configured category list during `scan`
+  and `run` before collection. Provider slug probes and URL detection live in
+  each `engine/ingest/<source>.ts` module behind `ingest/discovery.ts` and
+  `ingest/detect.ts`; `endpoints.ts` builds per-provider API URLs, leaving
+  `discover-list.ts` and `discover.ts` as generic orchestration.
 - Workday and Comeet cannot be found from a company name alone; their public
   board locators live in `seeds/il-boards.json` (Workday `host/site`, Comeet UID
   + public token) and are health-checked and included in the signed weekly
@@ -121,9 +127,10 @@ provider or credential is involved.
   sweeps a bounded Israel Corporations Authority registry window for IL and a
   bounded USAspending recipient page per segment for US; curated seeds are
   merged before classification.
-- `discover-list` remembers every name it probed so later runs do not repeat
-  failed guesses; `npm run discover -- <url>` detects supported ATS/Workday/
-  Comeet URLs manually.
+- `discover-list` remembers probed names with `COMPANY_LIST_TTL_DAYS` (7), so
+  recent failed guesses are skipped and older ones are retried; `npm run
+  discover -- <url>` detects supported ATS/Workday/Comeet URLs manually through
+  the provider detector registry.
 - Each adapter fetches its companies in parallel under the `company` key; the
   `ats:<host>` keys keep one employer's platform from being hammered.
 - `collect` reads `boards` from storage. There is no company file.

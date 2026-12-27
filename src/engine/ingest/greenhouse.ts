@@ -3,6 +3,28 @@ import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
+import { sameCompany } from "../company-name.ts";
+import {
+  discoveryGet,
+  type DiscoveryHit,
+  type DiscoveryProbeContext,
+} from "./discovery-probe.ts";
+import type { Detection } from "./detect.ts";
+
+export function detectGreenhouse(url: URL, name?: string): Detection | null {
+  const host = url.hostname.replace(/^www\./, "");
+  if (host !== "boards.greenhouse.io" && host !== "job-boards.greenhouse.io") return null;
+  const segment = url.pathname.split("/").filter(Boolean)[0];
+  return { company: { name: name ?? segment, source: "greenhouse", slug: segment } };
+}
+
+export function greenhouseBoardUrl(slug: string): string {
+  return `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}`;
+}
+
+export function greenhouseJobsUrl(slug: string, content = true): string {
+  return `${greenhouseBoardUrl(slug)}/jobs?content=${content}`;
+}
 
 export const greenhouse: Source = {
   name: "greenhouse",
@@ -15,7 +37,7 @@ export const greenhouse: Source = {
 
     const results = await scheduler.map(targets, () => "company", async (co) => {
       const out: Job[] = [];
-      const url = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(co.slug!)}/jobs?content=true`;
+      const url = greenhouseJobsUrl(co.slug!);
       try {
         const data = await getJson(url);
         const raw = pick<unknown>(data, ["jobs"]);
@@ -66,3 +88,16 @@ export const greenhouse: Source = {
     return { jobs, errors };
   },
 };
+
+export async function probeGreenhouseSlug(
+  { name, slug, fetchFn }: DiscoveryProbeContext,
+): Promise<DiscoveryHit | null> {
+  const gh = await discoveryGet(fetchFn, greenhouseBoardUrl(slug));
+  if (!gh?.ok) return null;
+  const board = (await gh.json()) as { name?: string };
+  if (!sameCompany(name, board.name ?? "")) return null;
+  const jobs = await discoveryGet(fetchFn, greenhouseJobsUrl(slug, false));
+  const list = jobs?.ok ? ((await jobs.json()) as { jobs?: unknown[] }).jobs ?? [] : [];
+  if (list.length === 0) return null;
+  return { name: board.name ?? name, source: "greenhouse", ident: slug, openRoles: list.length };
+}

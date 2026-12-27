@@ -9,6 +9,9 @@
 import type { CatalogBoardInput } from "./catalog.ts";
 import { loadSeedBoards } from "./seeds.ts";
 import { normalizeHibobTenant, parseWorkdaySlug } from "../boards.ts";
+import { comeetPositionsUrl } from "../ingest/comeet.ts";
+import { hibobJobAdUrl } from "../ingest/hibob.ts";
+import { workdayListUrl } from "../ingest/workday.ts";
 import { MARKET_MANIFEST, type MarketManifestEntry } from "../../shared/market-manifest.ts";
 
 
@@ -65,7 +68,7 @@ export async function checkSeedBoard(
   const base: SeedHealthEntry = { ats: board.ats, ident: board.ident, name: board.name, ok: false };
   try {
     if (board.ats === "comeet") {
-      const url = `https://www.comeet.co/careers-api/2.0/company/${encodeURIComponent(board.ident)}/positions?token=${encodeURIComponent(board.token ?? "")}&details=false`;
+      const url = comeetPositionsUrl(board.ident, board.token ?? "", false);
       const res = await fetchFn(url, {
         headers: { accept: "application/json", "user-agent": "JobJade/0.1" },
         signal: AbortSignal.timeout(timeoutMs),
@@ -85,7 +88,7 @@ export async function checkSeedBoard(
     if (board.ats === "hibob") {
       const slug = normalizeHibobTenant(board.ident);
       if (!slug) return { ...base, error: "bad hibob tenant" };
-      const url = `https://${encodeURIComponent(slug)}.careers.hibob.com/api/job-ad`;
+      const url = hibobJobAdUrl(slug);
       const res = await fetchFn(url, {
         headers: {
           accept: "application/json",
@@ -104,7 +107,7 @@ export async function checkSeedBoard(
     if (board.ats === "workday") {
       const parsed = parseWorkdaySlug(board.ident);
       if (!parsed) return { ...base, error: "bad workday host/site" };
-      const url = `https://${parsed.host}/wday/cxs/${encodeURIComponent(parsed.tenant)}/${encodeURIComponent(parsed.site)}/jobs`;
+      const url = workdayListUrl(parsed);
       const searchText = options.searchText ?? "";
       const query = async (text: string): Promise<Response> =>
         fetchFn(url, {

@@ -3,6 +3,25 @@ import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
+import { normCompanyName, sameCompany } from "../company-name.ts";
+import {
+  discoveryGet,
+  discoveryPageTitle,
+  type DiscoveryHit,
+  type DiscoveryProbeContext,
+} from "./discovery-probe.ts";
+import type { Detection } from "./detect.ts";
+
+export function detectLever(url: URL, name?: string): Detection | null {
+  const host = url.hostname.replace(/^www\./, "");
+  if (host !== "jobs.lever.co") return null;
+  const segment = url.pathname.split("/").filter(Boolean)[0];
+  return { company: { name: name ?? segment, source: "lever", slug: segment } };
+}
+
+export function leverPostingsUrl(slug: string): string {
+  return `https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`;
+}
 
 export const lever: Source = {
   name: "lever",
@@ -15,7 +34,7 @@ export const lever: Source = {
 
     const results = await scheduler.map(targets, () => "company", async (co) => {
       const out: Job[] = [];
-      const url = `https://api.lever.co/v0/postings/${encodeURIComponent(co.slug!)}?mode=json`;
+      const url = leverPostingsUrl(co.slug!);
       try {
         const data = await getJson(url);
         if (!Array.isArray(data)) {
@@ -65,3 +84,18 @@ export const lever: Source = {
     return { jobs, errors };
   },
 };
+
+export async function probeLeverSlug(
+  { name, slug, fetchFn }: DiscoveryProbeContext,
+): Promise<DiscoveryHit | null> {
+  const lever = await discoveryGet(fetchFn, leverPostingsUrl(slug));
+  if (!lever?.ok) return null;
+  const data = await lever.json();
+  const count = Array.isArray(data) ? data.length : 0;
+  if (!count) return null;
+  const title = await discoveryPageTitle(fetchFn, `https://jobs.lever.co/${slug}`);
+  if (title ? sameCompany(name, title) : normCompanyName(name) === slug) {
+    return { name, source: "lever", ident: slug, openRoles: count };
+  }
+  return null;
+}

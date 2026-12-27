@@ -3,6 +3,14 @@ import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
+import { normCompanyName, sameCompany } from "../company-name.ts";
+import {
+  discoveryGet,
+  discoveryPageTitle,
+  type DiscoveryHit,
+  type DiscoveryProbeContext,
+} from "./discovery-probe.ts";
+import type { Detection } from "./detect.ts";
 
 function ashbyComp(raw: unknown): Comp | undefined {
   const summary = pick<unknown>(raw, ["compensationTierSummary", "compensation"]);
@@ -30,6 +38,18 @@ function ashbyComp(raw: unknown): Comp | undefined {
   return undefined;
 }
 
+export function detectAshby(url: URL, name?: string): Detection | null {
+  const host = url.hostname.replace(/^www\./, "");
+  if (host !== "jobs.ashbyhq.com") return null;
+  const segment = url.pathname.split("/").filter(Boolean)[0];
+  return { company: { name: name ?? segment, source: "ashby", slug: segment } };
+}
+
+export function ashbyBoardUrl(slug: string, includeCompensation = false): string {
+  const base = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}`;
+  return includeCompensation ? `${base}?includeCompensation=true` : base;
+}
+
 export const ashby: Source = {
   name: "ashby",
   label: "Ashby",
@@ -41,7 +61,7 @@ export const ashby: Source = {
 
     const results = await scheduler.map(targets, () => "company", async (co) => {
       const out: Job[] = [];
-      const url = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(co.slug!)}?includeCompensation=true`;
+      const url = ashbyBoardUrl(co.slug!, true);
       try {
         const data = await getJson(url);
         const raw = pick<unknown>(data, ["jobs"]);
@@ -86,3 +106,18 @@ export const ashby: Source = {
     return { jobs, errors };
   },
 };
+
+export async function probeAshbySlug(
+  { name, slug, fetchFn }: DiscoveryProbeContext,
+): Promise<DiscoveryHit | null> {
+  const ashby = await discoveryGet(fetchFn, ashbyBoardUrl(slug));
+  if (!ashby?.ok) return null;
+  const data = (await ashby.json()) as { jobs?: unknown[] };
+  const count = data.jobs?.length ?? 0;
+  if (!count) return null;
+  const title = await discoveryPageTitle(fetchFn, `https://jobs.ashbyhq.com/${slug}`);
+  if (title ? sameCompany(name, title) : normCompanyName(name) === slug) {
+    return { name, source: "ashby", ident: slug, openRoles: count };
+  }
+  return null;
+}

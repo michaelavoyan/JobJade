@@ -78,6 +78,7 @@ export async function executePlan(
         const found = await runCompanyListDiscovery(db, {
           limit: policy.discoveryLimit,
           categories,
+          ttlDays: Math.max(0, numEnv("COMPANY_LIST_TTL_DAYS", 7)),
           discover: d.discoverFromList,
         });
         result.boardsAdded = found.fresh.length;

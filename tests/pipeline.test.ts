@@ -1191,6 +1191,43 @@ test("a scan stops when the run is cancelled", async () => {
   assert.equal(listed, false);
 });
 
+test("a scan with DISCOVER_ON_RUN probes the market's public categories", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8") +
+      '\ncompany_list_categories:\n  - "Category:Example companies"\n',
+    "utf8",
+  );
+  const db = open(":memory:");
+  let categoriesSeen: readonly string[] | undefined;
+
+  await withConfig(dir, async () => {
+    const result = await runScan(db, {
+      options: {
+        ...defaultOptions("scan"),
+        companyList: false,
+        discoverOnRun: 1,
+        discoverLimit: 5,
+      },
+      discoverFromList: async (options) => {
+        categoriesSeen = options?.categories;
+        return {
+          names: 1,
+          probed: 1,
+          hits: [{ name: "Category Co", source: "greenhouse", ident: "categoryco", openRoles: 2 }],
+          checked: ["Category Co"],
+          errors: [],
+        };
+      },
+    });
+    assert.equal(result.added, 1);
+  });
+
+  assert.deepEqual(categoriesSeen, ["Category:Example companies"]);
+  assert.ok(listBoards(db).some((board) => board.ident === "categoryco"));
+});
+
 test("a scan builds the directory without collecting or scoring", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");

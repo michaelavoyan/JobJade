@@ -5,6 +5,30 @@ import { atsJson } from "./ats-fetch.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
 import { normalizeHibobTenant } from "../boards.ts";
+import { normCompanyName, sameCompany } from "../company-name.ts";
+import {
+  discoveryBoardJson,
+  discoveryPageTitle,
+  type DiscoveryHit,
+  type DiscoveryProbeContext,
+} from "./discovery-probe.ts";
+
+/** Provider-owned URLs and identity verification for HiBob discovery/ingest. */
+export function hibobJobAdUrl(tenant: string): string {
+  return `https://${tenant}.careers.hibob.com/api/job-ad`;
+}
+
+export function hibobCareersUrl(tenant: string): string {
+  return `https://${tenant}.careers.hibob.com/`;
+}
+
+/** HiBob has no company name in its job-ad payload; verify the tenant directly or by page title. */
+export function hibobIdentityMatches(name: string, tenant: string, pageTitle = ""): boolean {
+  const normalized = normalizeHibobTenant(tenant);
+  if (!normalized) return false;
+  if (normCompanyName(name) === normalized) return true;
+  return Boolean(pageTitle && sameCompany(name, pageTitle));
+}
 
 /**
  * HiBob is Israeli and its careers module is JSON, but it needs a per-tenant
@@ -26,7 +50,7 @@ export const hibob: Source = {
         errors.push({ source: "hibob", message: `${company.name}: invalid hibob tenant` });
         return out;
       }
-      const url = `https://${tenant}.careers.hibob.com/api/job-ad`;
+      const url = hibobJobAdUrl(tenant);
       try {
         const data = (await atsJson(url, { companyidentifier: tenant })) as {
           jobAdDetails?: unknown;
@@ -85,3 +109,21 @@ export const hibob: Source = {
     return { jobs, errors };
   },
 };
+
+export async function probeHibobSlug(
+  { name, slug, fetchFn }: DiscoveryProbeContext,
+): Promise<DiscoveryHit | null> {
+  const hb = (await discoveryBoardJson(
+    fetchFn,
+    hibobJobAdUrl(slug),
+    { companyidentifier: slug },
+  )) as { jobAdDetails?: unknown[] } | null;
+  if (!hb) return null;
+  const count = hb.jobAdDetails?.length ?? 0;
+  if (!count) return null;
+  const title = hibobIdentityMatches(name, slug)
+    ? ""
+    : await discoveryPageTitle(fetchFn, hibobCareersUrl(slug));
+  if (!hibobIdentityMatches(name, slug, title)) return null;
+  return { name, source: "hibob", ident: slug, openRoles: count };
+}

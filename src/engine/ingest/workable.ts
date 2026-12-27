@@ -3,9 +3,20 @@ import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, pick } from "./types.ts";
 import { atsJson } from "./ats-fetch.ts";
 import { buildJob } from "../enrich/index.ts";
+import { numEnv } from "../util.ts";
 
-const PAGE = "https://jobs.workable.com/api/v1/jobs";
-const MAX_PAGES = 25;
+const DEFAULT_MAX_PAGES = 40;
+
+export function workableFeedUrl(country: string, pageToken?: string): URL {
+  const url = new URL("https://jobs.workable.com/api/v1/jobs");
+  url.searchParams.set("location", country);
+  if (pageToken) url.searchParams.set("pageToken", pageToken);
+  return url;
+}
+
+export function workableWidgetUrl(slug: string): string {
+  return `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(slug)}?details=true`;
+}
 
 /**
  * One global feed filtered by country. Workable's per-company widget is the
@@ -20,12 +31,11 @@ export const workable: Source = {
     const jobs: Job[] = [];
     const errors: SourceResult["errors"] = [];
     const country = ctx.market.country_names?.[0] ?? ctx.market.country;
+    const maxPages = Math.max(1, numEnv("WORKABLE_MAX_PAGES", DEFAULT_MAX_PAGES));
 
     let token: string | undefined;
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const url = new URL(PAGE);
-      url.searchParams.set("location", country);
-      if (token) url.searchParams.set("pageToken", token);
+    for (let page = 0; page < maxPages; page++) {
+      const url = workableFeedUrl(country, token);
 
       try {
         const data = (await atsJson(url.toString())) as {

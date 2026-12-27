@@ -5,10 +5,32 @@ import { buildJob } from "../enrich/index.ts";
 import { canonicalLocation } from "../enrich/location.ts";
 import { locationsInMarket } from "../filter/location.ts";
 import { scheduler } from "../concurrency.ts";
+import { numEnv } from "../util.ts";
+import { sameCompany } from "../company-name.ts";
+import {
+  discoveryBoardJson,
+  type DiscoveryHit,
+  type DiscoveryProbeContext,
+} from "./discovery-probe.ts";
 
 const BASE = "https://api.smartrecruiters.com/v1/companies";
-/** Postings per company whose detail is fetched; the list is cheap, details are not. */
-const DETAILS = 60;
+const PAGE_SIZE = 100;
+const DEFAULT_DETAILS = 100;
+const DEFAULT_MAX_PAGES = 5;
+
+export function smartRecruitersPostingsUrl(
+  slug: string,
+  limit = PAGE_SIZE,
+  offset?: number,
+): string {
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (offset !== undefined) query.set("offset", String(offset));
+  return `${BASE}/${encodeURIComponent(slug)}/postings?${query}`;
+}
+
+export function smartRecruitersPostingUrl(slug: string, id: string): string {
+  return `${BASE}/${encodeURIComponent(slug)}/postings/${encodeURIComponent(id)}`;
+}
 
 function postingPlace(posting: Record<string, unknown>): { where: string; remote: boolean } {
   const location = pick<Record<string, unknown>>(posting, ["location"]);
@@ -32,8 +54,9 @@ function inMarket(posting: Record<string, unknown>, market: IngestCtx["market"])
 
 /**
  * SmartRecruiters publishes every company's postings at a public API. The list
- * carries the title and location; the description needs one request per
- * posting, so only the first sixty are read in full.
+ * carries the title and location; descriptions need one request per posting,
+ * so detail reads are bounded (`SMART_RECRUITERS_DETAILS`, default 100) while
+ * the list pages through `SMART_RECRUITERS_MAX_PAGES` (default 5) pages of 100.
  */
 export const smartrecruiters: Source = {
   name: "smartrecruiters",
@@ -44,25 +67,49 @@ export const smartrecruiters: Source = {
     const jobs: Job[] = [];
     const errors: SourceResult["errors"] = [];
     const targets = ctx.companies.filter((c) => c.source === "smartrecruiters");
+    const detailsLimit = Math.max(0, numEnv("SMART_RECRUITERS_DETAILS", DEFAULT_DETAILS));
+    const maxPages = Math.max(1, numEnv("SMART_RECRUITERS_MAX_PAGES", DEFAULT_MAX_PAGES));
 
     const results = await scheduler.map(targets, () => "company", async (co) => {
       const out: Job[] = [];
       const slug = co.slug ?? co.uid;
       if (!slug) return out;
       try {
-        const list = (await getJson(`${BASE}/${encodeURIComponent(slug)}/postings?limit=100`)) as {
-          content?: unknown;
-        } | null;
-        if (!list || typeof list !== "object" || !Array.isArray(list.content)) {
-          errors.push({ source: "smartrecruiters", message: `${co.name}: invalid smartrecruiters response` });
-          return out;
+        const postings: Record<string, unknown>[] = [];
+        let totalFound: number | null = null;
+        for (let page = 0; page < maxPages; page++) {
+          let list: { content?: unknown; totalFound?: unknown } | null;
+          try {
+            list = (await getJson(
+              smartRecruitersPostingsUrl(slug, PAGE_SIZE, page * PAGE_SIZE),
+            )) as { content?: unknown; totalFound?: unknown } | null;
+          } catch (error) {
+            if (page === 0) throw error;
+            errors.push({ source: "smartrecruiters", message: `${co.name}: ${(error as Error).message}` });
+            break;
+          }
+          if (!list || typeof list !== "object" || !Array.isArray(list.content)) {
+            errors.push({ source: "smartrecruiters", message: `${co.name}: invalid smartrecruiters response` });
+            if (page === 0) return out;
+            break;
+          }
+          const content = asArray<Record<string, unknown>>(list.content);
+          postings.push(...content);
+          if (typeof list.totalFound === "number" && Number.isFinite(list.totalFound)) {
+            totalFound = list.totalFound;
+          }
+          if (
+            content.length < PAGE_SIZE ||
+            (totalFound !== null && postings.length >= totalFound)
+          ) {
+            break;
+          }
         }
-        const postings = asArray<Record<string, unknown>>(list.content);
 
         const descriptions = new Map<string, string>();
         // A posting outside the market is dropped after collection; fetching
         // its description first only spent a detail request on it.
-        const wanted = postings.filter((posting) => inMarket(posting, ctx.market)).slice(0, DETAILS);
+        const wanted = postings.filter((posting) => inMarket(posting, ctx.market)).slice(0, detailsLimit);
         // Detail calls are bounded by the scheduler's per-host key inside
         // getJson. They must not re-enter the outer "company" key: when all
         // company slots are held by boards waiting for their details, nested
@@ -73,7 +120,7 @@ export const smartrecruiters: Source = {
             if (!id) return;
             try {
               const detail = (await getJson(
-                `${BASE}/${encodeURIComponent(slug)}/postings/${encodeURIComponent(id)}`,
+                smartRecruitersPostingUrl(slug, id),
               )) as Record<string, unknown>;
               const ad = pick<Record<string, unknown>>(detail, ["jobAd"]);
               const sections = pick<Record<string, unknown>>(ad, ["sections"]);
@@ -121,3 +168,19 @@ export const smartrecruiters: Source = {
     return { jobs, errors };
   },
 };
+
+export async function probeSmartRecruitersSlug(
+  { name, slug, fetchFn }: DiscoveryProbeContext,
+): Promise<DiscoveryHit | null> {
+  const sr = (await discoveryBoardJson(
+    fetchFn,
+    smartRecruitersPostingsUrl(slug),
+  )) as { totalFound?: number; content?: { company?: { name?: string } }[] } | null;
+  if (!sr) return null;
+  const count = Number(sr.totalFound ?? sr.content?.length ?? 0);
+  const actual = sr.content?.[0]?.company?.name ?? "";
+  if (count > 0 && actual && sameCompany(name, actual)) {
+    return { name: actual, source: "smartrecruiters", ident: slug, openRoles: count };
+  }
+  return null;
+}

@@ -3,9 +3,57 @@ import type { Company, Market } from "../config.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
-import { scheduler } from "../concurrency.ts";
+import { keyForUrl, scheduler } from "../concurrency.ts";
+import { getRunSignal } from "../util.ts";
+import type { Detection } from "./detect.ts";
 
 const BASE = "https://www.comeet.co/careers-api/2.0/company";
+
+export function comeetPositionsUrl(uid: string, token: string, details = true): string {
+  return `${BASE}/${encodeURIComponent(uid)}/positions?token=${encodeURIComponent(token)}&details=${details}`;
+}
+
+async function findComeetToken(pageUrl: string): Promise<string | undefined> {
+  try {
+    const res = await scheduler.run(
+      keyForUrl(pageUrl),
+      () =>
+        fetch(pageUrl, {
+          headers: { "user-agent": "JobJade/0.1" },
+          redirect: "manual",
+          signal: AbortSignal.timeout(20_000),
+        }),
+      getRunSignal(),
+    );
+    if (!res.ok || (res.status >= 300 && res.status < 400)) return undefined;
+    const html = await res.text();
+    const direct = html.match(/positions\?token=([A-Za-z0-9_-]{6,})/);
+    if (direct) return direct[1];
+    const quoted = html.match(/["']token["']\s*:\s*["']([A-Za-z0-9_-]{6,})["']/);
+    return quoted?.[1];
+  } catch {
+    return undefined;
+  }
+}
+
+export async function detectComeet(url: URL, name?: string): Promise<Detection | null> {
+  const host = url.hostname.replace(/^www\./, "");
+  if (host !== "comeet.com" && !host.endsWith(".comeet.com")) return null;
+  if (url.protocol !== "https:") throw new Error("Comeet detection requires an https URL");
+  const uid = (url.pathname.match(/\/([A-Z0-9]{1,4}\.[A-Z0-9]{3})\b/i) ?? [])[1];
+  if (!uid) throw new Error("could not find a Comeet company UID in that URL");
+  const token = await findComeetToken(url.toString());
+  if (!token) {
+    throw new Error(
+      `found Comeet UID ${uid} but no public token on the page. ` +
+        "Open the careers page, view source, and search for 'token=' — then add it with npm run boards -- add.",
+    );
+  }
+  return {
+    company: { name: name ?? `comeet-${uid}`, source: "comeet", uid, token },
+    note: "token scraped from the careers page; verify it still works",
+  };
+}
 
 interface ComeetDetail {
   name?: string;
@@ -80,7 +128,7 @@ export const comeet: Source = {
     const targets = ctx.companies.filter((c) => c.source === "comeet");
     const results = await scheduler.map(targets, () => "company", async (co) => {
       const out: Job[] = [];
-      const url = `${BASE}/${encodeURIComponent(co.uid!)}/positions?token=${encodeURIComponent(co.token!)}&details=true`;
+      const url = comeetPositionsUrl(co.uid!, co.token!);
       try {
         const data = await getJson(url);
         const positions = Array.isArray(data)
