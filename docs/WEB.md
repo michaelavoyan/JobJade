@@ -418,6 +418,7 @@ again.
 ## Limits
 
 - clearing site data deletes everything
+- CV uploads are limited to 12 MB and `.pdf`, `.docx`, `.md` or `.markdown`; DOCX archives and exported-data imports are bounded in entry count and expanded size, and imported files are capped at 64 MB compressed
 - browser quota and eviction vary; keep an export
 - API keys are readable by any script on the origin; when analytics is enabled
   the only third-party script is Cloudflare's cookieless Web Analytics beacon,

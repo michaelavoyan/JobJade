@@ -192,7 +192,7 @@ test("readCv rejects a file that is not a zip", async () => {
 });
 
 test("unsupported formats name the supported ones", async () => {
-  await assert.rejects(() => readCv("/tmp/cv.rtf"), /use \.pdf, \.docx or \.md/i);
+  await assert.rejects(() => readCv("/tmp/cv.rtf"), /use \.pdf, \.docx.*\.md/i);
 });
 
 test("a text PDF is parsed by the real parser", async () => {

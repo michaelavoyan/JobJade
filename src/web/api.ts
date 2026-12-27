@@ -1,4 +1,5 @@
-import { MAX_ARCHIVE_ENTRIES, MAX_CV_BYTES, MAX_IMPORT_BYTES, MAX_IMPORT_UNCOMPRESSED_BYTES, safeCvFilename } from "../shared/upload.ts";
+import { CV_FORMAT_HINT, CV_SIZE_MB, MAX_ARCHIVE_ENTRIES, MAX_CV_BYTES, MAX_IMPORT_BYTES, MAX_IMPORT_UNCOMPRESSED_BYTES, safeCvFilename } from "../shared/upload.ts";
+import { unzipBounded } from "../engine/profile/archive.ts";
 import { basename, extname, join } from "node:path";
 import {
   copyFileSync,
@@ -260,18 +261,11 @@ export class Backend {
     }
     let entries: Record<string, Uint8Array>;
     try {
-      let count = 0;
-      let total = 0;
-      const allowed = new Set(["jobs.db", "profile.yaml", "market.yaml", "tracks.yaml"]);
-      entries = unzipSync(bytes, {
-        filter: (file) => {
-          count += 1;
-          if (count > MAX_ARCHIVE_ENTRIES) throw new Error("too many archive entries");
-          total += file.originalSize;
-          if (total > MAX_IMPORT_UNCOMPRESSED_BYTES) throw new Error("export expands too large");
-          return allowed.has(file.name);
-        },
-      });
+      entries = unzipBounded(
+        bytes,
+        new Set(["jobs.db", "profile.yaml", "market.yaml", "tracks.yaml"]),
+        { maxEntries: MAX_ARCHIVE_ENTRIES, maxUncompressedBytes: MAX_IMPORT_UNCOMPRESSED_BYTES },
+      );
     } catch {
       return { status: 400, body: { error: "that file is not a JobJade export" } };
     }
@@ -306,8 +300,8 @@ export class Backend {
     const isStop = (error: unknown) =>
       (error as Error).name === "AbortError" || (error as Error).message === "stopped";
     const safe = safeCvFilename(name);
-    if (!safe) return { status: 400, body: { error: "unsupported CV filename; use .pdf, .docx or .md" } };
-    if (bytes.length > MAX_CV_BYTES) return { status: 413, body: { error: "CV files are limited to 12 MB" } };
+    if (!safe) return { status: 400, body: { error: `unsupported CV filename; ${CV_FORMAT_HINT}` } };
+    if (bytes.length > MAX_CV_BYTES) return { status: 413, body: { error: `CV files are limited to ${CV_SIZE_MB} MB` } };
     const ext = safe.ext;
     if (!bytes.length) return { status: 400, body: { error: "the file is empty" } };
 

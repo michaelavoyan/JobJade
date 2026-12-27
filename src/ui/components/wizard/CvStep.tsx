@@ -1,3 +1,4 @@
+import { CV_ACCEPT } from "../../../shared/upload.ts";
 import { useState, type DragEvent, type ChangeEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client.ts";
@@ -10,7 +11,7 @@ import { ProgressPanel } from "../ProgressPanel.tsx";
 import { useI18n } from "../../i18n/index.ts";
 import { trackEvent } from "../../analytics.ts";
 
-const ACCEPT = ".pdf,.docx,.md,.markdown";
+const ACCEPT = CV_ACCEPT;
 
 /** One model call, so the panel ends when the profile is saved. */
 const CV_STEPS = ["Understanding your experience", "Saving your profile"];

@@ -1,4 +1,4 @@
-import { MAX_CV_BYTES, safeCvFilename } from "../shared/upload.ts";
+import { CV_FORMAT_HINT, CV_SIZE_MB, MAX_CV_BYTES, safeCvFilename } from "../shared/upload.ts";
 import { APP_ISOLATION_HEADERS, API_HEADERS, SECURITY_HEADERS } from "../shared/security-headers.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -391,7 +391,7 @@ export function startServer(options: ServerOptions = {}) {
         }
         const safe = safeCvFilename(url.searchParams.get("name") ?? "cv.pdf");
         if (!safe) {
-          json(res, 400, { error: "unsupported CV filename; use .pdf, .docx or .md" });
+          json(res, 400, { error: `unsupported CV filename; ${CV_FORMAT_HINT}` });
           return;
         }
         const name = safe.name;

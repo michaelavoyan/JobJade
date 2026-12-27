@@ -4,6 +4,8 @@
  * page code does not need to know the difference.
  */
 
+import { CV_SIZE_MB, MAX_CV_BYTES, MAX_IMPORT_BYTES } from "../shared/upload.ts";
+
 interface Pending {
   resolve: (response: { status: number; body: unknown }) => void;
   reject: (error: Error) => void;
@@ -141,7 +143,7 @@ export function installBridge(instance: Worker): void {
 
     if (body instanceof File) {
       if (body.size > MAX_CV_BYTES) {
-        return new Response(JSON.stringify({ error: "CV files are limited to 12 MB" }), {
+        return new Response(JSON.stringify({ error: `CV files are limited to ${CV_SIZE_MB} MB` }), {
           status: 413,
           headers: { "content-type": "application/json" },
         });
@@ -192,4 +194,3 @@ export function installBridge(instance: Worker): void {
 
   globalThis.EventSource = WorkerEventSource as unknown as typeof EventSource;
 }
-import { MAX_CV_BYTES, MAX_IMPORT_BYTES } from "../shared/upload.ts";

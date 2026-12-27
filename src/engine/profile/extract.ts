@@ -1,4 +1,5 @@
-import { MAX_ARCHIVE_ENTRIES, MAX_CV_BYTES, MAX_PROFILE_DOC_XML_BYTES } from "../../shared/upload.ts";
+import { CV_EXTENSIONS, CV_FORMAT_HINT, CV_SIZE_MB, MAX_ARCHIVE_ENTRIES, MAX_CV_BYTES, MAX_PROFILE_DOC_ARCHIVE_BYTES } from "../../shared/upload.ts";
+import { unzipBounded } from "./archive.ts";
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { chat } from "../score/llm.ts";
@@ -56,12 +57,12 @@ export function docxText(xml: string): string {
  *  rejected explicitly rather than silently producing an empty profile. */
 export async function readCv(path: string): Promise<string> {
   const ext = extname(path).toLowerCase();
-  if (![".pdf", ".docx", ".md", ".markdown"].includes(ext)) {
-    throw new Error(`unsupported CV format "${ext}". Use .pdf, .docx or .md.`);
+  if (!(CV_EXTENSIONS as readonly string[]).includes(ext)) {
+    throw new Error(`unsupported CV format "${ext}". ${CV_FORMAT_HINT}`);
   }
 
   const fileBytes = new Uint8Array(readFileSync(path));
-  if (fileBytes.length > MAX_CV_BYTES) throw new Error(`${path} is too large; CV files are limited to 12 MB`);
+  if (fileBytes.length > MAX_CV_BYTES) throw new Error(`CV file is too large; CV files are limited to ${CV_SIZE_MB} MB`);
 
   if (ext === ".pdf") {
     const { extractText, getDocumentProxy } = await import("unpdf");
@@ -84,23 +85,18 @@ export async function readCv(path: string): Promise<string> {
   }
 
   if (ext === ".docx") {
-    const { unzipSync, strFromU8 } = await import("fflate");
+    const { strFromU8 } = await import("fflate");
     let entries: Record<string, Uint8Array>;
     try {
-      let count = 0;
-      let total = 0;
-      entries = unzipSync(fileBytes, {
-        filter: (file) => {
-          count += 1;
-          if (count > MAX_ARCHIVE_ENTRIES) throw new Error("too many archive entries");
-          total += file.originalSize;
-          if (total > MAX_PROFILE_DOC_XML_BYTES) throw new Error("document is too large");
-          return file.name === "word/document.xml";
-        },
-      });
+      entries = unzipBounded(
+        fileBytes,
+        new Set(["word/document.xml"]),
+        { maxEntries: MAX_ARCHIVE_ENTRIES, maxUncompressedBytes: MAX_PROFILE_DOC_ARCHIVE_BYTES },
+      );
     } catch (error) {
-      if (String((error as Error).message).includes("too large") || String((error as Error).message).includes("too many")) {
-        throw new Error(`${path}: ${(error as Error).message}`);
+      const message = (error as Error).message;
+      if (message.includes("too large") || message.includes("too many")) {
+        throw new Error(`CV file rejected: ${message}`);
       }
       throw new Error(`${path} is not a readable Word document`);
     }
@@ -120,7 +116,7 @@ export async function readCv(path: string): Promise<string> {
     return text;
   }
 
-  throw new Error(`unsupported CV format "${ext}". Use .pdf, .docx or .md.`);
+  throw new Error(`unsupported CV format "${ext}". ${CV_FORMAT_HINT}`);
 }
 
 const SYSTEM = `
