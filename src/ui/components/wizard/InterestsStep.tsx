@@ -5,9 +5,7 @@ import { useBusy } from "../../hooks/useBusy.ts";
 import { useInterestsSave } from "../../hooks/useProfileMutations.ts";
 import { keys } from "../../state/queries.ts";
 import { useI18n } from "../../i18n/index.ts";
-
-const MAX_INTERESTS = 8;
-const MAX_LENGTH = 60;
+import { mergeInterests } from "../../../shared/profile.ts";
 
 /** A comma-separated phrase becomes several tags: "a, b, c" -> three entries. */
 function split(raw: string): string[] {
@@ -17,15 +15,6 @@ function split(raw: string): string[] {
     .filter(Boolean);
 }
 
-function merge(current: string[], parts: string[]): string[] {
-  const next = [...current];
-  for (const part of parts) {
-    if (next.length >= MAX_INTERESTS) break;
-    if (next.some((item) => item.toLowerCase() === part.toLowerCase())) continue;
-    next.push(part.slice(0, MAX_LENGTH));
-  }
-  return next;
-}
 
 export function InterestsStep() {
   const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
@@ -48,8 +37,10 @@ export function InterestsStep() {
 
   const commit = (parts: string[]) => {
     if (!parts.length) return;
-    const next = merge(items, parts);
-    if (next.length !== items.length) persist(next);
+    const next = mergeInterests(items, parts);
+    if (next.length !== items.length || next.some((item, index) => item !== items[index])) {
+      persist(next);
+    }
   };
 
   return (

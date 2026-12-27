@@ -8,6 +8,7 @@ import { MARKET_MANIFEST } from "../shared/market-manifest.ts";
 import { DEFAULT_FIELD, FIELDS } from "./fields.ts";
 import type { Field } from "./fields.ts";
 import { SEGMENT_IDS, normalizeSegmentIds } from "../shared/segments.ts";
+import { normalizeInterests } from "../shared/profile.ts";
 
 export { FIELDS, DEFAULT_FIELD, fieldById } from "./fields.ts";
 export type { Field } from "./fields.ts";
@@ -197,7 +198,7 @@ export function loadProfile(): Profile {
   p.comp_floor = p.comp_floor ?? null;
   p.authorization_must_pass = p.authorization_must_pass ?? true;
   p.domains = p.domains ?? [];
-  p.interests = p.interests ?? [];
+  p.interests = normalizeInterests(p.interests);
   p.field = p.field ?? "it";
   p.also_fields = Array.isArray(p.also_fields) ? p.also_fields : [];
   p.stack = p.stack ?? [];

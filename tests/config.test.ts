@@ -20,6 +20,7 @@ import {
   tracksForField,
 } from "../src/engine/config.ts";
 import type { Profile, Track } from "../src/engine/config.ts";
+import { MAX_INTEREST_LENGTH, MAX_INTERESTS } from "../src/shared/profile.ts";
 
 function template(name: string): Record<string, unknown> {
   return parse(readFileSync(join(templatesDir(), name), "utf8")) as Record<string, unknown>;
@@ -281,6 +282,39 @@ test("profile locations default remote_abroad_ok to false and preserve true", ()
       "utf8",
     );
     assert.equal(loadProfile().locations.remote_abroad_ok, true);
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("profile load normalizes legacy over-limit interests", () => {
+  const before = configDir();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-interests-"));
+  try {
+    const long = "x".repeat(MAX_INTEREST_LENGTH + 10);
+    const legacy = Array.from({ length: MAX_INTERESTS + 2 }, (_, i) => `Topic ${i}`);
+    writeFileSync(
+      join(dir, "profile.yaml"),
+      [
+        "name: Test Candidate",
+        "field: it",
+        "experience: { total_years: 12, management_years: 4 }",
+        "domains: [mobile]",
+        "stack: [Kotlin]",
+        `interests: ["  Topic 0  ", "topic 0", "${long}", ${legacy
+          .slice(1)
+          .map((value) => `"${value}"`)
+          .join(", ")}]`,
+      ].join("\n"),
+      "utf8",
+    );
+    setConfigDir(dir);
+    const profile = loadProfile();
+    assert.equal(profile.interests.length, MAX_INTERESTS);
+    assert.equal(profile.interests[0], "Topic 0");
+    assert.equal(profile.interests[1], long.slice(0, MAX_INTEREST_LENGTH));
+    assert.equal(profile.interests[2], "Topic 1");
   } finally {
     setConfigDir(before);
     rmSync(dir, { recursive: true, force: true });

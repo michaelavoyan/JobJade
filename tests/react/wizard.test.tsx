@@ -4,6 +4,7 @@ import App from "../../src/ui/App.tsx";
 import { renderWithClient, US_LABELS } from "./helpers.tsx";
 import { fakeServer, US_GROUPS, US_REGIONS } from "./server.ts";
 import { useRunStore } from "../../src/ui/state/run.ts";
+import { MAX_INTERESTS } from "../../src/shared/profile.ts";
 
 test("the CV panel greets the person by name and shows the CV file name", async () => {
   fakeServer();
@@ -233,6 +234,23 @@ test("a comma-separated phrase becomes several interest tags", async () => {
   expect(last?.body).toContain("developer tooling");
   expect(last?.body).toContain("devrel");
   expect(input.value).toBe("");
+});
+
+test("interest chips respect the shared cap", async () => {
+  const server = fakeServer();
+  const { container } = renderWithClient(<App />);
+  await screen.findByText("CV: jane-doe.pdf");
+
+  const input = container.querySelector("#interestInput") as HTMLInputElement;
+  const values = Array.from({ length: MAX_INTERESTS + 2 }, (_, i) => `Topic ${i}`).join(", ");
+  fireEvent.change(input, { target: { value: `${values},` } });
+
+  await waitFor(() =>
+    expect(container.querySelectorAll("#tokenField .tag").length).toBe(MAX_INTERESTS),
+  );
+  const last = server.calls.filter((call) => call.url.includes("/api/interests")).at(-1);
+  expect(last?.body).toContain(`Topic ${MAX_INTERESTS - 1}`);
+  expect(last?.body).not.toContain(`Topic ${MAX_INTERESTS}`);
 });
 
 test("a chip can be removed", async () => {
