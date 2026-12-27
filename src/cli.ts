@@ -9,6 +9,7 @@ import {
   latestBoardYield,
   listBoards,
   policyHistory,
+  BOARD_RETIRE_RUNS,
   pruneSilentBoards,
   reviveBoards,
   resetAgentState,
@@ -133,17 +134,10 @@ async function main(): Promise<void> {
     case "boards": {
       const db = open();
       if (args[0] === "prune") {
-        if (!provider()) {
-          fail("pruning needs a scored run: without a model key every board looks silent");
-        }
-        const sinceIndex = args.indexOf("--since");
-        const hours = sinceIndex >= 0 ? Number(args[sinceIndex + 1]) : 24;
-        if (!Number.isFinite(hours) || hours <= 0) fail("--since must be a positive number of hours");
-        const since = new Date(Date.now() - hours * 3_600_000).toISOString();
-        const result = pruneSilentBoards(db, since);
+        const result = pruneSilentBoards(db);
         log(
-          `disabled ${result.disabled.length} silent board(s), kept ${result.kept} ` +
-            `that produced a scored posting`,
+          `disabled ${result.disabled.length} dead-feed board(s) (${BOARD_RETIRE_RUNS} zero-fetch runs), ` +
+            `kept ${result.kept} with recent postings or too little history`,
         );
         for (const name of result.disabled.slice(0, 20)) log(`  ${name}`);
         log("revive any of them by running discovery again");

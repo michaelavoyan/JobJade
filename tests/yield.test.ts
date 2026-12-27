@@ -153,28 +153,31 @@ test("the latest yield is readable for status", () => {
   assert.equal(latestBoardYield(db).length, 2);
 });
 
-test("pruning disables only boards that produced no scored posting", () => {
+function addYieldHistory(db: ReturnType<typeof open>, ats: string, ident: string, fetched: number, runs = 14) {
+  for (let i = 0; i < runs; i++) {
+    db.prepare(
+      "INSERT INTO board_yield (ats, ident, at, fetched, eligible, matched) VALUES (?, ?, ?, ?, 0, 0)",
+    ).run(ats, ident, new Date(Date.now() - i * 86_400_000).toISOString(), fetched);
+  }
+}
+
+test("pruning retires only boards with 14 consecutive zero-fetch runs", () => {
   const db = open(":memory:");
   upsertBoards(db, [
     { ats: "greenhouse", ident: "a", name: "Acme" },
     { ats: "greenhouse", ident: "b", name: "Beta" },
     { ats: "greenhouse", ident: "d", name: "Dead" },
+    { ats: "greenhouse", ident: "n", name: "New" },
   ]);
-  // Old board, out of the window: left alone.
-  upsertBoards(db, [{ ats: "greenhouse", ident: "c", name: "Old" }]);
-  db.prepare("UPDATE boards SET verified_at = ? WHERE ident = 'c'").run(
-    new Date(Date.now() - 3 * 86_400_000).toISOString(),
-  );
+  addYieldHistory(db, "greenhouse", "a", 3);
+  addYieldHistory(db, "greenhouse", "b", 1);
+  addYieldHistory(db, "greenhouse", "d", 0);
+  addYieldHistory(db, "greenhouse", "n", 0, 5);
 
-  upsertJobs(db, [job("a1", "Acme"), job("b1", "Beta")]);
-  saveScores(db, [{ jobId: "a1", track: "b", score: 80, reasons: [], flags: [] }], "m", "h");
-
-  const result = pruneSilentBoards(db, new Date(Date.now() - 3_600_000).toISOString());
-  assert.deepEqual(result.disabled.sort(), ["Beta", "Dead"]);
-  assert.equal(result.kept, 1);
-
-  const enabled = listBoards(db).map((b) => b.name).sort();
-  assert.deepEqual(enabled, ["Acme", "Old"]);
+  const result = pruneSilentBoards(db);
+  assert.deepEqual(result.disabled, ["Dead"]);
+  assert.equal(result.kept, 3);
+  assert.deepEqual(listBoards(db).map((b) => b.name).sort(), ["Acme", "Beta", "New"]);
 });
 
 test("a pruned board can be revived by name or wholesale", () => {
@@ -183,7 +186,11 @@ test("a pruned board can be revived by name or wholesale", () => {
     { ats: "greenhouse", ident: "a", name: "Acme" },
     { ats: "greenhouse", ident: "b", name: "Beta" },
   ]);
-  pruneSilentBoards(db, new Date(Date.now() - 3_600_000).toISOString());
+  for (const ident of ["a", "b"]) {
+    addYieldHistory(db, "greenhouse", ident, 0);
+  }
+  const pruned = pruneSilentBoards(db);
+  assert.equal(pruned.disabled.length, 2);
   assert.equal(listBoards(db).length, 0);
 
   assert.equal(reviveBoards(db, "acme"), 1);
@@ -250,4 +257,52 @@ test("board yield can use this run's collected counts without last_seen writes",
   });
   assert.equal(result.rows.find((r) => r.name === "Acme")?.fetched, 2);
   assert.equal(result.rows.find((r) => r.name === "Beta")?.fetched, 0);
+});
+
+
+test("dead-feed pruning ignores insufficient/mixed windows and survives repair", () => {
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "few", name: "Few" },
+    { ats: "greenhouse", ident: "mixed", name: "Mixed" },
+    { ats: "greenhouse", ident: "oldrun", name: "OldRun" },
+    { ats: "greenhouse", ident: "dead", name: "Dead" },
+  ]);
+  addYieldHistory(db, "greenhouse", "few", 0, 13);
+  addYieldHistory(db, "greenhouse", "mixed", 0);
+  db.prepare(
+    "INSERT INTO board_yield (ats, ident, at, fetched, eligible, matched) VALUES ('greenhouse','mixed',?,1,0,0)",
+  ).run(new Date(Date.now() - 3600_000).toISOString());
+  addYieldHistory(db, "greenhouse", "oldrun", 1, 3);
+  addYieldHistory(db, "greenhouse", "dead", 0);
+
+  const result = pruneSilentBoards(db);
+  assert.deepEqual(result.disabled, ["Dead"]);
+  assert.equal(result.kept, 3);
+  assert.equal(listBoards(db, false).find((b) => b.name === "Dead")?.enabled, false);
+
+  // Stored postings from a dead feed must not auto-revive the board.
+  upsertJobs(db, [job("dead-job", "Dead")]);
+  reviveProductiveBoards(db);
+  assert.equal(listBoards(db, false).find((b) => b.name === "Dead")?.enabled, false);
+});
+
+
+test("repair revives legacy quiet-rule boards but not dead-feed retirements", () => {
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "legacy", name: "Legacy" },
+    { ats: "greenhouse", ident: "dead", name: "Dead" },
+  ]);
+  db.prepare("UPDATE boards SET enabled = 0 WHERE ident IN ('legacy','dead')").run();
+  upsertJobs(db, [job("legacy-job", "Legacy"), job("dead-job", "Dead")]);
+  addYieldHistory(db, "greenhouse", "legacy", 0, 1);
+  addYieldHistory(db, "greenhouse", "dead", 0, 14);
+  db.prepare(
+    "INSERT INTO board_yield (ats, ident, at, fetched, eligible, matched) VALUES ('greenhouse','dead',?,1,0,0)",
+  ).run(new Date(Date.now() - 30 * 86_400_000).toISOString());
+
+  reviveProductiveBoards(db);
+  assert.equal(listBoards(db, false).find((b) => b.name === "Legacy")?.enabled, true);
+  assert.equal(listBoards(db, false).find((b) => b.name === "Dead")?.enabled, false);
 });

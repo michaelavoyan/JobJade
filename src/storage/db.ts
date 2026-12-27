@@ -1279,44 +1279,40 @@ export interface YieldRow {
   matched: number;
 }
 
-/**
- * One row per board per run. `eligible` counts postings that reached scoring,
- * `matched` those at or above the threshold. Retirement is evaluated only when
- * the run actually scored something: without a key every board would look dead.
- */
-/**
- * Disables boards verified since a cutoff that produced no scored posting.
- * Evidence, not a guess: a board whose postings never survived the filters is
- * not supplying this search. Reversible — discovery re-enables it.
- */
-export function pruneSilentBoards(
-  db: Db,
-  since: string,
-): { disabled: string[]; kept: number } {
-  const rows = db
-    .prepare(
-      `SELECT b.ats AS ats, b.ident AS ident, b.name AS name,
-              (SELECT COUNT(*) FROM jobs j
-                WHERE j.source = b.ats AND j.company = b.name AND j.active = 1) AS jobs,
-              (SELECT COUNT(*) FROM scores s JOIN jobs j ON j.id = s.job_id
-                WHERE j.source = b.ats AND j.company = b.name) AS scores
-       FROM boards b
-       WHERE b.enabled = 1 AND b.verified_at >= ?`,
-    )
-    .all(since) as Row[];
+/** Consecutive zero-fetch runs before a feed is considered dead. */
+export const BOARD_RETIRE_RUNS = 14;
 
+/** A feed is dead only after the full window of consecutive zero-fetch runs. */
+export function isDeadFeed(history: readonly number[], keep = BOARD_RETIRE_RUNS): boolean {
+  return history.length >= keep && history.slice(0, keep).every((value) => value === 0);
+}
+
+/**
+ * Manually disables boards whose recent yield history is a dead feed: the last
+ * 14 recorded runs all returned zero postings. Quiet boards that keep returning
+ * postings are never retired by this action.
+ */
+export function pruneSilentBoards(db: Db): { disabled: string[]; kept: number } {
+  const rows = db
+    .prepare("SELECT ats, ident, name FROM boards WHERE enabled = 1")
+    .all() as Row[];
+  const historyStmt = db.prepare(
+    `SELECT fetched FROM board_yield
+      WHERE ats = ? AND ident = ?
+      ORDER BY at DESC
+      LIMIT ${BOARD_RETIRE_RUNS}`,
+  );
   const disable = db.prepare("UPDATE boards SET enabled = 0 WHERE ats = ? AND ident = ?");
   const disabled: string[] = [];
   let kept = 0;
   db.exec("BEGIN");
   try {
     for (const row of rows) {
-      const jobs = Number(row.jobs ?? 0);
-      const scores = Number(row.scores ?? 0);
-      // A board with no postings is dead; one with postings but no scores
-      // never passed a filter. Both are silent.
-      if (jobs === 0 || scores === 0) {
-        disable.run(String(row.ats), String(row.ident));
+      const ats = String(row.ats);
+      const ident = String(row.ident);
+      const history = (historyStmt.all(ats, ident) as { fetched: number }[]).map((h) => Number(h.fetched));
+      if (isDeadFeed(history)) {
+        disable.run(ats, ident);
         disabled.push(String(row.name));
       } else {
         kept++;
@@ -1341,22 +1337,36 @@ export function reviveBoards(db: Db, name?: string): number {
 }
 
 /**
- * Re-enables a disabled board that still has stored postings. The old rule
- * retired boards for being quiet — their jobs were already scored — so a
- * disabled board with postings is evidence of that mistake, not of a dead
- * employer. Matching is case-insensitive because a board name and its postings
- * can differ in case.
- *
- * Runs on every run, before collection. A manual prune of a board that still
- * has postings is therefore temporary.
+ * Re-enables legacy quiet-rule boards that still have stored postings, but
+ * never undoes a dead-feed retirement (14 consecutive zero-fetch runs).
+ * Matching is case-insensitive because a board name and its postings can
+ * differ in case. Runs on every run, before collection.
  */
 export function reviveProductiveBoards(db: Db): void {
-  db.exec(
-    `UPDATE boards SET enabled = 1 WHERE enabled = 0 AND EXISTS (
-       SELECT 1 FROM jobs j
-       WHERE j.source = boards.ats AND lower(j.company) = lower(boards.name)
-     )`,
+  const rows = db
+    .prepare(
+      `SELECT b.ats AS ats, b.ident AS ident
+         FROM boards b
+        WHERE b.enabled = 0
+          AND EXISTS (
+            SELECT 1 FROM jobs j
+             WHERE j.source = b.ats AND lower(j.company) = lower(b.name)
+          )`,
+    )
+    .all() as Row[];
+  const historyStmt = db.prepare(
+    `SELECT fetched FROM board_yield
+      WHERE ats = ? AND ident = ?
+      ORDER BY at DESC
+      LIMIT ?`,
   );
+  const enable = db.prepare("UPDATE boards SET enabled = 1 WHERE ats = ? AND ident = ?");
+  for (const row of rows) {
+    const history = (historyStmt.all(String(row.ats), String(row.ident), BOARD_RETIRE_RUNS) as {
+      fetched: number;
+    }[]).map((h) => Number(h.fetched));
+    if (!isDeadFeed(history)) enable.run(String(row.ats), String(row.ident));
+  }
 }
 
 export function recordBoardYield(
@@ -1371,7 +1381,7 @@ export function recordBoardYield(
     fetched?: Readonly<Record<string, number>>;
   },
 ): { rows: YieldRow[]; retired: string[] } {
-  const keep = options.keep ?? 14;
+  const keep = options.keep ?? BOARD_RETIRE_RUNS;
   const boards = listBoards(db, false);
   if (!boards.length) return { rows: [], retired: [] };
 
@@ -1441,7 +1451,7 @@ export function recordBoardYield(
         // quiet, and retiring it deletes the employer from every future run.
         const previous = historyByBoard.get(`${board.ats}\u0000${board.ident}`) ?? [];
         const history = [fetched, ...previous].slice(0, keep);
-        if (history.length >= keep && history.every((value) => value === 0)) {
+        if (isDeadFeed(history, keep)) {
           retire.run(board.ats, board.ident);
           retired.push(board.name);
         }
