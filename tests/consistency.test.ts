@@ -72,7 +72,7 @@ test("the index public key has one defining source in index/", () => {
   const definitions = files(SRC)
     .filter((file) => /\.(ts|tsx)$/.test(file))
     .filter((file) => /export const INDEX_PUBLIC_KEY\b/.test(readFileSync(file, "utf8")))
-    .map((file) => relative(SRC, file));
+    .map((file) => relative(SRC, file).split("\\").join("/"));
   assert.deepEqual(definitions, ["index/public-key.ts"]);
   const key = readFileSync(join(SRC, "index", "public-key.ts"), "utf8");
   assert.match(key, /declare const __INDEX_PUBLIC_KEY__: string;/);
