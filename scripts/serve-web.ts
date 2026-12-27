@@ -15,6 +15,7 @@ import {
   isStaticRoute,
   staticPathRedirect,
 } from "../src/shared/seo-routes.ts";
+import { APP_ISOLATION_HEADERS, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist", "web");
@@ -42,15 +43,8 @@ const MIME: Record<string, string> = {
   ".wasm": "application/wasm",
 };
 
-const SECURITY = {
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "strict-origin-when-cross-origin",
-  "Cross-Origin-Resource-Policy": "same-origin",
-};
-const ISOLATION = {
-  "Cross-Origin-Opener-Policy": "same-origin",
-  "Cross-Origin-Embedder-Policy": "require-corp",
-};
+const SECURITY = SECURITY_HEADERS;
+const ISOLATION = APP_ISOLATION_HEADERS;
 
 function insideDist(path: string): boolean {
   return path === DIST || path.startsWith(`${DIST}${sep}`);

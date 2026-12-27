@@ -1,3 +1,4 @@
+import { APP_ISOLATION_HEADERS, API_HEADERS, SECURITY_HEADERS } from "../shared/security-headers.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -152,6 +153,8 @@ async function serveStatic(pathname: string, res: ServerResponse): Promise<boole
   const body = await readFile(file);
   const asset = name.startsWith("assets/");
   res.writeHead(200, {
+    ...SECURITY_HEADERS,
+    ...(name === "index.html" || asset ? APP_ISOLATION_HEADERS : {}),
     "content-type": CONTENT_TYPES[extname(file)] ?? "application/octet-stream",
     "cache-control": asset ? "public, max-age=31536000, immutable" : "no-store",
   });
@@ -162,6 +165,7 @@ async function serveStatic(pathname: string, res: ServerResponse): Promise<boole
 function json(res: ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
+    ...API_HEADERS,
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(payload),
     // Results change on every run; a cached copy is always the wrong answer.
