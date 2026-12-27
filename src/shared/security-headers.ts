@@ -5,7 +5,7 @@ export const CONTENT_SECURITY_POLICY = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  "connect-src 'self' https://api.anthropic.com https://api.openai.com https://api.deepseek.com https://opencode.ai https://cloudflareinsights.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io",
+  "connect-src 'self' https://api.anthropic.com https://api.openai.com https://api.deepseek.com https://opencode.ai https://cloudflareinsights.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io https://boards-api.greenhouse.io https://api.lever.co https://jobs.lever.co https://api.ashbyhq.com https://jobs.ashbyhq.com https://www.comeet.co https://www.comeet.com https://remoteok.com https://jobs.workable.com https://apply.workable.com https://api.smartrecruiters.com https://jobs.smartrecruiters.com https://api.adzuna.com https://jooble.org https://www.israelhightech.com https://api.usaspending.gov https://www.usaspending.gov https://data.gov.il https://data.ny.gov https://data.texas.gov https://en.wikipedia.org",
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
   "base-uri 'self'",
