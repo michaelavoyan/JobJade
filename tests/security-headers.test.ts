@@ -62,5 +62,7 @@ test("static _headers file mirrors every shared security header by block", () =>
   }
   assert.match(all.get("Content-Security-Policy") ?? "", /'wasm-unsafe-eval'/);
   assert.match(CONTENT_SECURITY_POLICY, /'wasm-unsafe-eval'/);
+  assert.match(all.get("Content-Security-Policy") ?? "", /https:\/\/\*\.supabase\.co/);
+  assert.match(all.get("Content-Security-Policy") ?? "", /https:\/\/\*\.comeet\.com/);
   assert.equal(APP_ISOLATION_HEADERS["Cross-Origin-Opener-Policy"], "same-origin");
 });

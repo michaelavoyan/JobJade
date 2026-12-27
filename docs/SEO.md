@@ -147,7 +147,10 @@ The Worker mirrors the important rules from `src/web/public/_headers`:
   strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, HSTS and a strict
   CSP (`default-src 'self'`; `script-src` allows self, `'wasm-unsafe-eval'`
   for SQLite WASM and Cloudflare Insights; `connect-src` allows self, the BYOK
-  model providers, Cloudflare Analytics and Sentry HTTPS ingestion). API
+  model providers, Cloudflare Analytics and Sentry HTTPS ingestion, plus the
+  browser-fetched ATS/directory origins: Greenhouse, Lever, Ashby, Comeet,
+  RemoteOK, Workable, SmartRecruiters, Adzuna/Jooble, `*.supabase.co`,
+  `www.israelhightech.com`, US government registry feeds and Wikipedia). API
   responses use `default-src 'none'` plus `nosniff`, `noindex` and HSTS.
 
 Analytics uses only free, cookieless Cloudflare Web Analytics and a first-party
