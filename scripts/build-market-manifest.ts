@@ -2,8 +2,9 @@
  * Generates src/shared/market-manifest.ts from templates/market.*.yaml.
  *
  * The manifest is the single machine-readable list used by the browser seed,
- * the Worker's index routing, the index build and the CI matrix. Re-run this
- * script (or `npm run build:web`, whose pre-step does) after adding a template.
+ * the Worker's index routing, the index build and the CI matrix. Run
+ * `npm run build:markets` after adding or editing a template; `check:markets`
+ * verifies the committed file without modifying it.
  */
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";

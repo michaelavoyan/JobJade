@@ -611,7 +611,7 @@ test("an older market.yaml inherits the new provider and aggregation keys from t
         "currency: USD",
         "comp_period: year",
         "country_names: [United States]",
-        "currency_markers: { USD: [$] }",
+        "currency_markers: { USD: [\"$\"] }",
         "sources: {}",
         "clearance_patterns: []",
         "exclude_title_patterns: []",

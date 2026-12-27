@@ -170,11 +170,12 @@ page. If a run's tab is hidden, the page says a suspended tab can pause it.
 ## US market (coming soon; owner-debug enabled)
 
 Each market template also declares its company-list provider/categories, seed
-search text and aggregation registry keys. `npm run build:markets` regenerates
-`src/shared/market-manifest.ts` from `templates/market.*.yaml`; browser seeding,
-Worker index routing, the index build and the index CI matrix read that single
-manifest before `npm run build:web`; `npm run check:markets` fails when the
-committed manifest is stale.
+search text and aggregation registry keys. Run `npm run build:markets` after
+adding or editing a template to regenerate `src/shared/market-manifest.ts` from
+`templates/market.*.yaml`; browser seeding, Worker index routing, the index
+build and the index CI matrix all read that single manifest. `npm run
+check:markets` verifies the committed manifest is current without modifying it
+and CI runs it before `npm run build:web`.
 
 `templates/market.us.yaml` defines the US market with USD/year salaries, US
 clearance/citizenship filters, full US state names, expanded major-city aliases

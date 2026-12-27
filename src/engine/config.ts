@@ -371,7 +371,13 @@ export function loadMarket(): Market {
   if (m.company_list === undefined && manifestEntry?.companyList) {
     m.company_list = manifestEntry.companyList;
   }
-  if (!m.company_list_categories?.length && manifestEntry?.companyListCategories?.length) {
+  if (m.seed_search_text !== undefined && typeof m.seed_search_text !== "string") {
+    throw new Error("config/market.yaml: seed_search_text must be a string");
+  }
+  if (m.adzuna_country !== undefined && typeof m.adzuna_country !== "string") {
+    throw new Error("config/market.yaml: adzuna_country must be a string");
+  }
+  if (m.company_list_categories === undefined && manifestEntry?.companyListCategories?.length) {
     m.company_list_categories = [...manifestEntry.companyListCategories];
   }
   if (m.seed_search_text === undefined && manifestEntry?.seedSearchText) {
