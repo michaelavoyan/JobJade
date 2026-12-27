@@ -1,3 +1,4 @@
+import { MAX_ARCHIVE_ENTRIES, MAX_CV_BYTES, MAX_PROFILE_DOC_XML_BYTES } from "../../shared/upload.ts";
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { chat } from "../score/llm.ts";
@@ -55,10 +56,16 @@ export function docxText(xml: string): string {
  *  rejected explicitly rather than silently producing an empty profile. */
 export async function readCv(path: string): Promise<string> {
   const ext = extname(path).toLowerCase();
+  if (![".pdf", ".docx", ".md", ".markdown"].includes(ext)) {
+    throw new Error(`unsupported CV format "${ext}". Use .pdf, .docx or .md.`);
+  }
+
+  const fileBytes = new Uint8Array(readFileSync(path));
+  if (fileBytes.length > MAX_CV_BYTES) throw new Error(`${path} is too large; CV files are limited to 12 MB`);
 
   if (ext === ".pdf") {
     const { extractText, getDocumentProxy } = await import("unpdf");
-    const pdf = await getDocumentProxy(new Uint8Array(readFileSync(path)));
+    const pdf = await getDocumentProxy(fileBytes);
     const { text } = await extractText(pdf, { mergePages: true });
     const trimmed = String(text ?? "").trim();
     if (trimmed.length < 200) {
@@ -80,8 +87,21 @@ export async function readCv(path: string): Promise<string> {
     const { unzipSync, strFromU8 } = await import("fflate");
     let entries: Record<string, Uint8Array>;
     try {
-      entries = unzipSync(new Uint8Array(readFileSync(path)));
-    } catch {
+      let count = 0;
+      let total = 0;
+      entries = unzipSync(fileBytes, {
+        filter: (file) => {
+          count += 1;
+          if (count > MAX_ARCHIVE_ENTRIES) throw new Error("too many archive entries");
+          total += file.originalSize;
+          if (total > MAX_PROFILE_DOC_XML_BYTES) throw new Error("document is too large");
+          return file.name === "word/document.xml";
+        },
+      });
+    } catch (error) {
+      if (String((error as Error).message).includes("too large") || String((error as Error).message).includes("too many")) {
+        throw new Error(`${path}: ${(error as Error).message}`);
+      }
       throw new Error(`${path} is not a readable Word document`);
     }
     const document = entries["word/document.xml"];

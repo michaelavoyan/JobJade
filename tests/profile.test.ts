@@ -273,3 +273,17 @@ test("profile errors report length, never raw model reply text", async () => {
     },
   );
 });
+
+test("CV filenames are sanitized and restricted to supported extensions", async () => {
+  const { safeCvFilename } = await import("../src/shared/upload.ts");
+  const safe = safeCvFilename("../dir/My\nCV <script>.pdf");
+  assert.deepEqual(safe, { name: "My CV _script_.pdf", ext: ".pdf" });
+  assert.equal(safeCvFilename("cv.docx")?.ext, ".docx");
+  assert.equal(safeCvFilename("cv.markdown")?.ext, ".markdown");
+  assert.equal(safeCvFilename("cv.md")?.ext, ".md");
+  for (const bad of ["cv.exe", "cv", "", "dir/", "cv.pdf.exe", "x".repeat(200) + ".pdf"]) {
+    const parsed = safeCvFilename(bad);
+    if (bad.startsWith("x")) assert.ok(parsed && parsed.name.length <= 124, "long names truncate");
+    else assert.equal(parsed, null, bad);
+  }
+});

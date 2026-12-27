@@ -118,6 +118,12 @@ export function installBridge(instance: Worker): void {
 
     const body = init?.body;
     if (body instanceof File && url === "/api/import") {
+      if (body.size > MAX_IMPORT_BYTES) {
+        return new Response(JSON.stringify({ error: "that export file is too large" }), {
+          status: 413,
+          headers: { "content-type": "application/json" },
+        });
+      }
       const id = nextId();
       const response = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
         pending.set(id, { resolve, reject });
@@ -134,6 +140,12 @@ export function installBridge(instance: Worker): void {
     }
 
     if (body instanceof File) {
+      if (body.size > MAX_CV_BYTES) {
+        return new Response(JSON.stringify({ error: "CV files are limited to 12 MB" }), {
+          status: 413,
+          headers: { "content-type": "application/json" },
+        });
+      }
       const id = nextId();
       const response = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
         pending.set(id, { resolve, reject });
@@ -180,3 +192,4 @@ export function installBridge(instance: Worker): void {
 
   globalThis.EventSource = WorkerEventSource as unknown as typeof EventSource;
 }
+import { MAX_CV_BYTES, MAX_IMPORT_BYTES } from "../shared/upload.ts";
