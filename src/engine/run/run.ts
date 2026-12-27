@@ -33,7 +33,6 @@ import { combineScoreOutcomes } from "../score/merge.ts";
 import { scoreJobs } from "../score/rerank.ts";
 import type { ScoreRequest } from "../score/rerank.ts";
 import { provider } from "../score/llm.ts";
-import { runCompanyListDiscovery } from "../discover-run.ts";
 import { BoundedQueue, withRetry } from "../run/queue.ts";
 import {
   defaultOptions,
@@ -88,21 +87,6 @@ function logSchedulerStats(): void {
   }
 }
 
-async function runDiscoveryOnRun(
-  db: Db,
-  d: PipelineDeps,
-  options: RunOptions,
-): Promise<void> {
-  if (options.discoverOnRun <= 0) return;
-  const found = await runCompanyListDiscovery(db, {
-    limit: options.discoverLimit,
-    ttlDays: options.companyListTtlDays,
-    categories: d.loadMarket().company_list_categories ?? [],
-    discover: d.discoverFromList,
-  });
-  log(`discovery: ${found.probed} company(ies) checked · ${found.fresh.length} new board(s)`);
-}
-
 export async function runScan(
   db: Db,
   deps: Partial<PipelineDeps> = {},
@@ -117,7 +101,6 @@ export async function runScan(
     const before = listBoards(db, false).length;
     d.events?.stage?.("directory");
     const directoryStarted = Date.now();
-    await runDiscoveryOnRun(db, d, options);
     const directoryErrors = await growCompanyDirectory(db, d, options);
     if (directoryErrors.length) {
       throw new Error(`Could not build the company list: ${directoryErrors[0]}`);
@@ -531,9 +514,7 @@ export async function runAll(
     // Optional: grow the directory before collecting, so a new board is used
     // in the same run. Names probed before are skipped, so this is a one-off
     // cost rather than a daily sweep of every company ever seen.
-    await runDiscoveryOnRun(db, d, options);
-
-    const directoryErrors = await growCompanyDirectory(db, d, optionsOf(d, "search"));
+    const directoryErrors = await growCompanyDirectory(db, d, options);
     for (const message of directoryErrors) errors.push({ source: "directory", message });
 
     stopIfCancelled(options.signal);

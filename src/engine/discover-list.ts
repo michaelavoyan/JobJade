@@ -59,7 +59,7 @@ async function probe(
 }
 
 export interface ListOptions {
-  /** Explicit names to probe. When set, the Wikipedia categories are not read. */
+  /** Explicit names to probe; categories are also read when supplied. */
   names?: string[];
   /** Website domains by normalized name, used as an extra slug candidate. */
   domains?: Map<string, string>;
@@ -68,6 +68,8 @@ export interface ListOptions {
   /** Names probed on an earlier run and found to have no board. */
   skip?: Set<string>;
   limit?: number;
+  /** Cap names derived from categories when explicit names are also present. */
+  categoryLimit?: number;
   fetchFn?: Fetcher;
   categories?: readonly string[];
   /** Called after each name is probed, for a long first sweep. */
@@ -83,35 +85,55 @@ export interface ListOptions {
 export async function discoverFromList(options: ListOptions = {}): Promise<ListDiscovery> {
   const fetchFn = options.fetchFn ?? fetch;
   const categories = options.categories ?? [];
+  const explicit = options.names ?? [];
 
   const errors: { name: string; message: string }[] = [];
   const seen = new Set<string>();
   const names: string[] = [];
-  const sources = options.names?.length
-    ? [options.names]
-    : await Promise.all(
-        categories.map(async (category) => {
-          try {
-            return await categoryNames(category, fetchFn);
-          } catch (err) {
-            errors.push({ name: category, message: (err as Error).message });
-            return [];
-          }
-        }),
-      );
-  for (const found of sources) {
-    for (const name of found) {
-      const key = norm(name);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      names.push(name);
-    }
+  const categoryNamesFound: string[] = [];
+  const add = (name: string, fromCategory: boolean) => {
+    const key = norm(name);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    names.push(name);
+    if (fromCategory) categoryNamesFound.push(name);
+  };
+  for (const name of explicit) add(name, false);
+  if (categories.length) {
+    const groups = await Promise.all(
+      categories.map(async (category) => {
+        try {
+          return await categoryNames(category, fetchFn);
+        } catch (err) {
+          errors.push({ name: category, message: (err as Error).message });
+          return [];
+        }
+      }),
+    );
+    for (const found of groups) for (const name of found) add(name, true);
   }
 
-  const limit = Math.max(1, options.limit ?? (options.names?.length ? options.names.length : 120));
-  const targets = names
-    .filter((name) => !options.known?.has(norm(name)) && !options.skip?.has(norm(name)))
-    .slice(0, limit);
+  const eligible = (name: string) =>
+    !options.known?.has(norm(name)) && !options.skip?.has(norm(name));
+  let targets: string[];
+  if (explicit.length) {
+    const explicitLimit = Math.max(1, options.limit ?? explicit.length);
+    const categoryLimit = Math.max(0, options.categoryLimit ?? explicitLimit);
+    const categorySet = new Set(categoryNamesFound);
+    const unique = new Set<string>();
+    targets = [
+      ...names.filter((name) => !categorySet.has(name)).filter(eligible).slice(0, explicitLimit),
+      ...categoryNamesFound.filter(eligible).slice(0, categoryLimit),
+    ].filter((name) => {
+      const key = norm(name);
+      if (unique.has(key)) return false;
+      unique.add(key);
+      return true;
+    });
+  } else {
+    const limit = Math.max(1, options.limit ?? 120);
+    targets = names.filter(eligible).slice(0, limit);
+  }
   const hits: BoardHit[] = [];
 
   let done = 0;
