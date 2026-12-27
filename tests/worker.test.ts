@@ -346,6 +346,134 @@ test("LLM proxy bounds payloads and fails closed when the limiter is missing", a
   assert.match((await missing.json() as { error: string }).error, /rate limiter/);
 });
 
+test("LLM proxy caps the system prompt and output token request", async () => {
+  let forwarded: Record<string, unknown> = {};
+  stubFetch((_url, init) => {
+    forwarded = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+    return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }], usage: {} }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  const owner = env({
+    OWNER_LLM_PROVIDER: "deepseek",
+    OWNER_LLM_MODEL: "owner-model",
+    OWNER_LLM_KEY: "secret-key",
+  });
+  try {
+    const system = await worker.fetch(
+      llmRequest({ system: "x".repeat(64_001), user: "u" }),
+      owner,
+    );
+    assert.equal(system.status, 413);
+    const ok = await worker.fetch(
+      llmRequest({ system: "s", user: "u", maxTokens: 999_999 }),
+      owner,
+    );
+    assert.equal(ok.status, 200);
+    assert.equal(forwarded.max_tokens, 32_000, "the upstream request is capped");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the LLM limiter receives a token reservation and fails closed on malformed token budget", async () => {
+  let limitUrl = "";
+  let called = 0;
+  const limiter: NonNullable<Env["RUN_LIMIT"]> = {
+    idFromName: () => "id",
+    get: () => ({
+      fetch: async (url) => {
+        limitUrl = url;
+        return new Response(JSON.stringify({ allowed: true }), { status: 200 });
+      },
+    }),
+  };
+  stubFetch(() => {
+    called++;
+    return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }], usage: {} }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  const owner = env({
+    OWNER_LLM_PROVIDER: "deepseek",
+    OWNER_LLM_MODEL: "owner-model",
+    OWNER_LLM_KEY: "secret-key",
+    OWNER_LLM_DAILY_TOKENS: "50000",
+    RUN_LIMIT: limiter,
+  });
+  try {
+    const response = await worker.fetch(
+      llmRequest({ system: "abcd", user: "efgh", maxTokens: 100 }, { "cf-connecting-ip": "203.0.113.9" }),
+      owner,
+    );
+    assert.equal(response.status, 200);
+    assert.equal(called, 1);
+    const params = new URL(limitUrl).searchParams;
+    assert.equal(params.get("kind"), "llm");
+    assert.equal(params.get("limit"), "1000");
+    assert.equal(params.get("tokenLimit"), "50000");
+    assert.equal(params.get("tokens"), String(Math.ceil(8 / 3) + 100));
+
+    called = 0;
+    const malformed = await worker.fetch(
+      llmRequest({ user: "u" }),
+      env({
+        OWNER_LLM_PROVIDER: "deepseek",
+        OWNER_LLM_MODEL: "owner-model",
+        OWNER_LLM_KEY: "secret-key",
+        OWNER_LLM_DAILY_TOKENS: "many",
+      }),
+    );
+    assert.equal(malformed.status, 503);
+    assert.match((await malformed.json() as { error: string }).error, /rate limit/);
+    assert.equal(called, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the daily limiter enforces a token budget and resets at UTC midnight", async () => {
+  const day = new Date().toISOString().slice(0, 10);
+  let stored: {
+    day: string;
+    llm: number;
+    llmTokens?: number;
+    adzuna?: number;
+    jooble?: number;
+  } = { day, llm: 0 };
+  const limiter = new RunLimit({
+    storage: {
+      get: async () => stored,
+      put: async (_key: string, value: unknown) => {
+        stored = value as typeof stored;
+      },
+    },
+  } as never);
+  const request = (tokens: number) =>
+    limiter.fetch(
+      new Request(`https://rate-limit/?kind=llm&limit=10&tokenLimit=1000&tokens=${tokens}`),
+    );
+  const first = await request(700);
+  assert.equal(first.status, 200);
+  assert.equal(stored.llm, 1);
+  assert.equal(stored.llmTokens, 700);
+  const over = await request(400);
+  assert.equal(over.status, 429);
+  assert.match((await over.json() as { error: string }).error, /token budget/);
+  assert.equal(stored.llm, 1, "a rejected token reservation does not consume a request");
+  assert.equal(stored.llmTokens, 700);
+  const exact = await request(300);
+  assert.equal(exact.status, 200);
+  assert.equal(stored.llmTokens, 1000);
+  stored = { day: "2000-01-01", llm: 99, llmTokens: 1000 };
+  const nextDay = await request(100);
+  assert.equal(nextDay.status, 200);
+  assert.equal(stored.llm, 1);
+  assert.equal(stored.llmTokens, 100);
+});
+
 test("daily limiter keys IPv6 by /64 prefix", async () => {
   const seen: string[] = [];
   const limiter: NonNullable<Env["RUN_LIMIT"]> = {
@@ -778,6 +906,46 @@ test("the Adzuna proxy reports missing configuration and applies its daily limit
     assert.match(limitUrl, /kind=adzuna/);
     assert.match(limitUrl, /limit=5/);
     assert.equal(called, false, "a limited request never reaches Adzuna");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the Adzuna proxy only routes configured market countries", async () => {
+  let called = 0;
+  stubFetch(() => {
+    called++;
+    return new Response("{}", {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  const baseEnv = {
+    ADZUNA_APP_ID: "app-id",
+    ADZUNA_APP_KEY: "app-secret",
+  };
+  try {
+    const blocked = await worker.fetch(
+      new Request("https://jobjade.com/api/adzuna?country=gb&page=1"),
+      env({ ...baseEnv, OWNER_ADZUNA_COUNTRIES: "us" }),
+    );
+    assert.equal(blocked.status, 400);
+    assert.match((await blocked.json() as { error: string }).error, /not enabled/);
+    assert.equal(called, 0);
+
+    const malformed = await worker.fetch(
+      new Request("https://jobjade.com/api/adzuna?country=us&page=1"),
+      env({ ...baseEnv, OWNER_ADZUNA_COUNTRIES: "usa" }),
+    );
+    assert.equal(malformed.status, 503);
+    assert.match((await malformed.json() as { error: string }).error, /routing is not configured/);
+
+    const allowed = await worker.fetch(
+      new Request("https://jobjade.com/api/adzuna?country=gb&page=1"),
+      env({ ...baseEnv, OWNER_ADZUNA_COUNTRIES: "us, gb" }),
+    );
+    assert.equal(allowed.status, 200);
+    assert.equal(called, 1);
   } finally {
     globalThis.fetch = realFetch;
   }
