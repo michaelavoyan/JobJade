@@ -283,15 +283,6 @@ export function fakeServer(options: Options = {}) {
         return json({ interests });
       }
 
-      if (url.includes("/api/discover")) {
-        const target = String(bodyOf(init).url ?? "");
-        if (!/^https?:\/\//i.test(target)) {
-          return json({ error: "a careers page URL is required" }, 400);
-        }
-        server.state = { ...server.state, boards: server.state.boards + 1 };
-        return json({ company: { name: "Acme", source: "lever" }, boards: server.state.boards, note: null });
-      }
-
       if (url.includes("/api/feedback")) {
         if (server.failFeedback) return json({ error: "no" }, 500);
         const body = JSON.parse(String(init?.body ?? "{}")) as {

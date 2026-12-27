@@ -305,6 +305,9 @@ try {
       body: JSON.stringify([]),
     });
   });
+  await context.route("https://jobs.workable.com/**", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ jobs: [] }) }),
+  );
 
   let extraRemoteJob = false;
   await context.route("https://remoteok.com/api", async (route) => {
@@ -583,8 +586,8 @@ try {
   );
   await page.getByRole("group", { name: "Area" }).waitFor({ state: "visible", timeout: 20_000 });
 
-  // The site now requires a company list before Find jobs. Seed one board the
-  // way the old import did, then reload so the state sees it.
+  // The site now requires a company list before Find jobs. Seed one board via
+  // the operator/API route, then reload so the state sees it.
   await page.evaluate(async () => {
     await fetch("/api/discover", {
       method: "POST",
