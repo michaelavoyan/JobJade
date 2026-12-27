@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client.ts";
-import { parseEnv } from "../env.ts";
+import { parseEnv } from "../../shared/env.ts";
 import { keys } from "../state/queries.ts";
 import { useI18n } from "../i18n/index.ts";
 import {

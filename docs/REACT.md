@@ -56,11 +56,11 @@ records the page's build and what would reverse it.
 ```
 src/
   shared/api.ts            request/response DTOs, imported by both sides
+  shared/env.ts            .env parsing shared by Settings import and Node loadEnv
   ui/
     index.html             Vite entry
     main.tsx               QueryClient + <App/>
     App.tsx
-    env.ts                 build flags exposed to the page
     analytics.ts           optional cookieless funnel events
     storage.ts             browser storage helpers
     theme.ts               appearance: system, light or dark

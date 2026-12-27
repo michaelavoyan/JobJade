@@ -7,7 +7,8 @@ import { APP_VERSION, SENTRY_DSN, SENTRY_DSN_US } from "./build.ts";
 /** Browser/worker transport adapter for the shared API implementation. */
 const browserAdapter: ApiBackendAdapter = {
   exportDatabase(db: Db): Uint8Array {
-    return (db as unknown as { export(): Uint8Array }).export();
+    if (!db.export) throw new Error("browser database export is unavailable");
+    return db.export();
   },
 
   async readDatabase(): Promise<Uint8Array | null> {

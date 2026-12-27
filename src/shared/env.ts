@@ -1,8 +1,5 @@
-/**
- * A `.env` file is the shape people already have when they used the local
- * server. Import the keys the site can use and say what was ignored.
- */
-import { LLM_PROVIDER_IDS, LLM_PROVIDERS, type LlmProvider } from "../shared/providers.ts";
+/** Browser-safe `.env` parsing shared by Settings import and Node startup. */
+import { LLM_PROVIDER_IDS, LLM_PROVIDERS, type LlmProvider } from "./providers.ts";
 
 export type { LlmProvider };
 
@@ -23,7 +20,8 @@ const PROVIDER_KEYS: [string, LlmProvider][] = LLM_PROVIDER_IDS.map((id) => [
   id,
 ]);
 
-function entries(text: string): Map<string, string> {
+/** Parse KEY=value lines, optionally prefixed with `export`. */
+export function parseEnvEntries(text: string): Map<string, string> {
   const found = new Map<string, string>();
   for (const raw of text.split(/\r?\n/)) {
     let line = raw.trim();
@@ -45,7 +43,7 @@ function entries(text: string): Map<string, string> {
 }
 
 export function parseEnv(text: string): EnvImportResult {
-  const found = entries(text);
+  const found = parseEnvEntries(text);
   const settings: EnvImport = {};
   const used: string[] = [];
   const warnings: string[] = [];
