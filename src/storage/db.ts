@@ -3,35 +3,28 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dbPath, nowIso } from "../engine/util.ts";
-import type { Job, Lang, ScoredJob, Score, SourceError } from "../engine/types.ts";
+import {
+  isStage,
+  SEGMENT_IDS,
+  STAGES,
+  type Job,
+  type Lang,
+  type ScoredJob,
+  type Score,
+  type SourceError,
+  type Stage,
+} from "../engine/types.ts";
 
 type Row = Record<string, unknown>;
 
-/** Bit order for boards.segments_mask; kept in sync with shared/segments.ts. */
-export const BOARD_SEGMENT_IDS = [
-  "tech",
-  "food",
-  "hospitality",
-  "healthcare",
-  "finance",
-  "retail",
-  "manufacturing",
-  "construction",
-  "education",
-  "public",
-  "logistics",
-  "media",
-  "energy",
-  "services",
-  "agriculture",
-  "nonprofit",
-] as const;
+/** Bit order for boards.segments_mask; the taxonomy order is the mask ABI. */
+export const BOARD_SEGMENT_IDS = SEGMENT_IDS;
 
 export function segmentMaskFromIds(segments: readonly string[]): number {
   let mask = 0;
   for (const raw of segments) {
     const id = raw.trim().toLowerCase();
-    const index = BOARD_SEGMENT_IDS.indexOf(id as (typeof BOARD_SEGMENT_IDS)[number]);
+    const index = BOARD_SEGMENT_IDS.indexOf(id);
     if (index >= 0) mask |= 1 << index;
   }
   return mask;
@@ -1614,21 +1607,8 @@ export function findJobByPrefix(db: Db, prefix: string): Job | undefined {
   return row.length === 1 ? rowToJob(row[0]) : undefined;
 }
 
-export const STAGES = [
-  "shortlisted",
-  "applied",
-  "screening",
-  "interview",
-  "offer",
-  "rejected",
-  "skipped",
-] as const;
-
-export type Stage = (typeof STAGES)[number];
-
-export function isStage(value: string): value is Stage {
-  return (STAGES as readonly string[]).includes(value);
-}
+export { isStage, STAGES };
+export type { Stage };
 
 export type DecisionAction = "set" | "cleared";
 

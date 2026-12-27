@@ -6,21 +6,29 @@
  * instead of surprising the page.
  */
 
-export type Stage =
-  | "shortlisted"
-  | "applied"
-  | "screening"
-  | "interview"
-  | "offer"
-  | "rejected"
-  | "skipped";
+import type { LlmProvider } from "./providers.ts";
+import type { Comp, ScoredJob } from "./jobs.ts";
 
-export interface CompFloor {
-  amount?: number;
-  currency?: string;
-  period?: string;
-  raw?: string;
+export const STAGES = [
+  "shortlisted",
+  "applied",
+  "screening",
+  "interview",
+  "offer",
+  "rejected",
+  "skipped",
+] as const;
+
+export type Stage = (typeof STAGES)[number];
+
+export function isStage(value: string): value is Stage {
+  return (STAGES as readonly string[]).includes(value);
 }
+
+export type { Comp, Job, Lang, Period, ScoredJob } from "./jobs.ts";
+
+/** Kept as an alias for the profile summary's salary floor. */
+export type CompFloor = Comp;
 
 export interface ProfileSummary {
   name: string;
@@ -112,27 +120,6 @@ export interface StateResponse {
   sources: { name: string; label: string }[];
   markets: string[];
   running: boolean;
-}
-
-export interface Job {
-  id: string;
-  source: string;
-  company: string;
-  title: string;
-  url: string;
-  locations: string[];
-  remote: boolean;
-  description?: string;
-  postedAt?: string;
-  lang: string;
-  country: string;
-}
-
-export interface ScoredJob extends Job {
-  track: string;
-  score: number;
-  reasons: string[];
-  flags: string[];
 }
 
 export interface JobsResponse {
@@ -244,7 +231,7 @@ export interface RunDone {
 /* ---------- local settings ---------- */
 
 export interface SettingsView {
-  provider: "anthropic" | "opencode" | "deepseek" | "openai" | null;
+  provider: LlmProvider | null;
   model: string | null;
   hasLlmKey: boolean;
 }

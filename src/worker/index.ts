@@ -8,6 +8,7 @@ import {
 import { parseAnalyticsPayload } from "../shared/analytics.ts";
 import { captureSentryError, normalizeSentryMarket } from "../shared/sentry.ts";
 import { API_HEADERS, APP_ISOLATION_HEADERS, SECURITY_HEADERS } from "../shared/security-headers.ts";
+import { isLlmProvider, LLM_PROVIDERS } from "../shared/providers.ts";
 
 /**
  * The only server in the local-first design: a key proxy for owner mode.
@@ -163,12 +164,6 @@ interface ChatBody {
 
 /** A routing hint OpenCode expects; only safe values are forwarded. */
 const SESSION = /^[A-Za-z0-9._:-]{8,128}$/;
-
-const OPENAI_BASES: Record<string, string> = {
-  openai: "https://api.openai.com/v1",
-  deepseek: "https://api.deepseek.com",
-  opencode: "https://opencode.ai/inference/go/v1",
-};
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -377,8 +372,11 @@ async function llm(request: Request, env: Env): Promise<Response> {
   if (!user) return json({ error: "user is required" }, 400);
 
   try {
+    if (!isLlmProvider(provider)) {
+      return json({ error: `unknown owner provider "${provider}"` }, 503);
+    }
     if (provider === "anthropic") {
-      const res = await fetch("https://api.anthropic.com/v1/messages", {
+      const res = await fetch(LLM_PROVIDERS.anthropic.baseUrl, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -414,8 +412,7 @@ async function llm(request: Request, env: Env): Promise<Response> {
       });
     }
 
-    const base = OPENAI_BASES[provider];
-    if (!base) return json({ error: `unknown owner provider "${provider}"` }, 503);
+    const base = LLM_PROVIDERS[provider].baseUrl;
     const headers: Record<string, string> = {
       "content-type": "application/json",
       authorization: `Bearer ${key}`,

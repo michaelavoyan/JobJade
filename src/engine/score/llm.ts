@@ -2,8 +2,13 @@ import { randomUUID } from "node:crypto";
 import { anySignal, env, getRunSignal, numEnv, sleep, warn } from "../util.ts";
 import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
 import { marketHeader } from "../config.ts";
+import {
+  LLM_PROVIDER_IDS,
+  LLM_PROVIDERS,
+  type LlmProvider,
+} from "../../shared/providers.ts";
 
-export type Provider = "anthropic" | "opencode" | "deepseek" | "openai" | "proxy";
+export type Provider = LlmProvider | "proxy";
 
 export interface ChatResult {
   text: string;
@@ -28,11 +33,15 @@ const OPENCODE_SESSION = randomUUID();
 export function provider(): Provider | null {
   // Owner mode: the key lives in the Worker, never in this bundle.
   if (env("LLM_PROXY")) return "proxy";
-  if (env("ANTHROPIC_API_KEY")) return "anthropic";
-  if (env("OPENCODE_API_KEY")) return "opencode";
-  if (env("DEEPSEEK_API_KEY")) return "deepseek";
-  if (env("OPENAI_API_KEY")) return "openai";
+  for (const id of LLM_PROVIDER_IDS) {
+    if (env(LLM_PROVIDERS[id].envKey)) return id;
+  }
   return null;
+}
+
+function baseUrl(id: LlmProvider): string {
+  const info = LLM_PROVIDERS[id];
+  return (info.baseUrlEnv ? env(info.baseUrlEnv) : undefined) ?? info.baseUrl;
 }
 
 export function requireModel(): string {
@@ -192,8 +201,8 @@ export async function chat(
       : p === "opencode"
         ? openAiCompatible({
             label: "opencode",
-            baseUrl: env("OPENCODE_BASE_URL") ?? "https://opencode.ai/inference/go/v1",
-            apiKey: env("OPENCODE_API_KEY")!,
+            baseUrl: baseUrl("opencode"),
+            apiKey: env(LLM_PROVIDERS.opencode.envKey)!,
             model,
             system,
             user,
@@ -209,8 +218,8 @@ export async function chat(
         : p === "deepseek"
           ? openAiCompatible({
               label: "deepseek",
-              baseUrl: env("DEEPSEEK_BASE_URL") ?? "https://api.deepseek.com",
-              apiKey: env("DEEPSEEK_API_KEY")!,
+              baseUrl: baseUrl("deepseek"),
+              apiKey: env(LLM_PROVIDERS.deepseek.envKey)!,
               model,
               system,
               user,
@@ -219,8 +228,8 @@ export async function chat(
             })
           : openAiCompatible({
               label: "openai",
-              baseUrl: env("OPENAI_BASE_URL") ?? "https://api.openai.com/v1",
-              apiKey: env("OPENAI_API_KEY")!,
+              baseUrl: baseUrl("openai"),
+              apiKey: env(LLM_PROVIDERS.openai.envKey)!,
               model,
               system,
               user,
@@ -259,11 +268,11 @@ async function anthropic(
   extraSignal?: AbortSignal,
 ): Promise<ChatResult> {
   const res = await withRetry(() =>
-    llmFetch("https://api.anthropic.com/v1/messages", {
+    llmFetch(LLM_PROVIDERS.anthropic.baseUrl, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-api-key": env("ANTHROPIC_API_KEY")!,
+        "x-api-key": env(LLM_PROVIDERS.anthropic.envKey)!,
         "anthropic-version": "2023-06-01",
         // Anthropic blocks browser-origin calls unless the client opts in. The
         // key belongs to the person using the page and never touches a server.

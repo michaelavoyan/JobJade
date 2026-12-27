@@ -2,7 +2,9 @@
  * A `.env` file is the shape people already have when they used the local
  * server. Import the keys the site can use and say what was ignored.
  */
-export type LlmProvider = "anthropic" | "opencode" | "deepseek" | "openai";
+import { LLM_PROVIDER_IDS, LLM_PROVIDERS, type LlmProvider } from "../shared/providers.ts";
+
+export type { LlmProvider };
 
 export interface EnvImport {
   provider?: LlmProvider;
@@ -16,12 +18,10 @@ export interface EnvImportResult {
   warnings: string[];
 }
 
-const PROVIDER_KEYS: [string, LlmProvider][] = [
-  ["ANTHROPIC_API_KEY", "anthropic"],
-  ["OPENCODE_API_KEY", "opencode"],
-  ["DEEPSEEK_API_KEY", "deepseek"],
-  ["OPENAI_API_KEY", "openai"],
-];
+const PROVIDER_KEYS: [string, LlmProvider][] = LLM_PROVIDER_IDS.map((id) => [
+  LLM_PROVIDERS[id].envKey,
+  id,
+]);
 
 function entries(text: string): Map<string, string> {
   const found = new Map<string, string>();

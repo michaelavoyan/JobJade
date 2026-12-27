@@ -1,7 +1,12 @@
 import { readFileSync, writeFileSync } from "./shims/fs.ts";
 import { envObject } from "../engine/util.ts";
+import {
+  LLM_PROVIDER_IDS,
+  LLM_PROVIDERS,
+  type LlmProvider,
+} from "../shared/providers.ts";
 
-export type LlmProvider = "anthropic" | "opencode" | "deepseek" | "openai";
+export type { LlmProvider };
 
 export interface Settings {
   provider?: LlmProvider;
@@ -10,12 +15,6 @@ export interface Settings {
 }
 
 const FILE = "/config/settings.json";
-const LLM_KEYS = {
-  anthropic: "ANTHROPIC_API_KEY",
-  opencode: "OPENCODE_API_KEY",
-  deepseek: "DEEPSEEK_API_KEY",
-  openai: "OPENAI_API_KEY",
-} as const;
 
 export function loadSettings(): Settings {
   try {
@@ -27,11 +26,11 @@ export function loadSettings(): Settings {
 
 export function applySettings(settings: Settings): void {
   const env = envObject();
-  for (const key of Object.values(LLM_KEYS)) delete env[key];
+  for (const id of LLM_PROVIDER_IDS) delete env[LLM_PROVIDERS[id].envKey];
   delete env.LLM_MODEL;
 
   if (settings.provider && settings.llmKey) {
-    env[LLM_KEYS[settings.provider]] = settings.llmKey;
+    env[LLM_PROVIDERS[settings.provider].envKey] = settings.llmKey;
   }
   if (settings.model) env.LLM_MODEL = settings.model;
 }
