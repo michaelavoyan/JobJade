@@ -158,6 +158,8 @@ invalidates it after a mutation. The database stays the source of truth.
 ```ts
 keys = {
   state: ["state"],
+  settings: ["settings"],
+  jobsRoot: ["jobs"],
   jobs: (min = 1, q = "", remote = false) => ["jobs", min, q, remote],
   decisions: ["decisions"],
   learning: ["learning"],
@@ -179,6 +181,8 @@ One helper, `invalidateAfterDecision`, names what a decision touches: `jobs`,
 | feedback, undo, restore all, finished run | jobs, decisions, learning, state |
 | constraint confirm / reject | `learning` |
 | CV, field, market, interests | `state` |
+| regions, remote-abroad | `state`, `jobsRoot` |
+| settings save / .env import | `settings`, `state` |
 
 **Optimistic feedback only.** A decision removes the card and prepends the
 hidden row before the server answers, offers Undo in the toast, and restores
@@ -215,7 +219,7 @@ The stream lives outside React in `src/ui/run/session.ts` (one per page, survive
 run(url, label, describe) → EventSource
   stage     → setStage(name), clear stale progress
   progress  → structured {stage, done, total, found?, postings?}
-  batch     → add counters + coalesced invalidate ["jobs"]
+  batch     → add counters + coalesced invalidate jobsRoot
   companies → append newly found company names (capped in the panel)
   log       → label (shown only in debug view)
   done      → close, describe(done), invalidate afterRun

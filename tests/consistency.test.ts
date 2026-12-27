@@ -190,6 +190,17 @@ test("the page has no manual add-company control", () => {
   }
 });
 
+test("UI query keys are defined only in state/queries.ts", () => {
+  const queries = "ui/state/queries.ts";
+  for (const file of files(join(SRC, "ui")).filter((path) => /\.(ts|tsx)$/.test(path))) {
+    const rel = relative(SRC, file).split("\\").join("/");
+    if (rel === queries) continue;
+    const text = readFileSync(file, "utf8");
+    const call = /\b(?:queryKey|invalidateQueries|cancelQueries|setQueriesData|getQueriesData|getQueryData|setQueryData)\s*[:=(]\s*\{?[^\n;]*?\[\s*["']/g;
+    assert.equal(call.test(text), false, `${rel} uses a literal query key instead of keys`);
+  }
+});
+
 test("provider env keys and base URLs are not duplicated outside shared/providers.ts", () => {
   const keys = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey);
   const urls = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].baseUrl.replace(/^https:\/\//, ""));

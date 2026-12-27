@@ -53,7 +53,7 @@ export function useRegionsSave() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.state });
       // The job list is filtered by the selected areas on the backend.
-      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      void queryClient.invalidateQueries({ queryKey: keys.jobsRoot });
     },
   });
 }
@@ -65,7 +65,7 @@ export function useRemoteAbroadSave() {
     mutationFn: (remoteAbroad: boolean) => api.setRemoteAbroad(remoteAbroad),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.state });
-      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      void queryClient.invalidateQueries({ queryKey: keys.jobsRoot });
     },
   });
 }

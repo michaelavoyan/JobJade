@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { RunDone } from "../../shared/api.ts";
-import { afterRun } from "../state/queries.ts";
+import { afterRun, keys } from "../state/queries.ts";
 import { useResultsStore } from "../state/results.ts";
 import { useRunStore } from "../state/run.ts";
 import { tGlobal } from "../i18n/index.ts";
@@ -31,7 +31,7 @@ function refreshJobs(): void {
   if (!client || jobsTimer) return;
   jobsTimer = setTimeout(() => {
     jobsTimer = null;
-    if (client) void client.invalidateQueries({ queryKey: ["jobs"] });
+    if (client) void client.invalidateQueries({ queryKey: keys.jobsRoot });
   }, JOB_REFRESH_MS);
 }
 

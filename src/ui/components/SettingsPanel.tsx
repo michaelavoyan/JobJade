@@ -17,11 +17,11 @@ import {
 export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void } = {}) {
   const queryClient = useQueryClient();
   const { t } = useI18n();
-  const settings = useQuery({ queryKey: ["settings"], queryFn: api.getSettings });
+  const settings = useQuery({ queryKey: keys.settings, queryFn: api.getSettings });
   const save = useMutation({
     mutationFn: api.saveSettings,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["settings"] });
+      void queryClient.invalidateQueries({ queryKey: keys.settings });
       void queryClient.invalidateQueries({ queryKey: keys.state });
     },
   });
