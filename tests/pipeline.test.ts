@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { configDir, setConfigDir } from "../src/engine/util.ts";
@@ -1449,4 +1449,22 @@ test("a run with no plan stops before collecting", async () => {
   });
 
   assert.equal(collected, false, "no target means no collection");
+});
+
+
+test("runAll with backup:false skips Node snapshots for browser runs", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  await withConfig(dir, async () =>
+    runAll(db, {
+      options: { ...defaultOptions("search"), backup: false, discover: false, companyList: false },
+      plan: async () => samplePlan,
+      provider: () => "opencode",
+      collect: async () => ({ jobs: [], errors: [], perSource: {} }),
+      scoreJobs: async () => outcome([]),
+      writeDigest: () => "out/digest.md",
+      pushTelegram: async () => false,
+    }),
+  );
+  assert.equal(existsSync(join(dir, "backups")), false);
 });

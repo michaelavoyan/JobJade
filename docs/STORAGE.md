@@ -4,7 +4,7 @@ Diagrams only. For the engine see [`ENGINE.md`](./ENGINE.md); for the package
 rules see [`../AGENTS.md`](../AGENTS.md).
 
 One SQLite file per config directory: `config/jobs.db`, opened with WAL.
-Snapshots live in `config/backups/`.
+Snapshots live in `config/backups/` (Node/CLI only; browser runs skip snapshots and rely on Export).
 
 ---
 

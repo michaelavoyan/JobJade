@@ -205,7 +205,8 @@ export function SettingsDialog({
             <button
               type="button"
               className="ghost"
-              disabled={busy !== null}
+              disabled={busy !== null || searching}
+              title={searching ? t("Stop the run before clearing data.") : undefined}
               onClick={() => importInput.current?.click()}
             >
               {busy === "import" ? t("Importing…") : t("Import data")}

@@ -257,6 +257,7 @@ export class Backend {
   }
 
   async importBundle(bytes: Uint8Array): Promise<ApiResponse> {
+    if (this.running) return { status: 409, body: { error: "a run is in progress" } };
     if (bytes.length > MAX_IMPORT_BYTES) {
       return { status: 413, body: { error: "that export file is too large" } };
     }
@@ -280,49 +281,81 @@ export class Backend {
       previousConfig.set(path, existsSync(path) ? String(readFileSync(path, "utf8")) : undefined);
     }
 
-    this.db.close();
-    const root = await navigator.storage.getDirectory();
-    const config = await root.getDirectoryHandle("config", { create: true });
+    let closed = false;
+    let configTouched = false;
+    let dbTouched = false;
     let previousDb: Uint8Array | null = null;
     try {
-      const old = await config.getFileHandle("jobs.db");
-      previousDb = new Uint8Array(await (await old.getFile()).arrayBuffer());
-    } catch {
-      /* no previous database */
-    }
+      this.db.close();
+      closed = true;
+      const root = await navigator.storage.getDirectory();
+      const config = await root.getDirectoryHandle("config", { create: true });
+      try {
+        const old = await config.getFileHandle("jobs.db");
+        previousDb = new Uint8Array(await (await old.getFile()).arrayBuffer());
+      } catch (error) {
+        if ((error as { name?: string }).name !== "NotFoundError") throw error;
+        previousDb = null;
+      }
 
-    try {
+      configTouched = true;
       for (const name of names) {
         const entry = entries[name];
         if (entry) writeFileSync(`/config/${name}`, strFromU8(entry));
       }
       await flushFs();
+
+      dbTouched = true;
       const file = await config.getFileHandle("jobs.db", { create: true });
       const writable = await file.createWritable();
       await writable.write(database.slice().buffer as ArrayBuffer);
       await writable.close();
       this.db = open();
+      closed = false;
       return { status: 200, body: { ok: true } };
     } catch {
-      for (const [path, previous] of previousConfig) {
-        if (previous === undefined) rmSync(path, { force: true });
-        else writeFileSync(path, previous);
-      }
-      await flushFs().catch(() => undefined);
-      try {
-        if (previousDb) {
-          const restore = await config.getFileHandle("jobs.db", { create: true });
-          const writable = await restore.createWritable();
-          await writable.write(previousDb.slice().buffer as ArrayBuffer);
-          await writable.close();
-        } else {
-          await config.removeEntry("jobs.db");
+      let rollbackFailed = false;
+      if (configTouched) {
+        for (const [path, previous] of previousConfig) {
+          if (previous === undefined) rmSync(path, { force: true });
+          else writeFileSync(path, previous);
         }
-      } catch {
-        /* best-effort rollback; reopen below */
+        await flushFs().catch(() => {
+          rollbackFailed = true;
+        });
       }
-      this.db = open();
-      return { status: 500, body: { error: "could not import that export; existing data kept" } };
+      if (dbTouched) {
+        try {
+          const root = await navigator.storage.getDirectory();
+          const config = await root.getDirectoryHandle("config", { create: true });
+          if (previousDb) {
+            const restore = await config.getFileHandle("jobs.db", { create: true });
+            const writable = await restore.createWritable();
+            await writable.write(previousDb.slice().buffer as ArrayBuffer);
+            await writable.close();
+          } else {
+            await config.removeEntry("jobs.db");
+          }
+        } catch {
+          rollbackFailed = true;
+        }
+      }
+      if (closed) {
+        try {
+          this.db = open();
+          closed = false;
+        } catch {
+          rollbackFailed = true;
+        }
+      }
+      return {
+        status: 500,
+        body: {
+          error: rollbackFailed
+            ? "import failed and rollback could not be confirmed; reload before continuing"
+            : "import failed; existing data kept",
+        },
+      };
     }
   }
 
