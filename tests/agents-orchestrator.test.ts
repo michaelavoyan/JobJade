@@ -396,25 +396,76 @@ test("binding architecture rules and manual review command require design best p
   assert.match(command, /refactoring of bad patterns/i);
 });
 
+type AgentPermission = { action: string; resource: string; effect: string };
+
+const SPECIALIST_AGENTS = [
+  "code-reviewer",
+  "security-reviewer",
+  "release-auditor",
+  "docs-reviewer",
+  "production-tester",
+] as const;
+
+const COMMON_GIT_SHELL_ALLOWS = [
+  "git status",
+  "git status --short",
+  "git diff main...HEAD",
+  "git diff main...HEAD --stat",
+  "git diff main...HEAD --name-only",
+  "git diff --check",
+  "git log --oneline -5",
+  "git log --oneline -10",
+  "git log main..HEAD --oneline",
+  "git show --stat HEAD",
+  "git rev-parse --abbrev-ref HEAD",
+  "git rev-parse HEAD",
+  "git merge-base main HEAD",
+  "git branch --show-current",
+  "git branch --list",
+  "git ls-files",
+];
+
+const RELEASE_TAG_SHELL_ALLOWS = [
+  "git tag --list",
+  "git describe --tags --always",
+  "git show-ref --tags",
+];
+
+const PRODUCTION_SHELL_ALLOWS = [
+  "node ./scripts/health-check.ts",
+  "node ./scripts/production-smoke.ts",
+  "node ./scripts/production-smoke.ts --no-browser",
+  "node scripts/health-check.ts",
+  "node scripts/production-smoke.ts",
+  "node scripts/production-smoke.ts --no-browser",
+];
+
+function permissionsOf(agent: string): AgentPermission[] {
+  const text = readFileSync(`.opencode/agents/${agent}.md`, "utf8");
+  const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  assert.ok(match, `${agent}: frontmatter`);
+  const front = parseYaml(match[1]) as { name: string; permissions: AgentPermission[] };
+  assert.equal(front.name, agent);
+  return front.permissions;
+}
+
+function commonPolicySignature(permissions: AgentPermission[]): string {
+  return JSON.stringify(
+    permissions
+      .filter((permission) => permission.action !== "shell" || permission.effect !== "allow")
+      .sort((a, b) =>
+        `${a.action}\u0000${a.resource}\u0000${a.effect}`.localeCompare(
+          `${b.action}\u0000${b.resource}\u0000${b.effect}`,
+        ),
+      ),
+  );
+}
+
 test("specialist agents keep narrow read-only permissions", () => {
-  const agents = [
-    "code-reviewer",
-    "security-reviewer",
-    "release-auditor",
-    "docs-reviewer",
-    "production-tester",
-  ];
-  for (const agent of agents) {
-    const text = readFileSync(`.opencode/agents/${agent}.md`, "utf8");
-    const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
-    assert.ok(match, `${agent}: frontmatter`);
-    const front = parseYaml(match[1]) as {
-      name: string;
-      permissions: { action: string; resource: string; effect: string }[];
-    };
-    assert.equal(front.name, agent);
-    assert.ok(front.permissions.some((p) => p.action === "edit" && p.effect === "deny"));
-    assert.ok(front.permissions.some((p) => p.action === "subagent" && p.effect === "deny"));
+  for (const agent of SPECIALIST_AGENTS) {
+    const permissions = permissionsOf(agent);
+    assert.ok(permissions.some((p) => p.action === "edit" && p.effect === "deny"));
+    assert.ok(permissions.some((p) => p.action === "subagent" && p.effect === "deny"));
     const secrets = [
       ".env*",
       "**/.env*",
@@ -446,7 +497,7 @@ test("specialist agents keep narrow read-only permissions", () => {
     for (const secret of secrets) {
       for (const action of ["read", "grep", "glob"]) {
         assert.ok(
-          front.permissions.some(
+          permissions.some(
             (p) => p.action === action && p.resource === secret && p.effect === "deny",
           ),
           `${agent}: denies ${action} ${secret}`,
@@ -455,57 +506,58 @@ test("specialist agents keep narrow read-only permissions", () => {
     }
     for (const action of ["edit", "subagent", "shell", "webfetch", "websearch"]) {
       assert.ok(
-        front.permissions.some((p) => p.action === action && p.resource === "*" && p.effect === "deny"),
+        permissions.some((p) => p.action === action && p.resource === "*" && p.effect === "deny"),
         `${agent}: has baseline ${action} deny`,
       );
     }
     for (const action of ["edit", "subagent", "webfetch", "websearch"]) {
       assert.ok(
-        !front.permissions.some((p) => p.action === action && p.effect === "allow"),
+        !permissions.some((p) => p.action === action && p.effect === "allow"),
         `${agent}: no ${action} allow can bypass baseline deny`,
       );
     }
-    const shellAllows = front.permissions
+    const shellAllows = permissions
       .filter((p) => p.action === "shell" && p.effect === "allow")
       .map((p) => p.resource);
     assert.ok(shellAllows.length > 0);
     if (agent === "production-tester") {
-      assert.deepEqual([...shellAllows].sort(), [
-        "node ./scripts/health-check.ts",
-        "node ./scripts/production-smoke.ts",
-        "node ./scripts/production-smoke.ts --no-browser",
-        "node scripts/health-check.ts",
-        "node scripts/production-smoke.ts",
-        "node scripts/production-smoke.ts --no-browser",
-      ].sort());
+      assert.deepEqual([...shellAllows].sort(), [...PRODUCTION_SHELL_ALLOWS].sort());
     } else {
       const expectedGit = [
-        "git status",
-        "git status --short",
-        "git diff main...HEAD",
-        "git diff main...HEAD --stat",
-        "git diff main...HEAD --name-only",
-        "git diff --check",
-        "git log --oneline -5",
-        "git log --oneline -10",
-        "git log main..HEAD --oneline",
-        "git show --stat HEAD",
-        "git rev-parse --abbrev-ref HEAD",
-        "git rev-parse HEAD",
-        "git merge-base main HEAD",
-        "git branch --show-current",
-        "git branch --list",
-        "git ls-files",
-        ...(agent === "release-auditor"
-          ? ["git tag --list", "git describe --tags --always", "git show-ref --tags"]
-          : []),
+        ...COMMON_GIT_SHELL_ALLOWS,
+        ...(agent === "release-auditor" ? RELEASE_TAG_SHELL_ALLOWS : []),
       ];
       assert.deepEqual([...shellAllows].sort(), expectedGit.sort(), `${agent}: exact shell allowlist`);
     }
     assert.ok(
-      front.permissions.some((p) => p.action === "websearch" && p.resource === "*" && p.effect === "deny"),
+      permissions.some((p) => p.action === "websearch" && p.resource === "*" && p.effect === "deny"),
     );
   }
+});
+
+test("specialist agents share one permission policy with only intentional shell differences", () => {
+  const baseline = commonPolicySignature(permissionsOf("code-reviewer"));
+  for (const agent of SPECIALIST_AGENTS) {
+    assert.equal(
+      commonPolicySignature(permissionsOf(agent)),
+      baseline,
+      `${agent}: non-shell policy drifted from the shared specialist policy`,
+    );
+  }
+  const shellAllows = (agent: string) =>
+    permissionsOf(agent)
+      .filter((p) => p.action === "shell" && p.effect === "allow")
+      .map((p) => p.resource)
+      .sort();
+  const gitOnly = [...COMMON_GIT_SHELL_ALLOWS].sort();
+  assert.deepEqual(shellAllows("code-reviewer"), gitOnly);
+  assert.deepEqual(shellAllows("security-reviewer"), gitOnly);
+  assert.deepEqual(shellAllows("docs-reviewer"), gitOnly);
+  assert.deepEqual(
+    shellAllows("release-auditor"),
+    [...COMMON_GIT_SHELL_ALLOWS, ...RELEASE_TAG_SHELL_ALLOWS].sort(),
+  );
+  assert.deepEqual(shellAllows("production-tester"), [...PRODUCTION_SHELL_ALLOWS].sort());
 });
 
 test("specialist agents cannot invoke orchestrator tools", async () => {
