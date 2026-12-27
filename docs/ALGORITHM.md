@@ -127,10 +127,11 @@ RUN(db):
 - **Company directory:** one request for the public list, then a probe per unseen
   name against every platform the market enables (the page names them); roughly
   six minutes.
-- **Collection:** one request per board, plus description requests for Workday
-  and SmartRecruiters; Workday defaults to 2 pages / 40 details per company,
-  SmartRecruiters to 5 pages of 100 and 100 details, and Workable to 40 feed
-  pages (each configurable through env); RemoteOK reads its single global feed.
+- **Collection:** one list request per board, plus paging and description
+  requests for Workday and SmartRecruiters; Workday defaults to 2 pages / 40
+  details per company, SmartRecruiters to 5 pages of 100 and 100 details, and
+  Workable to 40 feed pages (each configurable through env); RemoteOK reads its
+  single global feed.
 - **Scoring:** one model call per batch of up to 40 pending postings, four
   starting calls in flight. Every prefilter survivor is scored on a full pass;
   a repeat run with the same prompt identity scores only new or changed

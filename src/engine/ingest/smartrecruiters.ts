@@ -18,6 +18,20 @@ const PAGE_SIZE = 100;
 const DEFAULT_DETAILS = 100;
 const DEFAULT_MAX_PAGES = 5;
 
+export function smartRecruitersPostingsUrl(
+  slug: string,
+  limit = PAGE_SIZE,
+  offset?: number,
+): string {
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (offset !== undefined) query.set("offset", String(offset));
+  return `${BASE}/${encodeURIComponent(slug)}/postings?${query}`;
+}
+
+export function smartRecruitersPostingUrl(slug: string, id: string): string {
+  return `${BASE}/${encodeURIComponent(slug)}/postings/${encodeURIComponent(id)}`;
+}
+
 function postingPlace(posting: Record<string, unknown>): { where: string; remote: boolean } {
   const location = pick<Record<string, unknown>>(posting, ["location"]);
   const where =
@@ -64,12 +78,20 @@ export const smartrecruiters: Source = {
         const postings: Record<string, unknown>[] = [];
         let totalFound: number | null = null;
         for (let page = 0; page < maxPages; page++) {
-          const list = (await getJson(
-            `${BASE}/${encodeURIComponent(slug)}/postings?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
-          )) as { content?: unknown; totalFound?: unknown } | null;
+          let list: { content?: unknown; totalFound?: unknown } | null;
+          try {
+            list = (await getJson(
+              smartRecruitersPostingsUrl(slug, PAGE_SIZE, page * PAGE_SIZE),
+            )) as { content?: unknown; totalFound?: unknown } | null;
+          } catch (error) {
+            if (page === 0) throw error;
+            errors.push({ source: "smartrecruiters", message: `${co.name}: ${(error as Error).message}` });
+            break;
+          }
           if (!list || typeof list !== "object" || !Array.isArray(list.content)) {
             errors.push({ source: "smartrecruiters", message: `${co.name}: invalid smartrecruiters response` });
-            return out;
+            if (page === 0) return out;
+            break;
           }
           const content = asArray<Record<string, unknown>>(list.content);
           postings.push(...content);
@@ -98,7 +120,7 @@ export const smartrecruiters: Source = {
             if (!id) return;
             try {
               const detail = (await getJson(
-                `${BASE}/${encodeURIComponent(slug)}/postings/${encodeURIComponent(id)}`,
+                smartRecruitersPostingUrl(slug, id),
               )) as Record<string, unknown>;
               const ad = pick<Record<string, unknown>>(detail, ["jobAd"]);
               const sections = pick<Record<string, unknown>>(ad, ["sections"]);
@@ -152,7 +174,7 @@ export async function probeSmartRecruitersSlug(
 ): Promise<DiscoveryHit | null> {
   const sr = (await discoveryBoardJson(
     fetchFn,
-    `https://api.smartrecruiters.com/v1/companies/${slug}/postings?limit=100`,
+    smartRecruitersPostingsUrl(slug),
   )) as { totalFound?: number; content?: { company?: { name?: string } }[] } | null;
   if (!sr) return null;
   const count = Number(sr.totalFound ?? sr.content?.length ?? 0);

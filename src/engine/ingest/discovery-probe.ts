@@ -75,6 +75,14 @@ export async function discoveryPageTitle(
   fetchFn: typeof fetch,
   url: string,
 ): Promise<string> {
+  if (env("ATS_PROXY")) {
+    try {
+      const data = (await atsJson(url)) as { title?: unknown } | null;
+      return typeof data?.title === "string" ? data.title.trim() : "";
+    } catch {
+      return "";
+    }
+  }
   const res = await discoveryGet(fetchFn, url);
   if (!res?.ok) return "";
   const html = await res.text();

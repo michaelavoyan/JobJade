@@ -115,18 +115,46 @@ test("engine and shared DTO shapes come from shared/api.ts", () => {
   assert.doesNotMatch(engineSource, /type (Job|ScoredJob|Comp)\s*=/);
 });
 
-test("provider-specific discovery probes stay in their ingest modules", () => {
-  const generic = readFileSync(join(SRC, "engine", "discover-list.ts"), "utf8");
+test("provider-specific hosts and URLs stay in their ingest modules", () => {
+  const hosts = [
+    "boards-api.greenhouse.io",
+    "api.ashbyhq.com",
+    "api.lever.co",
+    "api.smartrecruiters.com",
+    "careers.hibob.com",
+    "myworkdayjobs.com",
+    "comeet.co",
+    "comeet.com",
+    "jobs.workable.com",
+    "apply.workable.com",
+    "remoteok.com",
+  ];
+  for (const genericPath of [
+    "engine/discover-list.ts",
+    "engine/discover.ts",
+    "engine/ingest/types.ts",
+    "engine/ingest/endpoints.ts",
+    "engine/ingest/discovery-probe.ts",
+    "engine/aggregation/seed-health.ts",
+  ]) {
+    const generic = readFileSync(join(SRC, genericPath), "utf8");
+    for (const host of hosts) {
+      assert.ok(!generic.includes(host), `${genericPath} hardcodes provider host ${host}`);
+    }
+  }
   for (const [host, source] of [
     ["boards-api.greenhouse.io", "greenhouse.ts"],
     ["api.ashbyhq.com", "ashby.ts"],
     ["api.lever.co", "lever.ts"],
     ["api.smartrecruiters.com", "smartrecruiters.ts"],
     ["careers.hibob.com", "hibob.ts"],
+    ["myworkdayjobs.com", "workday.ts"],
+    ["comeet.co", "comeet.ts"],
+    ["jobs.workable.com", "workable.ts"],
+    ["remoteok.com", "remoteok.ts"],
   ] as const) {
-    assert.ok(!generic.includes(host), `discover-list.ts hardcodes ${host}; keep it in ${source}`);
     const provider = readFileSync(join(SRC, "engine", "ingest", source), "utf8");
-    assert.ok(provider.includes(host), `${source} owns its discovery host ${host}`);
+    assert.ok(provider.includes(host), `${source} owns its provider host ${host}`);
   }
   const registry = readFileSync(join(SRC, "engine", "ingest", "discovery.ts"), "utf8");
   for (const probe of [
@@ -137,6 +165,16 @@ test("provider-specific discovery probes stay in their ingest modules", () => {
     "probeHibobSlug",
   ]) {
     assert.ok(registry.includes(probe), `discovery registry includes ${probe}`);
+  }
+  const detectors = readFileSync(join(SRC, "engine", "ingest", "detect.ts"), "utf8");
+  for (const detector of [
+    "detectGreenhouse",
+    "detectLever",
+    "detectAshby",
+    "detectWorkday",
+    "detectComeet",
+  ]) {
+    assert.ok(detectors.includes(detector), `detector registry includes ${detector}`);
   }
 });
 

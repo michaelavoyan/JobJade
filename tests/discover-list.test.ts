@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { discoverFromList, sameCompany, slugCandidates } from "../src/engine/discover-list.ts";
+import { discoverFromList } from "../src/engine/discover-list.ts";
+import { sameCompany, slugCandidates } from "../src/engine/company-name.ts";
+import { envObject } from "../src/engine/util.ts";
 import { attemptedNames, listBoards, open, recordAttempts, upsertBoards } from "../src/storage/db.ts";
 import { runCompanyListDiscovery } from "../src/engine/discover-run.ts";
 
@@ -119,6 +121,60 @@ test("HiBob accepts a near-slug tenant when the careers page names the company",
   assert.deepEqual(result.hits, [
     { name: "Example Co Software Technologies International Ltd", source: "hibob", ident: "exampleco", openRoles: 2 },
   ]);
+});
+
+test("HiBob rejects a near-slug tenant when the page title does not match", async () => {
+  for (const title of ["Another Company Careers", undefined]) {
+    const fetchFn = (async (input: string) => {
+      const url = String(input);
+      if (url.endsWith("/api/job-ad")) return response({ jobAdDetails: [{}, {}] });
+      if (url.endsWith(".careers.hibob.com/") && title) {
+        return new Response(`<html><head><title>${title}</title></head></html>`, {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        });
+      }
+      return response({ status: 404 }, 404);
+    }) as unknown as typeof fetch;
+    const result = await discoverFromList({
+      names: ["Example Co Software Technologies International Ltd"],
+      fetchFn,
+    });
+    assert.equal(result.hits.length, 0, `rejected title: ${title ?? "missing"}`);
+  }
+});
+
+test("HiBob near-slug title verification works through the ATS proxy in the web path", async () => {
+  const env = envObject();
+  const savedProxy = env.ATS_PROXY;
+  const realFetch = globalThis.fetch;
+  const proxied: string[] = [];
+  env.ATS_PROXY = "1";
+  globalThis.fetch = (async (input: unknown) => {
+    const url = String(input);
+    if (!url.startsWith("/api/ats?url=")) return response({ status: 404 }, 404);
+    const target = decodeURIComponent(url.slice("/api/ats?url=".length));
+    proxied.push(target);
+    if (target.endsWith("/api/job-ad")) return response({ jobAdDetails: [{}, {}] });
+    if (target === "https://exampleco.careers.hibob.com/") {
+      return response({ title: "Example Co Careers" });
+    }
+    return response({ status: 404 }, 404);
+  }) as typeof fetch;
+  try {
+    const result = await discoverFromList({
+      names: ["Example Co Software Technologies International Ltd"],
+      fetchFn: (async () => response({ status: 404 }, 404)) as unknown as typeof fetch,
+    });
+    assert.deepEqual(result.hits, [
+      { name: "Example Co Software Technologies International Ltd", source: "hibob", ident: "exampleco", openRoles: 2 },
+    ]);
+    assert.ok(proxied.includes("https://exampleco.careers.hibob.com/"));
+  } finally {
+    globalThis.fetch = realFetch;
+    if (savedProxy === undefined) delete env.ATS_PROXY;
+    else env.ATS_PROXY = savedProxy;
+  }
 });
 
 test("companies already in the directory are not probed again", async () => {

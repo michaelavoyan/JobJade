@@ -388,7 +388,8 @@ Cloudflare Worker, which adds the owner key; see
 
 - Greenhouse, Lever, Ashby, Comeet, SmartRecruiters postings, RemoteOK, the
   company directory and its Supabase endpoint: CORS allowed
-- Workable's country feed and widget accounts, HiBob, Workday, and the
+- Workable's country feed and widget accounts, HiBob (`/api/job-ad` plus the
+  root careers page title used for discovery verification), Workday, and the
   SmartRecruiters and HiBob slug probes: forwarded by the Worker's `/api/ats`,
   which is allowlisted, adds HiBob's tenant header and forwards Workday's POST
   body

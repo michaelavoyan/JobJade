@@ -1,4 +1,3 @@
-import { normalizeHibobTenant, parseWorkdaySlug } from "../boards.ts";
 import type { Company, Market } from "../config.ts";
 import type { Job, SourceError } from "../types.ts";
 import { anySignal, getRunSignal } from "../util.ts";
@@ -101,36 +100,4 @@ export async function postJson(
     },
     getRunSignal(),
   );
-}
-
-/** Central place so `dump` and the adapters cannot drift apart. */
-export function apiUrl(company: Company): string {
-  switch (company.source) {
-    case "comeet":
-      return `https://www.comeet.co/careers-api/2.0/company/${encodeURIComponent(company.uid ?? "")}/positions?token=${encodeURIComponent(company.token ?? "")}&details=true`;
-    case "greenhouse":
-      return `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(company.slug ?? "")}/jobs?content=true`;
-    case "lever":
-      return `https://api.lever.co/v0/postings/${encodeURIComponent(company.slug ?? "")}?mode=json`;
-    case "ashby":
-      return `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(company.slug ?? "")}?includeCompensation=true`;
-    case "workable":
-      return `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(company.slug ?? "")}?details=true`;
-    case "hibob": {
-      const tenant = normalizeHibobTenant(company.slug ?? "");
-      return tenant ? `https://${tenant}.careers.hibob.com/api/job-ad` : "";
-    }
-    case "remoteok":
-      return "https://remoteok.com/api";
-    case "smartrecruiters":
-      return `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(company.slug ?? "")}/postings?limit=100`;
-    case "workday": {
-      const board = parseWorkdaySlug(company.slug ?? "");
-      return board
-        ? `https://${board.host}/wday/cxs/${encodeURIComponent(board.tenant)}/${encodeURIComponent(board.site)}/jobs`
-        : "";
-    }
-    default:
-      return "";
-  }
 }

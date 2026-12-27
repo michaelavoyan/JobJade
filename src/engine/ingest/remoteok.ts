@@ -3,6 +3,10 @@ import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 
+export function remoteokFeedUrl(): string {
+  return "https://remoteok.com/api";
+}
+
 /** One global feed, not per-company. Noisy; the filters do the work. */
 export const remoteok: Source = {
   name: "remoteok",
@@ -13,7 +17,7 @@ export const remoteok: Source = {
     const jobs: Job[] = [];
     const errors: SourceResult["errors"] = [];
     try {
-      const data = await getJson("https://remoteok.com/api");
+      const data = await getJson(remoteokFeedUrl());
       // Element 0 is a legal notice, not a job.
       const list = asArray<unknown>(data).slice(1);
       for (const j of list) {

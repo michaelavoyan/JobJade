@@ -66,12 +66,12 @@ import type { Job, Score, SourceError } from "../types.ts";
 /** Thrown when the caller aborts a run; not a failure of the engine. */
 import {
   isRunAbort,
-  normName,
   optionsOf,
   stopIfCancelled,
   withDeps,
   type PipelineDeps,
 } from "./deps.ts";
+import { normCompanyName as normName } from "../company-name.ts";
 
 export interface CollectSummary {
   fetched: number;

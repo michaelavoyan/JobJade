@@ -40,7 +40,8 @@ import { pruneBoards, reviveRetiredBoards } from "./engine/boards.ts";
 import { availableMarkets, initConfig } from "./engine/setup.ts";
 import { boardToCompany } from "./engine/discovery.ts";
 import { collect, enabledSourceNames, SOURCES } from "./engine/ingest/index.ts";
-import { apiUrl, getJson } from "./engine/ingest/types.ts";
+import { apiUrl } from "./engine/ingest/endpoints.ts";
+import { getJson } from "./engine/ingest/types.ts";
 import { basename, join, resolve } from "node:path";
 import { readCv, extractProfile } from "./engine/profile/extract.ts";
 import { renderProfileYaml, writeProfile } from "./engine/profile/write.ts";
@@ -63,6 +64,7 @@ import {
   loadEnv,
   log,
   notify,
+  numEnv,
   setConfigDir,
   today,
   warn,
@@ -442,7 +444,11 @@ async function main(): Promise<void> {
         // A missing config still allows an explicitly supplied probe list later.
       }
       log(`checking up to ${limit} companies from public lists…`);
-      const result = await runCompanyListDiscovery(db, { limit, categories });
+      const result = await runCompanyListDiscovery(db, {
+        limit,
+        categories,
+        ttlDays: Math.max(0, numEnv("COMPANY_LIST_TTL_DAYS", 7)),
+      });
       const { fresh } = result;
       log(
         `${result.probed} of ${result.names} compan(ies) checked · ` +

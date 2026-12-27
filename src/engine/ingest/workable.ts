@@ -5,8 +5,18 @@ import { atsJson } from "./ats-fetch.ts";
 import { buildJob } from "../enrich/index.ts";
 import { numEnv } from "../util.ts";
 
-const PAGE = "https://jobs.workable.com/api/v1/jobs";
 const DEFAULT_MAX_PAGES = 40;
+
+export function workableFeedUrl(country: string, pageToken?: string): URL {
+  const url = new URL("https://jobs.workable.com/api/v1/jobs");
+  url.searchParams.set("location", country);
+  if (pageToken) url.searchParams.set("pageToken", pageToken);
+  return url;
+}
+
+export function workableWidgetUrl(slug: string): string {
+  return `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(slug)}?details=true`;
+}
 
 /**
  * One global feed filtered by country. Workable's per-company widget is the
@@ -25,9 +35,7 @@ export const workable: Source = {
 
     let token: string | undefined;
     for (let page = 0; page < maxPages; page++) {
-      const url = new URL(PAGE);
-      url.searchParams.set("location", country);
-      if (token) url.searchParams.set("pageToken", token);
+      const url = workableFeedUrl(country, token);
 
       try {
         const data = (await atsJson(url.toString())) as {

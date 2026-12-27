@@ -9,7 +9,7 @@ import { workable } from "../src/engine/ingest/workable.ts";
 import { hibob } from "../src/engine/ingest/hibob.ts";
 import { parseWorkdaySlug, workday } from "../src/engine/ingest/workday.ts";
 import { normalizeHibobTenant } from "../src/engine/boards.ts";
-import { apiUrl } from "../src/engine/ingest/types.ts";
+import { apiUrl } from "../src/engine/ingest/endpoints.ts";
 import { smartrecruiters } from "../src/engine/ingest/smartrecruiters.ts";
 import { jooble } from "../src/engine/ingest/jooble.ts";
 import { comeet } from "../src/engine/ingest/comeet.ts";
@@ -717,6 +717,47 @@ test("every platform the market enables is read", () => {
     "smartrecruiters",
     "workday",
   ]);
+});
+
+test("SmartRecruiters keeps collected postings when a later page fails", async () => {
+  const real = globalThis.fetch;
+  const env = envObject();
+  const before = {
+    details: env.SMART_RECRUITERS_DETAILS,
+    pages: env.SMART_RECRUITERS_MAX_PAGES,
+  };
+  env.SMART_RECRUITERS_DETAILS = "0";
+  env.SMART_RECRUITERS_MAX_PAGES = "2";
+  globalThis.fetch = (async (input: unknown) => {
+    const url = String(input);
+    const offset = Number(new URL(url).searchParams.get("offset") ?? 0);
+    if (offset > 0) {
+      return new Response(JSON.stringify({ error: "down" }), {
+        status: 500,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return respond({
+      totalFound: 150,
+      content: Array.from({ length: 100 }, (_, i) => ({
+        id: String(i),
+        name: `Engineering Manager ${i}`,
+        location: { fullLocation: "Tel Aviv, Israel" },
+      })),
+    });
+  }) as typeof fetch;
+  try {
+    const result = await smartrecruiters.fetch(ctx("smartrecruiters", "example-name"));
+    assert.equal(result.jobs.length, 100, "first page is preserved");
+    assert.equal(result.errors.length, 1);
+    assert.match(result.errors[0].message, /HTTP 500/);
+  } finally {
+    globalThis.fetch = real;
+    if (before.details === undefined) delete env.SMART_RECRUITERS_DETAILS;
+    else env.SMART_RECRUITERS_DETAILS = before.details;
+    if (before.pages === undefined) delete env.SMART_RECRUITERS_MAX_PAGES;
+    else env.SMART_RECRUITERS_MAX_PAGES = before.pages;
+  }
 });
 
 test("SmartRecruiters skips detail requests for postings outside the market", async (t) => {

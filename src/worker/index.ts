@@ -577,7 +577,9 @@ function atsAllowed(url: URL, method: string): boolean {
     );
   }
   if (/^[a-z0-9-]+\.careers\.hibob\.com$/.test(host)) {
-    return method === "GET" && url.pathname === "/api/job-ad";
+    // The jobs API is JSON; the root page is read only for its title during
+    // near-slug discovery verification.
+    return method === "GET" && (url.pathname === "/api/job-ad" || url.pathname === "/");
   }
   if (/^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com$/.test(host)) {
     const parts = url.pathname.split("/");
@@ -616,8 +618,10 @@ async function ats(request: Request, env: Env): Promise<Response> {
     return json({ error: "host or path is not allowed" }, 400);
   }
 
+  const hibobPage =
+    /^[a-z0-9-]+\.careers\.hibob\.com$/.test(url.hostname) && url.pathname === "/";
   const headers: Record<string, string> = {
-    accept: "application/json",
+    accept: hibobPage ? "text/html" : "application/json",
     "user-agent": "jobjade/0.1",
   };
   if (post) headers["content-type"] = "application/json";
@@ -647,6 +651,16 @@ async function ats(request: Request, env: Env): Promise<Response> {
     });
     if (res.status >= 300 && res.status < 400) {
       return json({ error: "upstream redirect is not allowed" }, 502);
+    }
+    if (hibobPage) {
+      const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+      if (!res.ok || type !== "text/html") {
+        logEvent("upstream_error", { operation: "ats", route: "/api/ats", status: 502, upstreamStatus: res.status });
+        return json({ error: "upstream returned non-HTML" }, 502);
+      }
+      const html = await res.text();
+      const title = html.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim() ?? "";
+      return json({ title });
     }
     if (!isJsonResponse(res)) {
       logEvent("upstream_error", { operation: "ats", route: "/api/ats", status: 502, upstreamStatus: res.status });

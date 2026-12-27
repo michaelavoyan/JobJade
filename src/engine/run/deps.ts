@@ -76,9 +76,6 @@ export function stopIfCancelled(signal?: AbortSignal): void {
   if (signal?.aborted) throw new RunCancelled();
 }
 
-/** Company names compare without punctuation or case. */
-export const normName = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]/g, "");
-
 export interface PipelineDeps {
   collect: typeof collect;
   scoreJobs: typeof scoreJobs;

@@ -10,6 +10,18 @@ import {
   type DiscoveryHit,
   type DiscoveryProbeContext,
 } from "./discovery-probe.ts";
+import type { Detection } from "./detect.ts";
+
+export function detectLever(url: URL, name?: string): Detection | null {
+  const host = url.hostname.replace(/^www\./, "");
+  if (host !== "jobs.lever.co") return null;
+  const segment = url.pathname.split("/").filter(Boolean)[0];
+  return { company: { name: name ?? segment, source: "lever", slug: segment } };
+}
+
+export function leverPostingsUrl(slug: string): string {
+  return `https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`;
+}
 
 export const lever: Source = {
   name: "lever",
@@ -22,7 +34,7 @@ export const lever: Source = {
 
     const results = await scheduler.map(targets, () => "company", async (co) => {
       const out: Job[] = [];
-      const url = `https://api.lever.co/v0/postings/${encodeURIComponent(co.slug!)}?mode=json`;
+      const url = leverPostingsUrl(co.slug!);
       try {
         const data = await getJson(url);
         if (!Array.isArray(data)) {
@@ -76,10 +88,7 @@ export const lever: Source = {
 export async function probeLeverSlug(
   { name, slug, fetchFn }: DiscoveryProbeContext,
 ): Promise<DiscoveryHit | null> {
-  const lever = await discoveryGet(
-    fetchFn,
-    `https://api.lever.co/v0/postings/${slug}?mode=json`,
-  );
+  const lever = await discoveryGet(fetchFn, leverPostingsUrl(slug));
   if (!lever?.ok) return null;
   const data = await lever.json();
   const count = Array.isArray(data) ? data.length : 0;

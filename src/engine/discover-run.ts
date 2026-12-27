@@ -5,6 +5,7 @@ import {
   recordAttempts,
   upsertBoards,
 } from "../storage/db.ts";
+import { normCompanyName } from "./company-name.ts";
 import { discoverFromList, type BoardHit, type ListDiscovery } from "./discover-list.ts";
 
 export interface CompanyListDiscoveryOptions {
@@ -24,8 +25,6 @@ export interface CompanyListDiscoveryResult extends ListDiscovery {
   alreadyKnown: number;
 }
 
-const norm = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
-
 /**
  * Sweep the public company lists, remember every probed name and store only
  * verified new boards. Shared by the CLI command and the agent's discover step.
@@ -35,11 +34,11 @@ export async function runCompanyListDiscovery(
   options: CompanyListDiscoveryOptions,
 ): Promise<CompanyListDiscoveryResult> {
   const boards = listBoards(db, false);
-  const known = new Set(boards.map((board) => norm(board.name)));
+  const known = new Set(boards.map((board) => normCompanyName(board.name)));
   const knownIds = new Set(boards.map((board) => `${board.ats}:${board.ident}`));
   const days = Math.max(0, options.ttlDays ?? 7);
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-  const skip = new Set([...known, ...[...attemptedNames(db, since)].map(norm)]);
+  const skip = new Set([...known, ...[...attemptedNames(db, since)].map(normCompanyName)]);
 
   const result = await (options.discover ?? discoverFromList)({
     limit: options.limit,

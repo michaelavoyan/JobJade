@@ -9,18 +9,12 @@
  * fifteen names. The number is reported, not hidden.
  */
 import { scheduler } from "./concurrency.ts";
-import {
-  normCompanyName as norm,
-  sameCompany,
-  slugCandidates,
-} from "./company-name.ts";
+import { normCompanyName as norm, slugCandidates } from "./company-name.ts";
 import { DISCOVERY_PROBES } from "./ingest/discovery.ts";
 import {
   discoveryGet,
   type DiscoveryHit,
 } from "./ingest/discovery-probe.ts";
-
-export { sameCompany, slugCandidates };
 
 export type BoardHit = DiscoveryHit;
 
