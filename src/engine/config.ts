@@ -215,6 +215,31 @@ export function loadProfile(): Profile {
   return p;
 }
 
+export interface TracksDebugInfo {
+  version: number;
+  tracks: { key: string; includes: number; enabled: boolean }[];
+}
+
+/** Read-only tracks diagnostics for the state payload. */
+export function loadTracksDebug(): TracksDebugInfo | null {
+  try {
+    const doc = readYaml<{
+      version?: number;
+      tracks?: Record<string, { title_include?: string[]; enabled?: boolean }>;
+    }>("tracks.yaml");
+    return {
+      version: Number(doc.version ?? 1),
+      tracks: Object.entries(doc.tracks ?? {}).map(([key, track]) => ({
+        key,
+        includes: (track.title_include ?? []).length,
+        enabled: track.enabled !== false,
+      })),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function loadTracks(): Track[] {
   let raw: { tracks?: Record<string, Omit<Track, "key">> };
   try {
