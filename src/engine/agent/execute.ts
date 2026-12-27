@@ -1,15 +1,12 @@
 import type { Db } from "../../storage/db.ts";
 import {
-  attemptedNames,
   finishRun,
-  listBoards,
-  recordAttempts,
   recordBoardYield,
   recordPolicyRun,
   startRun,
-  upsertBoards,
 } from "../../storage/db.ts";
 import { discoverFromList } from "../discover-list.ts";
+import { runCompanyListDiscovery } from "../discover-run.ts";
 import { loadMarket } from "../config.ts";
 import { runCollect, runDigest, runScore } from "../pipeline.ts";
 import { join } from "node:path";
@@ -46,8 +43,6 @@ const real: AgentDeps = {
   },
 };
 
-const norm = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
-
 /**
  * Execute a plan with the existing commands. No new behaviour lives here:
  * every step is a function the CLI already exposed, and the result is recorded
@@ -74,23 +69,11 @@ export async function executePlan(
   try {
     for (const action of plan.actions) {
       if (action.kind === "discover") {
-        const boards = listBoards(db, false);
-        const skip = new Set([
-          ...boards.map((b) => norm(b.name)),
-          ...[...attemptedNames(db)].map(norm),
-        ]);
-        const found = await d.discoverFromList({ limit: policy.discoveryLimit, skip });
-        const fresh = found.hits.filter(
-          (h) => !boards.some((b) => b.ats === h.source && b.ident === h.ident),
-        );
-        if (fresh.length) {
-          upsertBoards(
-            db,
-            fresh.map((h) => ({ ats: h.source, ident: h.ident, name: h.name })),
-          );
-        }
-        recordAttempts(db, found.checked);
-        result.boardsAdded = fresh.length;
+        const found = await runCompanyListDiscovery(db, {
+          limit: policy.discoveryLimit,
+          discover: d.discoverFromList,
+        });
+        result.boardsAdded = found.fresh.length;
       } else if (action.kind === "collect") {
         const summary = await d.runCollect(db);
         result.collected = summary.fetched;

@@ -5,7 +5,10 @@ import {
   open,
   proposeConstraints,
   recordDecision,
+  recordLearningRun,
+  resetLearningData,
   saveScores,
+  saveShadowScores,
   setConstraintStatus,
   upsertJobs,
 } from "../src/storage/db.ts";
@@ -446,4 +449,28 @@ test("an adjacent field joins the calibration, a distant one does not", () => {
   );
   assert.equal(adjacent.applied, 2, "product and sales, not it");
   assert.deepEqual(adjacent.trackCalibration.map((t) => t.track), ["p_design", "s_ae"]);
+});
+
+
+test("resetting learning clears shadow scores, runs and proposals but keeps labels", () => {
+  const db = open(":memory:");
+  upsertJobs(db, [job("a")]);
+  saveScores(db, [{ jobId: "a", track: "b", score: 80, reasons: [], flags: [] }], "m", "h");
+  recordDecision(db, "a", "applied");
+  saveShadowScores(db, [{ jobId: "a", track: "b", score: 70, reasons: [], flags: [] }], "m", "v");
+  recordLearningRun(db, { labels: 1, version: "v", payload: "{}" });
+  proposeConstraints(db, [
+    { kind: "location_penalty", note: "too far" },
+    { kind: "domain_penalty", value: "adtech", note: "no more adtech" },
+  ]);
+  setConstraintStatus(db, "domain_penalty:adtech", "confirmed");
+
+  const cleared = resetLearningData(db);
+  assert.deepEqual(cleared, { shadowScores: 1, learningRuns: 1, proposedConstraints: 1 });
+  const count = (table: string) =>
+    Number((db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n);
+  assert.equal(count("shadow_scores"), 0);
+  assert.equal(count("learning_runs"), 0);
+  assert.deepEqual(listConstraints(db).map((entry) => entry.id), ["domain_penalty:adtech"]);
+  assert.equal(buildLearning(db).applied, 1, "your labels survive");
 });

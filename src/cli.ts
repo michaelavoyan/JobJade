@@ -4,21 +4,15 @@ import {
   getJob,
   isStage,
   learningRuns,
-  attemptedNames,
-  decisions,
   latestBoardYield,
   listBoards,
-  policyHistory,
-  BOARD_RETIRE_RUNS,
-  pruneSilentBoards,
-  reviveBoards,
   resetAgentState,
+  resetLearningData,
   listConstraints,
   runHistory,
   stats,
   open,
   proposeConstraints,
-  recordAttempts,
   recordDecision,
   setConstraintStatus,
   STAGES,
@@ -38,10 +32,11 @@ import { withEnvTuning } from "./engine/run/tuning.ts";
 import { runAll, runCollect, runDigest, runScan, runScore } from "./engine/pipeline.ts";
 import { runEval, printStats, funnelLines } from "./engine/report.ts";
 import { detect } from "./engine/discover.ts";
-import { discoverFromList } from "./engine/discover-list.ts";
+import { runCompanyListDiscovery } from "./engine/discover-run.ts";
 import { executePlan } from "./engine/agent/execute.ts";
 import { planDay } from "./engine/agent/plan.ts";
-import { agentState } from "./engine/agent/state.ts";
+import { agentContext, agentStatus } from "./engine/agent/status.ts";
+import { pruneBoards, reviveRetiredBoards } from "./engine/boards.ts";
 import { availableMarkets, initConfig } from "./engine/setup.ts";
 import { boardToCompany } from "./engine/discovery.ts";
 import { collect, enabledSourceNames, SOURCES } from "./engine/ingest/index.ts";
@@ -70,7 +65,6 @@ import {
   notify,
   setConfigDir,
   today,
-  numEnv,
   warn,
 } from "./engine/util.ts";
 
@@ -135,9 +129,9 @@ async function main(): Promise<void> {
     case "boards": {
       const db = open();
       if (args[0] === "prune") {
-        const result = pruneSilentBoards(db);
+        const result = pruneBoards(db);
         log(
-          `disabled ${result.disabled.length} dead-feed board(s) (${BOARD_RETIRE_RUNS} zero-fetch runs), ` +
+          `disabled ${result.disabled.length} dead-feed board(s) (${result.retireRuns} zero-fetch runs), ` +
             `kept ${result.kept} with recent postings or too little history`,
         );
         for (const name of result.disabled.slice(0, 20)) log(`  ${name}`);
@@ -148,7 +142,8 @@ async function main(): Promise<void> {
         const all = args.includes("--all");
         const name = args.find((a) => a !== "revive" && !a.startsWith("--"));
         if (!all && !name) fail("usage: npm run boards -- revive --all | <name>");
-        log(`revived ${reviveBoards(db, all ? undefined : name)} board(s)`);
+        const result = reviveRetiredBoards(db, all ? { all: true } : { name: name! });
+        log(`revived ${result.revived} board(s)`);
         return;
       }
       const boards = listBoards(db, false);
@@ -259,15 +254,7 @@ async function main(): Promise<void> {
 
     case "agent-status": {
       const db = open();
-      const policy = {
-        monthlyCapUsd: numEnv("AGENT_MONTHLY_CAP_USD", 5),
-        minMatchesPerWeek: numEnv("AGENT_MIN_MATCHES", 3),
-        discoveryLimit: numEnv("AGENT_DISCOVERY_LIMIT", 40),
-      };
-      const state = agentState(db, {
-        threshold: numEnv("MIN_SCORE", 65),
-        providerConfigured: Boolean(provider()),
-      });
+      const { policy, state, yields, lastPolicy, outcomes } = agentStatus(db);
 
       log(`scheduler      ${scheduleStatus() ? "installed" : "not installed"}`);
       log(`matches        ${state.matchesLast7} in the last 7 days`);
@@ -276,7 +263,6 @@ async function main(): Promise<void> {
           `$${policy.monthlyCapUsd.toFixed(2)} this month`,
       );
 
-      const yields = latestBoardYield(db);
       log(
         `boards         ${state.boards}` +
           (yields.length
@@ -293,25 +279,22 @@ async function main(): Promise<void> {
         log(`yield          ${top || "no board produced a match in the last run"}`);
       }
 
-      const [last] = policyHistory(db, 1);
-      if (last) {
+      if (lastPolicy) {
         let plan = "unreadable";
         try {
-          const parsed = JSON.parse(last.plan) as { actions?: { kind?: string }[] };
+          const parsed = JSON.parse(lastPolicy.plan) as { actions?: { kind?: string }[] };
           plan = (parsed.actions ?? []).map((a) => a.kind).join(" → ") || "nothing";
         } catch {
           /* an unreadable plan is itself the answer */
         }
-        log(`last plan      ${last.at} · rules ${last.version} · ${plan}`);
+        log(`last plan      ${lastPolicy.at} · rules ${lastPolicy.version} · ${plan}`);
       } else {
         log("last plan      none yet");
       }
 
-      const labels = decisions(db);
-      const count = (stage: string) => labels.filter((l) => l.label === stage).length;
       log(
-        `outcomes       ${["applied", "screening", "interview", "offer", "rejected", "skipped"]
-          .map((stage) => `${count(stage)} ${stage}`)
+        `outcomes       ${outcomes
+          .map((outcome) => `${outcome.count} ${outcome.stage}`)
           .join(" · ")}`,
       );
       return;
@@ -333,15 +316,7 @@ async function main(): Promise<void> {
         return;
       }
 
-      const policy = {
-        monthlyCapUsd: numEnv("AGENT_MONTHLY_CAP_USD", 5),
-        minMatchesPerWeek: numEnv("AGENT_MIN_MATCHES", 3),
-        discoveryLimit: numEnv("AGENT_DISCOVERY_LIMIT", 40),
-      };
-      const state = agentState(db, {
-        threshold: numEnv("MIN_SCORE", 65),
-        providerConfigured: Boolean(provider()),
-      });
+      const { policy, state } = agentContext(db);
       const plan = planDay(state, policy);
 
       log(
@@ -460,29 +435,12 @@ async function main(): Promise<void> {
       if (!Number.isFinite(limit) || limit < 1) fail("--limit must be a positive number");
 
       const db = open();
-      const boards = listBoards(db, false);
-      const known = new Set(
-        boards.map((b) => b.name.toLowerCase().replace(/[^a-z0-9]/g, "")),
-      );
-      const knownIds = new Set(boards.map((b) => `${b.ats}:${b.ident}`));
-      // Names probed before and found empty are not asked again.
-      const normName = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
-      const skip = new Set([...known, ...[...attemptedNames(db)].map(normName)]);
-
       log(`checking up to ${limit} companies from public lists…`);
-      const result = await discoverFromList({ limit, known, skip });
-      recordAttempts(db, result.checked);
-      const fresh = result.hits.filter((h) => !knownIds.has(`${h.source}:${h.ident}`));
-
-      if (fresh.length) {
-        upsertBoards(
-          db,
-          fresh.map((h) => ({ ats: h.source, ident: h.ident, name: h.name })),
-        );
-      }
+      const result = await runCompanyListDiscovery(db, { limit });
+      const { fresh } = result;
       log(
         `${result.probed} of ${result.names} compan(ies) checked · ` +
-          `${fresh.length} new board(s), ${result.hits.length - fresh.length} already known`,
+          `${fresh.length} new board(s), ${result.alreadyKnown} already known`,
       );
       for (const hit of fresh) {
         log(`  ${hit.source.padEnd(10)} ${hit.name.padEnd(24)} ${hit.openRoles} role(s)`);
@@ -567,16 +525,10 @@ async function main(): Promise<void> {
       const db = open();
 
       if (args.includes("--reset")) {
-        const shadow = db.prepare("DELETE FROM shadow_scores").run();
-        const runs = db.prepare("DELETE FROM learning_runs").run();
-        // Proposals are derived from notes; confirmed ones are the user's own
-        // statements and survive. Labels always survive.
-        const proposedRows = db
-          .prepare("DELETE FROM learning_constraints WHERE status = 'proposed'")
-          .run();
+        const cleared = resetLearningData(db);
         log(
-          `forgot ${shadow.changes} shadow score(s), ${runs.changes} learning run(s) and ` +
-            `${proposedRows.changes} unconfirmed constraint(s); your labels and confirmed ` +
+          `forgot ${cleared.shadowScores} shadow score(s), ${cleared.learningRuns} learning run(s) and ` +
+            `${cleared.proposedConstraints} unconfirmed constraint(s); your labels and confirmed ` +
             `constraints are untouched`,
         );
         return;

@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { discoverFromList, sameCompany, slugCandidates } from "../src/engine/discover-list.ts";
-import { attemptedNames, open, recordAttempts } from "../src/storage/db.ts";
+import { attemptedNames, listBoards, open, recordAttempts, upsertBoards } from "../src/storage/db.ts";
+import { runCompanyListDiscovery } from "../src/engine/discover-run.ts";
 
 const response = (data: unknown, status = 200): Response =>
   new Response(typeof data === "string" ? data : JSON.stringify(data), {
@@ -187,4 +188,36 @@ test("a probed name is remembered once, not once per run", () => {
   recordAttempts(db, ["Acme"]);
   assert.equal(attemptedNames(db).size, 2);
   assert.ok(attemptedNames(db).has("Acme"));
+});
+
+
+test("company-list discovery orchestration stores fresh boards and remembers attempts", async () => {
+  const db = open(":memory:");
+  upsertBoards(db, [{ ats: "greenhouse", ident: "existing", name: "Existing Co" }]);
+  recordAttempts(db, ["Old Co"]);
+  let seenSkip: Set<string> | undefined;
+  let seenKnown: Set<string> | undefined;
+  const result = await runCompanyListDiscovery(db, {
+    limit: 5,
+    discover: async (options) => {
+      seenSkip = options.skip;
+      seenKnown = options.known;
+      return {
+        names: 3,
+        probed: 2,
+        hits: [
+          { name: "Fresh Co", source: "lever", ident: "fresh", openRoles: 2 },
+          { name: "Existing Co", source: "greenhouse", ident: "existing", openRoles: 4 },
+        ],
+        checked: ["Fresh Co", "Existing Co"],
+        errors: [],
+      };
+    },
+  });
+  assert.equal(seenSkip?.has("oldco"), true, "attempted names are skipped");
+  assert.equal(seenKnown?.has("existingco"), true, "known boards are skipped");
+  assert.deepEqual(result.fresh.map((hit) => hit.name), ["Fresh Co"]);
+  assert.equal(result.alreadyKnown, 1);
+  assert.deepEqual(listBoards(db).map((board) => board.name).sort(), ["Existing Co", "Fresh Co"]);
+  assert.deepEqual([...attemptedNames(db)].sort(), ["Existing Co", "Fresh Co", "Old Co"]);
 });

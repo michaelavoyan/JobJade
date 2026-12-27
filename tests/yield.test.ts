@@ -13,6 +13,7 @@ import {
   upsertJobs,
 } from "../src/storage/db.ts";
 import type { Job } from "../src/engine/types.ts";
+import { pruneBoards, reviveRetiredBoards } from "../src/engine/boards.ts";
 
 function job(id: string, company: string): Job {
   return {
@@ -305,4 +306,17 @@ test("repair revives legacy quiet-rule boards but not dead-feed retirements", ()
   reviveProductiveBoards(db);
   assert.equal(listBoards(db, false).find((b) => b.name === "Legacy")?.enabled, true);
   assert.equal(listBoards(db, false).find((b) => b.name === "Dead")?.enabled, false);
+});
+
+
+test("engine board commands return typed prune and revive results", () => {
+  const db = open(":memory:");
+  upsertBoards(db, [{ ats: "greenhouse", ident: "a", name: "Acme" }]);
+  addYieldHistory(db, "greenhouse", "a", 0);
+  const pruned = pruneBoards(db);
+  assert.deepEqual(pruned.disabled, ["Acme"]);
+  assert.equal(pruned.kept, 0);
+  assert.equal(pruned.retireRuns, 14);
+  assert.deepEqual(reviveRetiredBoards(db, { name: "acme" }), { revived: 1 });
+  assert.equal(listBoards(db).length, 1);
 });
