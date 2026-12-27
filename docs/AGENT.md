@@ -169,12 +169,12 @@ interview rate, or explicitly says "no outcomes yet".
 
 ### A1 — Yield ledger (1 day)
 
-**Status:** done. `board_yield` is written per run; a board with 14 empty runs is retired and revival is automatic.
+**Status:** done. `board_yield` is written per run; a board with 14 zero-fetch runs is retired as a dead feed and revival is explicit (legacy quiet-rule boards with stored postings are repaired on the next run).
 
 - Write one `board_yield` row per board per run: fetched, eligible, matched.
 - `npm run agent-status` shows the top and bottom five boards.
-- Retire a board after 14 consecutive runs with zero eligible postings;
-  re-enable it if discovery finds it again.
+- Retire a board after 14 consecutive runs with zero postings fetched;
+  re-enable it if discovery finds it again or revive it explicitly.
 - Tests: a fake run writes the rows; a silent board is disabled on the 14th
   miss; an active one is not.
 

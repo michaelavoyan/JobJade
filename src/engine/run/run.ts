@@ -600,7 +600,7 @@ export async function runAll(
     });
     if (yields.retired.length) {
       warn(
-        `${yields.retired.length} board(s) retired after 14 runs with no eligible posting: ` +
+        `${yields.retired.length} board(s) retired after 14 runs with no postings fetched: ` +
           yields.retired.slice(0, 5).join(", "),
       );
     }

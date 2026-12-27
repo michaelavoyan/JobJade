@@ -174,7 +174,7 @@ test("pruning retires only boards with 14 consecutive zero-fetch runs", () => {
   addYieldHistory(db, "greenhouse", "d", 0);
   addYieldHistory(db, "greenhouse", "n", 0, 5);
 
-  const result = pruneSilentBoards(db, new Date(Date.now() - 3_600_000).toISOString());
+  const result = pruneSilentBoards(db);
   assert.deepEqual(result.disabled, ["Dead"]);
   assert.equal(result.kept, 3);
   assert.deepEqual(listBoards(db).map((b) => b.name).sort(), ["Acme", "Beta", "New"]);
@@ -189,7 +189,7 @@ test("a pruned board can be revived by name or wholesale", () => {
   for (const ident of ["a", "b"]) {
     addYieldHistory(db, "greenhouse", ident, 0);
   }
-  const pruned = pruneSilentBoards(db, new Date(Date.now() - 3_600_000).toISOString());
+  const pruned = pruneSilentBoards(db);
   assert.equal(pruned.disabled.length, 2);
   assert.equal(listBoards(db).length, 0);
 
@@ -257,4 +257,32 @@ test("board yield can use this run's collected counts without last_seen writes",
   });
   assert.equal(result.rows.find((r) => r.name === "Acme")?.fetched, 2);
   assert.equal(result.rows.find((r) => r.name === "Beta")?.fetched, 0);
+});
+
+
+test("dead-feed pruning ignores insufficient/mixed windows and survives repair", () => {
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "few", name: "Few" },
+    { ats: "greenhouse", ident: "mixed", name: "Mixed" },
+    { ats: "greenhouse", ident: "oldrun", name: "OldRun" },
+    { ats: "greenhouse", ident: "dead", name: "Dead" },
+  ]);
+  addYieldHistory(db, "greenhouse", "few", 0, 13);
+  addYieldHistory(db, "greenhouse", "mixed", 0);
+  db.prepare(
+    "INSERT INTO board_yield (ats, ident, at, fetched, eligible, matched) VALUES ('greenhouse','mixed',?,1,0,0)",
+  ).run(new Date(Date.now() - 3600_000).toISOString());
+  addYieldHistory(db, "greenhouse", "oldrun", 1, 3);
+  addYieldHistory(db, "greenhouse", "dead", 0);
+
+  const result = pruneSilentBoards(db);
+  assert.deepEqual(result.disabled, ["Dead"]);
+  assert.equal(result.kept, 3);
+  assert.equal(listBoards(db, false).find((b) => b.name === "Dead")?.enabled, false);
+
+  // Stored postings from a dead feed must not auto-revive the board.
+  upsertJobs(db, [job("dead-job", "Dead")]);
+  reviveProductiveBoards(db);
+  assert.equal(listBoards(db, false).find((b) => b.name === "Dead")?.enabled, false);
 });

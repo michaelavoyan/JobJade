@@ -1279,20 +1279,20 @@ export interface YieldRow {
   matched: number;
 }
 
-/**
- * One row per board per run. `eligible` counts postings that reached scoring,
- * `matched` those at or above the threshold. Retirement is evaluated only when
- * the run actually scored something: without a key every board would look dead.
- */
+/** Consecutive zero-fetch runs before a feed is considered dead. */
+export const BOARD_RETIRE_RUNS = 14;
+
+/** A feed is dead only after the full window of consecutive zero-fetch runs. */
+export function isDeadFeed(history: readonly number[], keep = BOARD_RETIRE_RUNS): boolean {
+  return history.length >= keep && history.slice(0, keep).every((value) => value === 0);
+}
+
 /**
  * Manually disables boards whose recent yield history is a dead feed: the last
  * 14 recorded runs all returned zero postings. Quiet boards that keep returning
  * postings are never retired by this action.
  */
-export function pruneSilentBoards(
-  db: Db,
-  _since?: string,
-): { disabled: string[]; kept: number } {
+export function pruneSilentBoards(db: Db): { disabled: string[]; kept: number } {
   const rows = db
     .prepare("SELECT ats, ident, name FROM boards WHERE enabled = 1")
     .all() as Row[];
@@ -1300,7 +1300,7 @@ export function pruneSilentBoards(
     `SELECT fetched FROM board_yield
       WHERE ats = ? AND ident = ?
       ORDER BY at DESC
-      LIMIT 14`,
+      LIMIT ${BOARD_RETIRE_RUNS}`,
   );
   const disable = db.prepare("UPDATE boards SET enabled = 0 WHERE ats = ? AND ident = ?");
   const disabled: string[] = [];
@@ -1311,7 +1311,7 @@ export function pruneSilentBoards(
       const ats = String(row.ats);
       const ident = String(row.ident);
       const history = (historyStmt.all(ats, ident) as { fetched: number }[]).map((h) => Number(h.fetched));
-      if (history.length >= 14 && history.every((fetched) => fetched === 0)) {
+      if (isDeadFeed(history)) {
         disable.run(ats, ident);
         disabled.push(String(row.name));
       } else {
@@ -1347,12 +1347,28 @@ export function reviveBoards(db: Db, name?: string): number {
  * has postings is therefore temporary.
  */
 export function reviveProductiveBoards(db: Db): void {
-  db.exec(
-    `UPDATE boards SET enabled = 1 WHERE enabled = 0 AND EXISTS (
-       SELECT 1 FROM jobs j
-       WHERE j.source = boards.ats AND lower(j.company) = lower(boards.name)
-     )`,
+  const rows = db
+    .prepare(
+      `SELECT b.ats AS ats, b.ident AS ident
+         FROM boards b
+        WHERE b.enabled = 0
+          AND EXISTS (
+            SELECT 1 FROM jobs j
+             WHERE j.source = b.ats AND lower(j.company) = lower(b.name)
+          )`,
+    )
+    .all() as Row[];
+  const lastFetch = db.prepare(
+    "SELECT fetched FROM board_yield WHERE ats = ? AND ident = ? ORDER BY at DESC LIMIT 1",
   );
+  const enable = db.prepare("UPDATE boards SET enabled = 1 WHERE ats = ? AND ident = ?");
+  for (const row of rows) {
+    const latest = lastFetch.get(String(row.ats), String(row.ident)) as { fetched?: number } | undefined;
+    // Revive legacy quiet-rule boards; do not undo a dead-feed retirement.
+    if (latest === undefined || Number(latest.fetched) > 0) {
+      enable.run(String(row.ats), String(row.ident));
+    }
+  }
 }
 
 export function recordBoardYield(
@@ -1367,7 +1383,7 @@ export function recordBoardYield(
     fetched?: Readonly<Record<string, number>>;
   },
 ): { rows: YieldRow[]; retired: string[] } {
-  const keep = options.keep ?? 14;
+  const keep = options.keep ?? BOARD_RETIRE_RUNS;
   const boards = listBoards(db, false);
   if (!boards.length) return { rows: [], retired: [] };
 
@@ -1437,7 +1453,7 @@ export function recordBoardYield(
         // quiet, and retiring it deletes the employer from every future run.
         const previous = historyByBoard.get(`${board.ats}\u0000${board.ident}`) ?? [];
         const history = [fetched, ...previous].slice(0, keep);
-        if (history.length >= keep && history.every((value) => value === 0)) {
+        if (isDeadFeed(history, keep)) {
           retire.run(board.ats, board.ident);
           retired.push(board.name);
         }

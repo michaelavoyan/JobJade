@@ -180,7 +180,8 @@ stored score, so rejected rows are never rewritten one by one.
    unchanged posting          ──▶ content_hash matches
                                   └─▶ no row write
 
-   board silent 14 times      ──▶ boards.enabled = 0
+   board fetches zero 14 runs ──▶ boards.enabled = 0
+                                  └─▶ dead-feed retirement not auto-revived
                                   └─▶ revived if productive again or discovered again
 ```
 
