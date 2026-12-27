@@ -153,28 +153,31 @@ test("the latest yield is readable for status", () => {
   assert.equal(latestBoardYield(db).length, 2);
 });
 
-test("pruning disables only boards that produced no scored posting", () => {
+function addYieldHistory(db: ReturnType<typeof open>, ats: string, ident: string, fetched: number, runs = 14) {
+  for (let i = 0; i < runs; i++) {
+    db.prepare(
+      "INSERT INTO board_yield (ats, ident, at, fetched, eligible, matched) VALUES (?, ?, ?, ?, 0, 0)",
+    ).run(ats, ident, new Date(Date.now() - i * 86_400_000).toISOString(), fetched);
+  }
+}
+
+test("pruning retires only boards with 14 consecutive zero-fetch runs", () => {
   const db = open(":memory:");
   upsertBoards(db, [
     { ats: "greenhouse", ident: "a", name: "Acme" },
     { ats: "greenhouse", ident: "b", name: "Beta" },
     { ats: "greenhouse", ident: "d", name: "Dead" },
+    { ats: "greenhouse", ident: "n", name: "New" },
   ]);
-  // Old board, out of the window: left alone.
-  upsertBoards(db, [{ ats: "greenhouse", ident: "c", name: "Old" }]);
-  db.prepare("UPDATE boards SET verified_at = ? WHERE ident = 'c'").run(
-    new Date(Date.now() - 3 * 86_400_000).toISOString(),
-  );
-
-  upsertJobs(db, [job("a1", "Acme"), job("b1", "Beta")]);
-  saveScores(db, [{ jobId: "a1", track: "b", score: 80, reasons: [], flags: [] }], "m", "h");
+  addYieldHistory(db, "greenhouse", "a", 3);
+  addYieldHistory(db, "greenhouse", "b", 1);
+  addYieldHistory(db, "greenhouse", "d", 0);
+  addYieldHistory(db, "greenhouse", "n", 0, 5);
 
   const result = pruneSilentBoards(db, new Date(Date.now() - 3_600_000).toISOString());
-  assert.deepEqual(result.disabled.sort(), ["Beta", "Dead"]);
-  assert.equal(result.kept, 1);
-
-  const enabled = listBoards(db).map((b) => b.name).sort();
-  assert.deepEqual(enabled, ["Acme", "Old"]);
+  assert.deepEqual(result.disabled, ["Dead"]);
+  assert.equal(result.kept, 3);
+  assert.deepEqual(listBoards(db).map((b) => b.name).sort(), ["Acme", "Beta", "New"]);
 });
 
 test("a pruned board can be revived by name or wholesale", () => {
@@ -183,7 +186,11 @@ test("a pruned board can be revived by name or wholesale", () => {
     { ats: "greenhouse", ident: "a", name: "Acme" },
     { ats: "greenhouse", ident: "b", name: "Beta" },
   ]);
-  pruneSilentBoards(db, new Date(Date.now() - 3_600_000).toISOString());
+  for (const ident of ["a", "b"]) {
+    addYieldHistory(db, "greenhouse", ident, 0);
+  }
+  const pruned = pruneSilentBoards(db, new Date(Date.now() - 3_600_000).toISOString());
+  assert.equal(pruned.disabled.length, 2);
   assert.equal(listBoards(db).length, 0);
 
   assert.equal(reviveBoards(db, "acme"), 1);

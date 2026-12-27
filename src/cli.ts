@@ -134,7 +134,7 @@ async function main(): Promise<void> {
       const db = open();
       if (args[0] === "prune") {
         if (!provider()) {
-          fail("pruning needs a scored run: without a model key every board looks silent");
+          fail("pruning needs recorded board yield history; run the collector first");
         }
         const sinceIndex = args.indexOf("--since");
         const hours = sinceIndex >= 0 ? Number(args[sinceIndex + 1]) : 24;
@@ -142,8 +142,8 @@ async function main(): Promise<void> {
         const since = new Date(Date.now() - hours * 3_600_000).toISOString();
         const result = pruneSilentBoards(db, since);
         log(
-          `disabled ${result.disabled.length} silent board(s), kept ${result.kept} ` +
-            `that produced a scored posting`,
+          `disabled ${result.disabled.length} dead-feed board(s) (14 zero-fetch runs), ` +
+            `kept ${result.kept} with recent postings or too little history`,
         );
         for (const name of result.disabled.slice(0, 20)) log(`  ${name}`);
         log("revive any of them by running discovery again");

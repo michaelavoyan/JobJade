@@ -1285,38 +1285,34 @@ export interface YieldRow {
  * the run actually scored something: without a key every board would look dead.
  */
 /**
- * Disables boards verified since a cutoff that produced no scored posting.
- * Evidence, not a guess: a board whose postings never survived the filters is
- * not supplying this search. Reversible — discovery re-enables it.
+ * Manually disables boards whose recent yield history is a dead feed: the last
+ * 14 recorded runs all returned zero postings. Quiet boards that keep returning
+ * postings are never retired by this action.
  */
 export function pruneSilentBoards(
   db: Db,
-  since: string,
+  _since?: string,
 ): { disabled: string[]; kept: number } {
   const rows = db
-    .prepare(
-      `SELECT b.ats AS ats, b.ident AS ident, b.name AS name,
-              (SELECT COUNT(*) FROM jobs j
-                WHERE j.source = b.ats AND j.company = b.name AND j.active = 1) AS jobs,
-              (SELECT COUNT(*) FROM scores s JOIN jobs j ON j.id = s.job_id
-                WHERE j.source = b.ats AND j.company = b.name) AS scores
-       FROM boards b
-       WHERE b.enabled = 1 AND b.verified_at >= ?`,
-    )
-    .all(since) as Row[];
-
+    .prepare("SELECT ats, ident, name FROM boards WHERE enabled = 1")
+    .all() as Row[];
+  const historyStmt = db.prepare(
+    `SELECT fetched FROM board_yield
+      WHERE ats = ? AND ident = ?
+      ORDER BY at DESC
+      LIMIT 14`,
+  );
   const disable = db.prepare("UPDATE boards SET enabled = 0 WHERE ats = ? AND ident = ?");
   const disabled: string[] = [];
   let kept = 0;
   db.exec("BEGIN");
   try {
     for (const row of rows) {
-      const jobs = Number(row.jobs ?? 0);
-      const scores = Number(row.scores ?? 0);
-      // A board with no postings is dead; one with postings but no scores
-      // never passed a filter. Both are silent.
-      if (jobs === 0 || scores === 0) {
-        disable.run(String(row.ats), String(row.ident));
+      const ats = String(row.ats);
+      const ident = String(row.ident);
+      const history = (historyStmt.all(ats, ident) as { fetched: number }[]).map((h) => Number(h.fetched));
+      if (history.length >= 14 && history.every((fetched) => fetched === 0)) {
+        disable.run(ats, ident);
         disabled.push(String(row.name));
       } else {
         kept++;
