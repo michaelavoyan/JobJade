@@ -980,7 +980,7 @@ test("Workday asks for the market country and skips foreign details", async () =
   }
 });
 
-test("Workday reads multiple pages and details by default", async () => {
+test("Workday caps defaults at 20 pages and 400 details", async () => {
   const real = globalThis.fetch;
   const env = envObject();
   const before = { pages: env.WORKDAY_PAGES, details: env.WORKDAY_DETAILS };
@@ -1000,10 +1000,7 @@ test("Workday reads multiple pages and details by default", async () => {
       const body = JSON.parse(String(init?.body ?? "{}")) as { offset?: number };
       const offset = body.offset ?? 0;
       offsets.push(offset);
-      return respond({
-        total: 45,
-        jobPostings: offset < 40 ? postings(offset, 20) : postings(40, 5),
-      });
+      return respond({ total: 405, jobPostings: postings(offset, 20) });
     }
     details.push(url);
     return respond({ jobPostingInfo: { title: "Role", location: "Tel Aviv, Israel" } });
@@ -1014,9 +1011,11 @@ test("Workday reads multiple pages and details by default", async () => {
       market: { ...market, country_names: ["Israel"] },
     });
     assert.equal(result.errors.length, 0);
-    assert.equal(result.jobs.length, 45);
-    assert.deepEqual(offsets, [0, 20, 40]);
-    assert.equal(details.length, 45);
+    assert.equal(result.jobs.length, 400);
+    assert.equal(offsets.length, 20);
+    assert.equal(offsets[0], 0);
+    assert.equal(offsets[19], 380);
+    assert.equal(details.length, 400);
   } finally {
     globalThis.fetch = real;
     if (before.pages === undefined) delete env.WORKDAY_PAGES;
