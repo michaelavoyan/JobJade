@@ -379,8 +379,8 @@ export async function runFollow(
     await Promise.all([sweep, collector, scorer]);
     stopIfCancelled(options.signal);
 
-    // The market sweep is a different action: it belongs to "find more
-    // companies", not to a search of the companies already found.
+    // The follow sweep now runs alongside the collector and scorer; a plain
+    // search disables directory growth through its options.
     setMeta(db, "scan.at", nowIso());
     const seconds = Math.round((Date.now() - started) / 100) / 10;
     log(

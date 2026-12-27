@@ -57,8 +57,8 @@ COMPANY_CONCURRENCY=20 # names/companies fetched at once
 LLM_CONCURRENCY=4      # model calls to start with
 LLM_MAX_CONCURRENCY=12 # adaptive ceiling; no per-key ceiling
 GLOBAL_CONCURRENCY=0   # 0 or unset = no global fuse; a number caps all calls
-SUPPORT_URL=           # optional GitHub Sponsors page; with TIP_URL unset hides support
-TIP_URL=               # optional one-time tip page
+SUPPORT_URL=           # optional GitHub Sponsors page; either URL enables support
+TIP_URL=               # optional one-time tip page; both unset hides support
 SCORE_SAMPLES=2        # average repeated scores
 REPLAN=1               # ignore the stored plan and ask the model again
 AGENT_PAUSED=1         # stop the agent without uninstalling it

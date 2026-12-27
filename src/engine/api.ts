@@ -143,9 +143,11 @@ export class ApiBackend {
   readonly adapter: ApiBackendAdapter;
   db: Db;
   running = false;
+  private readonly applyStoredSettings: boolean;
 
   constructor(options: ApiBackendOptions) {
     this.adapter = options.adapter;
+    this.applyStoredSettings = options.applyStoredSettings === true;
     // Fresh storage starts from the shipped templates and the first-run market;
     // existing config keeps whatever the user chose.
     try {
@@ -153,7 +155,7 @@ export class ApiBackend {
     } catch {
       // A market that cannot be initialised surfaces when the engine reads it.
     }
-    if (options.applyStoredSettings) {
+    if (this.applyStoredSettings) {
       const saved = loadSettings();
       if (Object.keys(saved).length) applySettings(saved);
     }
@@ -326,8 +328,9 @@ export class ApiBackend {
     if (!database) return { status: 400, body: { error: "the export has no jobs.db" } };
 
     const names = ["profile.yaml", "market.yaml", "tracks.yaml"] as const;
+    const cleared = ["run-plan.json", "settings.json"] as const;
     const previousConfig = new Map<string, string | undefined>();
-    for (const name of names) {
+    for (const name of [...names, ...cleared]) {
       const path = join(configDir(), name);
       previousConfig.set(path, existsSync(path) ? String(readFileSync(path, "utf8")) : undefined);
     }
@@ -346,12 +349,16 @@ export class ApiBackend {
         const entry = entries[name];
         if (entry) writeFileSync(join(configDir(), name), strFromU8(entry));
       }
+      // A backup does not contain settings or a run plan; importing replaces
+      // the browser state instead of inheriting stale keys or a stale plan.
+      for (const name of cleared) rmSync(join(configDir(), name), { force: true });
       await adapter.flushFs();
 
       dbTouched = true;
       await adapter.writeDatabase(database);
       this.db = open();
       closed = false;
+      if (this.applyStoredSettings) applySettings({});
       return { status: 200, body: { ok: true } };
     } catch {
       let rollbackFailed = false;

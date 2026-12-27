@@ -284,7 +284,7 @@ type-checks and runs the Node suite; `npm run test:ui` runs the page's tests.
 
 ## 9. Build and CI
 
-- `npm run build:web` → `dist/web`.
+- `IS_SETTINGS_ON=true npm run build:web` → `dist/web`.
 - `npm test` builds the legacy page first (`pretest`) because the optional API
   tests assert it; the site is built separately by CI and the deploy workflow.
 - Required CI job: `npm ci && npm run check:markets && npm run build:ui`, then

@@ -26,11 +26,12 @@ and cancellation defined per stage.
 
 ### Current state
 
-- `pipeline.ts` reads `env()` for behaviour: `SKIP_DISCOVERY`,
-  `SKIP_COMPANY_LIST`, `SCORE_NEW_ONLY`, `COMPANY_LIST`, `DISCOVER_ON_RUN`,
-  `BATCH_SIZE`, `LLM_CONCURRENCY`, `SCORE_SAMPLES`, `LEARNING_SHADOW`,
-  `MIN_SCORE`, `COMPANY_LIST_TTL_DAYS`, `MAX_DIGEST_ROWS`. One of them
-  (`SKIP_DISCOVERY`) was silently dead.
+- `pipeline.ts` reads `env()` for behaviour (historical names; later replaced
+  by `RunOptions` and some removed): `SKIP_DISCOVERY`, `SKIP_COMPANY_LIST`,
+  `SCORE_NEW_ONLY`, `COMPANY_LIST`, `DISCOVER_ON_RUN`, `BATCH_SIZE`,
+  `LLM_CONCURRENCY`, `SCORE_SAMPLES`, `LEARNING_SHADOW`, `MIN_SCORE`,
+  `COMPANY_LIST_TTL_DAYS`, `MAX_DIGEST_ROWS`. One of them (`SKIP_DISCOVERY`)
+  was silently dead.
 - `runFollow` runs three inline loops with `setTimeout(100)` polling and an
   unbounded `queue: Board[][]`.
 - A failed batch is logged and dropped.

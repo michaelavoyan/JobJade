@@ -71,6 +71,8 @@ test("browser import restores previous database and config after a late failure"
   const beforeDir = configDir();
   setConfigDir(dir);
   writeFileSync(join(dir, "profile.yaml"), "old profile");
+  writeFileSync(join(dir, "settings.json"), '{"provider":"deepseek"}');
+  writeFileSync(join(dir, "run-plan.json"), '{"version":1}');
   const oldDb = new Uint8Array([9, 9, 9]);
   const opfs = new Map<string, Uint8Array>([["jobs.db", oldDb]]);
   let failNextClose = true;
@@ -86,6 +88,8 @@ test("browser import restores previous database and config after a late failure"
     assert.equal(result.status, 500);
     assert.match((result.body as { error: string }).error, /existing data kept/);
     assert.equal(readFileSync(join(dir, "profile.yaml"), "utf8"), "old profile");
+    assert.equal(readFileSync(join(dir, "settings.json"), "utf8"), '{"provider":"deepseek"}');
+    assert.equal(readFileSync(join(dir, "run-plan.json"), "utf8"), '{"version":1}');
     assert.deepEqual(opfs.get("jobs.db"), oldDb, "old DB bytes restored");
     (fake.db as { close?: () => void }).close?.();
   } finally {

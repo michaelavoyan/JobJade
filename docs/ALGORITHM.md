@@ -32,7 +32,7 @@ RUN(db):
      OR no snapshot exists:
        VACUUM INTO one snapshot; keep only the newest
 
-  ── 3. GROW THE DIRECTORY (scan/follow action, not a plain search) ──
+  ── 3. GROW THE DIRECTORY (scan/follow; CLI run unless --no-company-list) ──
   if DISCOVER_ON_RUN or the discover-list action:
       categories = market.company_list_categories
       names = bounded unseen names from those public Wikipedia categories

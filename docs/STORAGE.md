@@ -190,8 +190,9 @@ stored score, so rejected rows are never rewritten one by one.
 
    board fetches zero 14 runs ──▶ boards.enabled = 0
                                   └─▶ dead-feed retirement not auto-revived by repair
-                                  └─▶ re-enabled by explicit `boards -- revive` or
-                                      a new discovery/import upsert
+                                  └─▶ re-enabled by `npm run boards -- revive --all`,
+                                      `npm run boards -- revive <name>`, or a new
+                                      discovery/import upsert
 ```
 
 Change detection is a hash comparison over the tracked fields in

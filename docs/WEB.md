@@ -243,19 +243,22 @@ lives in Settings in both modes, so owner mode has it too.
 | Data | Place |
 |---|---|
 | jobs, scores, decisions, boards, constraints | SQLite in OPFS (`/config/jobs.db`) |
-| profile, market, run plan | YAML and JSON files in a virtual filesystem mirrored to IndexedDB |
-| settings and API keys | `/config/settings.json`, IndexedDB |
-| runs, digests, reports | virtual files in the browser filesystem; not included in Export |
+| profile, market, tracks | YAML files in a virtual filesystem mirrored to IndexedDB |
+| run plan | JSON file in the virtual filesystem; cleared by Import and Clear |
+| settings and API keys | `/config/settings.json`, IndexedDB; cleared by Import and Clear |
+| SQLite `runs` rows | inside `jobs.db`, so included in Export |
+| browser digest files | virtual files in the browser filesystem; not included in Export |
+| CLI report snapshots | `runs/<stamp>-<action>.json` on disk (CLI/Node only) |
 | backups | not files: **Settings → Export data** produces a zip of `jobs.db`, `README.txt`, `profile.yaml`, `market.yaml` and `tracks.yaml` |
 
 `navigator.storage.persist()` is requested at boot, but browsers may still
 evict. **Export before clearing site data.** The export zip contains `jobs.db`,
 `README.txt`, `profile.yaml`, `market.yaml` and `tracks.yaml` when present. It
-deliberately excludes API keys, settings, the run plan and run/digest files.
+deliberately excludes API keys, settings, the run plan and digest/report files.
 
 ## Starting over
 
-**Settings → Your data → Clear data** deletes everything this browser holds — the CV, job history, scores, decisions, notes, keys and settings — after its own confirmation dialog. It removes the OPFS database and config, the IndexedDB mirror, stored settings and cached responses, strips the address filters (`min`, `q`, `remote`), clears browser storage keys starting with `jobjade` (such as the theme and monthly support-prompt timestamps) and performs a fresh navigation rather than a reload, so no Matches value survives. It cannot be undone; export first. Disabled while a run is in progress.
+**Settings → Your data → Clear data** deletes everything this browser holds — the CV, job history, scores, decisions, notes, keys and settings — after its own confirmation dialog. It removes the OPFS database and config, the IndexedDB mirror, stored settings and cached responses, strips the address filters (`min`, `q`, `remote`), clears browser storage keys starting with `jobjade` (such as the theme, language choice and monthly support-prompt timestamps) and performs a fresh navigation rather than a reload, so no Matches value survives. It cannot be undone; export first. Disabled while a run is in progress.
 
 ## Privacy notice
 
@@ -334,9 +337,11 @@ English, Hebrew, Russian and Georgian. Hebrew switches `<html>` to
 raw postings, company names and model reasons stay in their source language.
 All four languages were reviewed and approved (owner confirmation, 2026-12-18;
 the expanded 2026-12-19 strings were confirmed by the owner on 2026-12-20;
-reviewer names are not recorded in this repository); use the project-local
-`.opencode/skills/localization-he-ru` skill and its glossary/QA checklist before
-editing translations, and update its `review-status.md` after a review. The
+reviewer names are not recorded in this repository). The 2026-12-27
+browser-storage privacy sentence update is a draft pending native review; use
+the project-local `.opencode/skills/localization-he-ru` skill and its
+glossary/QA checklist before editing translations, and update its
+`review-status.md` after a review. The
 public site's `/he/`, `/ru/` and `/ka/` landing pages are indexable and included
 in the sitemap; the site switches language with a no-JavaScript `<details>` menu
 of links styled like the app picker, not an automatic redirect. Its header also
@@ -424,8 +429,10 @@ The values are stored in this browser, like keys typed by hand.
 Zip `jobs.db` from `config/` with `profile.yaml`, `market.yaml` and
 `tracks.yaml` when present, and use **Import data** in Settings. The importer
 accepts only those four files: it ignores `run-plan.json`, backup snapshots
-and other files. The import replaces the browser database and config; API keys
-and settings are not included and must be entered again, and the next run
+and other files. On success it writes the supplied database and config files,
+clears saved settings and the run plan, and replaces the browser database;
+a failure restores the previous files and database. API keys and settings are
+not included in the backup and must be entered again, and the next run
 generates a new plan if needed.
 
 ## What is gone, on purpose

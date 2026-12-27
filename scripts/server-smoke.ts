@@ -134,6 +134,32 @@ try {
   await page.getByRole("button", { name: "Replace data" }).click();
   await page.waitForSelector("#search, #drop", { state: "attached", timeout: 20_000 });
 
+  // Import clears settings and the run plan; enter the key again and restore
+  // the pre-generated plan so the offline smoke never calls a model.
+  const afterImport = (await page.evaluate(async () => (await fetch("/api/settings")).json())) as {
+    provider: string | null;
+    hasLlmKey: boolean;
+  };
+  assert.equal(afterImport.provider, null);
+  assert.equal(afterImport.hasLlmKey, false);
+  savePlan(PLAN);
+  await page.getByRole("button", { name: "Settings" }).click();
+  const settingsAgain = page.getByRole("dialog");
+  await settingsAgain.waitFor({ state: "visible" });
+  await settingsAgain.getByLabel("Model").fill("ui-model");
+  const modelSaved = page.waitForResponse(
+    (response) => response.url().endsWith("/api/settings") && response.request().method() === "POST",
+  );
+  await settingsAgain.getByLabel("Model").blur();
+  assert.equal((await modelSaved).status(), 200);
+  await settingsAgain.locator("#llmKey").fill("sk-ui");
+  const keySavedAgain = page.waitForResponse(
+    (response) => response.url().endsWith("/api/settings") && response.request().method() === "POST",
+  );
+  await settingsAgain.locator("#llmKey").blur();
+  assert.equal((await keySavedAgain).status(), 200);
+  await settingsAgain.getByRole("button", { name: "Close" }).click();
+
   // Run through the page's run stream.
   await page.waitForFunction(() => !(document.querySelector("#search") as HTMLButtonElement | null)?.disabled, null, { timeout: 20_000 });
   await page.locator("#search").click();
