@@ -1,5 +1,6 @@
 import { loadMarket, loadProfile, type Market, type Profile } from "../config.ts";
 import type { Job } from "../types.ts";
+import { wholeWordIncludes, wholeWordSpans } from "../location-match.ts";
 
 const norm = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -74,8 +75,8 @@ export function locationsInMarket(locations: string[], market: Market): boolean 
 
   return places.some(
     (place) =>
-      names.some((name) => place.includes(name)) ||
-      [...cities].some((city) => place.includes(city)) ||
+      names.some((name) => wholeWordIncludes(place, name)) ||
+      [...cities].some((city) => wholeWordIncludes(place, city)) ||
       countryCodeMention(place, code) ||
       placeCodeAreas(place, market).length > 0,
   );
@@ -88,9 +89,6 @@ export function locationsInMarket(locations: string[], market: Market): boolean 
  * locations decide. An explicit foreign country on an imported/external job
  * still excludes it.
  */
-const WORD_CHAR = /[\p{L}\p{N}]/u;
-const isWordChar = (char: string | undefined): boolean =>
-  char !== undefined && WORD_CHAR.test(char);
 
 interface RegionTerm {
   regions: Set<string>;
@@ -156,17 +154,8 @@ function compileRegionMatcher(market: Market): RegionMatcher {
 function placeMatches(place: string, matcher: RegionMatcher): RegionTerm[] {
   const found: { start: number; end: number; entry: RegionTerm }[] = [];
   for (const [term, entry] of matcher.terms) {
-    let from = 0;
-    while (from <= place.length - term.length) {
-      const index = place.indexOf(term, from);
-      if (index === -1) break;
-      if (
-        !isWordChar(place[index - 1]) &&
-        !isWordChar(place[index + term.length])
-      ) {
-        found.push({ start: index, end: index + term.length, entry });
-      }
-      from = index + 1;
+    for (const span of wholeWordSpans(place, term)) {
+      found.push({ start: span.start, end: span.end, entry });
     }
   }
   if (!found.length) return [];
@@ -277,7 +266,7 @@ function remoteRegionDenied(locations: string[], market: Market): boolean {
   // Worldwide / anywhere overrides a regional restriction.
   if (/\b(?:worldwide|anywhere|global)\b/.test(text)) return false;
   return (market.remote_deny_regions ?? []).some(
-    (region) => Boolean(region) && text.includes(norm(region)),
+    (region) => Boolean(region) && wholeWordIncludes(text, norm(region)),
   );
 }
 

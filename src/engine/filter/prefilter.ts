@@ -2,6 +2,7 @@ import type { Market, Profile, Track } from "../config.ts";
 import type { RunPlan } from "../plan.ts";
 import type { Comp, Job, Period } from "../types.ts";
 import { jobAllowedInMarket, jobMatchesRegions, selectedRegions } from "./location.ts";
+import { wholeWordIncludes } from "../location-match.ts";
 
 export interface PrefilterContext {
   plan: RunPlan | null;
@@ -138,7 +139,7 @@ export function prefilterJobs(jobs: Job[], context: PrefilterContext): Prefilter
         if (title.includes(norm(phrase))) value += 3;
       }
     }
-    if (cities.some((city) => job.locations.some((l) => norm(l).includes(city)))) value += 2;
+    if (cities.some((city) => job.locations.some((l) => wholeWordIncludes(norm(l), city)))) value += 2;
     if (job.remote) value += 1;
     const posted = job.postedAt ? Date.parse(job.postedAt) : Number.NaN;
     if (Number.isFinite(posted) && now - posted < 14 * 24 * 60 * 60 * 1000) value += 2;
