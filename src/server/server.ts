@@ -1,4 +1,4 @@
-import { CV_FORMAT_HINT, CV_SIZE_MB, MAX_CV_BYTES, safeCvFilename } from "../shared/upload.ts";
+import { CV_FORMAT_HINT, MAX_CV_BYTES, safeCvFilename } from "../shared/upload.ts";
 import { APP_ISOLATION_HEADERS, API_HEADERS, SECURITY_HEADERS } from "../shared/security-headers.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";

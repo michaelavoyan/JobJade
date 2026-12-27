@@ -74,3 +74,68 @@ test("safeCvFilename uses the canonical extension list", () => {
   assert.equal(safeCvFilename("cv.rm"), null);
   assert.equal(safeCvFilename("bad\nname.docx")?.name, "bad name.docx");
 });
+
+
+test("browser Backend rejects invalid/oversized uploads and imports before storage", async () => {
+  const { Backend } = await import("../src/web/api.ts");
+  const fake = { running: false } as unknown as InstanceType<typeof Backend>;
+  const badName = await Backend.prototype.uploadCv.call(
+    fake,
+    "malware.exe",
+    new Uint8Array([1]),
+  );
+  assert.equal(badName.status, 400);
+  const empty = await Backend.prototype.uploadCv.call(fake, "cv.pdf", new Uint8Array());
+  assert.equal(empty.status, 400);
+  const tooBig = await Backend.prototype.uploadCv.call(
+    fake,
+    "cv.pdf",
+    new Uint8Array(MAX_CV_BYTES + 1),
+  );
+  assert.equal(tooBig.status, 413);
+  const hugeImport = await Backend.prototype.importBundle.call(
+    {} as InstanceType<typeof Backend>,
+    new Uint8Array(MAX_IMPORT_BYTES + 1),
+  );
+  assert.equal(hugeImport.status, 413);
+  const badImport = await Backend.prototype.importBundle.call(
+    {} as InstanceType<typeof Backend>,
+    new Uint8Array([1, 2, 3]),
+  );
+  assert.equal(badImport.status, 400);
+});
+
+test("browser bridge rejects oversized File uploads and imports before posting", async () => {
+  const { installBridge } = await import("../src/web/bridge.ts");
+  const realFetch = globalThis.fetch;
+  const realEventSource = globalThis.EventSource;
+  let posted = 0;
+  const worker = { onmessage: null, postMessage: () => { posted += 1; } };
+  class FakeFile extends File {
+    private readonly fakeSize: number;
+    constructor(size: number, name: string) {
+      super([], name);
+      this.fakeSize = size;
+    }
+    override get size(): number {
+      return this.fakeSize;
+    }
+  }
+  try {
+    installBridge(worker as never);
+    const hugeImport = await globalThis.fetch("/api/import", {
+      method: "POST",
+      body: new FakeFile(MAX_IMPORT_BYTES + 1, "backup.zip"),
+    });
+    assert.equal(hugeImport.status, 413);
+    const hugeCv = await globalThis.fetch("/api/cv?name=cv.pdf", {
+      method: "POST",
+      body: new FakeFile(MAX_CV_BYTES + 1, "cv.pdf"),
+    });
+    assert.equal(hugeCv.status, 413);
+    assert.equal(posted, 0, "rejected files never reach the worker");
+  } finally {
+    globalThis.fetch = realFetch;
+    globalThis.EventSource = realEventSource;
+  }
+});

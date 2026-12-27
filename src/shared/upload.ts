@@ -2,8 +2,8 @@
 export const MAX_CV_BYTES = 12 * 1024 * 1024;
 export const MAX_PROFILE_DOC_ARCHIVE_BYTES = 20 * 1024 * 1024;
 export const CV_SIZE_MB = MAX_CV_BYTES / (1024 * 1024);
-export const CV_ACCEPT = ".pdf,.docx,.md,.markdown";
 export const CV_EXTENSIONS = [".pdf", ".docx", ".md", ".markdown"] as const;
+export const CV_ACCEPT = CV_EXTENSIONS.join(",");
 export const CV_FORMAT_HINT = "Use .pdf, .docx, .md or .markdown.";
 export const MAX_IMPORT_BYTES = 64 * 1024 * 1024;
 export const MAX_IMPORT_UNCOMPRESSED_BYTES = 128 * 1024 * 1024;
