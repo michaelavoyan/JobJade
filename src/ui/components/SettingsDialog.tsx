@@ -11,6 +11,7 @@ import { useGuideStore } from "../state/guide.ts";
 import { useThemeStore, type Theme } from "../theme.ts";
 import { ResetDialog } from "./ResetDialog.tsx";
 import { SettingsFields } from "./SettingsPanel.tsx";
+import { AddCompanyForm } from "./AddCompanyForm.tsx";
 import { useDialogFocus, useEscapeKey } from "../hooks/useDialogFocus.ts";
 import { useI18n } from "../i18n/index.ts";
 import { SupportHeart } from "./SupportHeart.tsx";
@@ -241,6 +242,10 @@ export function SettingsDialog({
           <p className="note">
             {t("Look again for companies hiring in your field and update the list.")}
           </p>
+
+          <h3>{t("Add a company")}</h3>
+          <AddCompanyForm />
+
           <input
             ref={importInput}
             type="file"

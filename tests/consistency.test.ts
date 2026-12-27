@@ -173,6 +173,7 @@ test("provider-specific hosts and URLs stay in their ingest modules", () => {
     "detectAshby",
     "detectWorkday",
     "detectComeet",
+    "detectWorkable",
   ]) {
     assert.ok(detectors.includes(detector), `detector registry includes ${detector}`);
   }

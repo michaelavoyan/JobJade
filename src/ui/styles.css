@@ -775,6 +775,7 @@ button.link-button:not(:disabled):active {
   background: transparent; border-color: transparent; box-shadow: none; transform: none;
 }
 .settings-import { margin-top: 12px; flex-wrap: wrap; }
+.settings-import input { flex: 1 1 220px; min-width: 0; }
 .settings-import button { flex: none; white-space: nowrap; }
 .settings-import .note { margin: 0; flex: 1 1 180px; }
 .settings-actions {

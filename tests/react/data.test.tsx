@@ -46,6 +46,33 @@ test("clearing from the data panel still asks first", async () => {
 });
 
 
+test("a careers URL adds one company from Settings", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  await screen.findByText(/Find jobs/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  const url = screen.getByLabelText("Company careers URL");
+  fireEvent.change(url, { target: { value: "https://example.wd5.myworkdayjobs.com/ExampleCareers" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add company" }));
+
+  expect(await screen.findByText("Added Acme (lever).")).toBeTruthy();
+  const call = server.calls.find((entry) => entry.url.includes("/api/discover"));
+  expect(call?.body).toContain("https://example.wd5.myworkdayjobs.com/ExampleCareers");
+  expect((url as HTMLInputElement).value).toBe("");
+});
+
+test("a blank careers URL is rejected before calling the server", async () => {
+  const server = fakeServer();
+  renderWithClient(<App />);
+  await screen.findByText(/Find jobs/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add company" }));
+  expect(await screen.findByText("Enter a careers page URL.")).toBeTruthy();
+  expect(server.calls.some((entry) => entry.url.includes("/api/discover"))).toBe(false);
+});
+
 test("import data is disabled while a search is running", async () => {
   fakeServer();
   useRunStore.setState({ status: "running", label: "Collecting postings…" });

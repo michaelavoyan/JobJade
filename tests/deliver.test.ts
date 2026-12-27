@@ -94,6 +94,13 @@ test("detect parses supported ATS hosts, including Workday", async () => {
   );
   assert.equal(workday.company.source, "workday");
   assert.equal(workday.company.slug, "example.wd5.myworkdayjobs.com/ExampleCareers");
+
+  const workable = await detect("https://apply.workable.com/acme/");
+  assert.equal(workable.company.source, "workable");
+  assert.equal(workable.company.slug, "acme");
+  const subdomain = await detect("https://acme.workable.com/");
+  assert.equal(subdomain.company.source, "workable");
+  assert.equal(subdomain.company.slug, "acme");
 });
 
 test("detect refuses unsupported hosts with a clear message", async () => {

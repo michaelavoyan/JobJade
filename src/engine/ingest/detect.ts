@@ -4,6 +4,7 @@ import { detectLever } from "./lever.ts";
 import { detectAshby } from "./ashby.ts";
 import { detectWorkday } from "./workday.ts";
 import { detectComeet } from "./comeet.ts";
+import { detectWorkable } from "./workable.ts";
 
 export interface Detection {
   company: Company;
@@ -22,4 +23,5 @@ export const PROVIDER_DETECTORS: readonly ProviderDetector[] = [
   detectAshby,
   detectWorkday,
   detectComeet,
+  detectWorkable,
 ];

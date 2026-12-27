@@ -1,13 +1,13 @@
 # Hebrew / Russian / Georgian review status
 
-Current status: **reviewed and approved** per owner confirmation (2026-12-18); the three local-storage error strings, ten area-filter strings, 51 US state labels, four state-group controls, seven area-picker strings, updated search/filters hint and two remote-abroad checkbox/error strings added 2026-12-19 were reviewed and approved by the owner on 2026-12-20; the Hosting privacy paragraph update for first-run market detection added 2026-12-20 is a draft translation pending native review; the 2026-12-27 privacy paragraph update for browser storage keys is also a draft translation pending native review.
+Current status: **reviewed and approved** per owner confirmation (2026-12-18); the three local-storage error strings, ten area-filter strings, 51 US state labels, four state-group controls, seven area-picker strings, updated search/filters hint and two remote-abroad checkbox/error strings added 2026-12-19 were reviewed and approved by the owner on 2026-12-20; the Hosting privacy paragraph update for first-run market detection added 2026-12-20 is a draft translation pending native review; the 2026-12-27 privacy paragraph update for browser storage keys and the new Add-a-company settings strings are drafts pending native review.
 Individual reviewer names and screen-by-screen checklists are not recorded in
 this repository.
 
 | Area | File(s) | Status |
 |---|---|---|
-| UI dictionary (Hebrew/Russian) | `src/ui/i18n/he.ts`, `src/ui/i18n/ru.ts` | Reviewed and approved (owner confirmation, 2026-12-18; 2026-12-19 additions confirmed 2026-12-20); 386 keys with placeholder parity. |
-| UI dictionary (Georgian) | `src/ui/i18n/ka.ts` | Reviewed and approved (owner confirmation, 2026-12-18; 2026-12-19 additions confirmed 2026-12-20); 386 keys with placeholder parity. |
+| UI dictionary (Hebrew/Russian) | `src/ui/i18n/he.ts`, `src/ui/i18n/ru.ts` | Reviewed and approved (owner confirmation, 2026-12-18; 2026-12-19 additions confirmed 2026-12-20); 394 keys with placeholder parity; 2026-12-27 Add-a-company strings are draft pending native review. |
+| UI dictionary (Georgian) | `src/ui/i18n/ka.ts` | Reviewed and approved (owner confirmation, 2026-12-18; 2026-12-19 additions confirmed 2026-12-20); 394 keys with placeholder parity; 2026-12-27 Add-a-company strings are draft pending native review. |
 | Legal copy translations | `he.ts`, `ru.ts`, `ka.ts` entries for `src/shared/legal.ts` | Reviewed and approved (owner confirmation, 2026-12-18); 2026-12-27 browser-storage sentence update is a draft pending native review. |
 | Public landing pages | `/he/`, `/ru/`, `/ka/` in `src/shared/seo-pages.ts` | Reviewed and approved; indexable and in the sitemap. |
 | Guide translations | `src/ui/components/Guide.tsx` keys | Reviewed and approved (owner confirmation, 2026-12-18). |

@@ -1,9 +1,12 @@
+import type { Company, Market } from "../config.ts";
 import type { Job } from "../types.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, pick } from "./types.ts";
 import { atsJson } from "./ats-fetch.ts";
 import { buildJob } from "../enrich/index.ts";
+import { scheduler } from "../concurrency.ts";
 import { numEnv } from "../util.ts";
+import type { Detection } from "./detect.ts";
 
 const DEFAULT_MAX_PAGES = 40;
 
@@ -18,9 +21,69 @@ export function workableWidgetUrl(slug: string): string {
   return `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(slug)}?details=true`;
 }
 
+export function detectWorkable(url: URL, name?: string): Detection | null {
+  const host = url.hostname.replace(/^www\./, "");
+  const segments = url.pathname.split("/").filter(Boolean);
+  let slug = "";
+  if (host === "apply.workable.com") slug = segments[0] ?? "";
+  else if (host.endsWith(".workable.com") && host !== "jobs.workable.com") {
+    slug = host.slice(0, -".workable.com".length);
+  }
+  if (!slug || !/^[a-z0-9][a-z0-9-]{0,62}$/i.test(slug)) return null;
+  return { company: { name: name ?? slug, source: "workable", slug } };
+}
+
+function widgetJob(
+  raw: Record<string, unknown>,
+  company: Company,
+  slug: string,
+  market: Market,
+): Job | null {
+  const title = pick<string>(raw, ["title", "name"]) ?? "";
+  const id = pick<string>(raw, ["shortcode", "code", "id"]) ?? "";
+  if (!title) return null;
+  const url =
+    pick<string>(raw, ["url", "application_url", "shortlink"]) ??
+    (id ? `https://apply.workable.com/${encodeURIComponent(slug)}/j/${encodeURIComponent(id)}/` : "");
+  const location = pick<Record<string, unknown>>(raw, ["location"]);
+  const locations = asArray<string>(pick(raw, ["locations"]));
+  const place = [
+    pick<string>(location, ["city"]),
+    pick<string>(location, ["region"]),
+    pick<string>(location, ["country"]),
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const remote =
+    pick<boolean>(raw, ["remote"]) === true ||
+    pick<boolean>(location, ["remote"]) === true ||
+    /\bremote\b/i.test(pick<string>(raw, ["workplace"]) ?? "");
+  const description = [
+    pick<string>(raw, ["description"]),
+    pick<string>(raw, ["requirements"]),
+    pick<string>(raw, ["benefits"]),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return buildJob(
+    {
+      source: "workable",
+      company: company.name,
+      title,
+      url,
+      locations: locations.length ? locations : place ? [place] : [],
+      remote,
+      description,
+      postedAt: pick<string>(raw, ["published_on", "published", "created_at"]) ?? undefined,
+    },
+    market,
+  );
+}
+
 /**
- * One global feed filtered by country. Workable's per-company widget is the
- * other half; this one reaches employers the directory has never seen.
+ * One global feed filtered by country, plus per-company widgets for stored
+ * Workable boards the feed has not seen. The feed reaches employers outside
+ * the directory; widgets deepen coverage for known companies.
  */
 export const workable: Source = {
   name: "workable",
@@ -30,6 +93,12 @@ export const workable: Source = {
   async fetch(ctx: IngestCtx): Promise<SourceResult> {
     const jobs: Job[] = [];
     const errors: SourceResult["errors"] = [];
+    const seen = new Set<string>();
+    const add = (job: Job | null) => {
+      if (!job || seen.has(job.id)) return;
+      seen.add(job.id);
+      jobs.push(job);
+    };
     const country = ctx.market.country_names?.[0] ?? ctx.market.country;
     const maxPages = Math.max(1, numEnv("WORKABLE_MAX_PAGES", DEFAULT_MAX_PAGES));
 
@@ -54,7 +123,7 @@ export const workable: Source = {
           const countryName = pick<string>(location, ["countryName"]) ?? "";
           const place = [city, countryName].filter(Boolean).join(", ");
 
-          jobs.push(
+          add(
             buildJob(
               {
                 source: "workable",
@@ -77,6 +146,27 @@ export const workable: Source = {
         break;
       }
     }
+
+    const targets = ctx.companies.filter((c) => c.source === "workable" && c.slug);
+    const widgetResults = await scheduler.map(targets, () => "company", async (company) => {
+      const slug = company.slug!;
+      try {
+        const data = (await atsJson(workableWidgetUrl(slug))) as {
+          jobs?: unknown[];
+        } | null;
+        if (!data || typeof data !== "object" || !Array.isArray(data.jobs)) {
+          errors.push({ source: "workable", message: `${company.name}: invalid workable widget response` });
+          return [] as Job[];
+        }
+        return asArray<Record<string, unknown>>(data.jobs)
+          .map((raw) => widgetJob(raw, company, slug, ctx.market))
+          .filter((job): job is Job => Boolean(job));
+      } catch (err) {
+        errors.push({ source: "workable", message: `${company.name}: ${(err as Error).message}` });
+        return [] as Job[];
+      }
+    });
+    for (const batch of widgetResults) for (const job of batch) add(job);
 
     return { jobs, errors };
   },

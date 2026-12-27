@@ -2,6 +2,7 @@ import { setActiveMarket } from "../../shared/market.ts";
 import type {
   CvResponse,
   DecisionsResponse,
+  DiscoverResponse,
   InterestsResponse,
   JobsResponse,
   LearningResponse,
@@ -97,6 +98,9 @@ export const api = {
 
   syncCompanies: (): Promise<{ boards: number; builtAt?: string; reason?: string }> =>
     postJson("/api/companies/sync", {}),
+
+  discoverCompany: (url: string, name?: string): Promise<DiscoverResponse> =>
+    postJson<DiscoverResponse>("/api/discover", { url, ...(name ? { name } : {}) }),
 
 
   setMarket: async (market: string): Promise<MarketResponse> => {
