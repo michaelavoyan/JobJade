@@ -18,7 +18,11 @@ import {
 import { API_HEADERS, APP_ISOLATION_HEADERS, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const DIST = join(ROOT, "dist", "web");
+const DIST = resolve(
+  process.argv.includes("--dist")
+    ? process.argv[process.argv.indexOf("--dist") + 1]
+    : join(ROOT, "dist", "web"),
+);
 const PORT = Number(process.argv.includes("--port") ? process.argv[process.argv.indexOf("--port") + 1] : 5174);
 const HOST = "127.0.0.1";
 

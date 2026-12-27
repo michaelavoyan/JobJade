@@ -337,6 +337,75 @@ test("a cross-site GET cannot start a run", async () => {
   assert.equal(res.status, 403);
 });
 
+test("the local server SSE stream carries API security headers", async () => {
+  const res = await fetch(`${base}/api/run?action=stats`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(res.headers.get("x-robots-tag"), "noindex");
+  assert.match(res.headers.get("content-security-policy") ?? "", /default-src 'none'/);
+  assert.match(res.headers.get("strict-transport-security") ?? "", /max-age=63072000/);
+  await res.body?.cancel();
+});
+
+test("the preview server sends app, asset and API security headers", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+  const { spawn } = await import("node:child_process");
+  const { createServer } = await import("node:http");
+  const dist = mkdtempSync(join(tmpdir(), "jobjade-preview-"));
+  mkdirSync(join(dist, "assets"), { recursive: true });
+  mkdirSync(join(dist, "guides"), { recursive: true });
+  writeFileSync(join(dist, "index.html"), "<div id=\"root\"></div>");
+  writeFileSync(join(dist, "404.html"), "not found");
+  writeFileSync(join(dist, "assets", "app.js"), "console.log(1)");
+  writeFileSync(join(dist, "guides", "index.html"), "<h1>Guides</h1>");
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const port = (probe.address() as AddressInfo).port;
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  const child = spawn(process.execPath, ["scripts/serve-web.ts", "--port", String(port), "--dist", dist], {
+    cwd: process.cwd(),
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("preview server did not start")), 5000);
+      child.stdout?.on("data", (chunk) => {
+        if (String(chunk).includes("web: serving")) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+      child.once("exit", (code) => reject(new Error(`preview exited ${code}`)));
+    });
+    const origin = `http://127.0.0.1:${port}`;
+    const app = await fetch(`${origin}/`);
+    assert.equal(app.status, 200);
+    assert.equal(app.headers.get("content-security-policy"), CONTENT_SECURITY_POLICY);
+    assert.equal(app.headers.get("x-frame-options"), "DENY");
+    assert.match(app.headers.get("strict-transport-security") ?? "", /max-age=63072000/);
+    assert.equal(app.headers.get("cross-origin-opener-policy"), "same-origin");
+    assert.equal(app.headers.get("cross-origin-embedder-policy"), "require-corp");
+
+    const asset = await fetch(`${origin}/assets/app.js`);
+    assert.equal(asset.status, 200);
+    assert.equal(asset.headers.get("cross-origin-embedder-policy"), "require-corp");
+
+    const debug = await fetch(`${origin}/debug`);
+    assert.equal(debug.status, 200);
+    assert.equal(debug.headers.get("x-robots-tag"), "noindex");
+    assert.match(debug.headers.get("content-security-policy") ?? "", /default-src 'none'/);
+
+    const api = await fetch(`${origin}/api/missing`);
+    assert.equal(api.status, 404);
+    assert.equal(api.headers.get("x-robots-tag"), "noindex");
+    assert.match(api.headers.get("content-security-policy") ?? "", /default-src 'none'/);
+  } finally {
+    child.kill("SIGTERM");
+    await new Promise((resolve) => child.once("exit", resolve));
+    rmSync(dist, { recursive: true, force: true });
+  }
+});
+
 test("a foreign Origin is refused even when Sec-Fetch-Site is absent", async () => {
   const res = await fetch(`${base}/api/learning/constraint`, {
     method: "POST",
