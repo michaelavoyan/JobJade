@@ -46,13 +46,11 @@ export function matchAliases(
   const occupied: WordSpan[] = [];
   const matches: Array<[string, string]> = [];
   for (const [alias, canonical] of entries) {
-    const spans = wholeWordSpans(normalised, alias);
-    if (!spans.length) continue;
-    const overlaps = spans.some((span) =>
-      occupied.some((used) => span.start < used.end && span.end > used.start),
+    const free = wholeWordSpans(normalised, alias).filter(
+      (span) => !occupied.some((used) => span.start < used.end && span.end > used.start),
     );
-    if (overlaps) continue;
-    for (const span of spans) occupied.push(span);
+    if (!free.length) continue;
+    occupied.push(...free);
     matches.push([alias, canonical]);
   }
   return matches;
@@ -75,6 +73,8 @@ export const HYBRID_LOCALE_TERMS = ["היברידי", "hybrid"];
 export function includesLocaleTerm(text: string, terms: readonly string[]): boolean {
   const lower = text.toLowerCase();
   return terms.some((term) => {
+    // ASCII terms use whole-word boundaries; non-Latin terms intentionally use
+    // substring matching so attached Hebrew prefixes/inflections still match.
     if (/^[a-z ]+$/.test(term)) return wholeWordIncludes(lower, term);
     return lower.includes(term);
   });

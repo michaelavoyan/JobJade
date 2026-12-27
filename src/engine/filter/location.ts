@@ -266,7 +266,7 @@ function remoteRegionDenied(locations: string[], market: Market): boolean {
   // Worldwide / anywhere overrides a regional restriction.
   if (/\b(?:worldwide|anywhere|global)\b/.test(text)) return false;
   return (market.remote_deny_regions ?? []).some(
-    (region) => Boolean(region) && text.includes(norm(region)),
+    (region) => Boolean(region) && wholeWordIncludes(text, norm(region)),
   );
 }
 

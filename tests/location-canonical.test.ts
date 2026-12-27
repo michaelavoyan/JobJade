@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { buildJob } from "../src/engine/enrich/index.ts";
 import { canonicalLocation } from "../src/engine/enrich/location.ts";
-import { jobMatchesRegions, locationsInMarket } from "../src/engine/filter/location.ts";
+import { jobAllowedInMarket, jobMatchesRegions, locationsInMarket } from "../src/engine/filter/location.ts";
+import { includesLocaleTerm, matchAliases, wholeWordSpans } from "../src/engine/location-match.ts";
 import { templatesDir } from "../src/engine/util.ts";
 import type { Market } from "../src/engine/config.ts";
 
@@ -44,4 +45,25 @@ test("market checks use whole-word city and country matching", () => {
   assert.equal(locationsInMarket(tirat.locations, IL), true);
   const foreignPrefix = posting(["Israelville"]);
   assert.equal(locationsInMarket(foreignPrefix.locations, IL), false);
+});
+
+
+test("matchAliases keeps a free shorter occurrence after an overlapping longer one", () => {
+  const matches = matchAliases("Washington DC, Washington", {
+    Washington: "Washington",
+    "Washington DC": "Washington, DC",
+  });
+  assert.deepEqual(matches.map(([, canonical]) => canonical), ["Washington, DC", "Washington"]);
+  assert.deepEqual(wholeWordSpans("a washington b", "washington"), [{ start: 2, end: 12 }]);
+  assert.equal(includesLocaleTerm("עבודה מהבית", ["עבודה מהבית"]), true);
+  assert.equal(includesLocaleTerm("remotely", ["remote"]), false);
+  assert.equal(includesLocaleTerm("fully remote role", ["remote"]), true);
+});
+
+test("remote deny regions use whole-word matching (Indiana is not India)", () => {
+  const US = parse(readFileSync(join(templatesDir(), "market.us.yaml"), "utf8")) as Market;
+  const indiana = posting(["Remote - Indiana"]);
+  assert.equal(jobAllowedInMarket({ ...indiana, remote: true }, US), true);
+  const india = posting(["Remote - India"]);
+  assert.equal(jobAllowedInMarket({ ...india, remote: true }, US), false);
 });
