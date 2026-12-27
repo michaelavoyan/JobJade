@@ -60,7 +60,11 @@ and is used by the engine (build) and web (verify). No UI, server, storage or
 network logic.
 
 **`storage/`** — the database and its queries. It stores what the engine gives
-it and returns rows. It must not contain business rules.
+it and returns rows. It must not contain business rules. Under `src/`, SQL lives in
+`src/storage/db.ts`; the only explicit exceptions are `engine/aggregation/catalog.ts`
+(standalone build-time catalog) and `web/shims/sqlite.ts` (browser SQLite
+adapter), enforced by `tests/structure.test.ts`. Read-only operator queries in
+`scripts/` are outside that runtime boundary.
 
 **`cli.ts`** — argument parsing and command dispatch. Thin: it calls the engine
 and prints results.

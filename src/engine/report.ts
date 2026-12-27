@@ -1,6 +1,8 @@
 import type { Db } from "../storage/db.ts";
 import {
   decisions,
+  evalRows,
+  languageScoreStats,
   rejectSummary,
   scoreDistribution,
   shadowPairs,
@@ -12,8 +14,6 @@ import type { Track } from "./config.ts";
 import { LEARNING_VERSION } from "./learn.ts";
 import { isNegative, isPositive } from "./labels.ts";
 import { log } from "./util.ts";
-
-type Row = Record<string, unknown>;
 
 /**
  * Funnel arithmetic, kept pure so the rates can be tested without a database.
@@ -269,16 +269,7 @@ export function runEval(
 
   const recent = new Set(labels.map((l) => l.jobId));
   const keys = selected.map((track) => track.key);
-  const rows = (
-    db
-      .prepare(
-        `SELECT d.job_id AS jobId, s.track, s.score, d.label
-         FROM scores s JOIN decisions d ON d.job_id = s.job_id
-         WHERE s.track IN (${keys.map(() => "?").join(", ")})
-         ORDER BY s.track, s.score DESC`,
-      )
-      .all(...keys) as Row[]
-  ).filter((r) => !cutoff || recent.has(String(r.jobId)));
+  const rows = evalRows(db, keys).filter((r) => !cutoff || recent.has(r.jobId));
 
   // Labels are per posting, so scope them to the postings that carry a score in
   // the selected field. Without this, a tech label would count toward a design
@@ -322,14 +313,7 @@ export function runEval(
     log(`  ${track.key.padEnd(12)} ${hits}/${group.length} = ${value.toFixed(2)}`);
   }
 
-  const byLang = db
-    .prepare(
-      `SELECT j.lang, COUNT(*) AS n, ROUND(AVG(s.score), 1) AS avg
-       FROM scores s JOIN jobs j ON j.id = s.job_id
-       WHERE s.track IN (${keys.map(() => "?").join(", ")})
-       GROUP BY j.lang ORDER BY n DESC`,
-    )
-    .all(...keys) as Row[];
+  const byLang = languageScoreStats(db, keys);
   if (byLang.length) {
     log("\naverage score by language (watch for Hebrew under-scoring):");
     for (const r of byLang) {

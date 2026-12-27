@@ -7,8 +7,6 @@ import {
   recordRejects,
   attemptedNames,
   recordAttempts,
-  recordBoardYield,
-  reviveProductiveBoards,
   saveScores,
   getMeta,
   setMeta,

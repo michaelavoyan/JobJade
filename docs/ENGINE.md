@@ -15,7 +15,7 @@ package rules see [`../AGENTS.md`](../AGENTS.md); for learning see
    plan.ts ──▶ model ──▶ run-plan.json      field · tracks · segments · filters · sources
             │                              reused while its input key matches
             ▼
-   storage/backup.ts ──▶ config/backups/jobs-<stamp>.db   (one, when decisions/rules change or weekly)
+   engine/backup.ts ──▶ config/backups/jobs-<stamp>.db   (one, when decisions/rules change or weekly)
                                      │
                                      ▼
    directory ──▶ boards              stored boards + curated seeds; scan actions refresh names
@@ -67,7 +67,7 @@ is testable without a model.
      agent/plan · agent/status · agent/execute · boards
                       │
                       ▼
-                storage/db.ts · storage/backup.ts
+                storage/db.ts (plus build-time aggregation/catalog.ts and browser web/shims/sqlite.ts)
 ```
 
 The page and terminal share the engine functions, but their HTTP adapters are

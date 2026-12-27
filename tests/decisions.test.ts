@@ -1,18 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  clearAllDecisions,
-  clearDecision,
+  clearDecision as clearDecisionRow,
   decisionHistory,
   listConstraints,
   listDecisions,
   open,
+  proposedConstraintIdsForJobs,
   proposeConstraints,
   recordDecision,
   saveScores,
   setConstraintStatus,
   upsertJobs,
 } from "../src/storage/db.ts";
+import { clearAllDecisions, clearDecision } from "../src/engine/decisions.ts";
 
 test("setting a decision is recorded in the log", () => {
   const db = open(":memory:");
@@ -146,4 +147,22 @@ test("restoring everything withdraws every proposal it clears", () => {
   assert.deepEqual(listConstraints(db).map((c) => c.id), ["seniority_penalty"]);
   const scores = db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number };
   assert.equal(scores.n, 2, "scores survive a bulk restore");
+});
+
+
+test("storage clearDecision withdraws only constraint ids the caller passes", () => {
+  const db = open(":memory:");
+  upsertJobs(db, [scoredJob("a")]);
+  recordDecision(db, "a", "skipped", "too far");
+  proposeConstraints(db, [{ kind: "location_penalty", note: "too far", jobId: "a" }]);
+  assert.equal(clearDecisionRow(db, "a"), true);
+  assert.deepEqual(listConstraints(db).map((c) => c.id), ["location_penalty"]);
+
+  const second = open(":memory:");
+  upsertJobs(second, [scoredJob("a")]);
+  recordDecision(second, "a", "skipped", "too far");
+  proposeConstraints(second, [{ kind: "location_penalty", note: "too far", jobId: "a" }]);
+  const ids = proposedConstraintIdsForJobs(second, ["a"]);
+  assert.equal(clearDecisionRow(second, "a", { withdrawConstraintIds: ids }), true);
+  assert.deepEqual(listConstraints(second), []);
 });

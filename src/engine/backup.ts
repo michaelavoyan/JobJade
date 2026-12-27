@@ -1,16 +1,20 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { getMeta, setMeta, type Db } from "./db.ts";
+import {
+  backupSignatureData,
+  getMeta,
+  setMeta,
+  vacuumDatabaseInto,
+  type Db,
+} from "../storage/db.ts";
 
 const NAME = /^jobs-\d{8}-\d{9}\.db$/;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * A consistent single-file copy of the database.
- *
- * `VACUUM INTO` is used rather than copying the file: the database runs in WAL
- * mode, so a plain copy can miss the last transactions. This one cannot.
+ * A consistent single-file copy of the database, plus retention policy:
+ * newest snapshots first, oldest beyond `keep` removed.
  */
 export function backupDatabase(db: Db, dir: string, keep = 1): string {
   const target = resolve(dir);
@@ -19,8 +23,7 @@ export function backupDatabase(db: Db, dir: string, keep = 1): string {
   // 20261124-215412387: sortable, and the retention pattern depends on it.
   const stamp = new Date().toISOString().replace(/[-:.Z]/g, "").replace("T", "-");
   const file = join(target, `jobs-${stamp}.db`);
-  // Path is generated here; the quote escaping is belt and braces.
-  db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+  vacuumDatabaseInto(db, file);
 
   const files = readdirSync(target)
     .filter((name) => NAME.test(name))
@@ -44,19 +47,12 @@ export function listBackups(dir: string): string[] {
 }
 
 /**
- * The irreplaceable data: what the candidate decided and the rules they
- * confirmed. Jobs are refetched, scores recomputed and boards rediscovered, so
- * a change here — not in the run — is what makes a snapshot worth keeping.
+ * The irreplaceable data: decisions and confirmed rules. Jobs are refetched
+ * and scores recomputed, so only a change here triggers a snapshot.
  */
 function decisionSignature(db: Db): string {
-  const decisions = db
-    .prepare("SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), '') AS t FROM decisions")
-    .get() as { n: number; t: string };
-  const constraints = db
-    .prepare("SELECT id, status FROM learning_constraints ORDER BY id")
-    .all() as { id: string; status: string }[];
   return createHash("sha1")
-    .update(JSON.stringify({ decisions, constraints }))
+    .update(JSON.stringify(backupSignatureData(db)))
     .digest("hex")
     .slice(0, 16);
 }
@@ -83,7 +79,7 @@ export function backupNow(db: Db, dir: string, now = Date.now()): string {
 /**
  * Snapshot only when the irreplaceable data changed, with a weekly floor so a
  * quiet installation still has a recent copy. The newest snapshot is the only
- * one kept: older full copies were mostly refetchable jobs.
+ * one kept.
  */
 export function backupIfNeeded(db: Db, dir: string, now = Date.now()): BackupResult {
   const signature = decisionSignature(db);

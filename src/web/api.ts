@@ -14,8 +14,6 @@ import { tmpdir } from "node:os";
 import { parse, stringify } from "yaml";
 import { strFromU8, strToU8, zipSync } from "fflate";
 import {
-  clearAllDecisions,
-  clearDecision,
   countScored,
   findJobByPrefix,
   getJob,
@@ -69,6 +67,7 @@ import { buildLearning, LEARNING_VERSION } from "../engine/learn.ts";
 import { classifyNote, describeConstraint, type ConstraintKind } from "../engine/notes.ts";
 import { shadowStats } from "../engine/report.ts";
 import { runAll, runFollow, runScan } from "../engine/pipeline.ts";
+import { clearAllDecisions, clearDecision } from "../engine/decisions.ts";
 import { enabledSources } from "../engine/ingest/index.ts";
 import { defaultOptions } from "../engine/run/types.ts";
 import { verifyIndex } from "../index/verify.ts";

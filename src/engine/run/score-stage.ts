@@ -12,8 +12,7 @@ import {
   replaceRejects,
   attemptedNames,
   recordAttempts,
-  recordBoardYield,
-  reviveProductiveBoards,
+  clearScores,
   saveScores,
   scoredJobIds,
   getMeta,
@@ -139,9 +138,7 @@ export async function runScore(
     // A profile, track, prompt, model or learning change makes old scores
     // stale: clear them and rescore the active postings once. Jobs keep their
     // rows; only the few scored rows and bounded reject samples are removed.
-    db.prepare("DELETE FROM scores").run();
-    db.prepare("DELETE FROM rejects").run();
-    db.prepare("DELETE FROM reject_stats").run();
+    clearScores(db);
   } else if (reuseScores && !incremental && storedPromptKey === promptKey) {
     log("scores reused · profile, prompt, model and learning unchanged");
   }

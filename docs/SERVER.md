@@ -42,10 +42,9 @@ rules see [`../AGENTS.md`](../AGENTS.md).
                     └──────────────┘
 ```
 
-The server is an HTTP adapter: it serves files, validates requests, performs
-some state reads/mutations directly and spawns the CLI for runs. Moving the
-remaining state/domain work behind engine/storage boundaries is tracked by
-issues #136/#138.
+The server is an HTTP adapter: it serves files, validates requests, calls
+engine/storage helpers for state and spawns the CLI for runs. Remaining route
+and behavior parity with the browser API is tracked by issue #136.
 
 ---
 
@@ -73,9 +72,9 @@ issues #136/#138.
 ```
 
 Seventeen API endpoints, plus the built page and its hashed assets. Writes are
-only ever in response to an explicit user action. The local server performs
-some state mutations directly and spawns the CLI for runs; moving domain
-policy/SQL behind engine and storage boundaries is tracked by issues #136/#138.
+only ever in response to an explicit user action. The local server calls
+engine/storage functions for mutations and spawns the CLI for runs; remaining
+route parity with the browser API is tracked by issue #136.
 
 `POST /api/undo` takes either `{ "jobId": "…" }` or `{ "all": true }`; the
 second clears every decision in one transaction and returns the count.

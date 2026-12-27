@@ -26,7 +26,7 @@ import {
   loadTracks,
 } from "./engine/config.ts";
 import { loadPlan, plannedProfile, planRun, savePlan } from "./engine/plan.ts";
-import { backupNow, listBackups } from "./storage/backup.ts";
+import { backupNow, listBackups } from "./engine/backup.ts";
 import { defaultOptions } from "./engine/run/types.ts";
 import { withEnvTuning } from "./engine/run/tuning.ts";
 import { runAll, runCollect, runDigest, runScan, runScore } from "./engine/pipeline.ts";

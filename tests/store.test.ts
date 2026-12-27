@@ -13,18 +13,20 @@ import {
   recordRejects,
   markEvaluated,
   saveScores,
+  clearScores,
   dropScores,
   rejectSummary,
   replaceRejects,
-  clearDecision,
   listBoards,
-  recordBoardMiss,
   upsertBoards,
   funnelCounts,
   topScored,
   countScored,
   recordDecision,
+  stats,
 } from "../src/storage/db.ts";
+import { recordBoardMiss } from "../src/engine/boards.ts";
+import { clearDecision } from "../src/engine/decisions.ts";
 import type { Job } from "../src/engine/types.ts";
 
 function makeJob(over: Partial<Job> = {}): Job {
@@ -498,4 +500,21 @@ test("first upsert backfills legacy job hashes without rewriting rows on open", 
     db.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+test("clearScores removes scores, rejects and reject stats but keeps jobs", () => {
+  const db = open(":memory:");
+  upsertJobs(db, [makeJob()]);
+  saveScores(db, [{ jobId: "job1", track: "b_senior_em", score: 80, reasons: [], flags: [] }], "m", "h");
+  recordRejects(db, [{ jobId: "job1", track: "b_senior_em", reason: "title", title: "Sales Manager" }]);
+  const before = stats(db);
+  assert.ok(before.scored > 0);
+  assert.ok(before.rejects > 0);
+
+  clearScores(db);
+  const after = stats(db);
+  assert.equal(after.scored, 0);
+  assert.equal(after.rejects, 0);
+  assert.equal(after.jobs, before.jobs, "jobs survive score invalidation");
 });

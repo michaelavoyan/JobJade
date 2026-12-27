@@ -6,7 +6,6 @@ import {
   listDecisions,
   open,
   policyHistory,
-  recordBoardYield,
   recordPolicyRun,
   resetAgentState,
   recordAttempts,
@@ -21,6 +20,7 @@ import type { AgentPolicy, AgentState } from "../src/engine/agent/plan.ts";
 import { agentState } from "../src/engine/agent/state.ts";
 import { agentContext, agentPolicyFromEnv, agentStatus } from "../src/engine/agent/status.ts";
 import { executePlan } from "../src/engine/agent/execute.ts";
+import { recordBoardYield } from "../src/engine/boards.ts";
 import type { Job } from "../src/engine/types.ts";
 import type { Market } from "../src/engine/config.ts";
 
