@@ -179,8 +179,9 @@ bundle; the non-secret model identity is baked into the browser build as
 keep the Worker `OWNER_LLM_MODEL` secret matching it. `OWNER_LLM_PROVIDER` is
 not part of the browser prompt key; changing only the provider without changing
 the model does not invalidate stored scores. Deploy syncs owner secrets
-before uploading the new bundle so the identity and Worker model switch
-together.
+before uploading the new bundle so a mismatch is self-correcting; on a fresh
+Cloudflare account run the initial deploy once so the Worker exists before
+secret sync.
 
 ### 3. Deploy
 

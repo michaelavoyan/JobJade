@@ -27,7 +27,7 @@ test("owner model identity is wired from deploy config through Vite and worker",
   const vite = readFileSync("vite.web.config.ts", "utf8");
   const build = readFileSync("src/web/build.ts", "utf8");
   const worker = readFileSync("src/web/worker.ts", "utf8");
-  assert.match(vite, /__LLM_MODEL__:/);
+  assert.match(vite, /__LLM_MODEL__:\s*JSON\.stringify\([^\n]*process\.env\.LLM_MODEL/);
   assert.match(build, /export const OWNER_LLM_MODEL/);
   assert.match(worker, /applyOwnerMode\(OWNER_LLM_MODEL\)/);
 });
