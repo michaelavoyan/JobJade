@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -13,10 +13,22 @@ function files(dir: string): string[] {
   });
 }
 
-function importsOf(path: string): string[] {
+function rawImportsOf(path: string): string[] {
   const text = readFileSync(path, "utf8");
-  return [...text.matchAll(/from\s+"([^"]+)"/g)]
-    .map((m) => m[1])
+  const specs: string[] = [];
+  const patterns = [
+    /\b(?:import|export)\b[\s\S]*?\bfrom\s*["']([^"']+)["']/g,
+    /\bimport\s*["']([^"']+)["']/g,
+    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
+    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
+  ];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) specs.push(match[1]);
+  }
+  return [...new Set(specs)];
+}
+function importsOf(path: string): string[] {
+  return rawImportsOf(path)
     .filter((spec) => spec.startsWith("."))
     .map((spec) => relative(SRC, resolve(join(path, ".."), spec)).split("\\").join("/"));
 }
@@ -136,6 +148,43 @@ test("only the entry points import the server", () => {
     if (pkg(file) === "cli" || pkg(file) === "server") continue;
     for (const spec of importsOf(file)) {
       assert.ok(!spec.startsWith("server/"), `${relative(ROOT, file)} imports ${spec}`);
+    }
+  }
+});
+
+test("import parsing covers side-effect, dynamic, require and single-quoted imports", () => {
+  const worker = rawImportsOf(join(SRC, "web", "worker.ts"));
+  assert.ok(worker.includes("./shims/process.ts"), "side-effect import is parsed");
+  const extract = rawImportsOf(join(SRC, "engine", "profile", "extract.ts"));
+  assert.ok(extract.includes("unpdf"), "dynamic import is parsed");
+  const fixtureDir = join(ROOT, "tests", "fixtures");
+  mkdirSync(fixtureDir, { recursive: true });
+  const temp = join(fixtureDir, "import-syntax.tmp.ts");
+  writeFileSync(
+    temp,
+    `import './side-effect.ts';\nimport x from './single.ts';\nconst y = import("./dynamic.ts");\nconst z = require("./required.ts");\n`,
+  );
+  try {
+    assert.deepEqual(rawImportsOf(temp).sort(), [
+      "./dynamic.ts",
+      "./required.ts",
+      "./side-effect.ts",
+      "./single.ts",
+    ]);
+  } finally {
+    rmSync(temp, { force: true });
+  }
+});
+
+test("browser-safe shared and ui packages do not import Node-only builtins", () => {
+  for (const pkgName of ["shared", "ui"]) {
+    for (const file of files(join(SRC, pkgName)).filter((p) => /\.(ts|tsx)$/.test(p))) {
+      for (const spec of rawImportsOf(file)) {
+        assert.ok(
+          spec.startsWith(".") || !spec.startsWith("node:") && !["fs", "path", "crypto", "os", "child_process", "http", "net", "tls", "worker_threads"].includes(spec),
+          `${relative(ROOT, file)} imports Node-only module ${spec}`,
+        );
+      }
     }
   }
 });
