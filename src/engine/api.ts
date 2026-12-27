@@ -8,7 +8,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { parse } from "yaml";
 import { strFromU8, strToU8, zipSync } from "fflate";
 import {
   countScored,
@@ -84,12 +83,11 @@ import { withEnvTuning } from "./run/tuning.ts";
 import { provider } from "./score/llm.ts";
 import { extractProfile, readCv } from "./profile/extract.ts";
 import {
-  preserveProfilePreferences,
-  readProfileDocument,
-  renderProfileYaml,
-  renderUploadedProfileYaml,
-  updateProfileDocument,
-  writeProfile,
+  setProfileField,
+  setProfileInterests,
+  setProfileRegions,
+  setProfileRemoteAbroad,
+  writeUploadedProfile,
 } from "./profile/write.ts";
 import {
   configDir,
@@ -431,18 +429,10 @@ export class ApiBackend {
     try {
       const text = await readCv(temp);
       const extracted = await extractProfile(text, signal);
-      const generated = parse(
-        renderProfileYaml(extracted, safe.name, today()),
-      ) as Record<string, unknown>;
-
-      // A CV cannot express preferences; keep what the user already chose.
-      const previous = readProfileDocument();
-      if (previous) preserveProfilePreferences(generated, previous);
-
       // The plan is not built here. It is the run's first step, and building it
       // twice made an upload wait for three model calls instead of one.
       stop();
-      writeProfile(renderUploadedProfileYaml(generated, safe.name, today()), { force: true });
+      writeUploadedProfile(extracted, { source: safe.name, date: today() });
 
       return {
         status: 200,
@@ -890,12 +880,9 @@ export class ApiBackend {
     const invalid = invalidFieldSelection(field, also);
     if (invalid) return { status: 400, body: { error: invalid } };
 
-    const updated = updateProfileDocument((current) => {
-      current.field = field;
-      if (also.length) current.also_fields = also;
-      else delete current.also_fields;
-    });
-    if (!updated) return { status: 400, body: { error: "add your CV first" } };
+    if (!setProfileField(field, also)) {
+      return { status: 400, body: { error: "add your CV first" } };
+    }
     return { status: 200, body: { field, also } };
   }
 
@@ -929,14 +916,9 @@ export class ApiBackend {
     } catch {
       return { status: 400, body: { error: "market config is unavailable" } };
     }
-    const updated = updateProfileDocument((current) => {
-      const rawLocations =
-        current.locations && typeof current.locations === "object"
-          ? (current.locations as Record<string, unknown>)
-          : {};
-      current.locations = { ...rawLocations, regions };
-    });
-    if (!updated) return { status: 400, body: { error: "add your CV first" } };
+    if (!setProfileRegions(regions)) {
+      return { status: 400, body: { error: "add your CV first" } };
+    }
     return { status: 200, body: { regions } };
   }
 
@@ -945,14 +927,9 @@ export class ApiBackend {
     if (typeof body.remoteAbroad !== "boolean") {
       return { status: 400, body: { error: "remoteAbroad must be a boolean" } };
     }
-    const updated = updateProfileDocument((current) => {
-      const rawLocations =
-        current.locations && typeof current.locations === "object"
-          ? (current.locations as Record<string, unknown>)
-          : {};
-      current.locations = { ...rawLocations, remote_abroad_ok: body.remoteAbroad };
-    });
-    if (!updated) return { status: 400, body: { error: "add your CV first" } };
+    if (!setProfileRemoteAbroad(body.remoteAbroad)) {
+      return { status: 400, body: { error: "add your CV first" } };
+    }
     return { status: 200, body: { remoteAbroad: body.remoteAbroad } };
   }
 
@@ -966,10 +943,9 @@ export class ApiBackend {
     }
     const interests = normalizeInterests(body.interests);
 
-    const updated = updateProfileDocument((current) => {
-      current.interests = interests;
-    });
-    if (!updated) return { status: 400, body: { error: "add your CV first" } };
+    if (!setProfileInterests(interests)) {
+      return { status: 400, body: { error: "add your CV first" } };
+    }
     return { status: 200, body: { interests } };
   }
 

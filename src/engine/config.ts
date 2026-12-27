@@ -9,6 +9,7 @@ import { DEFAULT_FIELD, FIELDS } from "./fields.ts";
 import type { Field } from "./fields.ts";
 import { SEGMENT_IDS, normalizeSegmentIds } from "../shared/segments.ts";
 import { normalizeInterests } from "../shared/profile.ts";
+import type { TracksDebugInfo } from "../shared/api.ts";
 
 export { FIELDS, DEFAULT_FIELD, fieldById } from "./fields.ts";
 export type { Field } from "./fields.ts";
@@ -213,11 +214,6 @@ export function loadProfile(): Profile {
   if (!p.stack.length) warn("profile: stack is empty — scoring quality will suffer");
   if (!p.domains.length) warn("profile: domains is empty — scoring quality will suffer");
   return p;
-}
-
-export interface TracksDebugInfo {
-  version: number;
-  tracks: { key: string; includes: number; enabled: boolean }[];
 }
 
 /** Read-only tracks diagnostics for the state payload. */
