@@ -270,6 +270,18 @@ test("agent policy comes from the environment and status uses the same snapshot"
       ["applied", "screening", "interview", "offer", "rejected", "skipped"],
     );
     assert.ok(status.outcomes.every((entry) => entry.count === 0));
+
+    upsertJobs(db, [job("snap")]);
+    saveScores(db, [{ jobId: "snap", track: "b", score: 80, reasons: [], flags: [] }], "m", "h");
+    recordDecision(db, "snap", "applied");
+    recordPolicyRun(db, {
+      version: "abc12345",
+      plan: JSON.stringify({ actions: [{ kind: "collect" }] }),
+      result: "{}",
+    });
+    const populated = agentStatus(db);
+    assert.equal(populated.lastPolicy?.version, "abc12345");
+    assert.equal(populated.outcomes.find((entry) => entry.stage === "applied")?.count, 1);
   } finally {
     for (const key of keys) {
       const value = saved[key];

@@ -1,7 +1,7 @@
 import type { Db } from "../../storage/db.ts";
 import { decisions, latestBoardYield, policyHistory } from "../../storage/db.ts";
 import type { PolicyRecord, YieldRow } from "../../storage/db.ts";
-import type { Stage } from "../types.ts";
+import { STAGES, type Stage } from "../types.ts";
 import { provider } from "../score/llm.ts";
 import { numEnv } from "../util.ts";
 import type { AgentPolicy, AgentState } from "./plan.ts";
@@ -37,14 +37,8 @@ export interface AgentOutcome {
   count: number;
 }
 
-const OUTCOME_STAGES: readonly Stage[] = [
-  "applied",
-  "screening",
-  "interview",
-  "offer",
-  "rejected",
-  "skipped",
-];
+// shortlisted is the initial shortlist, not a funnel outcome.
+const OUTCOME_STAGES: readonly Stage[] = STAGES.filter((stage) => stage !== "shortlisted");
 
 export interface AgentStatus extends AgentContext {
   yields: YieldRow[];

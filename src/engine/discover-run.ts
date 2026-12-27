@@ -40,7 +40,6 @@ export async function runCompanyListDiscovery(
     known,
     skip,
   });
-  recordAttempts(db, result.checked);
   const fresh = result.hits.filter((hit) => !knownIds.has(`${hit.source}:${hit.ident}`));
   if (fresh.length) {
     upsertBoards(
@@ -48,5 +47,8 @@ export async function runCompanyListDiscovery(
       fresh.map((hit) => ({ ats: hit.source, ident: hit.ident, name: hit.name })),
     );
   }
+  // Record only after boards are stored, so an upsert failure never skips a
+  // discovered company on the next sweep.
+  recordAttempts(db, result.checked);
   return { ...result, fresh, alreadyKnown: result.hits.length - fresh.length };
 }

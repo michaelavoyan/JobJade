@@ -200,8 +200,8 @@ test("company-list discovery orchestration stores fresh boards and remembers att
   const result = await runCompanyListDiscovery(db, {
     limit: 5,
     discover: async (options) => {
-      seenSkip = options.skip;
-      seenKnown = options.known;
+      seenSkip = options?.skip;
+      seenKnown = options?.known;
       return {
         names: 3,
         probed: 2,

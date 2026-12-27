@@ -62,8 +62,9 @@ is testable without a model.
       └───────────────┬───────────────┴───────────────────────┘
                       ▼
                   engine/
-     run/run.ts (exported via pipeline) · concurrency · discovery · discover-list · ingest · enrich
+     run/run.ts (exported via pipeline) · concurrency · discovery · discover-list/run · ingest · enrich
      filter · score · learn · profile · deliver · report · schedule
+     agent/plan · agent/status · agent/execute · boards
                       │
                       ▼
                 storage/db.ts · storage/backup.ts
