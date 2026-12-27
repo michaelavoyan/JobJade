@@ -3,6 +3,23 @@
 These are binding for every change. If a change needs to break one, the rule
 changes first, deliberately, in this file.
 
+## Engineering design principles
+
+Best practices are the primary design rule; existing bad code is not precedent.
+Apply SOLID, separation of concerns, dependency inversion through explicit
+abstractions, single source of truth/DRY, composition over inheritance, narrow
+interfaces and simplicity. Provider-specific details belong in provider modules;
+generic orchestration depends on abstractions or registries, never concrete
+hosts, response shapes or provider rules.
+
+When a change touches or extends a pattern that violates these principles,
+refactor the cause in the same change or as a small preparatory change instead
+of copying it. A defect fix closes the gap with a regression test or a
+mechanical guard where practical. The independent architecture reviewer must
+block (`REQUEST_CHANGES`) on violations of these principles, including
+pre-existing patterns the change extends, and must not accept convention or
+prior code as justification.
+
 ## Layout
 
 ```

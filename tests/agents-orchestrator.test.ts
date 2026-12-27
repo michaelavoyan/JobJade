@@ -98,6 +98,9 @@ test("review prompts carry task and round context without raw shell commands", (
   assert.match(initial, /project architect/i);
   assert.match(initial, /package boundaries/i);
   assert.match(initial, /consolidation/i);
+  assert.match(initial, /SOLID/i);
+  assert.match(initial, /best practices/i);
+  assert.match(initial, /Existing bad patterns are not precedent/i);
   assert.doesNotMatch(initial, /gh pr create/);
 
   const followUp = buildFollowUpPrompt(state, 2, "Added the requested regression test.");
@@ -105,6 +108,7 @@ test("review prompts carry task and round context without raw shell commands", (
   assert.match(followUp, /Added the requested regression test/);
   assert.match(followUp, /project architect/i);
   assert.match(followUp, /architecture boundaries and consolidation/i);
+  assert.match(followUp, /SOLID/i);
 });
 
 test("open_pr creates a PR, persists state and starts a reviewer", async () => {
@@ -363,6 +367,10 @@ test("code-reviewer carries project-architect responsibilities", () => {
   assert.match(body, /`shared\/` imports only its own files/);
   assert.match(body, /tests\/structure\.test\.ts/);
   assert.match(body, /duplicate/i);
+  assert.match(body, /SOLID/);
+  assert.match(body, /Best practices|best practices/);
+  assert.match(body, /Existing wrong patterns are not precedent/);
+  assert.match(body, /provider modules/i);
   assert.match(body, /Architecture assessment:/);
 });
 

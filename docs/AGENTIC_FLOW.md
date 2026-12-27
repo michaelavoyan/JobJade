@@ -82,6 +82,15 @@ The `code-reviewer` acts as the project architect in every review round, not
 only as a line-level reviewer. Architecture violations are blocking
 `REQUEST_CHANGES` findings. The review checks:
 
+- **Design best practices.** Enforce SOLID, separation of concerns,
+  dependency inversion through explicit abstractions, DRY/single source of
+  truth, composition over inheritance, narrow interfaces and simplicity.
+  Provider hosts, response shapes and identity rules belong in provider
+  modules; generic orchestration depends on abstractions or registries, never
+  concrete providers. Existing bad patterns are not precedent: if the change
+  copies, extends or touches one, require refactoring the cause in the change
+  or a small preparatory change. Defect fixes close gaps with tests or
+  mechanical guards. Design-practice violations are blocking.
 - **Boundaries and placement.** Respect the package responsibilities, allowed
   dependency graph, and "Where new code goes" rules in `AGENTS.md`: no domain
   rules in `server/`, `storage/`, `worker/`, or `cli.ts`; `shared/` imports
