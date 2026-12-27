@@ -7,7 +7,6 @@
  */
 
 import type { LlmProvider } from "./providers.ts";
-import type { Comp, ScoredJob } from "./jobs.ts";
 
 export const STAGES = [
   "shortlisted",
@@ -25,7 +24,39 @@ export function isStage(value: string): value is Stage {
   return (STAGES as readonly string[]).includes(value);
 }
 
-export type { Comp, Job, Lang, Period, ScoredJob } from "./jobs.ts";
+/** Shared domain shapes used by the engine, storage, wire API and page. */
+export type Period = "month" | "year" | "hour" | "day";
+export type Lang = "he" | "en" | "mixed" | "und";
+
+export interface Comp {
+  amount?: number;
+  currency?: string;
+  period?: Period;
+  raw?: string;
+}
+
+export interface Job {
+  id: string;
+  source: string;
+  company: string;
+  title: string;
+  url: string;
+  /** Canonical city names, empty when unknown. */
+  locations: string[];
+  remote: boolean;
+  description: string;
+  postedAt?: string;
+  comp?: Comp;
+  lang: Lang;
+  country: string;
+}
+
+export interface ScoredJob extends Job {
+  track: string;
+  score: number;
+  reasons: string[];
+  flags: string[];
+}
 
 /** Kept as an alias for the profile summary's salary floor. */
 export type CompFloor = Comp;

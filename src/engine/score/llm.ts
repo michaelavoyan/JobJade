@@ -150,7 +150,7 @@ export async function chat(
   const p = provider();
   if (!p) {
     throw new Error(
-      "No LLM key. Set OPENCODE_API_KEY, ANTHROPIC_API_KEY, DEEPSEEK_API_KEY or OPENAI_API_KEY in .env",
+      `No LLM key. Set ${LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey).join(", ")} in .env`,
     );
   }
   if (p === "proxy") {

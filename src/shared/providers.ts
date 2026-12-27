@@ -7,6 +7,7 @@ export interface LlmProviderInfo {
   id: LlmProvider;
   label: string;
   envKey: string;
+  /** Anthropic is a full messages endpoint; OpenAI-compatible entries are API roots. */
   baseUrl: string;
   /** Optional environment override for compatible endpoints. */
   baseUrlEnv?: string;

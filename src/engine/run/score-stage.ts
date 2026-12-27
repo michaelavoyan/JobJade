@@ -58,6 +58,7 @@ import { pushTelegram } from "../deliver/telegram.ts";
 import { configDir, env, log, nowIso, setRunSignal, warn } from "../util.ts";
 import { join } from "node:path";
 import type { Job, Score, SourceError } from "../types.ts";
+import { LLM_PROVIDER_IDS, LLM_PROVIDERS } from "../../shared/providers.ts";
 
 /**
  * The seams the run path is built from. Production passes nothing and gets the
@@ -237,7 +238,9 @@ export async function runScore(
 
   if (!providerNow && requests.length) {
     warn("no LLM key configured — filtering only, nothing scored.");
-    warn("set ANTHROPIC_API_KEY or OPENAI_API_KEY in .env");
+    warn(
+      `set ${LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey).join(", ")} in .env`,
+    );
     return summary;
   }
 

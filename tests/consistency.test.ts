@@ -11,8 +11,6 @@ import {
   LLM_PROVIDERS,
 } from "../src/shared/providers.ts";
 import { parseEnv } from "../src/ui/env.ts";
-import type { Comp as EngineComp, Job as EngineJob, ScoredJob as EngineScoredJob } from "../src/engine/types.ts";
-import type { Comp as SharedComp, Job as SharedJob, ScoredJob as SharedScoredJob } from "../src/shared/api.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SRC = join(ROOT, "src");
@@ -44,7 +42,7 @@ test("stages are defined once and storage uses the shared definition", () => {
     .filter((file) => /\.(ts|tsx)$/.test(file))
     .flatMap((file) => [...readFileSync(file, "utf8").matchAll(/export const STAGES\b/g)])
     .length;
-  assert.equal(stageCount, 1, "only shared/api.ts exports STAGES");
+  assert.equal(stageCount, 1, "only shared/api.ts defines STAGES with export const");
 });
 
 test("board segment mask order is derived from the shared taxonomy and pinned", () => {
@@ -69,17 +67,19 @@ test("board segment mask order is derived from the shared taxonomy and pinned", 
   ]);
 });
 
-test("the index public key has one defining source", () => {
-  assert.equal(existsSync(join(SRC, "index", "public-key.ts")), false);
+test("the index public key has one defining source in index/", () => {
+  assert.equal(existsSync(join(SRC, "index", "public-key.ts")), true);
   const definitions = files(SRC)
     .filter((file) => /\.(ts|tsx)$/.test(file))
     .filter((file) => /export const INDEX_PUBLIC_KEY\b/.test(readFileSync(file, "utf8")))
     .map((file) => relative(SRC, file));
-  assert.deepEqual(definitions, ["web/build.ts"]);
+  assert.deepEqual(definitions, ["index/public-key.ts"]);
+  const key = readFileSync(join(SRC, "index", "public-key.ts"), "utf8");
+  assert.match(key, /declare const __INDEX_PUBLIC_KEY__: string;/);
   const build = readFileSync(join(SRC, "web", "build.ts"), "utf8");
-  assert.match(build, /declare const __INDEX_PUBLIC_KEY__: string;/);
+  assert.doesNotMatch(build, /__INDEX_PUBLIC_KEY__|export const INDEX_PUBLIC_KEY/);
   const api = readFileSync(join(SRC, "web", "api.ts"), "utf8");
-  assert.match(api, /import \{ INDEX_PUBLIC_KEY \} from "\.\/build\.ts";/);
+  assert.match(api, /import \{ INDEX_PUBLIC_KEY \} from "\.\.\/index\/public-key\.ts";/);
 });
 
 test("provider metadata is the single source for env keys and UI choices", () => {
@@ -103,20 +103,31 @@ test("provider metadata is the single source for env keys and UI choices", () =>
   }
 });
 
-test("engine and shared DTO shapes are the same canonical definitions", () => {
-  // Compile-time mutual assignability proves the page/engine Job, ScoredJob
-  // and Comp shapes are identical rather than parallel copies.
-  const sharedJob = null as unknown as SharedJob;
-  const engineJob: EngineJob = sharedJob;
-  const back: SharedJob = engineJob;
-  const sharedScored = null as unknown as SharedScoredJob;
-  const engineScored: EngineScoredJob = sharedScored;
-  const sharedComp = null as unknown as SharedComp;
-  const engineComp: EngineComp = sharedComp;
-  assert.equal(back, null);
-  assert.equal(engineScored, null);
-  assert.equal(engineComp, null);
+test("engine and shared DTO shapes come from shared/api.ts", () => {
+  const api = readFileSync(join(SRC, "shared", "api.ts"), "utf8");
+  assert.match(api, /export interface Comp\b/);
+  assert.match(api, /export interface Job\b/);
+  assert.match(api, /export interface ScoredJob\b/);
+  assert.equal(existsSync(join(SRC, "shared", "jobs.ts")), false);
   const engineSource = readFileSync(join(SRC, "engine", "types.ts"), "utf8");
-  assert.match(engineSource, /export type \{ Comp, Job, Lang, Period, ScoredJob \} from "\.\.\/shared\/api\.ts";/);
+  assert.match(engineSource, /from "\.\.\/shared\/api\.ts"/);
   assert.doesNotMatch(engineSource, /export interface (Job|ScoredJob|Comp)\b/);
+  assert.doesNotMatch(engineSource, /type (Job|ScoredJob|Comp)\s*=/);
+});
+
+test("provider env keys and base URLs are not duplicated outside shared/providers.ts", () => {
+  const keys = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey);
+  const urls = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].baseUrl.replace(/^https:\/\//, ""));
+  for (const file of files(SRC).filter((path) => /\.(ts|tsx)$/.test(path))) {
+    const rel = relative(SRC, file);
+    if (rel === "shared/providers.ts") continue;
+    const text = readFileSync(file, "utf8");
+    for (const key of keys) {
+      assert.ok(!text.includes(key), `${rel} repeats provider env key ${key}`);
+    }
+    if (rel === "shared/security-headers.ts") continue;
+    for (const url of urls) {
+      assert.ok(!text.includes(url), `${rel} repeats provider URL ${url}`);
+    }
+  }
 });
