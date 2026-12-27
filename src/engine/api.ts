@@ -987,6 +987,12 @@ export class ApiBackend {
 
   private interests(body: Body): ApiResponse {
     if (this.running) return { status: 409, body: { error: "a run is in progress" } };
+    if (
+      !Array.isArray(body.interests) ||
+      !body.interests.every((value) => typeof value === "string")
+    ) {
+      return { status: 400, body: { error: "interests must be a list of strings" } };
+    }
     const interests = normalizeInterests(body.interests);
 
     const target = profilePath();

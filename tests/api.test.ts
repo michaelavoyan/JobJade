@@ -330,6 +330,13 @@ test("interests share the UI limits and normalization", async () => {
   assert.ok(!body.interests.includes("platform"));
 });
 
+test("interests payloads must be a list of strings", async () => {
+  for (const interests of ["platform, node", [1, "platform"], ["platform", null], { a: "b" }]) {
+    const res = await fetch(`${base}/api/interests`, json({ interests }));
+    assert.equal(res.status, 400);
+  }
+});
+
 test("an unsupported field is refused before it is written", async () => {
   const res = await fetch(`${base}/api/field`, json({ field: "medicine" }));
   assert.equal(res.status, 400);

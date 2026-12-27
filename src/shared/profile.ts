@@ -2,22 +2,22 @@
 export const MAX_INTERESTS = 8;
 export const MAX_INTEREST_LENGTH = 60;
 
-function cleanInterest(value: unknown): string {
-  return String(value).trim().slice(0, MAX_INTEREST_LENGTH);
+function cleanInterest(value: string): string {
+  return value.trim().slice(0, MAX_INTEREST_LENGTH);
 }
 
 /** Trim, drop blanks, cap length/count and de-duplicate case-insensitively. */
 export function normalizeInterests(values: unknown): string[] {
-  const raw = Array.isArray(values)
-    ? values
-    : typeof values === "string"
-      ? values.split(",")
-      : [];
+  if (!Array.isArray(values)) return [];
   const interests: string[] = [];
-  for (const value of raw) {
+  const seen = new Set<string>();
+  for (const value of values) {
+    if (typeof value !== "string") continue;
     const cleaned = cleanInterest(value);
     if (!cleaned) continue;
-    if (interests.some((item) => item.toLowerCase() === cleaned.toLowerCase())) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
     interests.push(cleaned);
     if (interests.length >= MAX_INTERESTS) break;
   }
