@@ -164,7 +164,7 @@ notice (`src/shared/legal.ts` and translations) discloses this behavior.
   content-type checks, body size, method handling and the optional binding.
 - `npm run test:ui` covers DNT/GPC behavior and confirms test builds send no
   analytics requests.
-- With `ANALYTICS_ON=true ANALYTICS_TOKEN=... npm run build:web`, inspect
+- With `IS_SETTINGS_ON=true ANALYTICS_ON=true ANALYTICS_TOKEN=... npm run build:web`, inspect
   `dist/web/index.html`, a static page and `404.html`: the meta token appears
   only when both are set, and the app bundle loads the beacon only in production.
 - After deploy, check the browser network panel: no `/api/analytics` requests

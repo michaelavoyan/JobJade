@@ -2,7 +2,7 @@ import { closeFs, flushFs } from "./shims/fs.ts";
 
 /**
  * Everything the page owns: the config and database in OPFS, the mirror in
- * IndexedDB, the onboarding flags, and any cached response. Keys live in the
+ * IndexedDB, browser storage keys, and any cached response. Keys live in the
  * settings file, so they go with it.
  */
 export async function clearLocalData(): Promise<void> {

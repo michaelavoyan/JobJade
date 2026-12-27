@@ -40,13 +40,13 @@ package rules see [`../AGENTS.md`](../AGENTS.md); for learning see
    deliver/           digest.md · telegram (optional)
                                      │
                                      ▼
-   audit.ts           runs/<stamp>.log and runs/<stamp>.json
+   audit.ts           runs/<stamp>-<action>.json (one snapshot per command)
 ```
 
 The plan comes first because everything downstream is scoped by it: which titles
 are in a track, which functions are excluded, which segments narrow collection
-and which filter policies apply. `pipeline.ts` owns this order. Nothing else
-decides it. Every collaborator is injected through `PipelineDeps`, so the order
+and which filter policies apply. `engine/run/run.ts` (through the
+`pipeline.ts` barrel) owns this order. Nothing else decides it. Every collaborator is injected through `PipelineDeps`, so the order
 is testable without a model.
 
 ---

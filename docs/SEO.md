@@ -50,7 +50,7 @@ development hosts) to the canonical apex, and `workers.dev` is disabled.
 | `src/web/public/` | `robots.txt`, `manifest.webmanifest`, `site.css`, icons, Open Graph image and `_headers` |
 | `src/worker/index.ts` | Canonical and legacy `/app` redirects, `/` noindex and isolation headers, API noindex, 404 handling |
 
-`npm run build:web` runs in this order:
+`IS_SETTINGS_ON=true npm run build:web` runs in this order:
 
 1. remove `dist/web`;
 2. Vite builds the app with `base: "/"` into `dist/web` (`index.html`, `assets/`);
@@ -58,8 +58,9 @@ development hosts) to the canonical apex, and `workers.dev` is disabled.
    sitemap and 404 page into `dist/web` without overwriting the app's
    `index.html`, and versions `/theme.js` in the app shell.
 
-`npm run dev:web` serves the app at `http://127.0.0.1:5174/`. To inspect the
-full site, static docs pages and headers locally, run `npm run build:web` then
+`IS_SETTINGS_ON=true npm run dev:web` serves the app at
+`http://127.0.0.1:5174/`. To inspect the full site, static docs pages and
+headers locally, run `IS_SETTINGS_ON=true npm run build:web` then
 `npm run preview:web` and open `http://127.0.0.1:5174/`.
 
 ## Metadata and structured data

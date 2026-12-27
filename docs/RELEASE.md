@@ -129,6 +129,7 @@ the FSL/NOTICE/CLA licensing package (v0.9.82–v0.9.86).
 ```bash
 npm test             # builds the page, type-checks, runs the suite
 npm run test:ui      # component tests
+IS_SETTINGS_ON=true npm run build:web # required before the browser test
 IS_SETTINGS_ON=true npm run test:web  # browser test; flag is required
 npm run health       # optional CLI: scheduler, last run, backups, directory
 ```

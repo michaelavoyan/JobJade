@@ -110,8 +110,11 @@ Georgian from the language picker in the header.
 git clone https://github.com/michaelavoyan/JobJade.git
 cd JobJade
 npm install
-npm run dev:web      # app only, http://127.0.0.1:5174/
+IS_SETTINGS_ON=true npm run dev:web  # app only, http://127.0.0.1:5174/
 ```
+
+`IS_SETTINGS_ON` is required by Vite: `true` shows per-user key fields, `false`
+uses the owner proxy. A dev server or build without it fails.
 
 Then, on the page:
 
@@ -122,8 +125,8 @@ Then, on the page:
 5. Press **Start setup and search** — it uses the weekly company directory when available and otherwise finds companies that hire for your kind of role first; once companies are found, **Search the N companies found so far** starts the search and keeps the sweep going. Results stream in while the run is still working.
 
 Support is voluntary and changes nothing: the full product stays free. See
-[Support](#support); the site shows the link only when `SUPPORT_URL` is set at
-build time.
+[Support](#support); the site shows the Support entries when `SUPPORT_URL` or
+`TIP_URL` is set at build time.
 
 Company names come from the weekly signed index (Israeli high-tech directory,
 Israel Corporations Authority registry, US Wikipedia categories and USAspending
@@ -131,7 +134,8 @@ recipients, plus curated Comeet/Workday seeds), the public name lists probed by 
 scan, or a careers URL added with `npm run discover -- <url>`. RemoteOK and
 Workable are posting feeds, not directory seeds. No web-search key is required.
 
-To build the public pages and the app: `npm run build:web`, then run
+To build the public pages and the app: `IS_SETTINGS_ON=true npm run build:web`,
+then run
 `npm run preview:web` locally or serve `dist/web` from a host that sets
 `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp` on `/` and `/assets/*`. Details in
@@ -198,6 +202,7 @@ the React page and the trunk-based workflow.
 ```bash
 npm test          # type-check, then the Node suite
 npm run test:ui   # the component tests
+IS_SETTINGS_ON=true npm run build:web  # required before the browser smoke
 npm run test:web  # the site in a real browser
 ```
 
@@ -216,8 +221,9 @@ or send a one-time tip without a GitHub account via
 
 Donations help cover model, feed and hosting costs. They are voluntary: they
 buy no credits, priority or extra features, are not a purchase, and are not a
-charitable donation. The site shows **Support** in the footer and Settings only
-when `SUPPORT_URL` is set at build time.
+charitable donation. The site shows **Support** in the header, footer and
+Settings, and the after-value card, when `SUPPORT_URL` or `TIP_URL` is set at
+build time.
 
 ## 📄 License
 

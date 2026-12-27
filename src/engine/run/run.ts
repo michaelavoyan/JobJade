@@ -271,24 +271,10 @@ export async function runFollow(
 
   try {
     stopIfCancelled(options.signal);
-    // The plan is one long model call. Start it while the companies already
-    // found are being read, so the search starts at once instead of waiting
-    // on a "reading your CV" stage after the visitor pressed Search.
-    const planReady = ensurePlan(db, d, options);
-    let planSettled = false;
-    planReady.then(
-      () => {
-        planSettled = true;
-      },
-      () => {
-        planSettled = true;
-      },
-    );
-
-    // 1. The companies already found, filtered by the CV plan's segments.
-    // The plan is needed before selecting them, so wait for it first.
-    if (!planSettled) d.events?.stage?.("prepare");
-    await planReady;
+    // The plan is one long model call. Wait for it before selecting stored
+    // boards because the plan's segments narrow that selection.
+    d.events?.stage?.("prepare");
+    await ensurePlan(db, d, options);
     stopIfCancelled(options.signal);
     const plan = loadPlan();
     const existing = listBoardsForSegments(db, plan?.segments ?? [], false);
@@ -532,6 +518,7 @@ export async function runAll(
     if (options.discoverOnRun > 0) {
       const found = await runCompanyListDiscovery(db, {
         limit: options.discoverLimit,
+        categories: d.loadMarket().company_list_categories ?? [],
         discover: d.discoverFromList,
       });
       log(`discovery: ${found.probed} company(ies) checked · ${found.fresh.length} new board(s)`);

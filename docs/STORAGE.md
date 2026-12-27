@@ -175,7 +175,8 @@ stored score, so rejected rows are never rewritten one by one.
 
    profile, tracks, prompt,   ──▶ meta score.prompt_key differs
    model or learning changed       └─▶ scores, rejects, reject_stats cleared once,
-                                       every active posting rescored (800-char excerpt)
+                                       active postings prefilted, survivors
+                                       rescored (800-char excerpt)
 
    learning rules changed     ──▶ learning_version differs
                                   └─▶ old shadow pairs reported as stale,
@@ -188,8 +189,9 @@ stored score, so rejected rows are never rewritten one by one.
                                   └─▶ no row write
 
    board fetches zero 14 runs ──▶ boards.enabled = 0
-                                  └─▶ dead-feed retirement not auto-revived
-                                  └─▶ revived if productive again or discovered again
+                                  └─▶ dead-feed retirement not auto-revived by repair
+                                  └─▶ re-enabled by explicit `boards -- revive` or
+                                      a new discovery/import upsert
 ```
 
 Change detection is a hash comparison over the tracked fields in
