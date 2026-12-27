@@ -58,6 +58,7 @@ import type {
   StateResponse,
 } from "../shared/api.ts";
 import { isRunAction } from "../shared/api-routes.ts";
+import { normalizeInterests } from "../shared/profile.ts";
 import { addCompanyFromUrl } from "./discover-add.ts";
 import { buildLearning, LEARNING_VERSION } from "./learn.ts";
 import { classifyNote, describeConstraint, type ConstraintKind } from "./notes.ts";
@@ -986,14 +987,7 @@ export class ApiBackend {
 
   private interests(body: Body): ApiResponse {
     if (this.running) return { status: 409, body: { error: "a run is in progress" } };
-    const raw = Array.isArray(body.interests)
-      ? body.interests
-      : String(body.interests ?? "").split(",");
-    const interests = raw
-      .map((value) => String(value).trim())
-      .filter(Boolean)
-      .map((value) => value.slice(0, 60))
-      .slice(0, 10);
+    const interests = normalizeInterests(body.interests);
 
     const target = profilePath();
     if (!existsSync(target)) return { status: 400, body: { error: "add your CV first" } };

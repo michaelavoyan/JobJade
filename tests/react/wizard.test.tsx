@@ -235,6 +235,21 @@ test("a comma-separated phrase becomes several interest tags", async () => {
   expect(input.value).toBe("");
 });
 
+test("interest chips respect the shared cap", async () => {
+  const server = fakeServer();
+  const { container } = renderWithClient(<App />);
+  await screen.findByText("CV: jane-doe.pdf");
+
+  const input = container.querySelector("#interestInput") as HTMLInputElement;
+  const values = Array.from({ length: 10 }, (_, i) => `Topic ${i}`).join(", ");
+  fireEvent.change(input, { target: { value: `${values},` } });
+
+  await waitFor(() => expect(container.querySelectorAll("#tokenField .tag").length).toBe(8));
+  const last = server.calls.filter((call) => call.url.includes("/api/interests")).at(-1);
+  expect(last?.body).toContain("Topic 7");
+  expect(last?.body).not.toContain("Topic 8");
+});
+
 test("a chip can be removed", async () => {
   const server = fakeServer({ interests: ["platform engineering"] });
   const { container } = renderWithClient(<App />);

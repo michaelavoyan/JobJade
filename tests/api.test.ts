@@ -9,6 +9,7 @@ import { decisionHistory, listDecisions, open, saveScores, upsertJobs } from "..
 import type { Job } from "../src/engine/types.ts";
 import { startServer } from "../src/server/server.ts";
 import { CONTENT_SECURITY_POLICY } from "../src/shared/security-headers.ts";
+import { MAX_INTEREST_LENGTH, MAX_INTERESTS } from "../src/shared/profile.ts";
 
 /**
  * A disposable config. The suite must never read or write the installation the
@@ -308,6 +309,25 @@ test("interests are saved and come back in state", async () => {
   const state = (await (await fetch(`${base}/api/state`)).json()) as { interests: string[] };
   assert.deepEqual(state.interests, ["platform", "node"]);
   assert.match(readFileSync(join(dir, "profile.yaml"), "utf8"), /platform/);
+});
+
+test("interests share the UI limits and normalization", async () => {
+  const long = "x".repeat(MAX_INTEREST_LENGTH + 10);
+  const values = [
+    "  Platform  ",
+    "platform",
+    "",
+    long,
+    ...Array.from({ length: MAX_INTERESTS + 2 }, (_, i) => `Topic ${i}`),
+  ];
+  const res = await fetch(`${base}/api/interests`, json({ interests: values }));
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { interests: string[] };
+  assert.equal(body.interests.length, MAX_INTERESTS);
+  assert.equal(body.interests[0], "Platform");
+  assert.equal(body.interests[1], long.slice(0, MAX_INTEREST_LENGTH));
+  assert.equal(body.interests[2], "Topic 0");
+  assert.ok(!body.interests.includes("platform"));
 });
 
 test("an unsupported field is refused before it is written", async () => {
