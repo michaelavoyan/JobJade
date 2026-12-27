@@ -20,3 +20,14 @@ test("owner mode sets proxy mode and the effective model identity", () => {
     else env.LLM_MODEL = saved.model;
   }
 });
+
+
+test("owner model identity is wired from deploy config through Vite and worker", async () => {
+  const { readFileSync } = await import("node:fs");
+  const vite = readFileSync("vite.web.config.ts", "utf8");
+  const build = readFileSync("src/web/build.ts", "utf8");
+  const worker = readFileSync("src/web/worker.ts", "utf8");
+  assert.match(vite, /__LLM_MODEL__:/);
+  assert.match(build, /export const OWNER_LLM_MODEL/);
+  assert.match(worker, /applyOwnerMode\(OWNER_LLM_MODEL\)/);
+});

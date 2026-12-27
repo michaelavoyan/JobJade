@@ -173,7 +173,12 @@ npm exec -- wrangler secret put OWNER_LLM_MODEL      # e.g. deepseek-chat
 npm exec -- wrangler secret put OWNER_LLM_KEY
 ```
 
-They are stored by Cloudflare, not in the repository and not in the bundle.
+They are stored by Cloudflare, not in the repository. The key is never in the
+bundle; the non-secret provider/model identity is baked into the browser build
+as `LLM_MODEL`, so supply `LLM_MODEL=<same model>` when building owner mode and
+keep the Worker `OWNER_LLM_MODEL` secret matching it. Deploy syncs owner secrets
+before uploading the new bundle so the identity and Worker model switch
+together.
 
 ### 3. Deploy
 
@@ -214,7 +219,7 @@ request. Rotate them like any shared credential.
 Worker secrets in `.dev.vars` when testing owner mode):
 
 ```bash
-IS_SETTINGS_ON=false npm run build:web
+IS_SETTINGS_ON=false LLM_MODEL=owner-model npm run build:web
 npm exec -- wrangler dev
 ```
 

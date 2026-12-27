@@ -63,7 +63,11 @@ test("deployment is a version tag, not every merge", () => {
   assert.match(env, /secrets\.CLOUDFLARE_API_TOKEN/);
   assert.match(env, /secrets\.CLOUDFLARE_ACCOUNT_ID/);
   assert.match(env, /secrets\.OPENCODE_API_KEY/, "owner model key is synced from GitHub");
-  assert.match(env, /vars\.LLM_MODEL/, "owner model identity is baked into the browser build");
+  const buildStep = steps.find((s) => s.run?.includes("build:web"));
+  assert.equal(buildStep?.env?.LLM_MODEL, "${{ vars.LLM_MODEL }}", "owner model identity is baked into the browser build");
+  const ownerIdx = steps.findIndex((s) => (s as { name?: string }).name === "Sync owner keys to the Worker");
+  const deployIdx = steps.findIndex((s) => (s as { name?: string }).name === "Deploy the site");
+  assert.ok(ownerIdx >= 0 && ownerIdx < deployIdx, "owner secrets sync before the new bundle deploys");
   assert.doesNotMatch(env, /SERPER_API_KEY/, "Serper is no longer an owner dependency");
   assert.match(env, /secrets\.ADZUNA_APP_ID/, "Adzuna app id is synced to the Worker");
   assert.match(env, /secrets\.ADZUNA_APP_KEY/, "Adzuna app key is synced to the Worker");
