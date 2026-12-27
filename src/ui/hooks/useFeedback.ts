@@ -40,13 +40,13 @@ export function useFeedback() {
       api.feedback(job.id, label, note),
 
     onMutate: async ({ job, label }): Promise<Snapshot> => {
-      await queryClient.cancelQueries({ queryKey: ["jobs"] });
+      await queryClient.cancelQueries({ queryKey: keys.jobsRoot });
       const snapshot: Snapshot = {
-        jobs: queryClient.getQueriesData<JobsResponse>({ queryKey: ["jobs"] }),
+        jobs: queryClient.getQueriesData<JobsResponse>({ queryKey: keys.jobsRoot }),
         decisions: queryClient.getQueryData<DecisionsResponse>(keys.decisions),
       };
 
-      queryClient.setQueriesData<JobsResponse>({ queryKey: ["jobs"] }, (old) =>
+      queryClient.setQueriesData<JobsResponse>({ queryKey: keys.jobsRoot }, (old) =>
         old
           ? {
               ...old,
