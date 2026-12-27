@@ -149,19 +149,29 @@ test("browser import rejects active runs and reports storage failure without thr
   );
   assert.equal(active.status, 409);
 
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { setConfigDir } = await import("../src/engine/util.ts");
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-import-config-"));
   const realNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   Object.defineProperty(globalThis, "navigator", {
     configurable: true,
     value: { storage: { getDirectory: async () => { throw new Error("OPFS down"); } } },
   });
+  setConfigDir(dir);
   try {
+    const fake = { running: false, db: { close() {} } };
     const failed = await Backend.prototype.importBundle.call(
-      { running: false, db: { close() {} } } as unknown as InstanceType<typeof Backend>,
+      fake as unknown as InstanceType<typeof Backend>,
       validZip,
     );
     assert.equal(failed.status, 500);
     assert.match((failed.body as { error: string }).error, /import failed/);
+    (fake.db as { close?: () => void }).close?.();
   } finally {
+    setConfigDir(dir);
+    rmSync(dir, { recursive: true, force: true });
     if (realNavigator) Object.defineProperty(globalThis, "navigator", realNavigator);
   }
 });
