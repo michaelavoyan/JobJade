@@ -11,7 +11,7 @@ import {
   LLM_PROVIDER_IDS,
   LLM_PROVIDERS,
 } from "../src/shared/providers.ts";
-import { parseEnv } from "../src/ui/env.ts";
+import { parseEnv } from "../src/shared/env.ts";
 import { featureBoundaryViolations, relativeImportsOf } from "./imports.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -245,6 +245,12 @@ test("feature boundary guard rejects every import form", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("browser database export uses the typed Db seam", () => {
+  const source = readFileSync(join(SRC, "web", "api.ts"), "utf8");
+  assert.doesNotMatch(source, /as unknown/);
+  assert.match(source, /if \(!db\.export\)/);
 });
 
 test("provider env keys and base URLs are not duplicated outside shared/providers.ts", () => {

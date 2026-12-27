@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseEnvEntries } from "../shared/env.ts";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -49,20 +50,8 @@ export function templatesDir(): string {
 /** Minimal .env loader. No dependency, no surprises. */
 export function loadEnv(path = resolve(ROOT, ".env")): void {
   if (!existsSync(path)) return;
-  for (const raw of readFileSync(path, "utf8").split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith("#")) continue;
-    const eq = line.indexOf("=");
-    if (eq < 1) continue;
-    const key = line.slice(0, eq).trim();
-    let value = line.slice(eq + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
-    const env = envObject();
+  const env = envObject();
+  for (const [key, value] of parseEnvEntries(readFileSync(path, "utf8"))) {
     if (env[key] === undefined) env[key] = value;
   }
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseEnv } from "../../src/ui/env.ts";
+import { parseEnv } from "../../src/shared/env.ts";
 
 test("a .env file is read without the shell's help", () => {
   const result = parseEnv(`

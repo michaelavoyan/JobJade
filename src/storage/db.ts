@@ -285,7 +285,11 @@ CREATE TRIGGER IF NOT EXISTS scores_best_ad AFTER DELETE ON scores BEGIN
 END;
 `;
 
-export type Db = DatabaseSync;
+/** The Node database with the browser shim's optional snapshot method. */
+export interface Db extends DatabaseSync {
+  /** Present only on the browser shim; Node snapshots via VACUUM INTO. */
+  export?(): Uint8Array;
+}
 
 export function open(path: string = dbPath()): Db {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
