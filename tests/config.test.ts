@@ -15,6 +15,7 @@ import {
   loadMarket,
   loadProfile,
   loadTracks,
+  loadTracksDebug,
   marketHeader,
   profileHash,
   tracksForField,
@@ -315,6 +316,46 @@ test("profile load normalizes legacy over-limit interests", () => {
     assert.equal(profile.interests[0], "Topic 0");
     assert.equal(profile.interests[1], long.slice(0, MAX_INTEREST_LENGTH));
     assert.equal(profile.interests[2], "Topic 1");
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("tracks diagnostics report missing, default version and disabled tracks", () => {
+  const before = configDir();
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-tracks-debug-"));
+  try {
+    setConfigDir(dir);
+    assert.equal(loadTracksDebug(), null);
+    writeFileSync(
+      join(dir, "tracks.yaml"),
+      [
+        "tracks:",
+        "  a:",
+        "    title_include: [manager, lead]",
+        "  b:",
+        "    enabled: false",
+        "    title_include: [director]",
+      ].join("\n"),
+      "utf8",
+    );
+    assert.deepEqual(loadTracksDebug(), {
+      version: 1,
+      tracks: [
+        { key: "a", includes: 2, enabled: true },
+        { key: "b", includes: 1, enabled: false },
+      ],
+    });
+    writeFileSync(
+      join(dir, "tracks.yaml"),
+      "version: 3\ntracks:\n  c:\n    title_include: []\n",
+      "utf8",
+    );
+    assert.deepEqual(loadTracksDebug(), {
+      version: 3,
+      tracks: [{ key: "c", includes: 0, enabled: true }],
+    });
   } finally {
     setConfigDir(before);
     rmSync(dir, { recursive: true, force: true });

@@ -9,6 +9,7 @@ import { DEFAULT_FIELD, FIELDS } from "./fields.ts";
 import type { Field } from "./fields.ts";
 import { SEGMENT_IDS, normalizeSegmentIds } from "../shared/segments.ts";
 import { normalizeInterests } from "../shared/profile.ts";
+import type { TracksDebugInfo } from "../shared/api.ts";
 
 export { FIELDS, DEFAULT_FIELD, fieldById } from "./fields.ts";
 export type { Field } from "./fields.ts";
@@ -213,6 +214,26 @@ export function loadProfile(): Profile {
   if (!p.stack.length) warn("profile: stack is empty — scoring quality will suffer");
   if (!p.domains.length) warn("profile: domains is empty — scoring quality will suffer");
   return p;
+}
+
+/** Read-only tracks diagnostics for the state payload. */
+export function loadTracksDebug(): TracksDebugInfo | null {
+  try {
+    const doc = readYaml<{
+      version?: number;
+      tracks?: Record<string, { title_include?: string[]; enabled?: boolean }>;
+    }>("tracks.yaml");
+    return {
+      version: Number(doc.version ?? 1),
+      tracks: Object.entries(doc.tracks ?? {}).map(([key, track]) => ({
+        key,
+        includes: (track.title_include ?? []).length,
+        enabled: track.enabled !== false,
+      })),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function loadTracks(): Track[] {

@@ -253,6 +253,27 @@ test("browser database export uses the typed Db seam", () => {
   assert.match(source, /if \(!db\.export\)/);
 });
 
+test("engine API delegates profile and tracks persistence", () => {
+  const api = readFileSync(join(SRC, "engine", "api.ts"), "utf8");
+  assert.doesNotMatch(api, /profilePath\(/);
+  assert.doesNotMatch(api, /"profile\.yaml"|"tracks\.yaml"/);
+  assert.doesNotMatch(api, /from "yaml"/);
+  assert.doesNotMatch(
+    api,
+    /readProfileDocument|updateProfileDocument|preserveProfilePreferences|writeProfileDocument|renderProfileYaml|writeProfile\(/,
+  );
+  assert.match(api, /tracksDebug: loadTracksDebug\(\)/);
+  for (const setter of [
+    "setProfileField",
+    "setProfileRegions",
+    "setProfileRemoteAbroad",
+    "setProfileInterests",
+    "writeUploadedProfile",
+  ]) {
+    assert.match(api, new RegExp(`${setter}\\(`));
+  }
+});
+
 test("provider env keys and base URLs are not duplicated outside shared/providers.ts", () => {
   const keys = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey);
   const urls = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].baseUrl.replace(/^https:\/\//, ""));

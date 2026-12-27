@@ -108,6 +108,11 @@ export interface FieldInfo {
   label: string;
 }
 
+export interface TracksDebugInfo {
+  version: number;
+  tracks: { key: string; includes: number; enabled: boolean }[];
+}
+
 export interface StateResponse {
   configDir: string;
   llm: { configured: boolean; model: string | null };
@@ -137,10 +142,7 @@ export interface StateResponse {
   activeTracks: string[];
   /** Their title keywords, for diagnosis. */
   trackTerms: { key: string; include: string[] }[];
-  tracksDebug: {
-    version: number;
-    tracks: { key: string; includes: number; enabled: boolean }[];
-  } | null;
+  tracksDebug: TracksDebugInfo | null;
   fields: FieldInfo[];
   boards: number;
   /** Last successful company-list scan, ISO, or null. */

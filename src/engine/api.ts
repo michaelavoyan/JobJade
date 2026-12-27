@@ -4,12 +4,10 @@ import { join } from "node:path";
 import {
   copyFileSync,
   existsSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { parse, stringify } from "yaml";
 import { strFromU8, strToU8, zipSync } from "fflate";
 import {
   countScored,
@@ -40,6 +38,7 @@ import {
   loadMarket,
   loadProfile,
   loadTracks,
+  loadTracksDebug,
 } from "./config.ts";
 import {
   marketEligibility,
@@ -60,6 +59,15 @@ import type {
 import { isRunAction } from "../shared/api-routes.ts";
 import { normalizeInterests } from "../shared/profile.ts";
 import { addCompanyFromUrl } from "./discover-add.ts";
+import {
+  CONFIG_BUNDLE_FILES,
+  CONFIG_CLEAR_FILES,
+  readConfigText,
+  removeConfigFiles,
+  restoreConfigFiles,
+  snapshotConfigFiles,
+  writeConfigText,
+} from "./config-files.ts";
 import { buildLearning, LEARNING_VERSION } from "./learn.ts";
 import { classifyNote, describeConstraint, type ConstraintKind } from "./notes.ts";
 import { shadowStats } from "./report.ts";
@@ -74,7 +82,13 @@ import { INDEX_PUBLIC_KEY } from "../index/public-key.ts";
 import { withEnvTuning } from "./run/tuning.ts";
 import { provider } from "./score/llm.ts";
 import { extractProfile, readCv } from "./profile/extract.ts";
-import { profilePath, renderProfileYaml, writeProfile } from "./profile/write.ts";
+import {
+  setProfileField,
+  setProfileInterests,
+  setProfileRegions,
+  setProfileRemoteAbroad,
+  writeUploadedProfile,
+} from "./profile/write.ts";
 import {
   configDir,
   env,
@@ -264,9 +278,9 @@ export class ApiBackend {
           "API keys are not included; enter them again after importing.\n",
       ),
     };
-    for (const name of ["profile.yaml", "market.yaml", "tracks.yaml"]) {
-      const path = join(configDir(), name);
-      if (existsSync(path)) files[name] = strToU8(readFileSync(path, "utf8") as string);
+    for (const name of CONFIG_BUNDLE_FILES) {
+      const text = readConfigText(name);
+      if (text !== null) files[name] = strToU8(text);
     }
     return zipSync(files);
   }
@@ -320,7 +334,7 @@ export class ApiBackend {
     try {
       entries = unzipBounded(
         bytes,
-        new Set(["jobs.db", "profile.yaml", "market.yaml", "tracks.yaml"]),
+        new Set(["jobs.db", ...CONFIG_BUNDLE_FILES]),
         { maxEntries: MAX_ARCHIVE_ENTRIES, maxUncompressedBytes: MAX_IMPORT_UNCOMPRESSED_BYTES },
       );
     } catch {
@@ -329,13 +343,7 @@ export class ApiBackend {
     const database = entries["jobs.db"];
     if (!database) return { status: 400, body: { error: "the export has no jobs.db" } };
 
-    const names = ["profile.yaml", "market.yaml", "tracks.yaml"] as const;
-    const cleared = ["run-plan.json", "settings.json"] as const;
-    const previousConfig = new Map<string, string | undefined>();
-    for (const name of [...names, ...cleared]) {
-      const path = join(configDir(), name);
-      previousConfig.set(path, existsSync(path) ? String(readFileSync(path, "utf8")) : undefined);
-    }
+    const previousConfig = snapshotConfigFiles([...CONFIG_BUNDLE_FILES, ...CONFIG_CLEAR_FILES]);
 
     let closed = false;
     let configTouched = false;
@@ -347,13 +355,13 @@ export class ApiBackend {
       previousDb = await adapter.readDatabase();
 
       configTouched = true;
-      for (const name of names) {
+      for (const name of CONFIG_BUNDLE_FILES) {
         const entry = entries[name];
-        if (entry) writeFileSync(join(configDir(), name), strFromU8(entry));
+        if (entry) writeConfigText(name, strFromU8(entry));
       }
       // A backup does not contain settings or a run plan; importing replaces
       // the browser state instead of inheriting stale keys or a stale plan.
-      for (const name of cleared) rmSync(join(configDir(), name), { force: true });
+      removeConfigFiles(CONFIG_CLEAR_FILES);
       await adapter.flushFs();
 
       dbTouched = true;
@@ -368,10 +376,7 @@ export class ApiBackend {
     } catch {
       let rollbackFailed = false;
       if (configTouched) {
-        for (const [path, previous] of previousConfig) {
-          if (previous === undefined) rmSync(path, { force: true });
-          else writeFileSync(path, previous);
-        }
+        restoreConfigFiles(previousConfig);
         await adapter.flushFs().catch(() => {
           rollbackFailed = true;
         });
@@ -424,34 +429,10 @@ export class ApiBackend {
     try {
       const text = await readCv(temp);
       const extracted = await extractProfile(text, signal);
-      const target = profilePath();
-      const existed = existsSync(target);
-      const generated = parse(
-        renderProfileYaml(extracted, safe.name, today()),
-      ) as Record<string, unknown>;
-
-      // A CV cannot express preferences; keep what the user already chose.
-      if (existed) {
-        const previous = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
-        for (const key of [
-            "locations",
-            "comp_floor",
-            "interests",
-            "authorization_must_pass",
-            "field",
-            "also_fields",
-          ]) {
-          if (previous[key] !== undefined) generated[key] = previous[key];
-        }
-      }
-
       // The plan is not built here. It is the run's first step, and building it
       // twice made an upload wait for three model calls instead of one.
       stop();
-      const header =
-        `# Generated by JobJade from ${safe.name} on ${today()}.\n` +
-        "# Preferences (field, locations, comp_floor, interests) are preserved across uploads.\n";
-      writeProfile(header + stringify(generated, { lineWidth: 0 }), { force: true });
+      writeUploadedProfile(extracted, { source: safe.name, date: today() });
 
       return {
         status: 200,
@@ -747,24 +728,7 @@ export class ApiBackend {
           return [];
         }
       })(),
-      tracksDebug: (() => {
-        try {
-          const doc = parse(readFileSync(join(configDir(), "tracks.yaml"), "utf8")) as {
-            version?: number;
-            tracks?: Record<string, { title_include?: string[]; enabled?: boolean }>;
-          };
-          return {
-            version: Number(doc.version ?? 1),
-            tracks: Object.entries(doc.tracks ?? {}).map(([key, track]) => ({
-              key,
-              includes: (track.title_include ?? []).length,
-              enabled: track.enabled !== false,
-            })),
-          };
-        } catch {
-          return null;
-        }
-      })(),
+      tracksDebug: loadTracksDebug(),
       fields,
       boards: listBoards(this.db).length,
       lastScan: getMeta(this.db, "scan.at") ?? null,
@@ -916,13 +880,9 @@ export class ApiBackend {
     const invalid = invalidFieldSelection(field, also);
     if (invalid) return { status: 400, body: { error: invalid } };
 
-    const target = profilePath();
-    if (!existsSync(target)) return { status: 400, body: { error: "add your CV first" } };
-    const current = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
-    current.field = field;
-    if (also.length) current.also_fields = also;
-    else delete current.also_fields;
-    writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
+    if (!setProfileField(field, also)) {
+      return { status: 400, body: { error: "add your CV first" } };
+    }
     return { status: 200, body: { field, also } };
   }
 
@@ -956,15 +916,9 @@ export class ApiBackend {
     } catch {
       return { status: 400, body: { error: "market config is unavailable" } };
     }
-    const target = profilePath();
-    if (!existsSync(target)) return { status: 400, body: { error: "add your CV first" } };
-    const current = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
-    const rawLocations =
-      current.locations && typeof current.locations === "object"
-        ? (current.locations as Record<string, unknown>)
-        : {};
-    current.locations = { ...rawLocations, regions };
-    writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
+    if (!setProfileRegions(regions)) {
+      return { status: 400, body: { error: "add your CV first" } };
+    }
     return { status: 200, body: { regions } };
   }
 
@@ -973,15 +927,9 @@ export class ApiBackend {
     if (typeof body.remoteAbroad !== "boolean") {
       return { status: 400, body: { error: "remoteAbroad must be a boolean" } };
     }
-    const target = profilePath();
-    if (!existsSync(target)) return { status: 400, body: { error: "add your CV first" } };
-    const current = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
-    const rawLocations =
-      current.locations && typeof current.locations === "object"
-        ? (current.locations as Record<string, unknown>)
-        : {};
-    current.locations = { ...rawLocations, remote_abroad_ok: body.remoteAbroad };
-    writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
+    if (!setProfileRemoteAbroad(body.remoteAbroad)) {
+      return { status: 400, body: { error: "add your CV first" } };
+    }
     return { status: 200, body: { remoteAbroad: body.remoteAbroad } };
   }
 
@@ -995,11 +943,9 @@ export class ApiBackend {
     }
     const interests = normalizeInterests(body.interests);
 
-    const target = profilePath();
-    if (!existsSync(target)) return { status: 400, body: { error: "add your CV first" } };
-    const current = parse(readFileSync(target, "utf8")) as Record<string, unknown>;
-    current.interests = interests;
-    writeFileSync(target, stringify(current, { lineWidth: 0 }), "utf8");
+    if (!setProfileInterests(interests)) {
+      return { status: 400, body: { error: "add your CV first" } };
+    }
     return { status: 200, body: { interests } };
   }
 
