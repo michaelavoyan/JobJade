@@ -20,7 +20,7 @@ NOT A KEY
   assert.equal(entries.size, 3);
 });
 
-test("shared .env import selects provider precedence, model and unknown warnings", () => {
+test("Settings import reads provider precedence, model and unknown warnings", () => {
   const result = parseEnv(`
 export OPENAI_API_KEY=o
 ANTHROPIC_API_KEY='a'
@@ -37,6 +37,18 @@ UNKNOWN_KEY=yes
   assert.ok(result.warnings.some((line) => /UNKNOWN_KEY is not used/.test(line)));
 });
 
+test("search and unrelated keys are named as unused, not imported", () => {
+  const result = parseEnv(
+    "GOOGLE_API_KEY=g\nGOOGLE_CSE_ID=c\nSERPER_API_KEY=s\nBRAVE_API_KEY=b\nADZUNA_APP_ID=x\n",
+  );
+  assert.deepEqual(result.settings, {});
+  assert.deepEqual(result.used, []);
+  assert.ok(result.warnings.some((line) => /GOOGLE_API_KEY is not used/.test(line)));
+  assert.ok(result.warnings.some((line) => /SERPER_API_KEY is not used/.test(line)));
+  assert.ok(result.warnings.some((line) => /BRAVE_API_KEY is not used/.test(line)));
+  assert.ok(result.warnings.some((line) => /ADZUNA_APP_ID is not used/.test(line)));
+});
+
 test("Node loadEnv uses the shared parser and preserves existing values", () => {
   const dir = mkdtempSync(join(tmpdir(), "jobjade-env-"));
   const path = join(dir, ".env");
@@ -51,6 +63,7 @@ test("Node loadEnv uses the shared parser and preserves existing values", () => 
       'export JOBJADE_ENV_TEST_A="from-file"\nJOBJADE_ENV_TEST_B=from-file\n',
       "utf8",
     );
+    delete env.JOBJADE_ENV_TEST_A;
     env.JOBJADE_ENV_TEST_B = "already-set";
     loadEnv(path);
     assert.equal(env.JOBJADE_ENV_TEST_A, "from-file");
