@@ -1,3 +1,4 @@
+import { APP_ISOLATION_HEADERS, API_HEADERS, SECURITY_HEADERS } from "../shared/security-headers.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -152,6 +153,8 @@ async function serveStatic(pathname: string, res: ServerResponse): Promise<boole
   const body = await readFile(file);
   const asset = name.startsWith("assets/");
   res.writeHead(200, {
+    ...SECURITY_HEADERS,
+    ...(name === "index.html" || asset ? APP_ISOLATION_HEADERS : {}),
     "content-type": CONTENT_TYPES[extname(file)] ?? "application/octet-stream",
     "cache-control": asset ? "public, max-age=31536000, immutable" : "no-store",
   });
@@ -162,6 +165,7 @@ async function serveStatic(pathname: string, res: ServerResponse): Promise<boole
 function json(res: ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
+    ...API_HEADERS,
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(payload),
     // Results change on every run; a cached copy is always the wrong answer.
@@ -202,11 +206,13 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
 export interface ServerOptions {
   port?: number;
   cfgDir?: string;
+  runsDir?: string;
 }
 
 export function startServer(options: ServerOptions = {}) {
   const port = options.port ?? 7788;
   const cfgDir = options.cfgDir;
+  const runsRoot = options.runsDir ?? runsDir();
 
   if (!existsSync(join(UI_ROOT, "index.html"))) {
     throw new Error("dist/ui is missing. Run: npm run build:ui");
@@ -783,6 +789,7 @@ export function startServer(options: ServerOptions = {}) {
         }
 
         res.writeHead(200, {
+          ...API_HEADERS,
           "content-type": "text/event-stream; charset=utf-8",
           "cache-control": "no-cache, no-transform",
           connection: "keep-alive",
@@ -804,9 +811,9 @@ export function startServer(options: ServerOptions = {}) {
 
         // The transcript is what the user actually saw, kept beside the
         // structured report the CLI writes.
-        const transcript = join(runsDir(), `${stamp}-ui-${spec.args[0] ?? "run"}.log`);
+        const transcript = join(runsRoot, `${stamp}-ui-${spec.args[0] ?? "run"}.log`);
         let captured = "";
-        mkdirSync(runsDir(), { recursive: true });
+        mkdirSync(runsRoot, { recursive: true });
 
         const pump = (stream: NodeJS.ReadableStream | null) => {
           stream?.on("data", (chunk: Buffer) => {
@@ -832,7 +839,7 @@ export function startServer(options: ServerOptions = {}) {
           // Hand the funnel back to the page so the result is not a blank stare.
           let summary: RunSummary | null = null;
           try {
-            const report = join(runsDir(), `${stamp}-${spec.args[0]}.json`);
+            const report = join(runsRoot, `${stamp}-${spec.args[0]}.json`);
             if (existsSync(report)) {
               summary = summarizeReport(
                 JSON.parse(readFileSync(report, "utf8")) as RunReport,

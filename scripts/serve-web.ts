@@ -15,9 +15,14 @@ import {
   isStaticRoute,
   staticPathRedirect,
 } from "../src/shared/seo-routes.ts";
+import { API_HEADERS, APP_ISOLATION_HEADERS, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const DIST = join(ROOT, "dist", "web");
+const DIST = resolve(
+  process.argv.includes("--dist")
+    ? process.argv[process.argv.indexOf("--dist") + 1]
+    : join(ROOT, "dist", "web"),
+);
 const PORT = Number(process.argv.includes("--port") ? process.argv[process.argv.indexOf("--port") + 1] : 5174);
 const HOST = "127.0.0.1";
 
@@ -42,15 +47,8 @@ const MIME: Record<string, string> = {
   ".wasm": "application/wasm",
 };
 
-const SECURITY = {
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "strict-origin-when-cross-origin",
-  "Cross-Origin-Resource-Policy": "same-origin",
-};
-const ISOLATION = {
-  "Cross-Origin-Opener-Policy": "same-origin",
-  "Cross-Origin-Embedder-Policy": "require-corp",
-};
+const SECURITY = SECURITY_HEADERS;
+const ISOLATION = APP_ISOLATION_HEADERS;
 
 function insideDist(path: string): boolean {
   return path === DIST || path.startsWith(`${DIST}${sep}`);
@@ -120,7 +118,7 @@ const server = createServer((req, res) => {
 
   if (pathname === "/debug") {
     send(req, res, 200, {
-      ...SECURITY,
+      ...API_HEADERS,
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       "X-Robots-Tag": "noindex",
@@ -130,7 +128,7 @@ const server = createServer((req, res) => {
 
   if (isApiPath(pathname)) {
     send(req, res, 404, {
-      ...SECURITY,
+      ...API_HEADERS,
       "Content-Type": "application/json; charset=utf-8",
       "X-Robots-Tag": "noindex",
       "Cache-Control": "no-store",

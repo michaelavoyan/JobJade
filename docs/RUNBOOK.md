@@ -7,7 +7,8 @@ Short procedures for alerts and production incidents.
 1. Check the monitor workflow and `curl -sI https://jobjade.com/`.
 2. Verify `/` returns 200 with `X-Robots-Tag: noindex, nofollow`,
    `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy:
-   require-corp`.
+   require-corp`, CSP, `X-Frame-Options: DENY`, HSTS and `X-Content-Type-Options:
+   nosniff`.
 3. Check the latest `deploy` workflow run and Cloudflare Worker deployment.
 4. Roll back:
    ```bash

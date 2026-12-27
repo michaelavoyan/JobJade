@@ -143,8 +143,15 @@ The Worker mirrors the important rules from `src/web/public/_headers`:
   revalidate (`max-age=0`), so a deploy cannot leave a stale picker stylesheet
   or theme script in a browser;
 - `/api/*` and `/debug`: `X-Robots-Tag: noindex`; `/debug` is `no-store`;
-- all HTML: `X-Content-Type-Options: nosniff` and
-  `Referrer-Policy: strict-origin-when-cross-origin`.
+- all HTML: `X-Content-Type-Options: nosniff`, `Referrer-Policy:
+  strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, HSTS and a strict
+  CSP (`default-src 'self'`; `script-src` allows self, `'wasm-unsafe-eval'`
+  for SQLite WASM and Cloudflare Insights; `connect-src` allows self, the BYOK
+  model providers, Cloudflare Analytics and Sentry HTTPS ingestion, plus the
+  browser-fetched ATS/directory origins: Greenhouse, Lever, Ashby, Comeet,
+  RemoteOK, Workable, SmartRecruiters, Adzuna/Jooble, `*.supabase.co`,
+  `www.israelhightech.com`, US government registry feeds and Wikipedia). API
+  responses use `default-src 'none'` plus `nosniff`, `noindex` and HSTS.
 
 Analytics uses only free, cookieless Cloudflare Web Analytics and a first-party
 aggregate event endpoint; there are no advertising pixels and no tracking

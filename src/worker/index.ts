@@ -7,6 +7,7 @@ import {
 } from "../shared/seo-routes.ts";
 import { parseAnalyticsPayload } from "../shared/analytics.ts";
 import { captureSentryError, normalizeSentryMarket } from "../shared/sentry.ts";
+import { API_HEADERS, APP_ISOLATION_HEADERS, SECURITY_HEADERS } from "../shared/security-headers.ts";
 
 /**
  * The only server in the local-first design: a key proxy for owner mode.
@@ -825,24 +826,8 @@ async function analyticsEvent(request: Request, env: Env, url: URL): Promise<Res
 
 const CANONICAL_HOST = "jobjade.com";
 
-const SECURITY_HEADERS: Record<string, string> = {
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "strict-origin-when-cross-origin",
-  "Cross-Origin-Resource-Policy": "same-origin",
-};
-
-const APP_ISOLATION_HEADERS: Record<string, string> = {
-  "Cross-Origin-Opener-Policy": "same-origin",
-  "Cross-Origin-Embedder-Policy": "require-corp",
-};
-
 const NOINDEX_HEADERS: Record<string, string> = {
   "X-Robots-Tag": "noindex, nofollow",
-};
-
-const API_HEADERS: Record<string, string> = {
-  "X-Robots-Tag": "noindex",
-  "X-Content-Type-Options": "nosniff",
 };
 
 /** Copy a response with extra headers; the body stream is passed through. */
