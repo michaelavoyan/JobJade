@@ -980,11 +980,57 @@ test("Workday asks for the market country and skips foreign details", async () =
   }
 });
 
-test("Workday reads a second page by default and honors the detail cap", async () => {
+test("Workday reads multiple pages and details by default", async () => {
   const real = globalThis.fetch;
   const env = envObject();
   const before = { pages: env.WORKDAY_PAGES, details: env.WORKDAY_DETAILS };
   delete env.WORKDAY_PAGES;
+  delete env.WORKDAY_DETAILS;
+  const offsets: number[] = [];
+  const details: string[] = [];
+  const postings = (start: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      title: `Role ${start + i}`,
+      externalPath: `/job/Tel-Aviv/Role_${start + i}`,
+      locationsText: "Tel Aviv, Israel",
+    }));
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    const url = String(input);
+    if ((init?.method ?? "GET") === "POST") {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { offset?: number };
+      const offset = body.offset ?? 0;
+      offsets.push(offset);
+      return respond({
+        total: 45,
+        jobPostings: offset < 40 ? postings(offset, 20) : postings(40, 5),
+      });
+    }
+    details.push(url);
+    return respond({ jobPostingInfo: { title: "Role", location: "Tel Aviv, Israel" } });
+  }) as typeof fetch;
+  try {
+    const result = await workday.fetch({
+      ...ctx("workday", "example.wd5.myworkdayjobs.com/ExampleCareers"),
+      market: { ...market, country_names: ["Israel"] },
+    });
+    assert.equal(result.errors.length, 0);
+    assert.equal(result.jobs.length, 45);
+    assert.deepEqual(offsets, [0, 20, 40]);
+    assert.equal(details.length, 45);
+  } finally {
+    globalThis.fetch = real;
+    if (before.pages === undefined) delete env.WORKDAY_PAGES;
+    else env.WORKDAY_PAGES = before.pages;
+    if (before.details === undefined) delete env.WORKDAY_DETAILS;
+    else env.WORKDAY_DETAILS = before.details;
+  }
+});
+
+test("Workday honors WORKDAY_PAGES and WORKDAY_DETAILS caps", async () => {
+  const real = globalThis.fetch;
+  const env = envObject();
+  const before = { pages: env.WORKDAY_PAGES, details: env.WORKDAY_DETAILS };
+  env.WORKDAY_PAGES = "2";
   env.WORKDAY_DETAILS = "2";
   const offsets: number[] = [];
   const details: string[] = [];
@@ -1001,8 +1047,8 @@ test("Workday reads a second page by default and honors the detail cap", async (
       const offset = body.offset ?? 0;
       offsets.push(offset);
       return respond({
-        total: 25,
-        jobPostings: offset === 0 ? postings(0, 20) : postings(20, 5),
+        total: 45,
+        jobPostings: offset < 40 ? postings(offset, 20) : postings(40, 5),
       });
     }
     details.push(url);
@@ -1014,7 +1060,7 @@ test("Workday reads a second page by default and honors the detail cap", async (
       market: { ...market, country_names: ["Israel"] },
     });
     assert.equal(result.errors.length, 0);
-    assert.equal(result.jobs.length, 25);
+    assert.equal(result.jobs.length, 40);
     assert.deepEqual(offsets, [0, 20]);
     assert.equal(details.length, 2);
   } finally {
