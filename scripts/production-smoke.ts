@@ -12,6 +12,7 @@
  */
 import { chromium, type Page } from "playwright";
 import { CANONICAL_ORIGIN, INDEXABLE_PATHS } from "../src/shared/seo-routes.ts";
+import { MARKET_CODES } from "../src/shared/market-manifest.ts";
 import {
   assertGetMethod,
   blockedProductionRequest,
@@ -94,7 +95,7 @@ async function checkGeo(): Promise<void> {
   }
 }
 
-async function checkIndex(market: "IL" | "US"): Promise<void> {
+async function checkIndex(market: string): Promise<void> {
   try {
     const res = await get(`/api/companies?market=${market}`);
     const body = (await res.json().catch(() => null)) as { payload?: unknown; signature?: unknown } | null;
@@ -286,8 +287,7 @@ async function checkBrowserUi(): Promise<void> {
 await checkRoot();
 await checkHealth();
 await checkGeo();
-await checkIndex("IL");
-await checkIndex("US");
+for (const market of MARKET_CODES) await checkIndex(market);
 await checkStaticPages();
 await checkMetadata();
 await checkRedirectsAnd404();

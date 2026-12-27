@@ -9,6 +9,8 @@ import { discoverFromList, type BoardHit, type ListDiscovery } from "./discover-
 
 export interface CompanyListDiscoveryOptions {
   limit: number;
+  /** Wiki categories for list-based discovery when the caller supplies them. */
+  categories?: readonly string[];
   /** Injection point for tests and the agent plan. */
   discover?: typeof discoverFromList;
 }
@@ -39,6 +41,7 @@ export async function runCompanyListDiscovery(
     limit: options.limit,
     known,
     skip,
+    ...(options.categories ? { categories: options.categories } : {}),
   });
   const fresh = result.hits.filter((hit) => !knownIds.has(`${hit.source}:${hit.ident}`));
   if (fresh.length) {

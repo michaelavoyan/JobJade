@@ -1,13 +1,28 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { templatesDir } from "./util.ts";
+import type { MarketManifestEntry } from "../shared/market-manifest.ts";
 
-/** Countries that ship a template. */
-export function availableMarkets(): string[] {
-  return readdirSync(templatesDir())
+/** Countries that ship a template (or seeded virtual files in the browser). */
+export function availableMarkets(dir = templatesDir()): string[] {
+  return readdirSync(dir)
     .filter((file) => /^market\..+\.yaml$/.test(file))
     .map((file) => file.slice("market.".length, -".yaml".length))
     .sort();
+}
+
+/** Browser template seeding entries: profile plus every generated market template. */
+export function templateSeedFiles(
+  manifest: readonly Pick<MarketManifestEntry, "file" | "template">[],
+  profileText: string,
+): [string, string][] {
+  return [
+    ["/templates/profile.yaml", profileText],
+    ...manifest.map((entry): [string, string] => [
+      `/templates/${entry.file}`,
+      entry.template,
+    ]),
+  ];
 }
 
 export interface InitResult {

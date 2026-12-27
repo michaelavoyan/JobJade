@@ -49,7 +49,7 @@ import {
   selectedRegionKeys,
   selectedRegions,
 } from "../engine/filter/location.ts";
-import { initConfig } from "../engine/setup.ts";
+import { availableMarkets, initConfig } from "../engine/setup.ts";
 import { loadPlan, plannedProfile } from "../engine/plan.ts";
 import { clearLocalData } from "./reset.ts";
 import { APP_VERSION, SENTRY_DSN, SENTRY_DSN_US } from "./build.ts";
@@ -759,9 +759,7 @@ export class Backend {
           return [];
         }
       })(),
-      markets: readdirSync(templatesDir())
-        .filter((file) => /^market\..+\.yaml$/.test(file))
-        .map((file) => file.slice(7, -5)),
+      markets: availableMarkets(),
       running: this.running,
     } satisfies StateResponse;
     return { status: 200, body: payload };

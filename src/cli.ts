@@ -435,8 +435,14 @@ async function main(): Promise<void> {
       if (!Number.isFinite(limit) || limit < 1) fail("--limit must be a positive number");
 
       const db = open();
+      let categories: readonly string[] = [];
+      try {
+        categories = loadMarket().company_list_categories ?? [];
+      } catch {
+        // A missing config still allows an explicitly supplied probe list later.
+      }
       log(`checking up to ${limit} companies from public lists…`);
-      const result = await runCompanyListDiscovery(db, { limit });
+      const result = await runCompanyListDiscovery(db, { limit, categories });
       const { fresh } = result;
       log(
         `${result.probed} of ${result.names} compan(ies) checked · ` +

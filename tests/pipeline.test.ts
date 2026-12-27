@@ -35,6 +35,8 @@ function quietConfigDir(): string {
       "country: IL",
       "currency: ILS",
       "comp_period: month",
+      "company_list: israel_high_tech",
+      "company_list_categories: [\"Category:Test\"]",
       "country_names: [Israel]",
       "currency_markers: { ILS: ['₪'] }",
       "sources:",
@@ -65,6 +67,7 @@ function usConfigDir(): string {
   const marketPath = join(dir, "market.yaml");
   const market = readFileSync(marketPath, "utf8")
     .replace("country: IL", "country: US")
+    .replace("company_list: israel_high_tech", "company_list: us_wikipedia")
     .replace("country_names: [Israel]", "country_names: [United States]");
   writeFileSync(marketPath, market, "utf8");
   return dir;

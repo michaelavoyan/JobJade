@@ -9,6 +9,7 @@ import { parseAnalyticsPayload } from "../shared/analytics.ts";
 import { captureSentryError, normalizeSentryMarket } from "../shared/sentry.ts";
 import { API_HEADERS, APP_ISOLATION_HEADERS, SECURITY_HEADERS } from "../shared/security-headers.ts";
 import { isLlmProvider, LLM_PROVIDERS } from "../shared/providers.ts";
+import { isIndexMarket, LEGACY_ROOT_INDEX_MARKET } from "../shared/market-manifest.ts";
 
 /**
  * The only server in the local-first design: a key proxy for owner mode.
@@ -518,17 +519,19 @@ async function llm(request: Request, env: Env): Promise<Response> {
  * The Worker only serves it: no request from a browser can write it, and the
  * page verifies the signature before importing anything.
  */
-const INDEX_MARKETS = new Set(["IL", "US"]);
-
 async function companies(request: Request, env: Env, url: URL): Promise<Response> {
   if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
   if (!env.COMPANIES) return json({ payload: null, signature: null });
-  const market = (url.searchParams.get("market") ?? "IL").trim().toUpperCase();
-  if (!INDEX_MARKETS.has(market)) return json({ payload: null, signature: null });
+  const market = (url.searchParams.get("market") ?? LEGACY_ROOT_INDEX_MARKET ?? "")
+    .trim()
+    .toUpperCase();
+  if (!isIndexMarket(market)) return json({ payload: null, signature: null });
   try {
     let object = await env.COMPANIES.get(`companies/${market.toLowerCase()}/current.json`);
-    // Older deployments only have the Israel object at the root key.
-    if (!object && market === "IL") object = await env.COMPANIES.get("companies/current.json");
+    // Older deployments only have the legacy small market at the root key.
+    if (!object && market === LEGACY_ROOT_INDEX_MARKET) {
+      object = await env.COMPANIES.get("companies/current.json");
+    }
     if (!object) return json({ payload: null, signature: null });
     return new Response(await object.text(), {
       headers: {

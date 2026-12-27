@@ -10,6 +10,17 @@
 country: IL
 currency: ILS
 comp_period: month          # Israeli salaries are quoted monthly gross
+company_list: israel_high_tech
+company_list_categories:
+  - "Category:Technology_companies_of_Israel"
+  - "Category:Software_companies_of_Israel"
+  - "Category:Companies_of_Israel"
+seed_search_text: Israel
+legacy_root_index: true
+aggregation:
+  backfill: ica
+  sweep: israel_registry
+  backfill_sweep: israel_registry
 country_names:
   - "Israel"
   - "ישראל"

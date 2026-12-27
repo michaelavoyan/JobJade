@@ -134,20 +134,14 @@ export async function israelHighTechCompanies(
  * Israeli directory seed and keeps the daily index off metered search APIs.
  */
 export const US_COMPANY_LIST = "Wikipedia US technology company categories";
-export const US_COMPANY_CATEGORIES = [
-  "Category:Software companies of the United States",
-  "Category:Technology companies of the United States",
-  "Category:Information technology companies of the United States",
-  "Category:Internet technology companies of the United States",
-  "Category:Electronics companies of the United States",
-] as const;
 const US_CATEGORY_PAGE_CAP = 4;
 
 export async function usTechCompanies(
   fetchFn: typeof fetch = fetch,
+  categories: readonly string[] = [],
 ): Promise<ListedCompany[]> {
   const titles: string[] = [];
-  for (const category of US_COMPANY_CATEGORIES) {
+  for (const category of categories) {
     let continuation: string | undefined;
     for (let page = 0; page < US_CATEGORY_PAGE_CAP; page++) {
       const base = "https://en.wikipedia.org/w/api.php";

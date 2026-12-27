@@ -24,22 +24,17 @@ jobs:
     outputs:
       matrix: ${{ steps.markets.outputs.matrix }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
       - name: Resolve markets
         id: markets
         env:
           MARKET_INPUT: ${{ inputs.market }}
-        run: |
-          if [ -n "$MARKET_INPUT" ]; then
-            code=$(printf '%s' "$MARKET_INPUT" | tr '[:lower:]' '[:upper:]')
-            if ! printf '%s' "$code" | grep -Eq '^[A-Z]{2}$'; then
-              echo "::error title=Unknown market::Market input must be a two-letter code, got '$MARKET_INPUT'."
-              exit 1
-            fi
-            slug=$(printf '%s' "$code" | tr '[:upper:]' '[:lower:]')
-            printf 'matrix={"include":[{"market":"%s","slug":"%s"}]}\n' "$code" "$slug" >> "$GITHUB_OUTPUT"
-          else
-            echo 'matrix={"include":[{"market":"IL","slug":"il"},{"market":"US","slug":"us"}]}' >> "$GITHUB_OUTPUT"
-          fi
+        run: node scripts/market-matrix.ts >> "$GITHUB_OUTPUT"
 
   build:
     needs: matrix
@@ -120,11 +115,11 @@ jobs:
           npm exec -- wrangler r2 object put \
             "jobjade-companies/companies/${{ matrix.slug }}/current.json" \
             --file "dist/index-${{ matrix.slug }}.json" --remote
-          if [ "${{ matrix.market }}" = "IL" ]; then
+          if [ "${{ matrix.legacy_root }}" = "true" ]; then
             # Keep the root key for older Worker deployments during rollout.
             npm exec -- wrangler r2 object put \
               jobjade-companies/companies/current.json \
-              --file dist/index-il.json --remote
+              --file "dist/index-${{ matrix.slug }}.json" --remote
           fi
           npm exec -- wrangler r2 object put \
             "jobjade-companies/aggregation/${{ matrix.slug }}/state.sqlite" \

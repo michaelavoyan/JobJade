@@ -45,7 +45,11 @@ import {
   type RunMode,
   type RunOptions,
 } from "../run/types.ts";
-import { ISRAEL_HIGH_TECH_DIRECTORY, US_COMPANY_LIST } from "../company-list.ts";
+import {
+  ISRAEL_HIGH_TECH_DIRECTORY,
+  US_COMPANY_LIST,
+  type ListedCompany,
+} from "../company-list.ts";
 import { configureScheduler, scheduler } from "../concurrency.ts";
 import { buildLearning, hasLearning, LEARNING_VERSION, renderLearning } from "../learn.ts";
 import { renderDigest, writeDigest } from "../deliver/digest.ts";
@@ -85,6 +89,27 @@ export interface CollectSummary {
   fetchedBoards?: Record<string, number>;
   timings?: { fetchMs?: number; deactivateMs?: number; upsertMs?: number };
 }
+
+/** Explicit company-list providers selectable by market config. */
+const COMPANY_LIST_PROVIDERS: Record<
+  string,
+  {
+    label: string;
+    load: (
+      d: PipelineDeps,
+      categories: readonly string[],
+    ) => Promise<ListedCompany[]>;
+  }
+> = {
+  israel_high_tech: {
+    label: ISRAEL_HIGH_TECH_DIRECTORY,
+    load: (d) => d.companyList(),
+  },
+  us_wikipedia: {
+    label: US_COMPANY_LIST,
+    load: (d, categories) => d.usCompanyList(undefined, categories),
+  },
+};
 
 export async function runCollect(
   db: Db,
@@ -225,19 +250,26 @@ export async function growCompanyDirectory(
   d: PipelineDeps,
   options: RunOptions,
 ): Promise<string[]> {
-// A public list of employers for the market (the Israeli directory or US
-// technology company categories), in addition to whatever discovery already
-// found. Names already in the directory or attempted within the TTL are
-// skipped; the rest are probed against every ATS addressable by a slug.
-  const country = d.loadMarket().country;
-  if (!options.companyList || (country !== "IL" && country !== "US")) {
+// A public employer list selected by market config, in addition to whatever
+// discovery already found. Names already in the directory or attempted within
+// the TTL are skipped; the rest are probed against every ATS addressable by a
+// slug.
+  const market = d.loadMarket();
+  if (!options.companyList) return [];
+  const provider = market.company_list
+    ? COMPANY_LIST_PROVIDERS[market.company_list]
+    : undefined;
+  if (!provider) {
+    if (market.company_list) {
+      warn(`company list provider "${market.company_list}" is not registered; skipped`);
+    }
     return [];
   }
   try {
     const sweepStarted = Date.now();
     const elapsed = () => `${((Date.now() - sweepStarted) / 1000).toFixed(1)}s`;
     log("company list: reading the public directory…");
-    const listed = country === "US" ? await d.usCompanyList() : await d.companyList();
+    const listed = await provider.load(d, market.company_list_categories ?? []);
     const boards = listBoards(db, false);
     const days = Math.max(0, options.companyListTtlDays);
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
@@ -257,9 +289,7 @@ export async function growCompanyDirectory(
         .map((company) => [normName(company.name), company.domain!] as const),
     );
     if (names.length) {
-      log(
-        `company list: ${names.length} name(s) from ${country === "US" ? US_COMPANY_LIST : ISRAEL_HIGH_TECH_DIRECTORY}`,
-      );
+      log(`company list: ${names.length} name(s) from ${provider.label}`);
       // Boards are saved in small batches as they are found, so a visitor who
       // stops the sweep early still has a directory to search.
       let foundSoFar = 0;

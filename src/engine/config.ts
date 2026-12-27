@@ -89,6 +89,18 @@ export interface Market {
   currency_markers: Record<string, string[]>;
   /** Country code for the Adzuna feed, when this market has one. */
   adzuna_country?: string;
+  /** Public company-list provider key from the explicit provider registry. */
+  company_list?: string;
+  /** Wikipedia categories for category-based discovery providers. */
+  company_list_categories?: string[];
+  /** Locality text used when checking whether a seed board serves this market. */
+  seed_search_text?: string;
+  /** Aggregation sweep registry keys for this market. */
+  aggregation?: {
+    backfill?: string;
+    sweep?: string;
+    backfill_sweep?: string;
+  };
   /** How this country is written in postings. */
   country_names: string[];
   /** Full region/state names accepted as being in this market. */

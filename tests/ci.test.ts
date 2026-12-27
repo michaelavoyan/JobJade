@@ -199,11 +199,20 @@ test("the company-index workflow runs one matrix job per market and never writes
   assert.equal(wf.concurrency, undefined, "concurrency is per market job, not workflow-wide");
   assert.ok(wf.jobs.matrix, "a setup job resolves the market matrix");
   assert.equal(wf.jobs.matrix.outputs.matrix, "${{ steps.markets.outputs.matrix }}");
-  const setupSteps = wf.jobs.matrix.steps as { env?: Record<string, string>; run?: string }[];
-  assert.match(JSON.stringify(setupSteps), /MARKET_INPUT/);
-  const setupRun = setupSteps[0]?.run ?? "";
-  assert.match(setupRun, /"market":"IL","slug":"il"/);
-  assert.match(setupRun, /"market":"US","slug":"us"/);
+  const setupSteps = wf.jobs.matrix.steps as { id?: string; uses?: string; env?: Record<string, string>; run?: string }[];
+  assert.ok(
+    setupSteps.some((step) => /actions\/checkout@/.test(step.uses ?? "")),
+    "the matrix job checks out the templates before resolving markets",
+  );
+  const marketsStep = setupSteps.find((step) => step.id === "markets");
+  assert.ok(marketsStep, "a setup step resolves the market matrix");
+  assert.equal(marketsStep.env?.MARKET_INPUT, "${{ inputs.market }}");
+  assert.match(marketsStep.run ?? "", /node scripts\/market-matrix\.ts/);
+  assert.doesNotMatch(
+    marketsStep.run ?? "",
+    /"market":"IL"|"market":"US"/,
+    "the workflow does not hardcode market matrix entries",
+  );
   const build = wf.jobs.build;
   assert.equal(build.needs, "matrix");
   assert.equal(build.strategy["fail-fast"], false, "one failing market does not cancel the others");
@@ -234,7 +243,12 @@ test("the company-index workflow runs one matrix job per market and never writes
   const upload = (build.steps as { name?: string; run?: string }[]).find(
     (step) => step.name === "Publish to R2",
   )?.run ?? "";
-  assert.match(upload, /matrix\.market.*= "IL"/, "only IL updates the legacy root key");
+  assert.match(
+    upload,
+    /matrix\.legacy_root.*= "true"/,
+    "the legacy root key follows the manifest marker",
+  );
+  assert.doesNotMatch(upload, /matrix\.market.*= "IL"/, "no hardcoded market code in publish");
 });
 
 test("the ICA backfill workflow self-chains windows and serializes with the IL index job", () => {

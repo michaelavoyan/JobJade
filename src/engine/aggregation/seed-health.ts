@@ -9,6 +9,7 @@
 import type { CatalogBoardInput } from "./catalog.ts";
 import { loadSeedBoards } from "./seeds.ts";
 import { normalizeHibobTenant, parseWorkdaySlug } from "../boards.ts";
+import { MARKET_MANIFEST, type MarketManifestEntry } from "../../shared/market-manifest.ts";
 
 
 export interface SeedHealthEntry {
@@ -39,11 +40,12 @@ export interface SeedHealthReport {
   entries: SeedHealthEntry[];
 }
 
-export function defaultSeedSearchText(market: string): string {
+export function defaultSeedSearchText(
+  market: string,
+  entries: readonly Pick<MarketManifestEntry, "code" | "seedSearchText">[] = MARKET_MANIFEST,
+): string {
   const code = market.toUpperCase();
-  if (code === "IL") return "Israel";
-  if (code === "US") return "United States";
-  return code;
+  return entries.find((entry) => entry.code === code)?.seedSearchText ?? code;
 }
 
 async function responseJson(res: Response): Promise<unknown> {
