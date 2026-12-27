@@ -1,3 +1,10 @@
+import type { Db } from "../storage/db.ts";
+import {
+  BOARD_RETIRE_RUNS,
+  pruneSilentBoards,
+  reviveBoards,
+} from "../storage/db.ts";
+
 /** Canonical board-locator validation shared by ingestion, seeds and health checks. */
 export interface WorkdayBoard {
   host: string;
@@ -25,4 +32,24 @@ export function parseWorkdaySlug(slug: string): WorkdayBoard | null {
   if (!match) return null;
   if (!site || !/^[A-Za-z0-9._-]+$/.test(site) || site === "." || site === "..") return null;
   return { host, tenant: match[1], site };
+}
+
+export interface BoardPruneResult {
+  disabled: string[];
+  kept: number;
+  retireRuns: number;
+}
+
+/** Disable boards whose recorded feed history is a dead feed. */
+export function pruneBoards(db: Db): BoardPruneResult {
+  return { ...pruneSilentBoards(db), retireRuns: BOARD_RETIRE_RUNS };
+}
+
+export interface BoardReviveResult {
+  revived: number;
+}
+
+/** Revive one named board or every retired board. */
+export function reviveRetiredBoards(db: Db, target: { all: true } | { name: string }): BoardReviveResult {
+  return { revived: reviveBoards(db, "all" in target ? undefined : target.name) };
 }

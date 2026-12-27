@@ -139,7 +139,7 @@ cannot.
 | planner | `src/engine/agent/plan.ts` | pure `planDay(state, policy) → Plan` |
 | executor | `src/engine/agent/execute.ts` | turn a plan into the existing commands; log `policy_runs` |
 | CLI | `src/cli.ts` | `npm run agent [-- --dry] [-- --reset]` |
-| status | `src/cli.ts` | `npm run agent-status`: last plan, yield, outcome rate |
+| status | `src/engine/agent/status.ts` (`cli.ts` prints) | `npm run agent-status`: last plan, yield, outcome rate |
 
 The planner is a **rule set with a version**, not a model. Learning enters only
 through adoption of a new version after a holdout win.

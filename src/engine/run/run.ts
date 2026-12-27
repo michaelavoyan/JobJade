@@ -6,8 +6,6 @@ import {
   markEvaluated,
   recordLearningRun,
   recordRejects,
-  attemptedNames,
-  recordAttempts,
   recordBoardYield,
   reviveProductiveBoards,
   saveScores,
@@ -18,7 +16,6 @@ import {
   startRun,
   stats,
   topScored,
-  upsertBoards,
   upsertJobs,
 } from "../../storage/db.ts";
 import {
@@ -38,7 +35,7 @@ import { combineScoreOutcomes } from "../score/merge.ts";
 import { scoreJobs } from "../score/rerank.ts";
 import type { ScoreRequest } from "../score/rerank.ts";
 import { provider } from "../score/llm.ts";
-import { discoverFromList } from "../discover-list.ts";
+import { runCompanyListDiscovery } from "../discover-run.ts";
 import { BoundedQueue, withRetry } from "../run/queue.ts";
 import {
   defaultOptions,
@@ -63,7 +60,6 @@ import type { Score, SourceError } from "../types.ts";
 /** Thrown when the caller aborts a run; not a failure of the engine. */
 import {
   isRunAbort,
-  normName,
   optionsOf,
   stopIfCancelled,
   withDeps,
@@ -535,26 +531,11 @@ export async function runAll(
     // in the same run. Names probed before are skipped, so this is a one-off
     // cost rather than a daily sweep of every company ever seen.
     if (options.discoverOnRun > 0) {
-      const boards = listBoards(db, false);
-      const skip = new Set([
-        ...boards.map((b) => normName(b.name)),
-        ...[...attemptedNames(db)].map(normName),
-      ]);
-      const found = await d.discoverFromList({
+      const found = await runCompanyListDiscovery(db, {
         limit: options.discoverLimit,
-        skip,
+        discover: d.discoverFromList,
       });
-      const fresh = found.hits.filter(
-        (h) => !boards.some((b) => b.ats === h.source && b.ident === h.ident),
-      );
-      if (fresh.length) {
-        upsertBoards(
-          db,
-          fresh.map((h) => ({ ats: h.source, ident: h.ident, name: h.name })),
-        );
-      }
-      recordAttempts(db, found.checked);
-      log(`discovery: ${found.probed} company(ies) checked · ${fresh.length} new board(s)`);
+      log(`discovery: ${found.probed} company(ies) checked · ${found.fresh.length} new board(s)`);
     }
 
     const directoryErrors = await growCompanyDirectory(db, d, optionsOf(d, "search"));

@@ -19,6 +19,7 @@ import {
 import { planDay, policyVersion } from "../src/engine/agent/plan.ts";
 import type { AgentPolicy, AgentState } from "../src/engine/agent/plan.ts";
 import { agentState } from "../src/engine/agent/state.ts";
+import { agentContext, agentPolicyFromEnv, agentStatus } from "../src/engine/agent/status.ts";
 import { executePlan } from "../src/engine/agent/execute.ts";
 import type { Job } from "../src/engine/types.ts";
 import type { Market } from "../src/engine/config.ts";
@@ -244,4 +245,48 @@ test("the discover action always probes public name lists", async () => {
   assert.equal(probed, true);
   assert.equal(result.boardsAdded, 1);
   assert.deepEqual(listBoards(db).map((b) => b.name), ["New Co"]);
+});
+
+
+test("agent policy comes from the environment and status uses the same snapshot", () => {
+  const keys = ["AGENT_MONTHLY_CAP_USD", "AGENT_MIN_MATCHES", "AGENT_DISCOVERY_LIMIT", "MIN_SCORE"] as const;
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  process.env.AGENT_MONTHLY_CAP_USD = "12";
+  process.env.AGENT_MIN_MATCHES = "7";
+  process.env.AGENT_DISCOVERY_LIMIT = "25";
+  process.env.MIN_SCORE = "70";
+  try {
+    const db = open(":memory:");
+    const policy = agentPolicyFromEnv();
+    assert.deepEqual(policy, { monthlyCapUsd: 12, minMatchesPerWeek: 7, discoveryLimit: 25 });
+    assert.deepEqual(agentContext(db).policy, policy);
+    const status = agentStatus(db);
+    assert.deepEqual(status.policy, policy);
+    assert.equal(status.state.boards, 0);
+    assert.deepEqual(status.yields, []);
+    assert.equal(status.lastPolicy, null);
+    assert.deepEqual(
+      status.outcomes.map((entry) => entry.stage),
+      ["applied", "screening", "interview", "offer", "rejected", "skipped"],
+    );
+    assert.ok(status.outcomes.every((entry) => entry.count === 0));
+
+    upsertJobs(db, [job("snap")]);
+    saveScores(db, [{ jobId: "snap", track: "b", score: 80, reasons: [], flags: [] }], "m", "h");
+    recordDecision(db, "snap", "applied");
+    recordPolicyRun(db, {
+      version: "abc12345",
+      plan: JSON.stringify({ actions: [{ kind: "collect" }] }),
+      result: "{}",
+    });
+    const populated = agentStatus(db);
+    assert.equal(populated.lastPolicy?.version, "abc12345");
+    assert.equal(populated.outcomes.find((entry) => entry.stage === "applied")?.count, 1);
+  } finally {
+    for (const key of keys) {
+      const value = saved[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });

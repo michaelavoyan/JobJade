@@ -1478,6 +1478,29 @@ export interface PolicyRecord {
   runId?: string;
 }
 
+export interface LearningResetResult {
+  shadowScores: number;
+  learningRuns: number;
+  proposedConstraints: number;
+}
+
+/** Forget shadow scores, learning runs and unconfirmed proposals; keep labels. */
+export function resetLearningData(db: Db): LearningResetResult {
+  db.exec("BEGIN");
+  try {
+    const shadowScores = Number(db.prepare("DELETE FROM shadow_scores").run().changes);
+    const learningRuns = Number(db.prepare("DELETE FROM learning_runs").run().changes);
+    const proposedConstraints = Number(
+      db.prepare("DELETE FROM learning_constraints WHERE status = 'proposed'").run().changes,
+    );
+    db.exec("COMMIT");
+    return { shadowScores, learningRuns, proposedConstraints };
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
 /** Forgets the agent's own state; labels, scores and jobs survive. */
 export function resetAgentState(db: Db): { policies: number; yields: number } {
   let policies = 0;
