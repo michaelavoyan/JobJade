@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import App from "../../src/ui/App.tsx";
 import { renderWithClient } from "./helpers.tsx";
+import { useRunStore } from "../../src/ui/state/run.ts";
 import { fakeServer } from "./server.ts";
 
 test("the header opens one place for export, import, clearing and privacy", async () => {
@@ -42,4 +43,19 @@ test("clearing from the data panel still asks first", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Clear everything" }));
   await screen.findByRole("heading", { name: "Clear all data" });
   expect(server.calls.some((call) => call.url.includes("/api/reset"))).toBe(true);
+});
+
+
+test("import data is disabled while a search is running", async () => {
+  fakeServer();
+  useRunStore.setState({ status: "running", label: "Collecting postings…" });
+  try {
+    renderWithClient(<App />);
+    await screen.findByText(/19 years experience/);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const importButton = screen.getByRole("button", { name: "Import data" }) as HTMLButtonElement;
+    expect(importButton.disabled).toBe(true);
+  } finally {
+    useRunStore.setState({ status: "idle", label: "", progress: null });
+  }
 });
