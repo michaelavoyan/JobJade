@@ -148,10 +148,10 @@ test("Comeet detection uses the ATS proxy in browser mode", async () => {
     const url = String(input);
     calls.push(url);
     if (!url.startsWith("/api/ats?url=")) throw new Error(`unexpected fetch ${url}`);
-    return new Response(JSON.stringify({ token: "public-token" }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    });
+    return new Response(
+      '<html><script>const positions = "/positions?token=public-token";</script></html>',
+      { status: 200, headers: { "content-type": "text/html" } },
+    );
   }) as typeof fetch;
   try {
     const found = await detect("https://www.comeet.com/careers/72.006", "Acme");

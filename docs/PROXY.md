@@ -121,23 +121,30 @@ binding so browsers fall back to the local scan.
 
 ## ATS proxy
 
-`/api/ats` is not owner-specific: every mode uses it for JSON API endpoints that
-send no CORS headers. It forwards GET, and POST for Workday's POST-only listing
-endpoint, only to allowlisted hosts and paths:
+`/api/ats` is not owner-specific: every mode uses it for allowlisted JSON API
+endpoints that send no CORS headers, plus bounded HTML discovery pages where
+browsers cannot read cross-origin pages directly. It forwards GET, and POST for
+Workday's POST-only listing endpoint, only to allowlisted hosts and paths:
 
 - `jobs.workable.com` (`/api/v1/jobs`), `apply.workable.com`
   (`/api/v1/widget/accounts/...`), `api.smartrecruiters.com`
   (`/v1/companies/.../postings...`)
-- `*.careers.hibob.com` (`/api/job-ad`), with the tenant header added from the
-  hostname
+- `*.careers.hibob.com` (`/api/job-ad`, root `/`), with the tenant header added
+  from the hostname
 - `*.wdN.myworkdayjobs.com` (`/wday/cxs/...`)
+- `comeet.com` / `*.comeet.com` public careers pages (excluding
+  `/careers-api/`)
 
 Non-HTTPS URLs, credentials, custom ports, encoded/traversal paths and every
 other host or path are rejected with `400`. POST bodies must be JSON
 (`Content-Type: application/json`, max 64 KiB; otherwise 415/413). Upstream
-3xx redirects and non-JSON responses are rejected with `502`; success responses
-are passed through as `application/json` with `no-store` and `nosniff`. No key
-is involved and nothing is stored.
+3xx redirects and non-JSON API responses are rejected with `502`; JSON success
+responses pass through as `application/json` with `no-store` and `nosniff`.
+Allowlisted HTML discovery pages must answer 2xx `text/html`, are limited to
+256 KiB and pass through raw as `text/html; charset=utf-8` with `no-store` and
+`nosniff`; HTML parsing (HiBob page title, Comeet public token) stays in the
+engine's provider modules, never in the Worker. No key is involved and nothing
+is stored.
 
 ## Configure owner mode
 

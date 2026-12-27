@@ -66,6 +66,12 @@ test("a careers URL adds one company from Settings", async () => {
       stateCallsBefore,
     ),
   );
+  fireEvent.click(screen.getByRole("button", { name: "Add company" }));
+  expect(await screen.findByText("Enter a careers page URL.")).toBeTruthy();
+  expect(screen.queryByText("Added Example (workday).")).toBeNull();
+  await waitFor(() =>
+    expect(document.querySelectorAll("#add-company-feedback").length).toBe(1),
+  );
 });
 
 test("a blank careers URL is rejected before calling the server", async () => {

@@ -27,6 +27,7 @@ export async function addCompanyFromUrl(
       ident,
       token: company.token,
       name: boardName,
+      openRoles: existing?.openRoles,
     },
   ]);
   return {

@@ -157,7 +157,10 @@ test("HiBob near-slug title verification works through the ATS proxy in the web 
     proxied.push(target);
     if (target.endsWith("/api/job-ad")) return response({ jobAdDetails: [{}, {}] });
     if (target === "https://exampleco.careers.hibob.com/") {
-      return response({ title: "Example Co Careers" });
+      return new Response("<html><head><title>Example Co Careers</title></head></html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      });
     }
     return response({ status: 404 }, 404);
   }) as typeof fetch;

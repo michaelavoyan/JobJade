@@ -31,6 +31,7 @@ export function AddCompanyForm({ disabled = false }: { disabled?: boolean }) {
     if (busy) return;
     const value = url.trim();
     if (!value) {
+      add.reset();
       setValidation("empty");
       return;
     }
@@ -38,13 +39,28 @@ export function AddCompanyForm({ disabled = false }: { disabled?: boolean }) {
     add.mutate(value);
   };
 
-  const errorText = validation === "empty"
-    ? t("Enter a careers page URL.")
-    : add.isError
-      ? (add.error as Error).message || t("Could not add that company.")
-      : null;
-  const hasFeedback = Boolean(errorText || add.isSuccess);
-  const describedBy = hasFeedback
+  type Feedback =
+    | { kind: "error"; text: string }
+    | { kind: "success"; text: string; note: string | null };
+  let feedback: Feedback | null = null;
+  if (validation === "empty") {
+    feedback = { kind: "error", text: t("Enter a careers page URL.") };
+  } else if (add.isError) {
+    feedback = {
+      kind: "error",
+      text: (add.error as Error).message || t("Could not add that company."),
+    };
+  } else if (add.isSuccess) {
+    feedback = {
+      kind: "success",
+      text: t("Added {company} ({source}).", {
+        company: add.data.company.name,
+        source: add.data.company.source,
+      }),
+      note: add.data.note,
+    };
+  }
+  const describedBy = feedback
     ? "add-company-hint add-company-feedback"
     : "add-company-hint";
 
@@ -69,20 +85,14 @@ export function AddCompanyForm({ disabled = false }: { disabled?: boolean }) {
       <span id="add-company-hint" className="note">
         {t("Add a Workday, Comeet, Greenhouse, Lever, Ashby or Workable careers page URL.")}
       </span>
-      {errorText ? (
-        <p id="add-company-feedback" className="note bad" role="alert">
-          {errorText}
-        </p>
-      ) : null}
-      {add.isSuccess ? (
-        <div id="add-company-feedback" className="note" role="status">
-          <p>
-            {t("Added {company} ({source}).", {
-              company: add.data.company.name,
-              source: add.data.company.source,
-            })}
-          </p>
-          {add.data.note ? <p>{add.data.note}</p> : null}
+      {feedback ? (
+        <div
+          id="add-company-feedback"
+          className={feedback.kind === "error" ? "note bad" : "note"}
+          role={feedback.kind === "error" ? "alert" : "status"}
+        >
+          <p>{feedback.text}</p>
+          {feedback.kind === "success" && feedback.note ? <p>{feedback.note}</p> : null}
         </div>
       ) : null}
     </form>

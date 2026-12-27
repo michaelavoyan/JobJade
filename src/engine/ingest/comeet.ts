@@ -3,9 +3,8 @@ import type { Company, Market } from "../config.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
-import { keyForUrl, scheduler } from "../concurrency.ts";
-import { env, getRunSignal } from "../util.ts";
-import { atsJson } from "./ats-fetch.ts";
+import { scheduler } from "../concurrency.ts";
+import { discoveryPageHtml } from "./discovery-probe.ts";
 import type { Detection } from "./detect.ts";
 
 const BASE = "https://www.comeet.co/careers-api/2.0/company";
@@ -14,32 +13,17 @@ export function comeetPositionsUrl(uid: string, token: string, details = true): 
   return `${BASE}/${encodeURIComponent(uid)}/positions?token=${encodeURIComponent(token)}&details=${details}`;
 }
 
+function comeetTokenFromPage(html: string): string | undefined {
+  const direct = html.match(/positions\?token=([A-Za-z0-9_-]{6,})/);
+  if (direct) return direct[1];
+  const quoted = html.match(/["']token["']\s*:\s*["']([A-Za-z0-9_-]{6,})["']/);
+  return quoted?.[1];
+}
+
 async function findComeetToken(pageUrl: string): Promise<string | undefined> {
-  if (env("ATS_PROXY")) {
-    try {
-      const data = (await atsJson(pageUrl)) as { token?: unknown } | null;
-      return typeof data?.token === "string" && data.token ? data.token : undefined;
-    } catch {
-      return undefined;
-    }
-  }
   try {
-    const res = await scheduler.run(
-      keyForUrl(pageUrl),
-      () =>
-        fetch(pageUrl, {
-          headers: { "user-agent": "JobJade/0.1" },
-          redirect: "manual",
-          signal: AbortSignal.timeout(20_000),
-        }),
-      getRunSignal(),
-    );
-    if (!res.ok || (res.status >= 300 && res.status < 400)) return undefined;
-    const html = await res.text();
-    const direct = html.match(/positions\?token=([A-Za-z0-9_-]{6,})/);
-    if (direct) return direct[1];
-    const quoted = html.match(/["']token["']\s*:\s*["']([A-Za-z0-9_-]{6,})["']/);
-    return quoted?.[1];
+    const html = await discoveryPageHtml(fetch, pageUrl);
+    return comeetTokenFromPage(html);
   } catch {
     return undefined;
   }
@@ -55,7 +39,7 @@ export async function detectComeet(url: URL, name?: string): Promise<Detection |
   if (!token) {
     throw new Error(
       `found Comeet UID ${uid} but no public token on the page. ` +
-        "Open the careers page, view source, and search for 'token=' — then add it with npm run boards -- add.",
+        "Open the careers page in a browser and verify that its public token is visible.",
     );
   }
   return {

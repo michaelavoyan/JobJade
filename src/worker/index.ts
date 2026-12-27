@@ -606,6 +606,32 @@ function isJsonResponse(response: Response): boolean {
   return type === "application/json" || type.endsWith("+json");
 }
 
+const MAX_ATS_PAGE_BYTES = 256 * 1024;
+
+async function readLimitedResponseText(response: Response, limit: number): Promise<string | null> {
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 /** A narrow proxy for allowlisted ATS JSON APIs plus HiBob/Comeet discovery pages. */
 async function ats(request: Request, env: Env): Promise<Response> {
   const started = Date.now();
@@ -664,14 +690,16 @@ async function ats(request: Request, env: Env): Promise<Response> {
         logEvent("upstream_error", { operation: "ats", route: "/api/ats", status: 502, upstreamStatus: res.status });
         return json({ error: "upstream returned non-HTML" }, 502);
       }
-      const html = await res.text();
-      if (hibobPage) {
-        const title = html.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim() ?? "";
-        return json({ title });
-      }
-      const direct = html.match(/positions\?token=([A-Za-z0-9_-]{6,})/);
-      const quoted = html.match(/["']token["']\s*:\s*["']([A-Za-z0-9_-]{6,})["']/);
-      return json({ token: direct?.[1] ?? quoted?.[1] ?? "" });
+      const html = await readLimitedResponseText(res, MAX_ATS_PAGE_BYTES);
+      if (html === null) return json({ error: "upstream page too large" }, 502);
+      return new Response(html, {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+        },
+      });
     }
     if (!isJsonResponse(res)) {
       logEvent("upstream_error", { operation: "ats", route: "/api/ats", status: 502, upstreamStatus: res.status });
