@@ -158,7 +158,8 @@ to Worker secrets.
 The deploy workflow syncs them from GitHub when `IS_SETTINGS_ON=false`:
 `OPENCODE_API_KEY` becomes `OWNER_LLM_KEY` and the `LLM_MODEL` variable becomes
 `OWNER_LLM_MODEL`. The provider comes from the `OWNER_LLM_PROVIDER` repository
-variable.
+variable. The build also bakes `LLM_MODEL` as the browser's effective model
+identity so changing the model invalidates stored scores on the next deploy.
 
 OpenCode Go requires `x-opencode-session` for routing and prompt caching. The
 page sends one per load; the Worker forwards it when it looks like an id and

@@ -83,6 +83,7 @@ jobs:
         run: npm run build:web
         env:
           IS_SETTINGS_ON: ${{ secrets.IS_SETTINGS_ON }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
           SUPPORT_URL: ${{ vars.SUPPORT_URL }}
           TIP_URL: ${{ vars.TIP_URL }}
           INDEX_PUBLIC_KEY: ${{ vars.INDEX_PUBLIC_KEY }}

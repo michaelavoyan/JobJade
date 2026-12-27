@@ -78,6 +78,7 @@ export default defineConfig(({ mode }) => {
   define: {
     __SETTINGS_ON__: JSON.stringify(value === "true"),
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __LLM_MODEL__: JSON.stringify((process.env.LLM_MODEL ?? env.LLM_MODEL ?? "").trim()),
     __SUPPORT_URL__: JSON.stringify(process.env.SUPPORT_URL ?? env.SUPPORT_URL ?? ""),
     __TIP_URL__: JSON.stringify(process.env.TIP_URL ?? env.TIP_URL ?? ""),
     __INDEX_PUBLIC_KEY__: JSON.stringify(process.env.INDEX_PUBLIC_KEY ?? env.INDEX_PUBLIC_KEY ?? ""),

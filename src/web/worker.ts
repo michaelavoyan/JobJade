@@ -3,11 +3,11 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { setSqlite3 } from "./shims/sqlite.ts";
 import { hydrateFs } from "./shims/fs.ts";
 import { seedTemplates } from "./templates.ts";
-import { APP_VERSION, SENTRY_DSN, SENTRY_DSN_US, SETTINGS_ON } from "./build.ts";
+import { APP_VERSION, OWNER_LLM_MODEL, SENTRY_DSN, SENTRY_DSN_US, SETTINGS_ON } from "./build.ts";
 import { getActiveMarket } from "../shared/market.ts";
 import { captureSentryError, installSentryErrorHandlers } from "../shared/sentry.ts";
-import { applySettings, loadSettings } from "./settings.ts";
 import { envObject } from "../engine/util.ts";
+import { applyOwnerMode, applySettings, loadSettings } from "./settings.ts";
 import { availableMarkets } from "../engine/setup.ts";
 import { configDir } from "../engine/util.ts";
 import { existsSync } from "./shims/fs.ts";
@@ -112,10 +112,7 @@ function backend(): Promise<Backend> {
       applySettings(loadSettings());
 
       // Owner mode: the engine calls the Worker proxy and never sees a key.
-      if (!SETTINGS_ON) {
-        const owner = envObject();
-        owner.LLM_PROXY = "1";
-      }
+      if (!SETTINGS_ON) applyOwnerMode(OWNER_LLM_MODEL);
 
       return new Backend(await detectInitialMarket());
     })().catch((error) => {

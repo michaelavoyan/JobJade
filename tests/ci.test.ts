@@ -63,6 +63,7 @@ test("deployment is a version tag, not every merge", () => {
   assert.match(env, /secrets\.CLOUDFLARE_API_TOKEN/);
   assert.match(env, /secrets\.CLOUDFLARE_ACCOUNT_ID/);
   assert.match(env, /secrets\.OPENCODE_API_KEY/, "owner model key is synced from GitHub");
+  assert.match(env, /vars\.LLM_MODEL/, "owner model identity is baked into the browser build");
   assert.doesNotMatch(env, /SERPER_API_KEY/, "Serper is no longer an owner dependency");
   assert.match(env, /secrets\.ADZUNA_APP_ID/, "Adzuna app id is synced to the Worker");
   assert.match(env, /secrets\.ADZUNA_APP_KEY/, "Adzuna app key is synced to the Worker");

@@ -36,6 +36,14 @@ export function applySettings(settings: Settings): void {
   if (settings.model) env.LLM_MODEL = settings.model;
 }
 
+/** Configure owner mode: proxy calls plus the baked model identity for score invalidation. */
+export function applyOwnerMode(model: string): void {
+  const env = envObject();
+  env.LLM_PROXY = "1";
+  if (model.trim()) env.LLM_MODEL = model.trim();
+  else delete env.LLM_MODEL;
+}
+
 export function saveSettings(settings: Settings): void {
   applySettings(settings);
   writeFileSync(FILE, JSON.stringify(settings, null, 2));
