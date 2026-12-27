@@ -62,15 +62,17 @@ is testable without a model.
       └───────────────┬───────────────┴───────────────────────┘
                       ▼
                   engine/
-     pipeline · concurrency · discovery · discover-list · ingest · enrich
+     run/run.ts (exported via pipeline) · concurrency · discovery · discover-list · ingest · enrich
      filter · score · learn · profile · deliver · report · schedule
                       │
                       ▼
                 storage/db.ts · storage/backup.ts
 ```
 
-The server never reimplements the pipeline, so the page and the terminal
-cannot disagree.
+The page and terminal share the engine functions, but their HTTP adapters are
+not fully unified: the local server spawns the CLI while the browser worker
+calls the engine in-process, and some routes/state differ (see SERVER.md and
+issue #136).
 
 ---
 
@@ -99,14 +101,16 @@ provider or credential is involved.
                                boards with ≥1 open role → storage.boards
 ```
 
-- Web-search discovery was removed; `discover-web`, `/api/search` and search keys
-  no longer exist. Discovery uses public name lists, registries and curated
-  seeds only.
-- `COMPANY_LIST=1` adds the market's public names: Israel reads the
-  israelhightech.com directory (~900 names with domains), the US reads Wikipedia
-  US technology/software categories. Names already stored or attempted within
-  `COMPANY_LIST_TTL_DAYS` (7) are skipped; slug guesses are verified against the
-  board's own identity (Greenhouse, Ashby, Lever, SmartRecruiters, HiBob).
+- Web-search discovery was removed; `/api/search` and search keys no longer
+  exist and the CLI rejects the leftover `discover-web` script. Discovery uses
+  public name lists, registries and curated seeds only.
+- The company-list sweep runs for `scan`/`follow` modes; CLI `run` enables it
+  unless `--no-company-list` is passed, while browser search disables it. When
+  enabled, Israel reads the israelhightech.com directory (~900 names with
+  domains) and the US reads Wikipedia US technology/software categories. Names
+  already stored or attempted within `COMPANY_LIST_TTL_DAYS` (7) are skipped;
+  slug guesses are verified against the board's own identity (Greenhouse,
+  Ashby, Lever, SmartRecruiters, HiBob).
 - Workday and Comeet cannot be found from a company name alone; their public
   board locators live in `seeds/il-boards.json` (Workday `host/site`, Comeet UID
   + public token) and are health-checked and included in the signed weekly
@@ -173,8 +177,9 @@ A scanned PDF is refused rather than turned into an empty profile.
 ## 6. Packages
 
 ```
-src/ui (components) ──▶ src/web (worker) ──▶ src/engine ──▶ src/storage
-src/server (optional) ──▶ src/engine ──▶ src/storage
+src/web (site/worker) ──▶ src/ui, src/engine, src/storage, src/index, src/shared, templates
+src/engine ──▶ src/storage, src/index, src/shared
+src/server (optional) ──▶ src/engine, src/storage, src/shared
 ```
 
 Enforced by `tests/structure.test.ts`.

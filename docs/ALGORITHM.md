@@ -37,10 +37,10 @@ RUN(db):
       names = next bounded unseen names from the public Wikipedia IL categories
       probe unseen names; add verified boards; remember attempts
 
-  if COMPANY_LIST and market.country == "IL":
+  if companyList is enabled and market.country == "IL":
       companies = GET israelhightech.com/directory   # anon key read from its bundle
       probe names as below
-  if COMPANY_LIST and market.country == "US":
+  if companyList is enabled and market.country == "US":
       companies = GET Wikipedia US technology/software company categories
       probe names as below
       (both lists are public; names are fetched at runtime and never committed)
@@ -138,8 +138,9 @@ RUN(db):
 Knobs: `ATS_CONCURRENCY` (per host, 1–16; starts at 10), `WORKDAY_CONCURRENCY`
 (per tenant, 1–3), `COMPANY_CONCURRENCY`, `LLM_CONCURRENCY` (start only),
 `LLM_MAX_CONCURRENCY` (ceiling, default 12), `GLOBAL_CONCURRENCY` (0 or unset =
-no fuse), `COMPANY_LIST`, `COMPANY_LIST_TTL_DAYS`, `SKIP_COMPANY_LIST`,
-`DISCOVER_ON_RUN`, `BATCH_SIZE`, `SCORE_SAMPLES`, `MIN_SCORE`, `REPLAN`. The
+no fuse), `COMPANY_LIST_TTL_DAYS`, `DISCOVER_ON_RUN`, `BATCH_SIZE`,
+`SCORE_SAMPLES`, `MIN_SCORE`, `REPLAN`; the CLI flag `--no-company-list` skips
+the company-list sweep for one run. The
 early search runs `follow`: collect existing boards while the plan is prepared,
 then sweep + collector + scorer concurrently; only new postings are scored.
 
