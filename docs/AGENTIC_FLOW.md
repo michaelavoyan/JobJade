@@ -197,7 +197,8 @@ Reviewer shell allowlists contain only named read-only git commands. The
 production tester shell allowlist contains only the two Node scripts, both the
 `scripts/...` and `./scripts/...` forms, with `--no-browser` allowed only for
 `production-smoke.ts`. Tests assert the baseline denies, the exact allowlists,
-the absence of any `webfetch` allow, and the caller guard.
+the absence of any `webfetch` allow, the caller guard, and that every specialist
+shares one non-shell permission policy so policy drift fails the suite.
 
 ## Example sequence
 
