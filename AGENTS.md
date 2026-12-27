@@ -12,7 +12,7 @@ src/
   web/          the local-first site: entry, browser storage; builds dist/web
   worker/       the Cloudflare Worker: static assets and the owner-key proxy
   shared/       shared contracts, DTOs and browser-safe helpers
-  server/       the optional HTTP server and its API
+  server/       the optional HTTP transport and Node API adapter
   engine/       everything that decides
   index/        signed company index schema, signing, verification and public key
   storage/      SQLite and its queries
@@ -118,7 +118,7 @@ suite.
 | A new filter rule | `engine/filter/<rule>.ts` (`location.ts`, `prefilter.ts`, `title.ts`) and its caller under `engine/run/` or `engine/ingest/` as appropriate |
 | A new starter field preset | `engine/fields.ts`, one entry |
 | A new scoring rule or prompt change | `engine/score/` |
-| A new screen or control | `src/ui/components/` and, if it needs data, a route in `src/server/` |
+| A new screen or control | `src/ui/components/` and, if it needs data, a route in `src/shared/api-routes.ts` with its handler in `src/engine/api.ts` |
 | A request or response shape | `src/shared/api.ts`, imported by both sides |
 | A new `/api` route | `src/shared/api-routes.ts` plus its handler in `src/engine/api.ts` |
 | A new table or query | `src/storage/db.ts` |
