@@ -302,7 +302,7 @@ export function addCompanySegments(
   db: CatalogDb,
   companyId: string,
   segments: string[],
-  source = "usaspending",
+  source: string,
   at = defaultNow(),
 ): string[] {
   const normalized = normalizeSegmentIds(segments, 3).sort();

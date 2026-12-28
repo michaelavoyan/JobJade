@@ -6,6 +6,7 @@ import { canonicalLocation } from "../enrich/location.ts";
 import { locationsInMarket } from "../filter/location.ts";
 import { scheduler } from "../concurrency.ts";
 import { numEnv } from "../util.ts";
+import { PROVIDER_URLS } from "../../shared/provider-directory.ts";
 import { sameCompany } from "../company-name.ts";
 import {
   discoveryBoardJson,
@@ -13,7 +14,7 @@ import {
   type DiscoveryProbeContext,
 } from "./discovery-probe.ts";
 
-const BASE = "https://api.smartrecruiters.com/v1/companies";
+const BASE = `${PROVIDER_URLS.smartRecruitersApi}/v1/companies`;
 const PAGE_SIZE = 100;
 const DEFAULT_DETAILS = 100;
 const DEFAULT_MAX_PAGES = 5;
@@ -148,7 +149,7 @@ export const smartrecruiters: Source = {
                 source: "smartrecruiters",
                 company: co.name,
                 title,
-                url: `https://jobs.smartrecruiters.com/${encodeURIComponent(slug)}/${encodeURIComponent(id)}`,
+                url: `${PROVIDER_URLS.smartRecruitersJobs}/${encodeURIComponent(slug)}/${encodeURIComponent(id)}`,
                 locations: where ? [where] : [],
                 remote,
                 description: descriptions.get(id) ?? "",

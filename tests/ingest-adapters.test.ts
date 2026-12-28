@@ -8,7 +8,7 @@ import { remoteok } from "../src/engine/ingest/remoteok.ts";
 import { workable } from "../src/engine/ingest/workable.ts";
 import { hibob } from "../src/engine/ingest/hibob.ts";
 import { parseWorkdaySlug, workday } from "../src/engine/ingest/workday.ts";
-import { normalizeHibobTenant } from "../src/engine/boards.ts";
+import { normalizeHibobTenant } from "../src/engine/ingest/hibob.ts";
 import { apiUrl } from "../src/engine/ingest/endpoints.ts";
 import { smartrecruiters } from "../src/engine/ingest/smartrecruiters.ts";
 import { jooble } from "../src/engine/ingest/jooble.ts";

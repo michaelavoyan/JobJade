@@ -184,6 +184,10 @@ suite.
 | A new scoring rule or prompt change | `engine/score/` |
 | A new screen or control | `src/ui/components/` and, if it needs data, a route in `src/shared/api-routes.ts` with its handler in `src/engine/api.ts` |
 | A request or response shape | `src/shared/api.ts`, imported by both sides |
+| A new LLM provider wire adapter | `src/shared/providers.ts` metadata and `src/shared/llm-wire.ts` adapter |
+| A new provider host, ATS route, feed proxy contract or CSP origin | `src/shared/provider-directory.ts` and `src/shared/provider-proxies.ts`; the Worker and security headers consume them |
+| A provider health check, seed validator, API URL builder or board mapper | That provider module under `src/engine/ingest/`, registered in `src/engine/ingest/provider-registry.ts` |
+| A provider scheduler limit or host cap | Provider descriptor registered in `src/engine/provider-limits.ts` |
 | A new `/api` route | `src/shared/api-routes.ts` plus its handler in `src/engine/api.ts` |
 | A new table or query | `src/storage/db.ts` |
 | A new command | `src/cli.ts` plus a script in `package.json` |

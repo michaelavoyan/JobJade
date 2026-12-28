@@ -1,4 +1,5 @@
 import { numEnv } from "./util.ts";
+import { PROVIDER_SCHEDULERS, type ProviderSchedulerDescriptor } from "./provider-limits.ts";
 
 /**
  * One queue for every outbound call, with a limit per destination.
@@ -45,21 +46,49 @@ export interface SchedulerOptions {
   limits?: Record<string, KeyLimit>;
 }
 
-const DEFAULTS: Record<string, KeyLimit> = {
-  search: { start: 4, min: 1, max: 8 },
-  ats: { start: 10, min: 1, max: 16 },
-  workday: { start: 2, min: 1, max: 3 },
-  // No key-specific ceiling: the global cap is the real limit.
-  llm: { start: 4, min: 1, max: Number.POSITIVE_INFINITY },
-  company: { start: 20, min: 1, max: 40 },
-  directory: { start: 2, min: 1, max: 4 },
-  socrata: { start: 2, min: 1, max: 4 },
-  notify: { start: 1, min: 1, max: 1 },
-};
+const BASE_SCHEDULERS: readonly ProviderSchedulerDescriptor[] = [
+  {
+    key: "search",
+    defaults: { start: 4, min: 1, max: 8 },
+    env: { name: "SEARCH_CONCURRENCY", min: 1, max: 8 },
+  },
+  {
+    key: "ats",
+    defaults: { start: 10, min: 1, max: 16 },
+    env: { name: "ATS_CONCURRENCY", min: 1, max: 16 },
+  },
+  {
+    key: "llm",
+    // No key-specific ceiling: the global cap is the real limit.
+    defaults: { start: 4, min: 1, max: Number.POSITIVE_INFINITY },
+    env: { name: "LLM_CONCURRENCY", min: 1, max: Number.POSITIVE_INFINITY, startMax: 32 },
+  },
+  {
+    key: "company",
+    defaults: { start: 20, min: 1, max: 40 },
+    env: { name: "COMPANY_CONCURRENCY", min: 1, max: 40 },
+  },
+  { key: "directory", defaults: { start: 2, min: 1, max: 4 } },
+  { key: "socrata", defaults: { start: 2, min: 1, max: 4 } },
+  { key: "notify", defaults: { start: 1, min: 1, max: 1 } },
+];
+
+const ALL_SCHEDULERS: readonly ProviderSchedulerDescriptor[] = [
+  ...BASE_SCHEDULERS,
+  ...PROVIDER_SCHEDULERS,
+];
+
+function initialLimits(): Record<string, KeyLimit> {
+  const limits: Record<string, KeyLimit> = {};
+  for (const descriptor of ALL_SCHEDULERS) {
+    limits[descriptor.key] = { ...descriptor.defaults };
+  }
+  return limits;
+}
 
 const HOST_KEY = "ats:";
 
-/** The destination key for an HTTP URL. Workday tenants share a lower cap. */
+/** The destination key for an HTTP URL. */
 export function keyForUrl(raw: string): string {
   try {
     const host = new URL(raw, "https://localhost").hostname;
@@ -104,7 +133,7 @@ export class KeyedScheduler {
   // No global fuse by default: each key is bounded by its own limit and the
   // provider is the real ceiling. GLOBAL_CONCURRENCY can set a fuse.
   private global = Number.POSITIVE_INFINITY;
-  private limits: Record<string, KeyLimit> = { ...DEFAULTS };
+  private limits: Record<string, KeyLimit> = initialLimits();
   private queue: Task[] = [];
   private active = new Map<string, number>();
   private activeGlobal = 0;
@@ -215,7 +244,9 @@ export class KeyedScheduler {
   private limitFor(key: string): KeyLimit {
     if (this.limits[key]) return this.limits[key];
     if (key.startsWith(HOST_KEY)) {
-      return key.includes("myworkdayjobs.com") ? this.limits.workday : this.limits.ats;
+      const host = key.slice(HOST_KEY.length).toLowerCase();
+      const provider = PROVIDER_SCHEDULERS.find((entry) => entry.matchesHost?.(host));
+      if (provider && this.limits[provider.key]) return this.limits[provider.key];
     }
     return this.limits.ats;
   }
@@ -332,17 +363,19 @@ export function configureScheduler(): void {
 
   scheduler.reset();
   const global = numEnv("GLOBAL_CONCURRENCY", 0);
+  const formats = (descriptor: ProviderSchedulerDescriptor): KeyLimit => {
+    if (!descriptor.env) return { ...descriptor.defaults };
+    const { name, min, max, startMax } = descriptor.env;
+    const start = clamp(name, descriptor.defaults.start, min, startMax ?? max);
+    return { start, min, max };
+  };
+  const limits: Record<string, KeyLimit> = {};
+  for (const descriptor of ALL_SCHEDULERS) {
+    limits[descriptor.key] = formats(descriptor);
+  }
   scheduler.configure({
     // 0 or unset means no fuse; a positive value is the cap.
     global: global > 0 ? global : Number.POSITIVE_INFINITY,
-    limits: {
-      search: { start: clamp("SEARCH_CONCURRENCY", 4, 1, 8), min: 1, max: 8 },
-      ats: { start: clamp("ATS_CONCURRENCY", 10, 1, 16), min: 1, max: 16 },
-      workday: { start: clamp("WORKDAY_CONCURRENCY", 2, 1, 3), min: 1, max: 3 },
-      llm: { start: clamp("LLM_CONCURRENCY", 4, 1, 32), min: 1, max: Number.POSITIVE_INFINITY },
-      company: { start: clamp("COMPANY_CONCURRENCY", 20, 1, 40), min: 1, max: 40 },
-      directory: { start: 2, min: 1, max: 4 },
-      notify: { start: 1, min: 1, max: 1 },
-    },
+    limits,
   });
 }

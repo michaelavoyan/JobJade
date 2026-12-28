@@ -1,4 +1,5 @@
 import type { Comp, Job } from "../types.ts";
+import { PROVIDER_URLS, urlHost } from "../../shared/provider-directory.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
@@ -40,14 +41,14 @@ function ashbyComp(raw: unknown): Comp | undefined {
 
 export function detectAshby(url: URL, name?: string): Detection | null {
   const host = url.hostname.replace(/^www\./, "");
-  if (host !== "jobs.ashbyhq.com") return null;
+  if (host !== urlHost(PROVIDER_URLS.ashbyJobs)) return null;
   const segment = url.pathname.split("/").filter(Boolean)[0];
   if (!segment) throw new Error("could not find an Ashby board in that URL");
   return { company: { name: name ?? segment, source: "ashby", slug: segment } };
 }
 
 export function ashbyBoardUrl(slug: string, includeCompensation = false): string {
-  const base = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}`;
+  const base = `${PROVIDER_URLS.ashbyApi}/posting-api/job-board/${encodeURIComponent(slug)}`;
   return includeCompensation ? `${base}?includeCompensation=true` : base;
 }
 
@@ -116,7 +117,7 @@ export async function probeAshbySlug(
   const data = (await ashby.json()) as { jobs?: unknown[] };
   const count = data.jobs?.length ?? 0;
   if (!count) return null;
-  const title = await discoveryPageTitle(fetchFn, `https://jobs.ashbyhq.com/${slug}`);
+  const title = await discoveryPageTitle(fetchFn, `${PROVIDER_URLS.ashbyJobs}/${slug}`);
   if (title ? sameCompany(name, title) : normCompanyName(name) === slug) {
     return { name, source: "ashby", ident: slug, openRoles: count };
   }

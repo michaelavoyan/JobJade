@@ -1,4 +1,5 @@
 import type { Job } from "../types.ts";
+import { PROVIDER_URLS, urlHost } from "../../shared/provider-directory.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
@@ -13,14 +14,19 @@ import type { Detection } from "./detect.ts";
 
 export function detectGreenhouse(url: URL, name?: string): Detection | null {
   const host = url.hostname.replace(/^www\./, "");
-  if (host !== "boards.greenhouse.io" && host !== "job-boards.greenhouse.io") return null;
+  if (
+    host !== urlHost(PROVIDER_URLS.greenhouseWeb) &&
+    host !== urlHost(PROVIDER_URLS.greenhouseJobBoards)
+  ) {
+    return null;
+  }
   const segment = url.pathname.split("/").filter(Boolean)[0];
   if (!segment) throw new Error("could not find a Greenhouse board in that URL");
   return { company: { name: name ?? segment, source: "greenhouse", slug: segment } };
 }
 
 export function greenhouseBoardUrl(slug: string): string {
-  return `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}`;
+  return `${PROVIDER_URLS.greenhouseApi}/v1/boards/${encodeURIComponent(slug)}`;
 }
 
 export function greenhouseJobsUrl(slug: string, content = true): string {

@@ -11,6 +11,14 @@ import { API_HEADERS, APP_ISOLATION_HEADERS, SECURITY_HEADERS } from "../shared/
 import { isLlmProvider } from "../shared/providers.ts";
 import { LLM_WIRE_ADAPTERS, resolveWireSession } from "../shared/llm-wire.ts";
 import { isIndexMarket, LEGACY_ROOT_INDEX_MARKET } from "../shared/market-manifest.ts";
+import { matchAtsRoute } from "../shared/provider-directory.ts";
+import {
+  adzunaUpstreamUrl,
+  joobleUpstreamHeaders,
+  joobleUpstreamUrl,
+  parseAdzunaFeedQuery,
+  parseJoobleFeedBody,
+} from "../shared/provider-proxies.ts";
 
 /**
  * The only server in the local-first design: a key proxy for owner mode.
@@ -480,62 +488,6 @@ async function companies(request: Request, env: Env, url: URL): Promise<Response
   }
 }
 
-const ATS_HOSTS = new Set([
-  "jobs.workable.com",
-  "apply.workable.com",
-  "api.smartrecruiters.com",
-]);
-
-function safePathSegment(segment: string): boolean {
-  return /^[A-Za-z0-9._-]+$/.test(segment) && segment !== "." && segment !== "..";
-}
-
-function atsAllowed(url: URL, method: string): boolean {
-  if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
-  const host = url.hostname;
-  if (host === "jobs.workable.com") {
-    return method === "GET" && url.pathname === "/api/v1/jobs";
-  }
-  if (host === "apply.workable.com") {
-    const match = /^\/api\/v1\/widget\/accounts\/([^/]+)$/.exec(url.pathname);
-    return method === "GET" && Boolean(match && safePathSegment(match[1]));
-  }
-  if (host === "api.smartrecruiters.com") {
-    const match = /^\/v1\/companies\/([^/]+)\/postings(?:\/([^/]+))?$/.exec(url.pathname);
-    return (
-      method === "GET" &&
-      Boolean(
-        match &&
-          safePathSegment(match[1]) &&
-          (match[2] === undefined || safePathSegment(match[2])),
-      )
-    );
-  }
-  if (host === "comeet.com" || host.endsWith(".comeet.com")) {
-    return method === "GET" && !url.pathname.startsWith("/careers-api/");
-  }
-  if (/^[a-z0-9-]+\.careers\.hibob\.com$/.test(host)) {
-    // The jobs API is JSON; the root page is read only for its title during
-    // near-slug discovery verification.
-    return method === "GET" && (url.pathname === "/api/job-ad" || url.pathname === "/");
-  }
-  if (/^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com$/.test(host)) {
-    const parts = url.pathname.split("/");
-    if (parts[1] !== "wday" || parts[2] !== "cxs") return false;
-    if (!safePathSegment(parts[3] ?? "") || !safePathSegment(parts[4] ?? "")) return false;
-    if (method === "POST") {
-      return parts.length === 6 && parts[5] === "jobs";
-    }
-    return (
-      method === "GET" &&
-      parts[5] === "job" &&
-      parts.length >= 7 &&
-      parts.slice(6).every(safePathSegment)
-    );
-  }
-  return false;
-}
-
 function isJsonResponse(response: Response): boolean {
   const type = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
   return type === "application/json" || type.endsWith("+json");
@@ -578,23 +530,17 @@ async function ats(request: Request, env: Env): Promise<Response> {
     return json({ error: "url is required" }, 400);
   }
   const post = request.method === "POST";
-  if (!atsAllowed(url, request.method)) {
+  const route = matchAtsRoute(url, request.method);
+  if (!route) {
     return json({ error: "host or path is not allowed" }, 400);
   }
-
-  const hibobPage =
-    /^[a-z0-9-]+\.careers\.hibob\.com$/.test(url.hostname) && url.pathname === "/";
-  const comeetPage =
-    (url.hostname === "comeet.com" || url.hostname.endsWith(".comeet.com")) &&
-    !url.pathname.startsWith("/careers-api/");
+  const htmlPage = route.kind === "html";
   const headers: Record<string, string> = {
-    accept: hibobPage || comeetPage ? "text/html" : "application/json",
+    accept: htmlPage ? "text/html" : "application/json",
     "user-agent": "jobjade/0.1",
+    ...(route.headers ?? {}),
   };
   if (post) headers["content-type"] = "application/json";
-  if (url.hostname.endsWith(".careers.hibob.com")) {
-    headers.companyidentifier = url.hostname.split(".")[0];
-  }
 
   let bodyText: string | undefined;
   if (post) {
@@ -619,7 +565,7 @@ async function ats(request: Request, env: Env): Promise<Response> {
     if (res.status >= 300 && res.status < 400) {
       return json({ error: "upstream redirect is not allowed" }, 502);
     }
-    if (hibobPage || comeetPage) {
+    if (htmlPage) {
       const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
       if (!res.ok || type !== "text/html") {
         logEvent("upstream_error", { operation: "ats", route: "/api/ats", status: 502, upstreamStatus: res.status });
@@ -691,8 +637,9 @@ async function adzunaProxy(request: Request, env: Env, url: URL): Promise<Respon
     });
     return json({ error: "Adzuna is not configured" }, 503);
   }
-  const country = (url.searchParams.get("country") ?? "").trim().toLowerCase();
-  if (!/^[a-z]{2}$/.test(country)) return json({ error: "country must be a two-letter code" }, 400);
+  const parsed = parseAdzunaFeedQuery(url.searchParams);
+  if (!parsed.ok) return json({ error: parsed.error }, 400);
+  const country = parsed.value.country;
   const countries = allowedAdzunaCountries(env);
   if (!countries) {
     logEvent("worker_misconfigured", {
@@ -705,19 +652,10 @@ async function adzunaProxy(request: Request, env: Env, url: URL): Promise<Respon
   if (!countries.has(country)) {
     return json({ error: "country is not enabled for this feed" }, 400);
   }
-  const pageRaw = url.searchParams.get("page") ?? "1";
-  if (!/^\d+$/.test(pageRaw)) return json({ error: "page must be an integer from 1 to 10" }, 400);
-  const page = Number(pageRaw);
-  if (page < 1 || page > 10) return json({ error: "page must be an integer from 1 to 10" }, 400);
-
-  const upstream = new URL(`https://api.adzuna.com/v1/api/jobs/${country}/search/${page}`);
-  upstream.searchParams.set("app_id", appId);
-  upstream.searchParams.set("app_key", appKey);
-  upstream.searchParams.set("results_per_page", "50");
-  upstream.searchParams.set("content-type", "application/json");
+  const upstream = adzunaUpstreamUrl(parsed.value, { appId, appKey });
 
   try {
-    const res = await fetch(upstream.toString(), {
+    const res = await fetch(upstream, {
       headers: { accept: "application/json", "user-agent": "jobjade/0.1" },
       signal: AbortSignal.timeout(30_000),
     });
@@ -765,33 +703,14 @@ async function joobleProxy(request: Request, env: Env): Promise<Response> {
   } catch {
     return json({ error: "body must be JSON" }, 400);
   }
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return json({ error: "body must be a JSON object" }, 400);
-  }
-  const body = value as Record<string, unknown>;
-  for (const name of Object.keys(body)) {
-    if (!["keywords", "location", "page"].includes(name)) {
-      return json({ error: "unknown field" }, 400);
-    }
-  }
-  const keywords = typeof body.keywords === "string" ? body.keywords.trim() : "";
-  const location = typeof body.location === "string" ? body.location.trim() : "";
-  if (!keywords || keywords.length > 120) return json({ error: "invalid keywords" }, 400);
-  if (!location || location.length > 120) return json({ error: "invalid location" }, 400);
-  const pageRaw = body.page ?? 1;
-  if (typeof pageRaw !== "number" || !Number.isInteger(pageRaw) || pageRaw < 1 || pageRaw > 10) {
-    return json({ error: "page must be an integer from 1 to 10" }, 400);
-  }
+  const parsed = parseJoobleFeedBody(value);
+  if (!parsed.ok) return json({ error: parsed.error }, 400);
 
   try {
-    const res = await fetch(`https://jooble.org/api/${encodeURIComponent(key)}`, {
+    const res = await fetch(joobleUpstreamUrl(key), {
       method: "POST",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        "user-agent": "jobjade/0.1",
-      },
-      body: JSON.stringify({ keywords, location, page: pageRaw }),
+      headers: joobleUpstreamHeaders(),
+      body: JSON.stringify(parsed.value),
       signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) {

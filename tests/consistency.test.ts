@@ -12,7 +12,7 @@ import {
   LLM_PROVIDERS,
 } from "../src/shared/providers.ts";
 import { parseEnv } from "../src/shared/env.ts";
-import { featureBoundaryViolations, relativeImportsOf } from "./imports.ts";
+import { featureBoundaryViolations, relativeImportsOf, tokensOf } from "./imports.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SRC = join(ROOT, "src");
@@ -117,7 +117,7 @@ test("engine and shared DTO shapes come from shared/api.ts", () => {
   assert.doesNotMatch(engineSource, /type (Job|ScoredJob|Comp)\s*=/);
 });
 
-test("provider-specific hosts and URLs stay in their ingest modules", () => {
+test("provider-specific hosts and URLs stay in provider metadata and modules", () => {
   const hosts = [
     "boards-api.greenhouse.io",
     "api.ashbyhq.com",
@@ -144,19 +144,23 @@ test("provider-specific hosts and URLs stay in their ingest modules", () => {
       assert.ok(!generic.includes(host), `${genericPath} hardcodes provider host ${host}`);
     }
   }
-  for (const [host, source] of [
-    ["boards-api.greenhouse.io", "greenhouse.ts"],
-    ["api.ashbyhq.com", "ashby.ts"],
-    ["api.lever.co", "lever.ts"],
-    ["api.smartrecruiters.com", "smartrecruiters.ts"],
-    ["careers.hibob.com", "hibob.ts"],
-    ["myworkdayjobs.com", "workday.ts"],
-    ["comeet.co", "comeet.ts"],
-    ["jobs.workable.com", "workable.ts"],
-    ["remoteok.com", "remoteok.ts"],
-  ] as const) {
-    const provider = readFileSync(join(SRC, "engine", "ingest", source), "utf8");
-    assert.ok(provider.includes(host), `${source} owns its provider host ${host}`);
+  for (const host of [
+    "boards-api.greenhouse.io",
+    "api.ashbyhq.com",
+    "api.lever.co",
+    "api.smartrecruiters.com",
+    "careers.hibob.com",
+    "myworkdayjobs.com",
+    "comeet.co",
+    "comeet.com",
+    "workable.com",
+    "remoteok.com",
+  ]) {
+    const source = readFileSync(join(SRC, "shared/provider-directory.ts"), "utf8");
+    assert.ok(
+      source.includes(host) || source.includes(host.replaceAll(".", "\\.")),
+      `shared/provider-directory.ts owns provider host ${host}`,
+    );
   }
   const registry = readFileSync(join(SRC, "engine", "ingest", "discovery.ts"), "utf8");
   for (const probe of [
@@ -417,4 +421,165 @@ test("LLM wire guard rejects hardcoded provider details and branches", () => {
   ]) {
     assert.ok(llmWireViolations("engine/example.ts", bad).length > 0, bad);
   }
+});
+
+// Canonical provider metadata owns every external provider host/origin.
+const PROVIDER_METADATA_FILES = new Set([
+  "shared/provider-directory.ts",
+  "shared/providers.ts",
+]);
+
+const EXTERNAL_PROVIDER_HOSTS = [
+  "https://api.adzuna.com",
+  "https://jooble.org",
+  "https://jobs.workable.com",
+  "https://apply.workable.com",
+  "https://api.smartrecruiters.com",
+  "https://jobs.smartrecruiters.com",
+  "https://www.comeet.co",
+  "https://www.comeet.com",
+  "https://boards-api.greenhouse.io",
+  "https://boards.greenhouse.io",
+  "https://job-boards.greenhouse.io",
+  "https://api.lever.co",
+  "https://jobs.lever.co",
+  "https://api.ashbyhq.com",
+  "https://jobs.ashbyhq.com",
+  "https://remoteok.com",
+  "https://api.usaspending.gov",
+  "https://www.usaspending.gov",
+  "https://data.gov.il",
+  "https://data.ny.gov",
+  "https://data.texas.gov",
+  "https://www.israelhightech.com",
+  "https://en.wikipedia.org",
+  "careers.hibob.com",
+  "myworkdayjobs.com",
+  "workable.com",
+  "comeet.com",
+  "supabase.co",
+  "lever.co",
+  "ashbyhq.com",
+  "greenhouse.io",
+  "smartrecruiters.com",
+  "remoteok.com",
+  "usaspending.gov",
+  "israelhightech.com",
+];
+
+const PROVIDER_NAMES = [
+  "comeet",
+  "hibob",
+  "workday",
+  "workable",
+  "smartrecruiters",
+  "greenhouse",
+  "lever",
+  "ashby",
+  "remoteok",
+  "adzuna",
+  "jooble",
+  "usaspending",
+  "israel_registry",
+  "us_registries",
+  "israel_high_tech",
+  "us_wikipedia",
+];
+
+// Provider modules own their own ats/source matching, but generic files may not.
+const PROVIDER_DISPATCH_ALLOWLIST = new Set([
+  "engine/company-list.ts",
+  "engine/ingest/adzuna.ts",
+  "engine/ingest/ashby.ts",
+  "engine/ingest/comeet.ts",
+  "engine/ingest/greenhouse.ts",
+  "engine/ingest/hibob.ts",
+  "engine/ingest/jooble.ts",
+  "engine/ingest/lever.ts",
+  "engine/ingest/provider-registry.ts",
+  "engine/ingest/remoteok.ts",
+  "engine/ingest/smartrecruiters.ts",
+  "engine/ingest/workable.ts",
+  "engine/ingest/workday.ts",
+  "engine/ingest/workday-board.ts",
+  "engine/aggregation/sweep.ts",
+  "engine/aggregation/us-registry.ts",
+  "engine/aggregation/usaspending.ts",
+  "shared/provider-directory.ts",
+  "shared/provider-proxies.ts",
+  "shared/providers.ts",
+]);
+
+function providerHostViolations(rel: string, text: string): string[] {
+  if (PROVIDER_METADATA_FILES.has(rel)) return [];
+  const violations: string[] = [];
+  for (const token of tokensOf(text)) {
+    if (token.kind !== "string" && token.kind !== "other") continue;
+    for (const host of EXTERNAL_PROVIDER_HOSTS) {
+      if (token.value.includes(host)) {
+        violations.push(`${rel} hardcodes provider host ${host}`);
+        break;
+      }
+    }
+  }
+  return violations;
+}
+
+test("provider hosts stay only in canonical shared provider metadata", () => {
+  const scanned = [
+    ...files(join(SRC, "engine")),
+    ...files(join(SRC, "storage")),
+    ...files(join(SRC, "worker")),
+    ...files(join(SRC, "shared")),
+  ].filter((file) => /\.(ts|tsx)$/.test(file));
+  for (const file of scanned) {
+    const rel = relative(SRC, file).split("\\").join("/");
+    assert.deepEqual(
+      providerHostViolations(rel, readFileSync(file, "utf8")),
+      [],
+      rel,
+    );
+  }
+});
+
+test("generic engine, storage and Worker files do not dispatch on provider names", () => {
+  const scanned = [
+    ...files(join(SRC, "engine")),
+    ...files(join(SRC, "storage")),
+    ...files(join(SRC, "worker")),
+  ].filter((file) => /\.(ts|tsx)$/.test(file));
+  const dispatch = new RegExp(
+    `\\.(?:ats|source)\\s*===\\s*[\"'](?:${PROVIDER_NAMES.join("|")})[\"']`,
+  );
+  for (const file of scanned) {
+    const rel = relative(SRC, file).split("\\").join("/");
+    if (PROVIDER_DISPATCH_ALLOWLIST.has(rel)) continue;
+    const text = readFileSync(file, "utf8");
+    assert.equal(dispatch.test(text), false, `${rel} dispatches directly on a provider name`);
+  }
+  const policy = readFileSync(join(SRC, "shared", "security-headers.ts"), "utf8");
+  assert.ok(policy.includes("providerConnectOrigins()"), "CSP origins come from provider metadata");
+  const seedHealth = readFileSync(join(SRC, "engine/aggregation/seed-health.ts"), "utf8");
+  for (const name of ["comeet", "hibob", "workday"]) {
+    assert.ok(!seedHealth.includes(name), `seed-health must dispatch through provider hooks, found ${name}`);
+  }
+  const concurrency = readFileSync(join(SRC, "engine/concurrency.ts"), "utf8");
+  assert.ok(!concurrency.includes("myworkdayjobs") && !concurrency.includes("workday"));
+});
+
+test("provider host guard rejects duplicated hosts and comments are ignored", () => {
+  assert.ok(
+    providerHostViolations("engine/example.ts", 'const base = "https://api.adzuna.com/v1";').length > 0,
+  );
+  assert.ok(
+    providerHostViolations("worker/example.ts", "new URL(`https://${tenant}.careers.hibob.com/api`)").length > 0,
+  );
+  assert.ok(
+    providerHostViolations("shared/example.ts", 'const url = "https://www.israelhightech.com/directory/";').length > 0,
+  );
+  assert.deepEqual(
+    providerHostViolations("engine/example.ts", '// comment mentions https://api.adzuna.com\nconst x = 1;'),
+    [],
+    "comments are not code",
+  );
 });

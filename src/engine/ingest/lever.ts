@@ -1,4 +1,5 @@
 import type { Job } from "../types.ts";
+import { PROVIDER_URLS, urlHost } from "../../shared/provider-directory.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
@@ -14,14 +15,14 @@ import type { Detection } from "./detect.ts";
 
 export function detectLever(url: URL, name?: string): Detection | null {
   const host = url.hostname.replace(/^www\./, "");
-  if (host !== "jobs.lever.co") return null;
+  if (host !== urlHost(PROVIDER_URLS.leverJobs)) return null;
   const segment = url.pathname.split("/").filter(Boolean)[0];
   if (!segment) throw new Error("could not find a Lever board in that URL");
   return { company: { name: name ?? segment, source: "lever", slug: segment } };
 }
 
 export function leverPostingsUrl(slug: string): string {
-  return `https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`;
+  return `${PROVIDER_URLS.leverApi}/v0/postings/${encodeURIComponent(slug)}?mode=json`;
 }
 
 export const lever: Source = {
@@ -94,7 +95,7 @@ export async function probeLeverSlug(
   const data = await lever.json();
   const count = Array.isArray(data) ? data.length : 0;
   if (!count) return null;
-  const title = await discoveryPageTitle(fetchFn, `https://jobs.lever.co/${slug}`);
+  const title = await discoveryPageTitle(fetchFn, `${PROVIDER_URLS.leverJobs}/${slug}`);
   if (title ? sameCompany(name, title) : normCompanyName(name) === slug) {
     return { name, source: "lever", ident: slug, openRoles: count };
   }

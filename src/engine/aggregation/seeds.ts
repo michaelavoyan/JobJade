@@ -11,16 +11,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ATS_NAMES } from "../../index/schema.ts";
 import type { CatalogBoardInput } from "./catalog.ts";
-import { normalizeHibobTenant, parseWorkdaySlug } from "../boards.ts";
+import { SEED_VALIDATORS } from "../ingest/provider-registry.ts";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 
 export function seedFilePath(market: string): string {
   return resolve(ROOT, "seeds", `${market.toLowerCase()}-boards.json`);
-}
-
-function workdayIdentValid(ident: string): boolean {
-  return parseWorkdaySlug(ident) !== null;
 }
 
 export function loadSeedBoards(market: string, path = seedFilePath(market)): CatalogBoardInput[] {
@@ -46,15 +42,8 @@ export function loadSeedBoards(market: string, path = seedFilePath(market)): Cat
       throw new Error(`${path}[${index}]: unknown ats "${ats}"`);
     }
     if (!ident || !name) throw new Error(`${path}[${index}]: ident and name are required`);
-    if (ats === "comeet" && !token) {
-      throw new Error(`${path}[${index}]: comeet entry needs its public company token`);
-    }
-    if (ats === "workday" && !workdayIdentValid(ident)) {
-      throw new Error(`${path}[${index}]: workday ident must be host/site`);
-    }
-    if (ats === "hibob" && !normalizeHibobTenant(ident)) {
-      throw new Error(`${path}[${index}]: hibob ident must be a tenant slug`);
-    }
+    const invalid = SEED_VALIDATORS[ats]?.({ ident, token }) ?? null;
+    if (invalid) throw new Error(`${path}[${index}]: ${invalid}`);
     const key = `${ats}:${ident}`;
     if (seen.has(key)) throw new Error(`${path}[${index}]: duplicate board ${key}`);
     seen.add(key);

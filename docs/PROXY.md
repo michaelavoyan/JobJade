@@ -135,6 +135,9 @@ Workday's POST-only listing endpoint, only to allowlisted hosts and paths:
 - `comeet.com` / `*.comeet.com` public careers pages (excluding
   `/careers-api/`)
 
+The allowlisted routes and headers come from `shared/provider-directory.ts`
+ATS descriptors; CSP connect origins derive from the same provider metadata.
+
 Non-HTTPS URLs, credentials, custom ports, encoded/traversal paths and every
 other host or path are rejected with `400`. POST bodies must be JSON
 (`Content-Type: application/json`, max 64 KiB; otherwise 415/413). Upstream

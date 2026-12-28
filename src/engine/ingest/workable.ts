@@ -7,27 +7,29 @@ import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
 import { numEnv } from "../util.ts";
 import type { Detection } from "./detect.ts";
+import { PROVIDER_DOMAINS, PROVIDER_URLS, urlHost } from "../../shared/provider-directory.ts";
 
 const DEFAULT_MAX_PAGES = 40;
 
 export function workableFeedUrl(country: string, pageToken?: string): URL {
-  const url = new URL("https://jobs.workable.com/api/v1/jobs");
+  const url = new URL(`${PROVIDER_URLS.workableJobs}/api/v1/jobs`);
   url.searchParams.set("location", country);
   if (pageToken) url.searchParams.set("pageToken", pageToken);
   return url;
 }
 
 export function workableWidgetUrl(slug: string): string {
-  return `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(slug)}?details=true`;
+  return `${PROVIDER_URLS.workableApply}/api/v1/widget/accounts/${encodeURIComponent(slug)}?details=true`;
 }
 
 export function detectWorkable(url: URL, name?: string): Detection | null {
   const host = url.hostname.replace(/^www\./, "");
   const segments = url.pathname.split("/").filter(Boolean);
   let slug = "";
-  if (host === "apply.workable.com") slug = segments[0] ?? "";
-  else if (host.endsWith(".workable.com") && host !== "jobs.workable.com") {
-    slug = host.slice(0, -".workable.com".length);
+  const suffix = `.${PROVIDER_DOMAINS.workable}`;
+  if (host === urlHost(PROVIDER_URLS.workableApply)) slug = segments[0] ?? "";
+  else if (host.endsWith(suffix) && host !== urlHost(PROVIDER_URLS.workableJobs)) {
+    slug = host.slice(0, -suffix.length);
   } else return null;
   if (!slug || !/^[a-z0-9][a-z0-9-]{0,62}$/i.test(slug)) {
     throw new Error("could not find a Workable board in that URL");
@@ -46,7 +48,7 @@ function widgetJob(
   if (!title) return null;
   const url =
     pick<string>(raw, ["url", "application_url", "shortlink"]) ??
-    (id ? `https://apply.workable.com/${encodeURIComponent(slug)}/j/${encodeURIComponent(id)}/` : "");
+    (id ? `${PROVIDER_URLS.workableApply}/${encodeURIComponent(slug)}/j/${encodeURIComponent(id)}/` : "");
   const location = pick<Record<string, unknown>>(raw, ["location"]);
   const locations = asArray<string>(pick(raw, ["locations"]));
   const place = [
