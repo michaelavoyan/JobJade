@@ -136,6 +136,18 @@ export interface ApiBackendOptions {
   applyStoredSettings?: boolean;
 }
 
+/** Wire summary for a loaded market; state and market switches share one shape. */
+function marketSummary(m: ReturnType<typeof loadMarket>): MarketSummary {
+  return {
+    country: m.country,
+    currency: m.currency,
+    period: m.comp_period,
+    regions: Object.keys(m.location_regions ?? {}),
+    groups: m.location_groups ?? {},
+    labels: m.location_labels ?? {},
+  };
+}
+
 /** Refresh the in-worker market used by Sentry routing; broken config keeps the last value. */
 function refreshMarket(): string | undefined {
   try {
@@ -652,14 +664,7 @@ export class ApiBackend {
     try {
       const m = loadMarket();
       setActiveMarket(m.country);
-      market = {
-        country: m.country,
-        currency: m.currency,
-        period: m.comp_period,
-        regions: Object.keys(m.location_regions ?? {}),
-        groups: m.location_groups ?? {},
-        labels: m.location_labels ?? {},
-      };
+      market = marketSummary(m);
       try {
         const profileLocations = loadProfile();
         regions = selectedRegions(profileLocations, m);
@@ -899,10 +904,7 @@ export class ApiBackend {
     copyFileSync(source, join(configDir(), "market.yaml"));
     const market = loadMarket();
     setActiveMarket(market.country);
-    return {
-      status: 200,
-      body: { market: { country: market.country, currency: market.currency, period: market.comp_period } },
-    };
+    return { status: 200, body: { market: marketSummary(market) } };
   }
 
   private regions(body: Body): ApiResponse {

@@ -106,7 +106,41 @@ test("Sentry envelope routes and tags by market", () => {
 test("the browser API client keeps the Sentry market in sync with state and switches", async () => {
   const originalFetch = globalThis.fetch;
   setActiveMarket(undefined);
-  let response: unknown = { market: { country: "US", currency: "USD", period: "year" } };
+  const market = (country: string, currency: string, period: string) => ({
+    country,
+    currency,
+    period,
+    regions: [],
+    groups: {},
+    labels: {},
+  });
+  const state = (country: string, currency: string, period: string) => ({
+    configDir: "/config",
+    llm: { configured: false, model: null },
+    profile: null,
+    profileError: null,
+    configError: null,
+    market: market(country, currency, period),
+    regions: [],
+    remoteAbroad: false,
+    interests: [],
+    stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    rejects: [],
+    rejectSamples: [],
+    planError: null,
+    plan: null,
+    activeTracks: [],
+    trackTerms: [],
+    tracksDebug: null,
+    fields: [],
+    boards: 0,
+    lastScan: null,
+    platforms: 0,
+    sources: [],
+    markets: [],
+    running: false,
+  });
+  let response: unknown = state("US", "USD", "year");
   globalThis.fetch = (async () => new Response(JSON.stringify(response), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -114,7 +148,7 @@ test("the browser API client keeps the Sentry market in sync with state and swit
   try {
     await api.getState();
     assert.equal(getActiveMarket(), "us");
-    response = { market: { country: "IL", currency: "ILS", period: "month" } };
+    response = { market: market("IL", "ILS", "month") };
     await api.setMarket("il");
     assert.equal(getActiveMarket(), "il");
   } finally {
