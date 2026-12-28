@@ -2,12 +2,14 @@ import { useState } from "react";
 import { useDecisions, useRestoreAll } from "../../hooks/useDecisions.ts";
 import { HiddenRow } from "./HiddenRow.tsx";
 import { useI18n } from "../../i18n/index.ts";
+import { Dialog } from "../Dialog.tsx";
 
 /** Every posting the user has labelled, with a way back. */
 export function HiddenPanel() {
   const decisions = useDecisions();
   const restoreAll = useRestoreAll();
   const [query, setQuery] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const { t } = useI18n();
 
   const hidden = decisions.data?.decisions ?? [];
@@ -25,10 +27,7 @@ export function HiddenPanel() {
 
   const onRestoreAll = () => {
     const count = hidden.length;
-    const agreed = window.confirm(
-      t("Restore all {count} hidden postings? This clears their Applied and Skipped labels.", { count }),
-    );
-    if (!agreed) return;
+    setConfirming(false);
     restoreAll.mutate(count);
   };
 
@@ -44,7 +43,7 @@ export function HiddenPanel() {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <button type="button" className="ghost" onClick={onRestoreAll}>
+        <button type="button" className="ghost" onClick={() => setConfirming(true)}>
           {t("Restore all")}
         </button>
       </div>
@@ -58,6 +57,30 @@ export function HiddenPanel() {
           </div>
         )}
       </div>
+      {confirming && (
+        <Dialog
+          onClose={() => setConfirming(false)}
+          className="onboarding confirm"
+          labelledBy="restore-title"
+        >
+          <h2 id="restore-title">
+            {t("Restore all {count} hidden postings? This clears their Applied and Skipped labels.", {
+              count: hidden.length,
+            })}
+          </h2>
+          <div className="onboarding-actions">
+            <span className="onboarding-progress" />
+            <div className="inline">
+              <button type="button" className="ghost" onClick={() => setConfirming(false)}>
+                {t("Cancel")}
+              </button>
+              <button type="button" className="danger" onClick={onRestoreAll}>
+                {t("Restore all")}
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
     </details>
   );
 }

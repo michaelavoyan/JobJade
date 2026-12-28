@@ -1,5 +1,4 @@
-import { useDialogFocus } from "../hooks/useDialogFocus.ts";
-import { useEffect } from "react";
+import { Dialog } from "./Dialog.tsx";
 import { usePrivacyStore } from "../state/privacy.ts";
 import { useI18n } from "../i18n/index.ts";
 import {
@@ -9,15 +8,7 @@ import {
 } from "../../shared/legal.ts";
 
 function PrivacyDialog({ ownerMode, onClose }: { ownerMode?: boolean; onClose: () => void }) {
-  const panel = useDialogFocus<HTMLDivElement>();
   const { t } = useI18n();
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const paragraphs = PRIVACY_PARAGRAPHS.map((paragraph) => t(paragraph));
   if (ownerMode) {
@@ -25,8 +16,7 @@ function PrivacyDialog({ ownerMode, onClose }: { ownerMode?: boolean; onClose: (
   }
 
   return (
-    <div className="onboarding-backdrop" onClick={onClose}>
-      <div className="onboarding privacy" tabIndex={-1} ref={panel} role="dialog" aria-modal="true" aria-labelledby="privacy-title" onClick={(event) => event.stopPropagation()}>
+    <Dialog onClose={onClose} className="onboarding privacy" labelledBy="privacy-title">
         <h2 id="privacy-title">{t("Privacy notice")}</h2>
         <div className="onboarding-body">
           {paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
@@ -35,8 +25,7 @@ function PrivacyDialog({ ownerMode, onClose }: { ownerMode?: boolean; onClose: (
           <span className="onboarding-progress" />
           <button type="button" className="primary" onClick={onClose}>{t("Close")}</button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 

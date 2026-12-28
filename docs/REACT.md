@@ -107,6 +107,7 @@ src/
       SettingsPanel.tsx    the key fields (autosaved) and .env import
       ResetDialog.tsx      the destructive confirmation
       Loading.tsx          skeleton placeholders
+      Dialog.tsx           accessible modal primitive: trap, Escape stack, focus restore, backdrop
       LanguageMenu.tsx     header language picker
       wizard/              CvStep, FieldStep, MarketStep, InterestsStep, Wizard,
                            HowItWorks

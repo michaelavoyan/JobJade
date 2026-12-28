@@ -112,8 +112,9 @@ test("run, discovery and toast copy follow the active locale", async () => {
     });
     renderWithClient(<App />);
     await screen.findByText(translate("ru", "{count} hidden", { count: 1 }));
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: translate("ru", "Restore all") }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("button", { name: translate("ru", "Restore all") }));
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toContain(
         translate("ru", "Restored {count} posting.", { count: 1 }),

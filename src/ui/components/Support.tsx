@@ -1,5 +1,4 @@
-import { useDialogFocus } from "../hooks/useDialogFocus.ts";
-import { useEffect } from "react";
+import { Dialog } from "./Dialog.tsx";
 import { useSupportStore } from "../state/support.ts";
 import { useI18n } from "../i18n/index.ts";
 
@@ -45,15 +44,7 @@ function SupportDialog({
   tipUrl?: string;
   onClose: () => void;
 }) {
-  const panel = useDialogFocus<HTMLDivElement>();
   const { t } = useI18n();
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const providerNote =
     tipUrl && supportUrl
@@ -67,16 +58,7 @@ function SupportDialog({
           : "";
 
   return (
-    <div className="onboarding-backdrop" onClick={onClose}>
-      <div
-        className="onboarding support"
-        tabIndex={-1}
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="support-title"
-        onClick={(event) => event.stopPropagation()}
-      >
+    <Dialog onClose={onClose} className="onboarding support" labelledBy="support-title">
         <p className="support-kicker">{t("Voluntary support")}</p>
         <h2 id="support-title">{t("Support JobJade")}</h2>
         <div className="onboarding-body">
@@ -129,8 +111,7 @@ function SupportDialog({
             {t("Not now")}
           </button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 

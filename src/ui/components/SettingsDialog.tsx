@@ -11,7 +11,7 @@ import { useGuideStore } from "../state/guide.ts";
 import { useThemeStore, type Theme } from "../theme.ts";
 import { ResetDialog } from "./ResetDialog.tsx";
 import { SettingsFields } from "./SettingsPanel.tsx";
-import { useDialogFocus, useEscapeKey } from "../hooks/useDialogFocus.ts";
+import { Dialog } from "./Dialog.tsx";
 import { useI18n } from "../i18n/index.ts";
 import { SupportHeart } from "./SupportHeart.tsx";
 
@@ -24,25 +24,14 @@ function ImportConfirmDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const panel = useDialogFocus<HTMLDivElement>();
   const { t } = useI18n();
   return (
-    <div
-      className="onboarding-backdrop nested"
-      onClick={(event) => {
-        event.stopPropagation();
-        onCancel();
-      }}
+    <Dialog
+      onClose={onCancel}
+      className="onboarding confirm"
+      backdropClassName="onboarding-backdrop nested"
+      labelledBy="import-title"
     >
-      <div
-        className="onboarding confirm"
-        tabIndex={-1}
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="import-title"
-        onClick={(event) => event.stopPropagation()}
-      >
         <h2 id="import-title">{t("Replace all data?")}</h2>
         <div className="onboarding-body">
           <p>
@@ -64,8 +53,7 @@ function ImportConfirmDialog({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -83,7 +71,6 @@ export function SettingsDialog({
   ownerMode?: boolean;
   supportUrl?: string;
 }) {
-  const panel = useDialogFocus<HTMLDivElement>();
   const { t } = useI18n();
   const importInput = useRef<HTMLInputElement>(null);
   const openPrivacy = usePrivacyStore((store) => store.open);
@@ -101,14 +88,14 @@ export function SettingsDialog({
   const theme = useThemeStore((store) => store.theme);
   const setTheme = useThemeStore((store) => store.set);
 
-  useEscapeKey(() => {
+  const requestClose = () => {
     if (resetting) return;
     if (pendingImport) {
       setPendingImport(null);
       return;
     }
     onClose();
-  });
+  };
 
   const exportData = async () => {
     setBusy("export");
@@ -147,16 +134,7 @@ export function SettingsDialog({
   };
 
   return (
-    <div className="onboarding-backdrop" onClick={onClose}>
-      <div
-        className="onboarding settings-dialog"
-        tabIndex={-1}
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settings-title"
-        onClick={(event) => event.stopPropagation()}
-      >
+    <Dialog onClose={requestClose} className="onboarding settings-dialog" labelledBy="settings-title">
         <h2 id="settings-title">{t("Settings")}</h2>
         <div className="onboarding-body settings-body">
           {!ownerMode && (
@@ -288,7 +266,6 @@ export function SettingsDialog({
             {t("Close")}
           </button>
         </div>
-      </div>
       {resetting && <ResetDialog running={searching} onClose={() => setResetting(false)} />}
       {pendingImport && (
         <ImportConfirmDialog
@@ -297,6 +274,6 @@ export function SettingsDialog({
           onConfirm={() => void confirmImport()}
         />
       )}
-    </div>
+    </Dialog>
   );
 }

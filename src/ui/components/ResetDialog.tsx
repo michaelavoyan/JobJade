@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useDialogFocus, useEscapeKey } from "../hooks/useDialogFocus.ts";
+import { Dialog } from "./Dialog.tsx";
 import { api } from "../api/client.ts";
 import { useI18n } from "../i18n/index.ts";
 
@@ -14,14 +14,9 @@ export function ResetDialog({
   onClose: () => void;
   running?: boolean;
 }) {
-  const panel = useDialogFocus<HTMLDivElement>();
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEscapeKey(() => {
-    if (!busy) onClose();
-  });
-
   const clear = async () => {
     setBusy(true);
     setError(null);
@@ -40,22 +35,13 @@ export function ResetDialog({
   };
 
   return (
-    <div
-      className="onboarding-backdrop nested"
-      onClick={(event) => {
-        event.stopPropagation();
-        if (!busy) onClose();
-      }}
+    <Dialog
+      onClose={onClose}
+      className="onboarding reset"
+      backdropClassName="onboarding-backdrop nested"
+      labelledBy="reset-title"
+      canClose={() => !busy}
     >
-      <div
-        className="onboarding reset"
-        tabIndex={-1}
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="reset-title"
-        onClick={(event) => event.stopPropagation()}
-      >
         <h2 id="reset-title">{t("Clear all data")}</h2>
         <div className="onboarding-body">
           <p>
@@ -86,7 +72,6 @@ export function ResetDialog({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

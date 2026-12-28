@@ -274,6 +274,16 @@ test("engine API delegates profile and tracks persistence", () => {
   }
 });
 
+test("modal dialogs use the shared accessible primitive", () => {
+  for (const file of files(join(SRC, "ui")).filter((path) => /\.(ts|tsx)$/.test(path))) {
+    const rel = relative(SRC, file).split("\\").join("/");
+    if (rel === "ui/components/Dialog.tsx") continue;
+    const text = readFileSync(file, "utf8");
+    assert.ok(!text.includes("aria-modal"), `${rel} must use Dialog instead of ad-hoc modal markup`);
+    assert.ok(!/\bwindow\.confirm\b/.test(text), `${rel} must use the Dialog confirmation primitive`);
+  }
+});
+
 test("provider env keys and base URLs are not duplicated outside shared/providers.ts", () => {
   const keys = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey);
   const urls = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].baseUrl.replace(/^https:\/\//, ""));
