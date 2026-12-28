@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { he } from "../src/ui/i18n/he.ts";
 import { ru } from "../src/ui/i18n/ru.ts";
 import { ka } from "../src/ui/i18n/ka.ts";
+import { parseEnv } from "../src/shared/env.ts";
 import {
   PRIVACY_OWNER_PARAGRAPH,
   PRIVACY_PARAGRAPHS,
@@ -177,6 +178,20 @@ test("translations are not left in English except universal names and formats", 
     for (const [key, value] of Object.entries(dictionary)) {
       if (universal.has(key)) continue;
       assert.notEqual(value, key, `${lang} left ${JSON.stringify(key)} in English`);
+    }
+  }
+});
+
+test("every structured .env warning key is translated in every supported language", () => {
+  const keys = parseEnv(
+    "ANTHROPIC_API_KEY=a\nDEEPSEEK_API_KEY=d\nUNKNOWN_KEY=x\n",
+  ).warnings.map((warning) => warning.key);
+  assert.ok(keys.includes("{ignored} ignored; {used} takes precedence, as in the local server."));
+  assert.ok(keys.includes("{key} is not used by the site."));
+  for (const [lang, dictionary] of DICTIONARIES) {
+    for (const key of keys) {
+      assert.ok(dictionary[key], `${lang} is missing ${JSON.stringify(key)}`);
+      assert.notEqual(dictionary[key], key, `${lang} left ${JSON.stringify(key)} in English`);
     }
   }
 });

@@ -400,4 +400,11 @@ export const he: Record<string, string> = {
   "{count} source": "מקורות: {count}",
   "{count} sources": "מקורות: {count}",
   "took {seconds}": "ארך {seconds}",
+  "could not export": "לא ניתן לייצא",
+  "could not import that file": "לא ניתן לייבא את הקובץ הזה",
+  "Refreshing the company list…": "מרענן את רשימת החברות…",
+  "Send a one-time tip": "שליחת טיפ חד-פעמי",
+  "Send a one-time tip via {provider}": "שליחת טיפ חד-פעמי דרך {provider}",
+  "Sponsor on GitHub Sponsors": "תמיכה ב-GitHub Sponsors",
+  "the support page": "דף התמיכה",
 };

@@ -10,7 +10,7 @@ import { api } from "../api/client.ts";
 import { invalidateAfterDecision, keys } from "../state/queries.ts";
 import { useToastStore } from "../state/toast.ts";
 import { useSupportStore } from "../state/support.ts";
-import { useLocaleStore, translate } from "../i18n/index.ts";
+import { useI18n } from "../i18n/index.ts";
 
 export interface FeedbackInput {
   job: ScoredJob;
@@ -32,8 +32,7 @@ interface Snapshot {
 export function useFeedback() {
   const queryClient = useQueryClient();
   const show = useToastStore((state) => state.show);
-  const locale = useLocaleStore((state) => state.locale);
-  const tr = (key: string, vars?: Record<string, string | number>) => translate(locale, key, vars);
+  const { t } = useI18n();
 
   return useMutation({
     mutationFn: ({ job, label, note }: FeedbackInput & { note?: string }) =>
@@ -74,7 +73,7 @@ export function useFeedback() {
       for (const [key, data] of snapshot?.jobs ?? []) queryClient.setQueryData(key, data);
       queryClient.setQueryData(keys.decisions, snapshot?.decisions);
       show({
-        message: tr("Could not save that decision. Check the server and try again."),
+        message: t("Could not save that decision. Check the server and try again."),
         kind: "bad",
       });
     },
@@ -86,8 +85,8 @@ export function useFeedback() {
       }
       // A decision hides the posting for good, so it must be reversible.
       show({
-        message: tr("{label} · {company} — {title}", {
-          label: label === "applied" ? tr("Applied") : tr("Skipped"),
+        message: t("{label} · {company} — {title}", {
+          label: label === "applied" ? t("Applied") : t("Skipped"),
           company: job.company,
           title: job.title,
         }),
@@ -97,7 +96,7 @@ export function useFeedback() {
               await api.undo(job.id);
             } catch {
               show({
-                message: tr("Could not undo that. The decision is still saved."),
+                message: t("Could not undo that. The decision is still saved."),
                 kind: "bad",
               });
               return;
@@ -110,14 +109,14 @@ export function useFeedback() {
         note:
           label === "skipped"
             ? {
-                placeholder: tr("Why? e.g. too far — optional"),
-                label: tr("Save note"),
-                ariaLabel: tr("Why you skipped this job"),
+                placeholder: t("Why? e.g. too far — optional"),
+                label: t("Save note"),
+                ariaLabel: t("Why you skipped this job"),
                 onSave: async (text) => {
                   try {
                     await api.feedback(job.id, label, text);
                   } catch {
-                    show({ message: tr("Could not save that note. Try again."), kind: "bad" });
+                    show({ message: t("Could not save that note. Try again."), kind: "bad" });
                     return;
                   }
                   void queryClient.invalidateQueries({ queryKey: keys.learning });

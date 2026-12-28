@@ -8,8 +8,7 @@ import { useDebugStore } from "../state/debug.ts";
 import { setCancelHook, setEarlySearchHandler } from "../run/session.ts";
 import { useRunStore } from "../state/run.ts";
 import { progressLine, stageLine } from "./progressText.ts";
-import { tGlobal } from "../i18n/index.ts";
-import { useI18n } from "../i18n/index.ts";
+import { tGlobal, useI18n } from "../i18n/index.ts";
 import { trackEvent } from "../analytics.ts";
 
 /** The funnel, in one line: what was fetched, filtered, scored, skipped. */

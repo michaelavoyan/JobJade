@@ -400,4 +400,11 @@ export const ru: Record<string, string> = {
   "{count} source": "источников: {count}",
   "{count} sources": "источников: {count}",
   "took {seconds}": "заняло {seconds}",
+  "could not export": "не удалось экспортировать",
+  "could not import that file": "не удалось импортировать этот файл",
+  "Refreshing the company list…": "Обновление списка компаний…",
+  "Send a one-time tip": "Отправить одноразовый перевод",
+  "Send a one-time tip via {provider}": "Отправить одноразовый перевод через {provider}",
+  "Sponsor on GitHub Sponsors": "Стать спонсором на GitHub Sponsors",
+  "the support page": "страница поддержки",
 };

@@ -400,4 +400,11 @@ export const ka: Record<string, string> = {
   "{count} source": "წყაროები: {count}",
   "{count} sources": "წყაროები: {count}",
   "took {seconds}": "დასჭირდა {seconds}",
+  "could not export": "ვერ მოხერხდა ექსპორტი",
+  "could not import that file": "ვერ მოხერხდა ამ ფაილის იმპორტი",
+  "Refreshing the company list…": "კომპანიების სიის განახლება…",
+  "Send a one-time tip": "ერთჯერადი შენატანის გაგზავნა",
+  "Send a one-time tip via {provider}": "ერთჯერადი შენატანის გაგზავნა {provider}-ის მეშვეობით",
+  "Sponsor on GitHub Sponsors": "GitHub Sponsors-ზე სპონსორობა",
+  "the support page": "მხარდაჭერის გვერდი",
 };
