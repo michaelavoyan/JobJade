@@ -29,6 +29,8 @@ export const SOURCES: Source[] = [
   workday,
 ];
 
+export type CollectScope = "all" | "boards" | "feeds";
+
 export interface CollectResult {
   jobs: Job[];
   errors: SourceError[];
@@ -60,14 +62,23 @@ export async function collect(
   keywords?: string[],
   /** Called as each platform finishes, for a live collection count. */
   onSource?: (name: string, postings: number) => void,
+  scope: CollectScope = "all",
 ): Promise<CollectResult> {
   const names = enabledSourceNames(market);
-  const enabledSources = SOURCES.filter((source) => names.includes(source.name));
+  const enabledSources = SOURCES.filter((source) => names.includes(source.name)).filter(
+    (source) => {
+      if (scope === "boards") return source.boards ?? source.feed !== true;
+      if (scope === "feeds") return source.feed === true;
+      return true;
+    },
+  );
 
   const ctx: IngestCtx = {
-    companies,
+    companies: scope === "feeds" ? [] : companies,
     market,
     keywords,
+    includeMarketFeed: scope !== "boards",
+    includeCompanyBoards: scope !== "feeds",
     warn: (m) => warn(m),
   };
 
@@ -106,9 +117,16 @@ export async function collect(
 
     // Only company-scoped sources can infer removal from absence. A feed
     // returns a slice of the market, so an unseen posting is not a closed one.
+    // A batch deactivates only the companies it fetched, never the whole source.
     if (db && source.feed !== true) {
-      const ids = result.jobs.filter((j) => j.source === source.name).map((j) => j.id);
-      if (ids.length) deactivateMissing(db, source.name, ids);
+      const sourceCompanies = companies
+        .filter((company) => company.source === source.name)
+        .map((company) => company.name);
+      const sourceFailed = result.errors.some((error) => error.source === source.name);
+      if (sourceCompanies.length && !sourceFailed) {
+        const ids = result.jobs.filter((j) => j.source === source.name).map((j) => j.id);
+        deactivateMissing(db, source.name, ids, sourceCompanies);
+      }
     }
   }
   const deactivateMs = Date.now() - deactivateStarted;

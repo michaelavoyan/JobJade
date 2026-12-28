@@ -93,6 +93,7 @@ export const workable: Source = {
   name: "workable",
   label: "Workable",
   feed: true,
+  boards: true,
 
   async fetch(ctx: IngestCtx): Promise<SourceResult> {
     const jobs: Job[] = [];
@@ -109,6 +110,7 @@ export const workable: Source = {
     const country = ctx.market.country_names?.[0] ?? ctx.market.country;
     const maxPages = Math.max(1, numEnv("WORKABLE_MAX_PAGES", DEFAULT_MAX_PAGES));
 
+    if (ctx.includeMarketFeed !== false) {
     let token: string | undefined;
     for (let page = 0; page < maxPages; page++) {
       const url = workableFeedUrl(country, token);
@@ -155,7 +157,12 @@ export const workable: Source = {
       }
     }
 
-    const targets = ctx.companies.filter((c) => c.source === "workable" && c.slug);
+    }
+
+    const targets =
+      ctx.includeCompanyBoards === false
+        ? []
+        : ctx.companies.filter((c) => c.source === "workable" && c.slug);
     const widgetResults = await scheduler.map(targets, () => "company", async (company) => {
       const slug = company.slug!;
       try {

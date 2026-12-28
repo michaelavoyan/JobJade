@@ -200,6 +200,24 @@ CREATE TABLE IF NOT EXISTS boards (
   PRIMARY KEY (ats, ident)
 );
 
+CREATE TABLE IF NOT EXISTS board_sync (
+  ats             TEXT NOT NULL,
+  ident           TEXT NOT NULL,
+  last_attempt_at TEXT NOT NULL,
+  last_success_at TEXT,
+  status          TEXT NOT NULL,
+  fetched         INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (ats, ident)
+);
+
+CREATE TABLE IF NOT EXISTS feed_sync (
+  source          TEXT PRIMARY KEY,
+  last_attempt_at TEXT NOT NULL,
+  last_success_at TEXT,
+  status          TEXT NOT NULL,
+  fetched         INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -570,15 +588,30 @@ export function upsertJobs(
   return { inserted, updated, rescored };
 }
 
-/** Mark postings no longer present at their source as inactive. */
-export function deactivateMissing(db: Db, source: string, seenIds: string[]): number {
+/**
+ * Mark postings no longer present at their source as inactive.
+ *
+ * With `companies`, only postings belonging to those companies are checked, so
+ * collecting one board batch cannot deactivate postings from uncollected boards.
+ */
+export function deactivateMissing(
+  db: Db,
+  source: string,
+  seenIds: string[],
+  companies?: readonly string[],
+): number {
+  if (companies && companies.length === 0) return 0;
   const rows = db
-    .prepare("SELECT id FROM jobs WHERE source = ? AND active = 1")
+    .prepare("SELECT id, company FROM jobs WHERE source = ? AND active = 1")
     .all(source) as Row[];
   const seen = new Set(seenIds);
+  const scope = companies
+    ? new Set(companies.map((name) => name.trim().toLowerCase()))
+    : null;
   const stmt = db.prepare("UPDATE jobs SET active = 0 WHERE id = ?");
   let n = 0;
   for (const r of rows) {
+    if (scope && !scope.has(String(r.company).trim().toLowerCase())) continue;
     const id = String(r.id);
     if (!seen.has(id)) {
       stmt.run(id);
@@ -808,6 +841,261 @@ export function mergeIndexBoards(
     segments_mask = CASE WHEN excluded.segments_mask <> 0 THEN excluded.segments_mask ELSE boards.segments_mask END`,
   );
   return { added, total: listBoards(db, false).length };
+}
+
+export interface BoardSyncRecord {
+  ats: string;
+  ident: string;
+  ok: boolean;
+  fetched?: number;
+  at?: string;
+}
+
+/** Persist one collection batch's per-board outcomes atomically. */
+export function recordBoardSync(
+  db: Db,
+  results: readonly BoardSyncRecord[],
+  at = nowIso(),
+): void {
+  if (!results.length) return;
+  const stmt = db.prepare(`
+    INSERT INTO board_sync (ats, ident, last_attempt_at, last_success_at, status, fetched)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(ats, ident) DO UPDATE SET
+      last_attempt_at = excluded.last_attempt_at,
+      last_success_at = CASE WHEN excluded.status = 'ok' THEN excluded.last_success_at ELSE board_sync.last_success_at END,
+      status = excluded.status,
+      fetched = excluded.fetched
+  `);
+  db.exec("BEGIN");
+  try {
+    for (const entry of results) {
+      const stamp = entry.at ?? at;
+      const status = entry.ok ? "ok" : "error";
+      stmt.run(
+        entry.ats,
+        entry.ident,
+        stamp,
+        status === "ok" ? stamp : null,
+        status,
+        entry.fetched ?? 0,
+      );
+    }
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+export interface FeedSync {
+  source: string;
+  lastAttemptAt: string;
+  lastSuccessAt?: string;
+  status: string;
+  fetched: number;
+}
+
+export function getFeedSync(db: Db, source: string): FeedSync | undefined {
+  const row = db.prepare("SELECT * FROM feed_sync WHERE source = ?").get(source) as Row | undefined;
+  if (!row) return undefined;
+  return {
+    source: String(row.source),
+    lastAttemptAt: String(row.last_attempt_at),
+    ...(row.last_success_at ? { lastSuccessAt: String(row.last_success_at) } : {}),
+    status: String(row.status),
+    fetched: Number(row.fetched ?? 0),
+  };
+}
+
+export function recordFeedSync(
+  db: Db,
+  source: string,
+  ok: boolean,
+  fetched = 0,
+  at = nowIso(),
+): void {
+  const status = ok ? "ok" : "error";
+  db.prepare(`
+    INSERT INTO feed_sync (source, last_attempt_at, last_success_at, status, fetched)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(source) DO UPDATE SET
+      last_attempt_at = excluded.last_attempt_at,
+      last_success_at = CASE WHEN excluded.status = 'ok' THEN excluded.last_success_at ELSE feed_sync.last_success_at END,
+      status = excluded.status,
+      fetched = excluded.fetched
+  `).run(source, at, ok ? at : null, status, fetched);
+}
+
+export interface CollectionBoard extends Board {
+  lastAttemptAt?: string;
+  lastSuccessAt?: string;
+  syncStatus?: string;
+  syncFetched: number;
+  lastMatched: number;
+}
+
+export interface CollectionBoardOptions {
+  segments?: readonly string[];
+  now?: number;
+  /** A board checked within this window is fresh and skipped. Default 30 min. */
+  staleAfterMs?: number;
+  /** A recently failed board waits this long before another attempt. Default 1 h. */
+  retryAfterMs?: number;
+  limit?: number;
+}
+
+export const DEFAULT_COLLECTION_STALE_MS = 30 * 60_000;
+export const DEFAULT_COLLECTION_RETRY_MS = 60 * 60_000;
+
+function parseStamp(value: string | undefined): number {
+  if (!value) return 0;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function isBoardDue(board: CollectionBoard, now: number, staleAfterMs: number, retryAfterMs: number): boolean {
+  const lastAttempt = parseStamp(board.lastAttemptAt);
+  if (board.syncStatus === "error" && lastAttempt && now - lastAttempt < retryAfterMs) {
+    return false;
+  }
+  if (!board.lastSuccessAt) return true;
+  return now - parseStamp(board.lastSuccessAt) >= staleAfterMs;
+}
+
+function eligibleCollectionBoards(
+  db: Db,
+  segments: readonly string[],
+): CollectionBoard[] {
+  const mask = segmentMaskFromIds(segments);
+  let where = "boards.enabled = 1";
+  const params: number[] = [];
+  if (mask) {
+    const matched = db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM boards
+         WHERE enabled = 1 AND segments_mask <> 0 AND (segments_mask & ?) <> 0`,
+      )
+      .get(mask) as Row;
+    if (Number(matched.n ?? 0) > 0) {
+      where += " AND (boards.segments_mask = 0 OR (boards.segments_mask & ?) <> 0)";
+      params.push(mask);
+    }
+  }
+  const columns = BOARD_COLUMNS.split(",")
+    .map((column) => `boards.${column.trim()}`)
+    .join(", ");
+  const rows = db
+    .prepare(
+      `SELECT ${columns},
+              s.last_attempt_at AS sync_attempt_at,
+              s.last_success_at AS sync_success_at,
+              s.status AS sync_status,
+              s.fetched AS sync_fetched,
+              (SELECT y.matched FROM board_yield y
+                WHERE y.ats = boards.ats AND y.ident = boards.ident
+                ORDER BY y.at DESC LIMIT 1) AS last_matched
+         FROM boards
+         LEFT JOIN board_sync s ON s.ats = boards.ats AND s.ident = boards.ident
+        WHERE ${where}`,
+    )
+    .all(...params) as Row[];
+  const boards: CollectionBoard[] = rows.map((row) => ({
+    ...rowToBoard(row),
+    ...(row.sync_attempt_at ? { lastAttemptAt: String(row.sync_attempt_at) } : {}),
+    ...(row.sync_success_at ? { lastSuccessAt: String(row.sync_success_at) } : {}),
+    ...(row.sync_status ? { syncStatus: String(row.sync_status) } : {}),
+    syncFetched: Number(row.sync_fetched ?? 0),
+    lastMatched: Number(row.last_matched ?? 0),
+  }));
+  return boards;
+}
+
+/**
+ * Enabled boards due for collection, highest-signal first. Never-collected
+ * boards come before stale ones, and recently failed boards wait out the retry
+ * cooldown instead of blocking the queue.
+ */
+export function listBoardsForCollection(
+  db: Db,
+  options: CollectionBoardOptions = {},
+): CollectionBoard[] {
+  const now = options.now ?? Date.now();
+  const staleAfterMs = Math.max(0, options.staleAfterMs ?? DEFAULT_COLLECTION_STALE_MS);
+  const retryAfterMs = Math.max(0, options.retryAfterMs ?? DEFAULT_COLLECTION_RETRY_MS);
+  const due = eligibleCollectionBoards(db, options.segments ?? []).filter((board) =>
+    isBoardDue(board, now, staleAfterMs, retryAfterMs),
+  );
+  due.sort((a, b) => {
+    const aNever = !a.lastSuccessAt;
+    const bNever = !b.lastSuccessAt;
+    if (aNever !== bNever) return aNever ? -1 : 1;
+    const aError = a.syncStatus === "error";
+    const bError = b.syncStatus === "error";
+    if (aError !== bError) return aError ? 1 : -1;
+    const roles = (b.openRoles ?? -1) - (a.openRoles ?? -1);
+    if (roles !== 0) return roles;
+    const matched = b.lastMatched - a.lastMatched;
+    if (matched !== 0) return matched;
+    const success = parseStamp(a.lastSuccessAt) - parseStamp(b.lastSuccessAt);
+    if (success !== 0) return success;
+    const attempt = parseStamp(a.lastAttemptAt) - parseStamp(b.lastAttemptAt);
+    if (attempt !== 0) return attempt;
+    const name = a.name.localeCompare(b.name);
+    if (name !== 0) return name;
+    const ats = a.ats.localeCompare(b.ats);
+    return ats !== 0 ? ats : a.ident.localeCompare(b.ident);
+  });
+  return options.limit === undefined ? due : due.slice(0, Math.max(0, options.limit));
+}
+
+export interface CollectionFreshness {
+  total: number;
+  fresh: number;
+  stale: number;
+  neverCollected: number;
+  failed: number;
+  due: number;
+  lastSuccessAt: string | null;
+}
+
+export function collectionFreshness(
+  db: Db,
+  options: CollectionBoardOptions = {},
+): CollectionFreshness {
+  const now = options.now ?? Date.now();
+  const staleAfterMs = Math.max(0, options.staleAfterMs ?? DEFAULT_COLLECTION_STALE_MS);
+  const retryAfterMs = Math.max(0, options.retryAfterMs ?? DEFAULT_COLLECTION_RETRY_MS);
+  const boards = eligibleCollectionBoards(db, options.segments ?? []);
+  let fresh = 0;
+  let stale = 0;
+  let neverCollected = 0;
+  let failed = 0;
+  let due = 0;
+  let lastSuccessAt: string | null = null;
+  for (const board of boards) {
+    if (board.syncStatus === "error") failed++;
+    if (board.lastSuccessAt) {
+      const old = now - parseStamp(board.lastSuccessAt) >= staleAfterMs;
+      if (old) stale++;
+      else fresh++;
+      if (!lastSuccessAt || parseStamp(board.lastSuccessAt) > parseStamp(lastSuccessAt)) {
+        lastSuccessAt = board.lastSuccessAt;
+      }
+    } else {
+      neverCollected++;
+    }
+    if (isBoardDue(board, now, staleAfterMs, retryAfterMs)) due++;
+  }
+  return {
+    total: boards.length,
+    fresh,
+    stale,
+    neverCollected,
+    failed,
+    due,
+    lastSuccessAt,
+  };
 }
 
 /** Small persisted facts that belong to neither config nor a run. */

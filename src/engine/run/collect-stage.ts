@@ -199,6 +199,7 @@ export async function collectBoards(
       postings += count;
       d.events?.progress?.({ stage: "collect", done, total: sources, postings });
     },
+    "boards",
   );
   const changedIds: string[] = [];
   const { inserted, updated, rescored } = upsertJobs(db, jobs, (id) => {

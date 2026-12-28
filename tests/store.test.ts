@@ -10,6 +10,11 @@ import {
   upsertJobs,
   unscoredJobs,
   deactivateMissing,
+  recordBoardSync,
+  listBoardsForCollection,
+  collectionFreshness,
+  recordFeedSync,
+  getFeedSync,
   recordRejects,
   markEvaluated,
   saveScores,
@@ -562,4 +567,85 @@ test("signed index merge adds boards while preserving retirement and updates met
     listBoards(db, false).find((board) => board.ident === "new")?.name,
     "New Co Renamed",
   );
+});
+
+test("deactivateMissing scoped to a company batch leaves other companies active", () => {
+  const db = open(":memory:");
+  upsertJobs(db, [
+    makeJob({ id: "a1", source: "greenhouse", company: "Acme" }),
+    makeJob({ id: "a2", source: "greenhouse", company: "Acme" }),
+    makeJob({ id: "b1", source: "greenhouse", company: "Beta" }),
+    makeJob({ id: "c1", source: "lever", company: "Acme" }),
+  ]);
+  const n = deactivateMissing(db, "greenhouse", ["a1"], ["Acme"]);
+  assert.equal(n, 1, "only the missing posting of the fetched company is deactivated");
+  const rows = db.prepare("SELECT id, active FROM jobs ORDER BY id").all() as Record<string, unknown>[];
+  assert.deepEqual(
+    rows.map((row) => [row.id, row.active]),
+    [["a1", 1], ["a2", 0], ["b1", 1], ["c1", 1]],
+  );
+});
+
+test("board collection checkpoints prioritize never-collected and stale boards and honor retries", () => {
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "never", name: "Never Co", openRoles: 3 },
+    { ats: "greenhouse", ident: "stale", name: "Stale Co", openRoles: 9 },
+    { ats: "greenhouse", ident: "fresh", name: "Fresh Co", openRoles: 20 },
+    { ats: "greenhouse", ident: "failed", name: "Failed Co", openRoles: 12 },
+  ]);
+  const now = Date.parse("2026-12-28T12:00:00.000Z");
+  const minute = 60_000;
+  recordBoardSync(db, [
+    { ats: "greenhouse", ident: "stale", ok: true, fetched: 4, at: new Date(now - 90 * minute).toISOString() },
+    { ats: "greenhouse", ident: "fresh", ok: true, fetched: 4, at: new Date(now - 5 * minute).toISOString() },
+    { ats: "greenhouse", ident: "failed", ok: true, fetched: 2, at: new Date(now - 120 * minute).toISOString() },
+  ]);
+  recordBoardSync(db, [
+    { ats: "greenhouse", ident: "failed", ok: false, at: new Date(now - 59 * minute).toISOString() },
+  ]);
+  const failedSync = db.prepare("SELECT last_success_at, status FROM board_sync WHERE ident = 'failed'").get() as {
+    last_success_at: string;
+    status: string;
+  };
+  assert.equal(failedSync.status, "error");
+  assert.equal(failedSync.last_success_at, new Date(now - 120 * minute).toISOString(), "failure keeps the last success timestamp");
+
+  const due = listBoardsForCollection(db, { now });
+  assert.deepEqual(due.map((board) => board.ident), ["never", "stale"]);
+  assert.equal(due[0].openRoles, 3);
+  const fresh = collectionFreshness(db, { now });
+  assert.deepEqual(
+    { total: fresh.total, fresh: fresh.fresh, stale: fresh.stale, never: fresh.neverCollected, failed: fresh.failed, due: fresh.due },
+    { total: 4, fresh: 1, stale: 2, never: 1, failed: 1, due: 2 },
+  );
+  const afterCooldown = listBoardsForCollection(db, { now: now + 2 * 60_000 });
+  assert.deepEqual(afterCooldown.map((board) => board.ident), ["never", "stale", "failed"]);
+});
+
+test("collection freshness respects the plan segment filter", () => {
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "lever", ident: "tech", name: "Tech Co", segments: ["tech"] },
+    { ats: "lever", ident: "food", name: "Food Co", segments: ["food"] },
+  ]);
+  const freshness = collectionFreshness(db, { segments: ["food"] });
+  assert.equal(freshness.total, 1);
+  assert.equal(freshness.neverCollected, 1);
+  assert.equal(listBoardsForCollection(db, { segments: ["food"] })[0].ident, "food");
+});
+
+test("feed sync checkpoints keep the last success after a failed attempt", () => {
+  const db = open(":memory:");
+  const okAt = "2026-12-28T10:00:00.000Z";
+  recordFeedSync(db, "remoteok", true, 12, okAt);
+  recordFeedSync(db, "remoteok", false, 0, "2026-12-28T11:00:00.000Z");
+  const feed = getFeedSync(db, "remoteok");
+  assert.deepEqual(feed, {
+    source: "remoteok",
+    lastAttemptAt: "2026-12-28T11:00:00.000Z",
+    lastSuccessAt: okAt,
+    status: "error",
+    fetched: 0,
+  });
 });
