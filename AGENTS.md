@@ -301,6 +301,17 @@ merge, and only the primary `build` session may call orchestrator tools.
 only); the implementer still pushes the branch before calling it. Specialist
 approval never replaces user approval.
 
+### Developer subagent
+
+`.opencode/agents/developer.md` is the scoped implementation helper launched by
+the primary `build` session with a handoff brief in an isolated worktree. It
+may edit only source, tests, docs, scripts, seeds, templates and `README.md`,
+run the exact allowlisted test/build and read-only git commands, and must leave
+changes uncommitted. It cannot read `.env*`, `config/`, `runs/`, `out/` or
+credentials, use network tools/subagents, edit `package.json`, or commit, push,
+merge, tag, change branches or call `gh`. The `build` session remains team lead
+and integrates all work after review.
+
 ## Branching and delivery (trunk-based)
 
 `main` is the trunk. It is always releasable. Work that is not ready to face

@@ -25,9 +25,6 @@ permissions:
     resource: "templates/**"
     effect: allow
   - action: edit
-    resource: "package.json"
-    effect: allow
-  - action: edit
     resource: "README.md"
     effect: allow
   - action: subagent
@@ -82,6 +79,12 @@ permissions:
     resource: "**/.config/gh/**"
     effect: deny
   - action: read
+    resource: "~/.config/opencode/**"
+    effect: deny
+  - action: read
+    resource: "**/.config/opencode/**"
+    effect: deny
+  - action: read
     resource: "~/.local/share/opencode/**"
     effect: deny
   - action: read
@@ -178,6 +181,12 @@ permissions:
     resource: "**/.config/gh/**"
     effect: deny
   - action: grep
+    resource: "~/.config/opencode/**"
+    effect: deny
+  - action: grep
+    resource: "**/.config/opencode/**"
+    effect: deny
+  - action: grep
     resource: "~/.local/share/opencode/**"
     effect: deny
   - action: grep
@@ -272,6 +281,12 @@ permissions:
     effect: deny
   - action: glob
     resource: "**/.config/gh/**"
+    effect: deny
+  - action: glob
+    resource: "~/.config/opencode/**"
+    effect: deny
+  - action: glob
+    resource: "**/.config/opencode/**"
     effect: deny
   - action: glob
     resource: "~/.local/share/opencode/**"
@@ -331,22 +346,43 @@ permissions:
     resource: "*"
     effect: deny
   - action: shell
-    resource: "git status *"
+    resource: "git status"
     effect: allow
   - action: shell
-    resource: "git diff *"
+    resource: "git status --short"
     effect: allow
   - action: shell
-    resource: "git log *"
+    resource: "git diff main...HEAD"
     effect: allow
   - action: shell
-    resource: "git show *"
+    resource: "git diff main...HEAD --stat"
     effect: allow
   - action: shell
-    resource: "git rev-parse *"
+    resource: "git diff main...HEAD --name-only"
     effect: allow
   - action: shell
-    resource: "git merge-base *"
+    resource: "git diff --check"
+    effect: allow
+  - action: shell
+    resource: "git log --oneline -5"
+    effect: allow
+  - action: shell
+    resource: "git log --oneline -10"
+    effect: allow
+  - action: shell
+    resource: "git log main..HEAD --oneline"
+    effect: allow
+  - action: shell
+    resource: "git show --stat HEAD"
+    effect: allow
+  - action: shell
+    resource: "git rev-parse --abbrev-ref HEAD"
+    effect: allow
+  - action: shell
+    resource: "git rev-parse HEAD"
+    effect: allow
+  - action: shell
+    resource: "git merge-base main HEAD"
     effect: allow
   - action: shell
     resource: "git branch --show-current"
@@ -358,40 +394,37 @@ permissions:
     resource: "git ls-files"
     effect: allow
   - action: shell
-    resource: "npm test *"
+    resource: "git diff"
     effect: allow
   - action: shell
-    resource: "npm run typecheck *"
+    resource: "git diff --stat"
     effect: allow
   - action: shell
-    resource: "npm run test:ui *"
+    resource: "npm test"
     effect: allow
   - action: shell
-    resource: "npm run test:web *"
+    resource: "npm run typecheck"
     effect: allow
   - action: shell
-    resource: "npm run test:server *"
+    resource: "npm run test:ui"
     effect: allow
   - action: shell
-    resource: "npm run build:web *"
+    resource: "npm run test:web"
     effect: allow
   - action: shell
-    resource: "npm run build:ui *"
+    resource: "npm run test:server"
     effect: allow
   - action: shell
-    resource: "npm run build:markets *"
+    resource: "npm run build:web"
     effect: allow
   - action: shell
-    resource: "npm run check:markets *"
+    resource: "npm run build:ui"
     effect: allow
   - action: shell
-    resource: "npx vitest run *"
+    resource: "npm run build:markets"
     effect: allow
   - action: shell
-    resource: "npx tsc *"
-    effect: allow
-  - action: shell
-    resource: "node --test *"
+    resource: "npm run check:markets"
     effect: allow
 ---
 
@@ -411,7 +444,7 @@ Scope and safety:
 
 Workflow:
 - Make the smallest complete change that satisfies the acceptance criteria.
-- Run targeted tests and `npm run typecheck` (or the exact verification commands in the handoff). Do not claim a command passed unless you actually ran it.
+- Run the exact verification commands required by the handoff using the allowed scripts (`npm test`, `npm run typecheck`, `npm run test:ui`, `npm run test:web`, `npm run test:server`, build/check scripts). Do not use npx, arbitrary node/vitest arguments or command wildcards, and do not claim a command passed unless you actually ran it.
 - Leave changes uncommitted in the worktree.
 
 Final report:

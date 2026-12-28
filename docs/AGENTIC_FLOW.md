@@ -16,7 +16,8 @@ and code reviewer, mission specialists, and a human merge gate.
 
 | Actor | Where | Role | Can change the repo or GitHub? |
 |---|---|---|---|
-| `build` (implementer) | Primary session | Implements, tests, commits, pushes, calls orchestrator tools, fixes review blockers | Yes |
+| `build` (implementer) | Primary session | Team lead: clarifies tasks, implements/integrates, tests, commits, pushes, calls orchestrator tools, fixes review blockers | Yes |
+| `developer` (scoped helper) | `.opencode/agents/developer.md` | Implements a delegated task from a handoff brief in an isolated worktree, runs allowlisted tests/typecheck/build and read-only git checks, reports files/commands/results | Scoped edits only; leaves changes uncommitted; no commits, pushes, merges, tags, network or secrets |
 | `agents-orchestrator` | `.opencode/plugins/agents-orchestrator/` | Stores run state, starts child sessions, routes follow-up rounds; `open_pr` creates PRs via `gh` | GitHub PR creation only; no repo edits, commits, pushes, merges or tags |
 | `code-reviewer` (project architect) | `.opencode/agents/code-reviewer.md` | Reviews correctness and owns architecture/design: SOLID, abstractions, separation of concerns, provider ownership, boundaries, dependency direction, placement, consolidation and consistency against the task and acceptance criteria | No — file reads plus allowlisted read-only git commands |
 | `security-reviewer` | `.opencode/agents/security-reviewer.md` | Reviews trust boundaries, secrets, permissions, CI and network safety | No |
@@ -183,22 +184,33 @@ HEAD, or any mismatch. The same check applies to stored `skipped`,
 
 ## Permission model
 
-All specialist agent definitions deny:
+All agent frontmatter permissions are generated from `scripts/agent-policy.ts`
+by `scripts/sync-agent-permissions.ts`; `node scripts/sync-agent-permissions.ts
+--check` and the agent tests fail on drift.
 
-- `edit` and `subagent` everywhere;
-- `webfetch` and `websearch` everywhere;
+Every specialist and the developer agent deny:
+
+- `subagent`, `webfetch` and `websearch` everywhere;
 - root `runs/**` and `out/**`; root and nested `.env*`, `.dev.vars*`,
   `.wrangler`, and `config`; home-local credentials and state under `.ssh`,
-  `.config/gh`, `.local/share/opencode`, `.aws`, `.git-credentials`, `.netrc`,
-  `.npmrc`, `.config/gcloud`, `Library/Keychains`, and `graphify-out`; and `.git/config`;
-- shell access by default, followed by an exact allowlist.
+  `.config/gh`, `.config/opencode`, `.local/share/opencode`, `.aws`,
+  `.git-credentials`, `.netrc`, `.npmrc`, `.config/gcloud`,
+  `Library/Keychains`, and `graphify-out`; and `.git/config`;
+- shell access by default, followed by an exact allowlist with no wildcards.
 
-Reviewer shell allowlists contain only named read-only git commands. The
-production tester shell allowlist contains only the two Node scripts, both the
-`scripts/...` and `./scripts/...` forms, with `--no-browser` allowed only for
-`production-smoke.ts`. Tests assert the baseline denies, the exact allowlists,
-the absence of any `webfetch` allow, the caller guard, and that every specialist
-shares one non-shell permission policy so policy drift fails the suite.
+Specialists also deny `edit` everywhere. Reviewer shell allowlists contain only
+named read-only git commands. The production tester shell allowlist contains
+only the two Node scripts, both the `scripts/...` and `./scripts/...` forms,
+with `--no-browser` allowed only for `production-smoke.ts`.
+
+The developer is the one narrow exception: it may edit only `src/**`,
+`tests/**`, `docs/**`, `scripts/**`, `seeds/**`, `templates/**` and
+`README.md`, and its exact shell allowlist is read-only git inspection plus
+named npm test/build/check scripts (no npx, arbitrary node/node-test
+arguments, package.json edits, git mutations or `gh`). Tests assert the
+baseline denies, absence of web/subagent allows, exact shell allowlists,
+generated policy equality, forbidden-command guards and the handoff prompt
+requirements.
 
 ## Example sequence
 

@@ -13,6 +13,19 @@ import {
   normalizePrUrl,
   parsePrUrl,
 } from "../.opencode/plugins/agents-orchestrator/workflows/pr-review.js";
+import {
+  AGENT_NAMES,
+  COMMON_GIT_SHELL_ALLOWS,
+  DEVELOPER_EDIT_ALLOWS,
+  DEVELOPER_SHELL_ALLOWS,
+  PRODUCTION_SHELL_ALLOWS,
+  RELEASE_TAG_SHELL_ALLOWS,
+  SECRET_RESOURCES,
+  SPECIALIST_AGENTS,
+  permissionsFor,
+  updateAgentFile,
+  type AgentPermission,
+} from "../scripts/agent-policy.ts";
 
 function makeFeatureRepo(): string {
   const dir = mkdtempSync(join(tmpdir(), "jobjade-feature-"));
@@ -396,85 +409,6 @@ test("binding architecture rules and manual review command require design best p
   assert.match(command, /refactoring of bad patterns/i);
 });
 
-type AgentPermission = { action: string; resource: string; effect: string };
-
-const SPECIALIST_AGENTS = [
-  "code-reviewer",
-  "security-reviewer",
-  "release-auditor",
-  "docs-reviewer",
-  "production-tester",
-] as const;
-
-const COMMON_GIT_SHELL_ALLOWS = [
-  "git status",
-  "git status --short",
-  "git diff main...HEAD",
-  "git diff main...HEAD --stat",
-  "git diff main...HEAD --name-only",
-  "git diff --check",
-  "git log --oneline -5",
-  "git log --oneline -10",
-  "git log main..HEAD --oneline",
-  "git show --stat HEAD",
-  "git rev-parse --abbrev-ref HEAD",
-  "git rev-parse HEAD",
-  "git merge-base main HEAD",
-  "git branch --show-current",
-  "git branch --list",
-  "git ls-files",
-];
-
-const RELEASE_TAG_SHELL_ALLOWS = [
-  "git tag --list",
-  "git describe --tags --always",
-  "git show-ref --tags",
-];
-
-const PRODUCTION_SHELL_ALLOWS = [
-  "node ./scripts/health-check.ts",
-  "node ./scripts/production-smoke.ts",
-  "node ./scripts/production-smoke.ts --no-browser",
-  "node scripts/health-check.ts",
-  "node scripts/production-smoke.ts",
-  "node scripts/production-smoke.ts --no-browser",
-];
-
-const DEVELOPER_EDIT_ALLOWS = [
-  "src/**",
-  "tests/**",
-  "docs/**",
-  "scripts/**",
-  "seeds/**",
-  "templates/**",
-  "package.json",
-  "README.md",
-];
-
-const DEVELOPER_SHELL_ALLOWS = [
-  "git status *",
-  "git diff *",
-  "git log *",
-  "git show *",
-  "git rev-parse *",
-  "git merge-base *",
-  "git branch --show-current",
-  "git branch --list",
-  "git ls-files",
-  "npm test *",
-  "npm run typecheck *",
-  "npm run test:ui *",
-  "npm run test:web *",
-  "npm run test:server *",
-  "npm run build:web *",
-  "npm run build:ui *",
-  "npm run build:markets *",
-  "npm run check:markets *",
-  "npx vitest run *",
-  "npx tsc *",
-  "node --test *",
-];
-
 function permissionsOf(agent: string): AgentPermission[] {
   const text = readFileSync(`.opencode/agents/${agent}.md`, "utf8");
   const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
@@ -501,35 +435,7 @@ test("specialist agents keep narrow read-only permissions", () => {
     const permissions = permissionsOf(agent);
     assert.ok(permissions.some((p) => p.action === "edit" && p.effect === "deny"));
     assert.ok(permissions.some((p) => p.action === "subagent" && p.effect === "deny"));
-    const secrets = [
-      ".env*",
-      "**/.env*",
-      ".dev.vars*",
-      "**/.dev.vars*",
-      ".wrangler/**",
-      "**/.wrangler/**",
-      "config/**",
-      "**/config/**",
-      "graphify-out/**",
-      "**/graphify-out/**",
-      "runs/**",
-      "out/**",
-      "~/.ssh/**",
-      "**/.ssh/**",
-      "~/.config/gh/**",
-      "**/.config/gh/**",
-      "~/.local/share/opencode/**",
-      "**/.local/share/opencode/**",
-      "~/.aws/**",
-      "**/.aws/**",
-      "**/.git-credentials",
-      "**/.netrc",
-      "**/.npmrc",
-      "**/.config/gcloud/**",
-      "**/Library/Keychains/**",
-      "**/.git/config",
-    ];
-    for (const secret of secrets) {
+    for (const secret of SECRET_RESOURCES) {
       for (const action of ["read", "grep", "glob"]) {
         assert.ok(
           permissions.some(
@@ -767,6 +673,21 @@ test("request_pr_review requires a task when no state exists", async () => {
   );
 });
 
+test("all agent permission files match the canonical policy", () => {
+  for (const agent of AGENT_NAMES) {
+    const text = readFileSync(`.opencode/agents/${agent}.md`, "utf8");
+    assert.deepEqual(permissionsOf(agent), permissionsFor(agent), `${agent}: generated permissions`);
+    assert.equal(text, updateAgentFile(text, agent), `${agent}: synced frontmatter`);
+    assert.ok(
+      text.startsWith(`---\nname: ${agent}\n`),
+      `${agent}: frontmatter name matches file`,
+    );
+  }
+  execFileSync(process.execPath, ["scripts/sync-agent-permissions.ts", "--check"], {
+    cwd: process.cwd(),
+  });
+});
+
 test("the developer agent has scoped edit, shell and git-read permissions", () => {
   const text = readFileSync(".opencode/agents/developer.md", "utf8");
   const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
@@ -779,6 +700,7 @@ test("the developer agent has scoped edit, shell and git-read permissions", () =
   assert.equal(front.name, "developer");
   assert.equal(front.mode, "subagent");
   const permissions = front.permissions;
+  assert.deepEqual(permissions, permissionsFor("developer"));
   const has = (action: string, resource: string, effect: string) =>
     permissions.some(
       (p) => p.action === action && p.resource === resource && p.effect === effect,
@@ -790,25 +712,17 @@ test("the developer agent has scoped edit, shell and git-read permissions", () =
     .map((p) => p.resource)
     .sort();
   assert.deepEqual(editAllows, [...DEVELOPER_EDIT_ALLOWS].sort());
-  assert.deepEqual(
-    permissions
-      .filter((p) => p.action === "edit" && p.effect === "allow" && !DEVELOPER_EDIT_ALLOWS.includes(p.resource)),
-    [],
-    "no edit permission outside the scoped paths",
-  );
+  assert.ok(!editAllows.includes("package.json"), "package scripts stay lead-owned");
   for (const action of ["subagent", "shell", "webfetch", "websearch"]) {
     assert.ok(has(action, "*", "deny"), `baseline ${action} deny`);
   }
-  const secrets = [
-    ".env*", "**/.env*", ".dev.vars*", "**/.dev.vars*", ".wrangler/**", "**/.wrangler/**",
-    "config/**", "**/config/**", "graphify-out/**", "**/graphify-out/**", "runs/**", "out/**",
-    "~/.ssh/**", "**/.ssh/**", "~/.config/gh/**", "**/.config/gh/**",
-    "~/.local/share/opencode/**", "**/.local/share/opencode/**", "~/.aws/**", "**/.aws/**",
-    "~/.git-credentials", "**/.git-credentials", "~/.netrc", "**/.netrc", "~/.npmrc", "**/.npmrc",
-    "~/.config/gcloud/**", "**/.config/gcloud/**", "~/Library/Keychains/**", "**/Library/Keychains/**",
-    ".git/config", "**/.git/config",
-  ];
-  for (const secret of secrets) {
+  for (const action of ["subagent", "webfetch", "websearch"]) {
+    assert.ok(
+      !permissions.some((p) => p.action === action && p.effect === "allow"),
+      `${action}: no allow may bypass baseline deny`,
+    );
+  }
+  for (const secret of SECRET_RESOURCES) {
     for (const action of ["read", "grep", "glob"]) {
       assert.ok(has(action, secret, "deny"), `developer denies ${action} ${secret}`);
     }
@@ -818,12 +732,19 @@ test("the developer agent has scoped edit, shell and git-read permissions", () =
     .map((p) => p.resource)
     .sort();
   assert.deepEqual(shellAllows, [...DEVELOPER_SHELL_ALLOWS].sort());
-  for (const risky of ["git push", "git commit", "git merge ", "gh "]) {
-    assert.ok(
-      !shellAllows.some((pattern) => pattern.startsWith(risky)),
-      `developer shell never allows ${risky}`,
-    );
+  for (const command of shellAllows) {
+    assert.ok(!command.includes("*"), `exact shell command required: ${command}`);
+    assert.match(command, /^(git (status|diff|log|show|rev-parse|merge-base|branch|ls-files)|npm (test|run (typecheck|test:ui|test:web|test:server|build:web|build:ui|build:markets|check:markets)))\b/);
   }
-  assert.match(text, /Never run `git commit`/);
+  const forbidden = /^(git (add|commit|push|merge|rebase|tag|checkout|switch)( |$)|gh( |$))/;
+  assert.ok(shellAllows.every((command) => !forbidden.test(command)));
+  assert.ok(!shellAllows.some((command) => /\s(--output|--no-index|--exec)/.test(command)));
+  assert.match(text, /read `AGENTS\.md`/);
+  assert.match(text, /git status --short/);
+  assert.match(text, /git rev-parse HEAD/);
   assert.match(text, /stop and report the blocker/);
+  assert.match(text, /Leave changes uncommitted/);
+  assert.match(text, /Summary of changes/);
+  assert.match(text, /Files changed/);
+  assert.match(text, /Commands run and exact results/);
 });
