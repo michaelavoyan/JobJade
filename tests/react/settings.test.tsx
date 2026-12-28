@@ -5,7 +5,7 @@ import { describeDiscovery } from "../../src/ui/components/RunControls.tsx";
 import App from "../../src/ui/App.tsx";
 import { renderWithClient } from "./helpers.tsx";
 import { fakeServer } from "./server.ts";
-import { useLocaleStore } from "../../src/ui/i18n/index.ts";
+import { translate, useLocaleStore } from "../../src/ui/i18n/index.ts";
 
 function respond(body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -216,4 +216,41 @@ test("a sweep reports companies, not postings", () => {
   expect(describeDiscovery({ code: 1, summary: null, error: "Could not build the company list: directory down" })).toBe(
     "Discovery failed: Could not build the company list: directory down",
   );
+});
+
+test("imported .env warnings follow the active locale", async () => {
+  const previous = useLocaleStore.getState().locale;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (!url.includes("/api/settings")) throw new Error(`unexpected fetch ${url}`);
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return respond({
+          provider: body.provider ?? null, model: body.model ?? null, searchProvider: null,
+          hasLlmKey: Boolean(body.llmKey), hasSearchKey: false, googleCx: null,
+        });
+      }
+      return respond({
+        provider: null, model: null, searchProvider: null,
+        hasLlmKey: false, hasSearchKey: false, googleCx: null,
+      });
+    }),
+  );
+  try {
+    useLocaleStore.getState().setLocale("ru");
+    renderWithClient(<SettingsFields />);
+    await screen.findByLabelText(translate("ru", "Model"));
+    const content = "DEEPSEEK_API_KEY=sk-test\nUNKNOWN_KEY=1\n";
+    const file = new File([content], ".env", { type: "text/plain" });
+    Object.defineProperty(file, "text", { value: async () => content });
+    const input = screen.getByLabelText(translate("ru", "Import .env file")) as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
+    await screen.findByText(
+      new RegExp(translate("ru", "{key} is not used by the site.", { key: "UNKNOWN_KEY" })),
+    );
+  } finally {
+    useLocaleStore.getState().setLocale(previous);
+  }
 });

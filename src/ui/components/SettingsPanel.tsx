@@ -59,12 +59,15 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
     }
     if (result.settings.provider) setProvider(result.settings.provider);
     if (result.settings.model) setModel(result.settings.model);
+    const warningText = result.warnings
+      .map((warning) => t(warning.key, warning.vars))
+      .join(" ");
     save.mutate(result.settings, {
       onSuccess: () =>
         setEnvNote({
           text:
             t("Imported {used}.", { used: result.used.join(", ") }) +
-            (result.warnings.length ? ` ${result.warnings.join(" ")}` : ""),
+            (warningText ? ` ${warningText}` : ""),
         }),
     });
   };
@@ -156,7 +159,7 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
         <input
           ref={envInput}
           type="file"
-          aria-label="Import .env file"
+          aria-label={t("Import .env file")}
           hidden
           onChange={async (event) => {
             const file = event.target.files?.[0];

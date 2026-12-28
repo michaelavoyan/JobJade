@@ -33,8 +33,13 @@ UNKNOWN_KEY=yes
     model: "model-x",
   });
   assert.deepEqual(result.used, ["ANTHROPIC_API_KEY", "LLM_MODEL"]);
-  assert.ok(result.warnings.some((line) => /OPENAI_API_KEY ignored/.test(line)));
-  assert.ok(result.warnings.some((line) => /UNKNOWN_KEY is not used/.test(line)));
+  assert.deepEqual(result.warnings, [
+    {
+      key: "{ignored} ignored; {used} takes precedence, as in the local server.",
+      vars: { ignored: "OPENAI_API_KEY", used: "ANTHROPIC_API_KEY" },
+    },
+    { key: "{key} is not used by the site.", vars: { key: "UNKNOWN_KEY" } },
+  ]);
 });
 
 test("search and unrelated keys are named as unused, not imported", () => {
@@ -43,10 +48,10 @@ test("search and unrelated keys are named as unused, not imported", () => {
   );
   assert.deepEqual(result.settings, {});
   assert.deepEqual(result.used, []);
-  assert.ok(result.warnings.some((line) => /GOOGLE_API_KEY is not used/.test(line)));
-  assert.ok(result.warnings.some((line) => /SERPER_API_KEY is not used/.test(line)));
-  assert.ok(result.warnings.some((line) => /BRAVE_API_KEY is not used/.test(line)));
-  assert.ok(result.warnings.some((line) => /ADZUNA_APP_ID is not used/.test(line)));
+  assert.deepEqual(
+    result.warnings.map((warning) => warning.vars?.key),
+    ["GOOGLE_API_KEY", "GOOGLE_CSE_ID", "SERPER_API_KEY", "BRAVE_API_KEY", "ADZUNA_APP_ID"],
+  );
 });
 
 test("Node loadEnv uses the shared parser and preserves existing values", () => {

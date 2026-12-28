@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { vi } from "vitest";
 import App from "../../src/ui/App.tsx";
-import { detectLocale, localeFromLanguages } from "../../src/ui/i18n/index.ts";
+import { detectLocale, localeFromLanguages, translate, useLocaleStore } from "../../src/ui/i18n/index.ts";
+import { describeDiscovery, describeRun } from "../../src/ui/components/RunControls.tsx";
 import { renderWithClient } from "./helpers.tsx";
 import { fakeServer } from "./server.ts";
 
@@ -74,5 +76,48 @@ test("a saved language choice wins over the browser language", () => {
   } finally {
     if (original) Object.defineProperty(navigator, "languages", original);
     else Reflect.deleteProperty(navigator, "languages");
+  }
+});
+
+test("run, discovery and toast copy follow the active locale", async () => {
+  const previous = useLocaleStore.getState().locale;
+  try {
+    useLocaleStore.getState().setLocale("ru");
+    expect(describeDiscovery({ code: 1, summary: null, error: "boom" })).toBe(
+      translate("ru", "Discovery failed: {reason}", { reason: "boom" }),
+    );
+    expect(describeRun({ code: 1, summary: null, error: "boom" }, false)).toBe(
+      translate("ru", "The run failed: {reason}", { reason: "boom" }),
+    );
+    const debug = describeRun(
+      {
+        code: 0,
+        summary: {
+          collected: 2, inserted: 2, evaluated: 2, eligible: 2, scored: 2, matches: 0,
+          found: null, stored: null, added: null, matchedRoles: null, errors: 0, failure: null,
+          sources: 1, seconds: 3,
+        },
+      },
+      true,
+    );
+    expect(debug).toContain(translate("ru", "{count} collected", { count: 2 }));
+    expect(debug).toContain(translate("ru", "{count} source", { count: 1 }));
+    fakeServer({
+      jobs: [],
+      decisions: [
+        { jobId: "a", label: "skipped", company: "Example", title: "Role", at: "2026-01-01" },
+      ],
+    });
+    renderWithClient(<App />);
+    await screen.findByText(translate("ru", "{count} hidden", { count: 1 }));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: translate("ru", "Restore all") }));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        translate("ru", "Restored {count} posting.", { count: 1 }),
+      ),
+    );
+  } finally {
+    useLocaleStore.getState().setLocale(previous);
   }
 });
