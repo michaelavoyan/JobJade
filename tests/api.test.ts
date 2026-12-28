@@ -562,10 +562,80 @@ test("state reports board collection freshness", async () => {
     staleBoards: number;
     neverCollected: number;
     failedBoards: number;
+    dueBoards: number;
     lastCollectionAt: string | null;
   };
   assert.equal(state.staleBoards, 1);
   assert.equal(state.neverCollected, 2, "never and failed-without-success both lack a success");
   assert.equal(state.failedBoards, 1);
+  assert.equal(state.dueBoards, 2, "the recent failure waits out its retry cooldown");
   assert.ok(state.lastCollectionAt && state.lastCollectionAt > old);
+});
+
+test("state freshness applies plan segments, enabled sources and collection tuning", async () => {
+  const marketPath = join(dir, "market.yaml");
+  writeFileSync(
+    marketPath,
+    readFileSync(marketPath, "utf8").replace(
+      "sources: {}",
+      [
+        "sources:",
+        "  greenhouse: { enabled: true }",
+        "  workday: { enabled: false }",
+        "  smartrecruiters: { enabled: false }",
+      ].join("\n"),
+    ),
+    "utf8",
+  );
+  writeFileSync(
+    join(dir, "run-plan.json"),
+    JSON.stringify({
+      version: 1,
+      createdAt: "2026-12-28T00:00:00.000Z",
+      field: { id: "it", label: "Hi-Tech", context: "", excludeTitles: [] },
+      tracks: [],
+      segments: ["tech"],
+      filters: { locationPolicy: "", seniorityPolicy: "", payPolicy: "" },
+      sources: ["greenhouse"],
+      discovery: { queries: [] },
+    }),
+    "utf8",
+  );
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "plan-tech", name: "Plan Tech", segments: ["tech"] },
+    { ats: "greenhouse", ident: "plan-food", name: "Plan Food", segments: ["food"] },
+    { ats: "lever", ident: "plan-lever", name: "Plan Lever", segments: ["tech"] },
+    { ats: "greenhouse", ident: "plan-none", name: "Plan Unclassified" },
+  ]);
+  recordBoardSync(db, [
+    {
+      ats: "greenhouse",
+      ident: "plan-tech",
+      ok: true,
+      fetched: 1,
+      at: new Date(Date.now() - 5 * 60_000).toISOString(),
+    },
+  ]);
+  const state = async () =>
+    (await (await fetch(`${base}/api/state`)).json()) as {
+      staleBoards: number;
+      neverCollected: number;
+      dueBoards: number;
+      boards: number;
+    };
+  const fresh = await state();
+  assert.equal(fresh.staleBoards, 0);
+  assert.equal(fresh.neverCollected, 1, "only the plan-scoped greenhouse unclassified board is counted");
+  assert.equal(fresh.dueBoards, 1, "the freshly collected tech board is skipped and food/lever excluded");
+
+  const previous = process.env.COLLECTION_STALE_MS;
+  process.env.COLLECTION_STALE_MS = "60000";
+  try {
+    const tuned = await state();
+    assert.equal(tuned.staleBoards, 1, "env tuning makes the five-minute-old board stale");
+    assert.equal(tuned.dueBoards, 2);
+  } finally {
+    if (previous === undefined) delete process.env.COLLECTION_STALE_MS;
+    else process.env.COLLECTION_STALE_MS = previous;
+  }
 });

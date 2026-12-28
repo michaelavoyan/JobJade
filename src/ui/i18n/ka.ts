@@ -215,6 +215,7 @@ export const ka: Record<string, string> = {
   "Reading CVs and scoring postings": "რეზიუმეების კითხვა და ვაკანსიების შეფასება",
   "Reading companies already found": "უკვე ნაპოვნი კომპანიების დამუშავება",
   "Reading job boards — {done} of {total} companies, {postings} postings so far": "ვაკანსიების დაფების კითხვა — {done} / {total} კომპანია, {postings} ვაკანსია ჯერჯერობით",
+  "Reading job boards — {done} of {total} sources, {postings} postings so far": "ვაკანსიების დაფების კითხვა — {done} / {total} წყარო, {postings} ვაკანსია ჯერჯერობით",
   "Reading the companies' job boards…": "კომპანიების ვაკანსიების დაფები იკითხება…",
   "Reading the open roles": "ღია ვაკანსიების წაკითხვა",
   "Reading the public company directory…": "საჯარო კომპანიების კატალოგი იკითხება…",

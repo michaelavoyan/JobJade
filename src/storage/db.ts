@@ -10,8 +10,6 @@ import {
   type Job,
   type Lang,
   type ScoredJob,
-  DEFAULT_COLLECTION_RETRY_MS,
-  DEFAULT_COLLECTION_STALE_MS,
   type Score,
   type SourceError,
   type Stage,
@@ -939,114 +937,8 @@ export interface CollectionBoard extends Board {
   lastMatched: number;
 }
 
-export type CollectionSyncOptions = Pick<
-  CollectionBoardOptions,
-  "now" | "staleAfterMs" | "retryAfterMs"
->;
-
-export interface CollectionBoardOptions extends CollectionSyncOptions {
-  segments?: readonly string[];
-  /** Limit to boards whose ATS source is enabled in the market. */
-  sources?: readonly string[];
-  now?: number;
-  /** A board checked within this window is fresh and skipped. Default 30 min. */
-  staleAfterMs?: number;
-  /** A recently failed board waits this long before another attempt. Default 1 h. */
-  retryAfterMs?: number;
-  limit?: number;
-}
-
-function parseStamp(value: string | undefined): number {
-  if (!value) return 0;
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function syncIsDue(
-  state: { status?: SyncStatus; lastAttemptAt?: string; lastSuccessAt?: string },
-  now: number,
-  staleAfterMs: number,
-  retryAfterMs: number,
-): boolean {
-  const lastAttempt = parseStamp(state.lastAttemptAt);
-  if (state.status === "error" && lastAttempt && now - lastAttempt < retryAfterMs) {
-    return false;
-  }
-  if (!state.lastSuccessAt) return true;
-  return now - parseStamp(state.lastSuccessAt) >= staleAfterMs;
-}
-
-function isBoardDue(board: CollectionBoard, now: number, staleAfterMs: number, retryAfterMs: number): boolean {
-  return syncIsDue(
-    {
-      status: board.syncStatus,
-      lastAttemptAt: board.lastAttemptAt,
-      lastSuccessAt: board.lastSuccessAt,
-    },
-    now,
-    staleAfterMs,
-    retryAfterMs,
-  );
-}
-
-/** Enabled feed sources whose checkpoint is due under the shared sync policy. */
-export function dueFeedSources(
-  db: Db,
-  sources: readonly string[],
-  options: CollectionSyncOptions = {},
-): string[] {
-  const now = options.now ?? Date.now();
-  const staleAfterMs = Math.max(0, options.staleAfterMs ?? DEFAULT_COLLECTION_STALE_MS);
-  const retryAfterMs = Math.max(0, options.retryAfterMs ?? DEFAULT_COLLECTION_RETRY_MS);
-  return sources.filter((source) => {
-    const sync = getFeedSync(db, source);
-    return syncIsDue(
-      {
-        status: sync?.status,
-        lastAttemptAt: sync?.lastAttemptAt,
-        lastSuccessAt: sync?.lastSuccessAt,
-      },
-      now,
-      staleAfterMs,
-      retryAfterMs,
-    );
-  });
-}
-
-/**
- * One definition of the segment-mask selection rule for board readers: match
- * classified boards plus unclassified boards, or fall back to the whole set
- * when no classified board matches.
- */
-function segmentBoardFilter(
-  db: Db,
-  segments: readonly string[],
-  onlyEnabled = true,
-  qualifier = "",
-): { where: string; params: number[] } {
-  const mask = segmentMaskFromIds(segments);
-  if (!mask) return { where: "1 = 1", params: [] };
-  const base = onlyEnabled ? "enabled = 1" : "1 = 1";
-  const matched = db
-    .prepare(
-      `SELECT COUNT(*) AS n FROM boards
-        WHERE ${base} AND segments_mask <> 0 AND (segments_mask & ?) <> 0`,
-    )
-    .get(mask) as Row;
-  if (Number(matched.n ?? 0) === 0) return { where: "1 = 1", params: [] };
-  const prefix = qualifier ? `${qualifier}.` : "";
-  return {
-    where: `(${prefix}segments_mask = 0 OR (${prefix}segments_mask & ?) <> 0)`,
-    params: [mask],
-  };
-}
-
-function eligibleCollectionBoards(
-  db: Db,
-  segments: readonly string[],
-  sources?: readonly string[],
-): CollectionBoard[] {
-  const filter = segmentBoardFilter(db, segments, true, "boards");
+/** Enabled boards with their sync checkpoint and latest yield row. */
+export function listCollectionBoards(db: Db): CollectionBoard[] {
   const columns = BOARD_COLUMNS.split(",")
     .map((column) => `boards.${column.trim()}`)
     .join(", ");
@@ -1062,110 +954,19 @@ function eligibleCollectionBoards(
                 ORDER BY y.at DESC LIMIT 1) AS last_matched
          FROM boards
          LEFT JOIN board_sync s ON s.ats = boards.ats AND s.ident = boards.ident
-        WHERE boards.enabled = 1 AND ${filter.where}`,
+        WHERE boards.enabled = 1`,
     )
-    .all(...filter.params) as Row[];
-  const allowed = sources ? new Set(sources) : null;
-  const boards: CollectionBoard[] = rows
-    .filter((row) => !allowed || allowed.has(String(row.ats)))
-    .map((row) => ({
-      ...rowToBoard(row),
-      ...(row.sync_attempt_at ? { lastAttemptAt: String(row.sync_attempt_at) } : {}),
-      ...(row.sync_success_at ? { lastSuccessAt: String(row.sync_success_at) } : {}),
-      ...(row.sync_status
-        ? { syncStatus: row.sync_status === "error" ? ("error" as const) : ("ok" as const) }
-        : {}),
-      syncFetched: Number(row.sync_fetched ?? 0),
-      lastMatched: Number(row.last_matched ?? 0),
-    }));
-  return boards;
-}
-
-/**
- * Enabled boards due for collection, highest-signal first. Never-collected
- * boards come before stale ones, and recently failed boards wait out the retry
- * cooldown instead of blocking the queue.
- */
-export function listBoardsForCollection(
-  db: Db,
-  options: CollectionBoardOptions = {},
-): CollectionBoard[] {
-  const now = options.now ?? Date.now();
-  const staleAfterMs = Math.max(0, options.staleAfterMs ?? DEFAULT_COLLECTION_STALE_MS);
-  const retryAfterMs = Math.max(0, options.retryAfterMs ?? DEFAULT_COLLECTION_RETRY_MS);
-  const due = eligibleCollectionBoards(db, options.segments ?? [], options.sources).filter(
-    (board) => isBoardDue(board, now, staleAfterMs, retryAfterMs),
-  );
-  due.sort((a, b) => {
-    const aNever = !a.lastSuccessAt;
-    const bNever = !b.lastSuccessAt;
-    if (aNever !== bNever) return aNever ? -1 : 1;
-    const aError = a.syncStatus === "error";
-    const bError = b.syncStatus === "error";
-    if (aError !== bError) return aError ? 1 : -1;
-    const roles = (b.openRoles ?? -1) - (a.openRoles ?? -1);
-    if (roles !== 0) return roles;
-    const matched = b.lastMatched - a.lastMatched;
-    if (matched !== 0) return matched;
-    const success = parseStamp(a.lastSuccessAt) - parseStamp(b.lastSuccessAt);
-    if (success !== 0) return success;
-    const attempt = parseStamp(a.lastAttemptAt) - parseStamp(b.lastAttemptAt);
-    if (attempt !== 0) return attempt;
-    const name = a.name.localeCompare(b.name);
-    if (name !== 0) return name;
-    const ats = a.ats.localeCompare(b.ats);
-    return ats !== 0 ? ats : a.ident.localeCompare(b.ident);
-  });
-  return options.limit === undefined ? due : due.slice(0, Math.max(0, options.limit));
-}
-
-export interface CollectionFreshness {
-  total: number;
-  fresh: number;
-  stale: number;
-  neverCollected: number;
-  failed: number;
-  due: number;
-  lastSuccessAt: string | null;
-}
-
-export function collectionFreshness(
-  db: Db,
-  options: CollectionBoardOptions = {},
-): CollectionFreshness {
-  const now = options.now ?? Date.now();
-  const staleAfterMs = Math.max(0, options.staleAfterMs ?? DEFAULT_COLLECTION_STALE_MS);
-  const retryAfterMs = Math.max(0, options.retryAfterMs ?? DEFAULT_COLLECTION_RETRY_MS);
-  const boards = eligibleCollectionBoards(db, options.segments ?? [], options.sources);
-  let fresh = 0;
-  let stale = 0;
-  let neverCollected = 0;
-  let failed = 0;
-  let due = 0;
-  let lastSuccessAt: string | null = null;
-  for (const board of boards) {
-    if (board.syncStatus === "error") failed++;
-    if (board.lastSuccessAt) {
-      const old = now - parseStamp(board.lastSuccessAt) >= staleAfterMs;
-      if (old) stale++;
-      else fresh++;
-      if (!lastSuccessAt || parseStamp(board.lastSuccessAt) > parseStamp(lastSuccessAt)) {
-        lastSuccessAt = board.lastSuccessAt;
-      }
-    } else {
-      neverCollected++;
-    }
-    if (isBoardDue(board, now, staleAfterMs, retryAfterMs)) due++;
-  }
-  return {
-    total: boards.length,
-    fresh,
-    stale,
-    neverCollected,
-    failed,
-    due,
-    lastSuccessAt,
-  };
+    .all() as Row[];
+  return rows.map((row) => ({
+    ...rowToBoard(row),
+    ...(row.sync_attempt_at ? { lastAttemptAt: String(row.sync_attempt_at) } : {}),
+    ...(row.sync_success_at ? { lastSuccessAt: String(row.sync_success_at) } : {}),
+    ...(row.sync_status
+      ? { syncStatus: row.sync_status === "error" ? ("error" as const) : ("ok" as const) }
+      : {}),
+    syncFetched: Number(row.sync_fetched ?? 0),
+    lastMatched: Number(row.last_matched ?? 0),
+  }));
 }
 
 /** Small persisted facts that belong to neither config nor a run. */
@@ -1205,6 +1006,29 @@ export function listBoards(db: Db, onlyEnabled = true): Board[] {
     )
     .all() as Row[];
   return rows.map(rowToBoard);
+}
+
+function segmentBoardFilter(
+  db: Db,
+  segments: readonly string[],
+  onlyEnabled = true,
+  qualifier = "",
+): { where: string; params: number[] } {
+  const mask = segmentMaskFromIds(segments);
+  if (!mask) return { where: "1 = 1", params: [] };
+  const base = onlyEnabled ? "enabled = 1" : "1 = 1";
+  const matched = db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM boards
+        WHERE ${base} AND segments_mask <> 0 AND (segments_mask & ?) <> 0`,
+    )
+    .get(mask) as Row;
+  if (Number(matched.n ?? 0) === 0) return { where: "1 = 1", params: [] };
+  const prefix = qualifier ? `${qualifier}.` : "";
+  return {
+    where: `(${prefix}segments_mask = 0 OR (${prefix}segments_mask & ?) <> 0)`,
+    params: [mask],
+  };
 }
 
 /**

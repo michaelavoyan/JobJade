@@ -306,7 +306,6 @@ export async function runFollow(
     if (feedSummary.changedIds?.length) pendingScore = true;
     stopIfCancelled(options.signal);
     const existing = await collectDueBoardsBounded(db, d, {
-      segments: loadPlan()?.segments ?? [],
       batchSize: options.collectionBatchSize,
       maxBoards: options.collectionMaxBoards,
       timeBudgetMs: options.collectionTimeBudgetMs,

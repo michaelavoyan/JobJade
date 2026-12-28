@@ -146,12 +146,14 @@ export interface StateResponse {
   tracksDebug: TracksDebugInfo | null;
   fields: FieldInfo[];
   boards: number;
-  /** Enabled boards whose last successful collection is older than the freshness window. */
+  /** Plan-scoped enabled boards whose last successful collection is older than the freshness window. */
   staleBoards: number;
-  /** Enabled boards never collected successfully. */
+  /** Plan-scoped enabled boards never collected successfully. */
   neverCollected: number;
-  /** Enabled boards whose last collection attempt failed. */
+  /** Plan-scoped enabled boards whose last collection attempt failed. */
   failedBoards: number;
+  /** Plan-scoped enabled boards the next collection will attempt (includes retry cooldown). */
+  dueBoards: number;
   /** Last successful board collection, ISO, or null. */
   lastCollectionAt: string | null;
   /** Last successful company-list scan, ISO, or null. */
@@ -281,6 +283,8 @@ export interface RunDone {
 /** One live count named by the stage that produced it. */
 export interface RunProgress {
   stage: "directory" | "collect" | "score";
+  /** What collection's done/total count: bounded board batches or feed/adapter sources. */
+  unit?: "companies" | "sources";
   done: number;
   total: number;
   /** Companies with open roles, during the directory sweep. */

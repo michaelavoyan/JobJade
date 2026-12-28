@@ -11,8 +11,6 @@ import {
   unscoredJobs,
   deactivateMissing,
   recordBoardSync,
-  listBoardsForCollection,
-  collectionFreshness,
   recordFeedSync,
   getFeedSync,
   recordRejects,
@@ -32,6 +30,7 @@ import {
   stats,
 } from "../src/storage/db.ts";
 import { recordBoardMiss } from "../src/engine/boards.ts";
+import { collectionFreshness, listBoardsForCollection } from "../src/engine/collection-policy.ts";
 import { clearDecision } from "../src/engine/decisions.ts";
 import type { Job } from "../src/engine/types.ts";
 

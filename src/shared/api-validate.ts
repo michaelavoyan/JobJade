@@ -151,6 +151,7 @@ export function parseStateResponse(value: unknown): StateResponse {
     !isNum(value.staleBoards) ||
     !isNum(value.neverCollected) ||
     !isNum(value.failedBoards) ||
+    !isNum(value.dueBoards) ||
     !(value.lastCollectionAt === null || isStr(value.lastCollectionAt)) ||
     !(value.lastScan === null || isStr(value.lastScan)) ||
     !isNum(value.platforms) ||
@@ -449,7 +450,8 @@ export function parseRunProgress(value: unknown): RunProgress {
     !isNum(value.done) ||
     !isNum(value.total) ||
     (value.found !== undefined && !isNum(value.found)) ||
-    (value.postings !== undefined && !isNum(value.postings))
+    (value.postings !== undefined && !isNum(value.postings)) ||
+    (value.unit !== undefined && value.unit !== "companies" && value.unit !== "sources")
   ) {
     invalid("run progress");
   }
@@ -457,6 +459,7 @@ export function parseRunProgress(value: unknown): RunProgress {
     stage: value.stage,
     done: value.done,
     total: value.total,
+    ...(value.unit !== undefined ? { unit: value.unit } : {}),
     ...(value.found !== undefined ? { found: value.found } : {}),
     ...(value.postings !== undefined ? { postings: value.postings } : {}),
   };

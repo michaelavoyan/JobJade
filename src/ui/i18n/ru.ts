@@ -215,6 +215,7 @@ export const ru: Record<string, string> = {
   "Reading CVs and scoring postings": "Чтение резюме и оценка вакансий",
   "Reading companies already found": "Обработка уже найденных компаний",
   "Reading job boards — {done} of {total} companies, {postings} postings so far": "Чтение досок вакансий — {done} из {total} компаний, вакансий: {postings}",
+  "Reading job boards — {done} of {total} sources, {postings} postings so far": "Чтение досок вакансий — {done} из {total} источников, вакансий: {postings}",
   "Reading the companies' job boards…": "Читаем доски вакансий компаний…",
   "Reading the open roles": "Чтение открытых вакансий",
   "Reading the public company directory…": "Читаем публичный каталог компаний…",

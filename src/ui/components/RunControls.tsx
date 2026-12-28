@@ -81,6 +81,13 @@ export function describeRun(done: RunDone, debug: boolean): string {
   if (summary.scored != null) {
     parts.push(tGlobal("{count} scored", { count: summary.scored }));
   }
+  if (summary.partial && (summary.remainingBoards ?? 0) > 0) {
+    parts.push(
+      tGlobal("{count} to check on the next search", {
+        count: (summary.remainingBoards ?? 0).toLocaleString(),
+      }),
+    );
+  }
   const seconds = took(summary.seconds);
   const sources = summary.sources
     ? ` · ${tGlobal(summary.sources === 1 ? "{count} source" : "{count} sources", {
@@ -154,7 +161,7 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
   const postings = state.data?.stats.jobs ?? 0;
   const lastScan = state.data?.lastScan ?? null;
   const lastChecked = state.data?.lastCollectionAt ?? lastScan;
-  const dueBoards = (state.data?.staleBoards ?? 0) + (state.data?.neverCollected ?? 0);
+  const dueBoards = state.data?.dueBoards ?? 0;
   // A search has already run if postings exist, even when the directory was
   // lost: that is not a first run and must not be explained as one.
   const showSetup = hasProfile && !hasBoards && postings === 0;

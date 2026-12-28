@@ -156,7 +156,9 @@ button is disabled, so a second start cannot overlap the chained search.
 The page renders structured progress, not log lines: outcome-based steps, a real
 progress bar driven by `done / total`, and live detail such as `Finding companies —
 142 of 909 names checked, 37 with open roles`, `Reading job boards — 4 of 9
-companies, 1,210 postings so far`, and `Scoring postings — 800 of 3,163 checked`.
+companies, 1,210 postings so far` (bounded board batches) or `Reading job boards —
+2 of 4 sources, 350 postings so far` (feeds and sweep adapters), and
+`Scoring postings — 800 of 3,163 checked`.
 Newly found company names are streamed through a `companies` event and capped in
 the panel. The elapsed timer lives only in the run panel. Once ten companies
 exist, the progress panel offers **Search the 37 companies found so far**. The
@@ -164,7 +166,7 @@ panel says completed batches are saved and the next search continues from them.
 
 That action runs `action=follow`. It first waits for the CV plan (the status says `Preparing scoring for the companies found…` while the plan is generated), selects stored boards by the plan's segments, collects them and scores their new postings. Then three workers run at once — the sweep probes the market's public company list, one collector fetches each batch of ten boards it finds, and one scoring worker consumes postings as they arrive. Only new or changed postings are scored (the follow run sets `newOnly` for scoring). The market sweep continues inside the same run rather than waiting for **Refresh company list**. Stopping stops all workers.
 
-There is no separate step strip; the first-run screen and the live status carry the sequence. `/api/state` exposes collection freshness for the enabled boards of the current plan and market sources using the configured freshness windows: `staleBoards`, `neverCollected`, `failedBoards` and `lastCollectionAt`. The directory line reads `221 companies in the directory · last checked 13 Dec` (using `lastCollectionAt`, falling back to the last company scan), appends `· N to check on the next search` for stale or never-collected boards, and is hidden while a run refreshes it. A partial run's status line similarly appends `N to check on the next search.` Cached matches stay visible throughout. **Settings →
+There is no separate step strip; the first-run screen and the live status carry the sequence. `collectionPolicyFor()` and `collectionFreshness()` in `engine/collection-policy.ts` own the collection policy inputs (plan segments, enabled board sources, freshness/retry tuning) and classification; storage returns board/checkpoint rows. `/api/state` exposes the plan-scoped result: `staleBoards`, `neverCollected`, `failedBoards` as diagnostics, canonical `dueBoards` (respecting the retry cooldown), and `lastCollectionAt`. The directory line reads `221 companies in the directory · last checked 13 Dec` (using `lastCollectionAt`, falling back to the last company scan), appends `· N to check on the next search` from `dueBoards`, and is hidden while a run refreshes it. A partial run's status line similarly appends `N to check on the next search.` Cached matches stay visible throughout. **Settings →
 Your data → Refresh company list** attempts the same signed-index sync first, then
 runs the market scan on demand. A non-empty directory from
 an import also enables search; the list is not required to be built by this

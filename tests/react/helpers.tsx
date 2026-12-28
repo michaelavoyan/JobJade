@@ -67,6 +67,7 @@ export const stateFixture: StateResponse = {
   staleBoards: 0,
   neverCollected: 0,
   failedBoards: 0,
+  dueBoards: 0,
   lastCollectionAt: null,
   lastScan: "2026-12-12T00:00:00.000Z",
   platforms: 5,

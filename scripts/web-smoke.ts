@@ -727,10 +727,13 @@ try {
   const lastResumeBoardGate = new Promise<void>((resolve) => {
     releaseLastResumeBoard = resolve;
   });
+  let resumedFetches: string[] = [];
+  let recordingResume = false;
   await context.route(
     /https:\/\/api\.lever\.co\/v0\/postings\/resume-/,
     async (route) => {
       const slug = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+      if (recordingResume) resumedFetches.push(slug);
       if (slug === "resume-26") await lastResumeBoardGate;
       try {
         await route.fulfill({
@@ -802,6 +805,7 @@ try {
   if (reopened.neverCollected !== 1 || reopened.staleBoards !== 0) {
     throw new Error(`resume state did not survive reopen: ${JSON.stringify(reopened)}`);
   }
+  recordingResume = true;
   await page.click("#search");
   await page.waitForFunction(
     async () => {
@@ -819,6 +823,7 @@ try {
     null,
     { timeout: 90_000 },
   );
+  assert.deepEqual(resumedFetches, ["resume-26"], "the resumed search fetched only the remaining board");
 
   // A scan started from Settings closes the dialog, but not the run: progress
   // and Stop are page-level, and the status must report the result.

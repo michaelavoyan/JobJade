@@ -289,21 +289,24 @@ test("the early search collects what exists, then each batch the sweep finds", a
   upsertBoards(db, [{ ats: "lever", ident: "known", name: "Known Co" }]);
 
   const collectedFrom: string[][] = [];
+  const progress: { stage: string; unit?: string; done: number; total: number }[] = [];
   const summary = await withEnv({ COMPANY_LIST: "1" }, () =>
     withConfig(dir, async () =>
       runFollow(db, {
         plan: async () => samplePlan,
         provider: () => "opencode",
         companyList: async () => [{ name: "New Co" }],
+        events: { progress: (value) => progress.push(value) },
         discoverFromList: async (options) => {
           const hit = { name: "New Co", source: "greenhouse", ident: "newco", openRoles: 2 };
           options?.onHit?.(hit);
           options?.onProgress?.(1, 1);
           return { names: 1, probed: 1, hits: [hit], checked: ["New Co"], errors: [] };
         },
-        collect: async (companies) => {
+        collect: async (companies, _market, _db, _keywords, onSource) => {
           collectedFrom.push(companies.map((company) => company.name));
           const jobs = companies.map((company, index) => job(`${company.name}-${index}`, "Engineering Manager"));
+          onSource?.("lever", jobs.length);
           return { jobs, errors: [], perSource: { lever: jobs.length } };
         },
         scoreJobs: async (requests) =>
@@ -320,6 +323,12 @@ test("the early search collects what exists, then each batch the sweep finds", a
   assert.equal(summary.added, 1, "the sweep added one company");
   assert.equal(summary.collected, 2, "one posting from each company");
   assert.equal(summary.scored, 2);
+  assert.ok(
+    progress.some(
+      (value) => value.stage === "collect" && value.unit === "sources" && value.done === 1,
+    ),
+    "the follow sweep reports source-unit collection progress",
+  );
 });
 
 test("scoring batches are reported while a normal search is still running", async () => {
@@ -2317,14 +2326,17 @@ test("follow only runs the due feed sources and does not score an unchanged feed
   recordFeedSync(db, "workable", true, 0, now);
   recordFeedSync(db, "adzuna", false, 0, now);
   const calls: { scope?: string; onlySources?: readonly string[] }[] = [];
+  const progress: { stage: string; unit?: string; done: number; total: number; postings?: number }[] = [];
   let scoreCalls = 0;
   await withConfig(dir, async () =>
     runFollow(db, {
       options: { ...defaultOptions("follow"), companyList: false },
       plan: async () => samplePlan,
       provider: () => "opencode",
-      collect: async (_companies, _market, _db, _keywords, _onSource, scope, onlySources) => {
+      events: { progress: (value) => progress.push(value) },
+      collect: async (_companies, _market, _db, _keywords, onSource, scope, onlySources) => {
         calls.push({ scope, onlySources });
+        if (scope === "feeds") onSource?.(onlySources?.[0] ?? "feed", 0);
         return {
           jobs: [],
           errors: [],
@@ -2338,6 +2350,11 @@ test("follow only runs the due feed sources and does not score an unchanged feed
     }),
   );
   assert.deepEqual(calls, [{ scope: "feeds", onlySources: ["jooble"] }]);
+  assert.deepEqual(
+    progress.find((value) => value.stage === "collect"),
+    { stage: "collect", unit: "sources", done: 1, total: 1, postings: 0 },
+    "feed collection reports source-unit progress",
+  );
   assert.equal(getFeedSync(db, "jooble")?.status, "ok");
   assert.equal(scoreCalls, 0, "unchanged feed postings do not trigger a scoring pass");
 
@@ -2408,12 +2425,12 @@ test("runCollect checkpoints bounded batches and resumes the remaining boards", 
     collectionMaxBoards: 2,
     companyList: false,
   };
-  const progress: number[] = [];
+  const progress: { done: number; unit?: string }[] = [];
   const first = await withConfig(dir, async () =>
     runCollect(db, {
       options,
       collect: collect as never,
-      events: { progress: (value) => progress.push(value.done) },
+      events: { progress: (value) => progress.push({ done: value.done, unit: value.unit }) },
     }),
   );
   assert.deepEqual(calls.flat(), ["One Co", "Two Co"]);
@@ -2421,7 +2438,13 @@ test("runCollect checkpoints bounded batches and resumes the remaining boards", 
   assert.equal(first.boardsSucceeded, 2);
   assert.equal(first.remainingBoards, 1);
   assert.equal(first.partial, true);
-  assert.deepEqual(progress, [1, 2]);
+  assert.deepEqual(
+    progress,
+    [
+      { done: 1, unit: "companies" },
+      { done: 2, unit: "companies" },
+    ],
+  );
   const afterFirst = db
     .prepare("SELECT ident, status, fetched FROM board_sync ORDER BY ident")
     .all() as { ident: string; status: string; fetched: number }[];

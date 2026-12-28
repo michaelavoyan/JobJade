@@ -215,6 +215,7 @@ export const he: Record<string, string> = {
   "Reading CVs and scoring postings": "קריאת קורות חיים וניקוד משרות",
   "Reading companies already found": "מעבר על החברות שכבר נמצאו",
   "Reading job boards — {done} of {total} companies, {postings} postings so far": "קורא לוחות משרות — {done} מתוך {total} חברות, {postings} משרות עד כה",
+  "Reading job boards — {done} of {total} sources, {postings} postings so far": "קורא לוחות משרות — {done} מתוך {total} מקורות, {postings} משרות עד כה",
   "Reading the companies' job boards…": "קורא את לוחות המשרות של החברות…",
   "Reading the open roles": "קריאת המשרות הפתוחות",
   "Reading the public company directory…": "קורא את ספריית החברות הציבורית…",

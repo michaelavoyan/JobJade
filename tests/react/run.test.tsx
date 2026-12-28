@@ -252,12 +252,15 @@ test("the directory line shows collection freshness and work left for the next s
       lastCollectionAt: "2026-12-20T10:00:00.000Z",
       staleBoards: 4,
       neverCollected: 3,
+      failedBoards: 1,
+      dueBoards: 2,
       stats: { jobs: 10, active: 10, scored: 10, decisions: 0, rejects: 0 },
     },
   });
   renderWithClient(<App />, { debug: false });
   expect(await screen.findByText(/12 companies in the directory/)).toBeTruthy();
-  expect(screen.getByText(/7 to check on the next search/)).toBeTruthy();
+  expect(screen.getByText(/2 to check on the next search/)).toBeTruthy();
+  expect(screen.queryByText(/7 to check on the next search/)).toBeNull();
 });
 
 test("collection progress names companies and says completed batches are kept", async () => {
@@ -270,13 +273,31 @@ test("collection progress names companies and says completed batches are kept", 
   await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
   const source = FakeEventSource.last!;
   source.emit("stage", { name: "collect" });
-  source.emit("progress", { stage: "collect", done: 3, total: 10, postings: 42 });
+  source.emit("progress", {
+    stage: "collect",
+    unit: "companies",
+    done: 3,
+    total: 10,
+    postings: 42,
+  });
   expect(
     (await screen.findAllByText("Reading job boards — 3 of 10 companies, 42 postings so far"))
       .length,
   ).toBeGreaterThan(0);
   expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("30");
   expect(screen.getByText(/Completed batches are saved/)).toBeTruthy();
+
+  source.emit("progress", {
+    stage: "collect",
+    unit: "sources",
+    done: 2,
+    total: 4,
+    postings: 50,
+  });
+  expect(
+    (await screen.findAllByText("Reading job boards — 2 of 4 sources, 50 postings so far"))
+      .length,
+  ).toBeGreaterThan(0);
 });
 
 test("a partial search reports how many companies remain for the next search", async () => {

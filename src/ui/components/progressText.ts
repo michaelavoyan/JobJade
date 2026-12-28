@@ -14,7 +14,10 @@ export function progressLine(progress: RunProgress | null): string | null {
     return tGlobal("Finding companies — {done} of {total} names checked, {found} with open roles", { done: n(progress.done), total: n(progress.total), found: n(progress.found ?? 0) });
   }
   if (progress.stage === "collect") {
-    return tGlobal("Reading job boards — {done} of {total} companies, {postings} postings so far", { done: n(progress.done), total: n(progress.total), postings: n(progress.postings ?? 0) });
+    if (progress.unit === "companies") {
+      return tGlobal("Reading job boards — {done} of {total} companies, {postings} postings so far", { done: n(progress.done), total: n(progress.total), postings: n(progress.postings ?? 0) });
+    }
+    return tGlobal("Reading job boards — {done} of {total} sources, {postings} postings so far", { done: n(progress.done), total: n(progress.total), postings: n(progress.postings ?? 0) });
   }
   return tGlobal("Scoring postings — {done} of {total} checked", { done: n(progress.done), total: n(progress.total) });
 }

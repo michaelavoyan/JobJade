@@ -137,6 +137,7 @@ test("the browser API client keeps the Sentry market in sync with state and swit
     staleBoards: 0,
     neverCollected: 0,
     failedBoards: 0,
+    dueBoards: 0,
     lastCollectionAt: null,
     lastScan: null,
     platforms: 0,
