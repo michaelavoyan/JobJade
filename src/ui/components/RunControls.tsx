@@ -202,7 +202,7 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
 
   // The page-level progress panel asks the scan to stop and chain the follow
   // search; the handler lives here because this component owns that handover.
-  const earlyCount = progress?.found ?? 0;
+  const earlyCount = progress?.stage === "directory" ? (progress.found ?? 0) : 0;
   const canSearchEarly =
     running && scanning && progress?.stage === "directory" && earlyCount >= 10;
   useEffect(() => {

@@ -112,7 +112,8 @@ owns the separate build-time aggregation catalog schema and queries, and
 `src/web/shims/sqlite.ts` adapts SQLite WASM to the Node-style API. Operator
 audit scripts under `scripts/` may run read-only queries directly. Business
 policy lives in engine functions that pass explicit decisions to storage:
-board retirement in `engine/boards.ts`, constraint withdrawal in
+board retirement in `engine/boards.ts`, collection selection, due and freshness
+classification in `engine/collection-policy.ts`, constraint withdrawal in
 `engine/decisions.ts`, and backup retention/signature policy in
 `engine/backup.ts`. Decisions are written by the page and `npm run feedback`,
 and constraints from the page and CLI through shared storage functions.

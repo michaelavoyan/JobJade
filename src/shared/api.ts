@@ -152,7 +152,7 @@ export interface StateResponse {
   neverCollected: number;
   /** Plan-scoped enabled boards whose last collection attempt failed. */
   failedBoards: number;
-  /** Plan-scoped enabled boards the next collection will attempt (includes retry cooldown). */
+  /** Plan-scoped enabled boards the next collection will attempt, respecting the retry cooldown. */
   dueBoards: number;
   /** Last successful board collection, ISO, or null. */
   lastCollectionAt: string | null;
@@ -281,17 +281,28 @@ export interface RunDone {
 }
 
 /** One live count named by the stage that produced it. */
-export interface RunProgress {
-  stage: "directory" | "collect" | "score";
-  /** What collection's done/total count: bounded board batches or feed/adapter sources. */
-  unit?: "companies" | "sources";
-  done: number;
-  total: number;
-  /** Companies with open roles, during the directory sweep. */
-  found?: number;
-  /** Postings read so far, during collection. */
-  postings?: number;
-}
+export type RunProgress =
+  | {
+      stage: "directory";
+      done: number;
+      total: number;
+      /** Companies with open roles, during the directory sweep. */
+      found?: number;
+    }
+  | {
+      stage: "collect";
+      /** What collection's done/total count: bounded board batches or feed/adapter sources. */
+      unit: "companies" | "sources";
+      done: number;
+      total: number;
+      /** Postings read so far, during collection. */
+      postings?: number;
+    }
+  | {
+      stage: "score";
+      done: number;
+      total: number;
+    };
 
 export interface RunLog {
   text: string;

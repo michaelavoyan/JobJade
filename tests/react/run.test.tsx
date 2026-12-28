@@ -779,7 +779,9 @@ test("malformed SSE payloads are ignored instead of corrupting run state", async
   source.emitRaw("stage", JSON.stringify({ name: "" }));
 
   source.emit("progress", { stage: "collect", done: 1, total: 2 });
-  expect(await screen.findByText(/1 of 2/)).toBeTruthy();
+  expect(screen.queryByText(/1 of 2/)).toBeNull();
+  source.emit("progress", { stage: "collect", unit: "companies", done: 1, total: 2 });
+  expect(await screen.findByText(/1 of 2 companies/)).toBeTruthy();
   expect(screen.getByRole("button", { name: /Searching/ })).toBeTruthy();
 
   source.emit("done", { code: "0", summary: null });

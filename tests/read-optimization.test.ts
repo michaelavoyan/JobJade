@@ -4,12 +4,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { SEGMENT_IDS } from "../src/shared/segments.ts";
+import { SEGMENT_IDS, boardsForSegments } from "../src/shared/segments.ts";
 import {
   BOARD_SEGMENT_IDS,
   getJob,
   listBoards,
-  listBoardsForSegments,
+  listCollectionBoards,
   open,
   recordDecision,
   saveScores,
@@ -45,20 +45,24 @@ test("board segment bit order matches the shared taxonomy", () => {
   assert.ok((segmentMaskFromIds(["nonprofit"]) & segmentMaskFromIds(["nonprofit"])) !== 0);
 });
 
-test("segment board selection uses bitmasks and keeps the fallback rule", () => {
+test("segment board selection uses the shared fallback rule and stores masks", () => {
   const db = open(":memory:");
   upsertBoards(db, [
     { ats: "greenhouse", ident: "tech", name: "Tech Co", segments: ["tech"] },
     { ats: "greenhouse", ident: "food", name: "Food Co", segments: ["food"] },
     { ats: "greenhouse", ident: "unknown", name: "Unknown Co" },
   ]);
-  const food = listBoardsForSegments(db, ["food"]);
+  const boards = listCollectionBoards(db);
+  const food = boardsForSegments(boards, ["food"]);
   assert.deepEqual(food.map((board) => board.ident).sort(), ["food", "unknown"]);
-  assert.equal(food.find((board) => board.ident === "food")?.segmentsMask, segmentMaskFromIds(["food"]));
+  assert.equal(
+    boards.find((board) => board.ident === "food")?.segmentsMask,
+    segmentMaskFromIds(["food"]),
+  );
 
-  const unmatched = listBoardsForSegments(db, ["healthcare"]);
+  const unmatched = boardsForSegments(boards, ["healthcare"]);
   assert.deepEqual(unmatched.map((board) => board.ident).sort(), ["food", "tech", "unknown"]);
-  assert.equal(listBoardsForSegments(db, []).length, 3);
+  assert.equal(boardsForSegments(boards, []).length, 3);
 });
 
 test("job_best follows score, decision and job updates", () => {

@@ -212,11 +212,6 @@ test("valid response payloads parse and minimal optional fields pass", () => {
     { boards: 0, reason: "no index", code: "no-index" },
   );
   assert.deepEqual(parseRunLog({ text: "line" }), { text: "line" });
-  assert.deepEqual(parseRunProgress({ stage: "collect", done: 2, total: 4 }), {
-    stage: "collect",
-    done: 2,
-    total: 4,
-  });
   assert.deepEqual(
     parseRunProgress({ stage: "collect", unit: "companies", done: 2, total: 4, postings: 7 }),
     { stage: "collect", unit: "companies", done: 2, total: 4, postings: 7 },
@@ -226,9 +221,14 @@ test("valid response payloads parse and minimal optional fields pass", () => {
     { stage: "collect", unit: "sources", done: 1, total: 3 },
   );
   assert.deepEqual(
-    parseRunProgress({ stage: "directory", done: 1, total: 2, found: 3, postings: 4 }),
-    { stage: "directory", done: 1, total: 2, found: 3, postings: 4 },
+    parseRunProgress({ stage: "directory", done: 1, total: 2, found: 3 }),
+    { stage: "directory", done: 1, total: 2, found: 3 },
   );
+  assert.deepEqual(parseRunProgress({ stage: "score", done: 1, total: 2 }), {
+    stage: "score",
+    done: 1,
+    total: 2,
+  });
   assert.deepEqual(parseRunStage({ name: "existing" }), { name: "existing" });
   assert.deepEqual(parseRunBatch({ companies: 1, postings: 2, scored: 3 }), {
     companies: 1,
@@ -336,6 +336,10 @@ test("invalid mutation and run payloads are rejected", () => {
   rejects(parseRunProgress, { stage: "collect", done: 1 }, /invalid run progress response/, "progress total");
   rejects(parseRunProgress, { stage: "collect", done: 1, total: 2, found: "3" }, /invalid run progress response/, "progress found");
   rejects(parseRunProgress, { stage: "collect", done: 1, total: 2, unit: "boards" }, /invalid run progress response/, "progress unit");
+  rejects(parseRunProgress, { stage: "collect", done: 1, total: 2 }, /invalid run progress response/, "collect missing unit");
+  rejects(parseRunProgress, { stage: "directory", unit: "companies", done: 1, total: 2 }, /invalid run progress response/, "directory with unit");
+  rejects(parseRunProgress, { stage: "score", unit: "sources", done: 1, total: 2 }, /invalid run progress response/, "score with unit");
+  rejects(parseRunProgress, { stage: "directory", done: 1, total: 2, postings: 4 }, /invalid run progress response/, "directory with postings");
   rejects(parseRunStage, { name: "" }, /invalid run stage response/, "stage name");
   rejects(parseRunBatch, { companies: 1, postings: 2 }, /invalid run batch response/, "batch");
   rejects(parseRunCompanies, { names: ["A", 2] }, /invalid run companies response/, "companies");

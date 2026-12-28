@@ -68,7 +68,7 @@ export function RunPanel() {
   const bar = progress && progress.total > 0
     ? { label: progressLine(progress) ?? title, done: progress.done, total: progress.total }
     : null;
-  const earlyCount = progress?.found ?? 0;
+  const earlyCount = progress?.stage === "directory" ? (progress.found ?? 0) : 0;
   const canSearchEarly =
     running && scanning && earlySearch && progress?.stage === "directory" && earlyCount >= 10;
 

@@ -727,6 +727,10 @@ try {
   const lastResumeBoardGate = new Promise<void>((resolve) => {
     releaseLastResumeBoard = resolve;
   });
+  let resume26Entered!: () => void;
+  const resume26Started = new Promise<void>((resolve) => {
+    resume26Entered = resolve;
+  });
   let resumedFetches: string[] = [];
   let recordingResume = false;
   await context.route(
@@ -734,7 +738,10 @@ try {
     async (route) => {
       const slug = new URL(route.request().url()).pathname.split("/").pop() ?? "";
       if (recordingResume) resumedFetches.push(slug);
-      if (slug === "resume-26") await lastResumeBoardGate;
+      if (slug === "resume-26") {
+        resume26Entered();
+        await lastResumeBoardGate;
+      }
       try {
         await route.fulfill({
           status: 200,
@@ -774,6 +781,7 @@ try {
     null,
     { timeout: 90_000 },
   );
+  await resume26Started;
   const midState = await page.evaluate(async () =>
     (await fetch("/api/state")).json() as Promise<{
       staleBoards: number;

@@ -1008,51 +1008,6 @@ export function listBoards(db: Db, onlyEnabled = true): Board[] {
   return rows.map(rowToBoard);
 }
 
-function segmentBoardFilter(
-  db: Db,
-  segments: readonly string[],
-  onlyEnabled = true,
-  qualifier = "",
-): { where: string; params: number[] } {
-  const mask = segmentMaskFromIds(segments);
-  if (!mask) return { where: "1 = 1", params: [] };
-  const base = onlyEnabled ? "enabled = 1" : "1 = 1";
-  const matched = db
-    .prepare(
-      `SELECT COUNT(*) AS n FROM boards
-        WHERE ${base} AND segments_mask <> 0 AND (segments_mask & ?) <> 0`,
-    )
-    .get(mask) as Row;
-  if (Number(matched.n ?? 0) === 0) return { where: "1 = 1", params: [] };
-  const prefix = qualifier ? `${qualifier}.` : "";
-  return {
-    where: `(${prefix}segments_mask = 0 OR (${prefix}segments_mask & ?) <> 0)`,
-    params: [mask],
-  };
-}
-
-/**
- * Read-optimized segment selection: one query with bitmask, falling back to
- * the whole directory when no classified board matches (same rule as
- * shared/segments.ts boardsForSegments).
- */
-export function listBoardsForSegments(
-  db: Db,
-  segments: readonly string[],
-  onlyEnabled = true,
-): Board[] {
-  const base = onlyEnabled ? "enabled = 1" : "1 = 1";
-  const filter = segmentBoardFilter(db, segments, onlyEnabled);
-  const rows = db
-    .prepare(
-      `SELECT ${BOARD_COLUMNS} FROM boards
-       WHERE ${base} AND ${filter.where}
-       ORDER BY open_roles DESC`,
-    )
-    .all(...filter.params) as Row[];
-  return rows.map(rowToBoard);
-}
-
 /** Increment consecutive failures for one board and return the new count. */
 export function incrementBoardMiss(db: Db, ats: string, ident: string): number {
   db.prepare("UPDATE boards SET misses = misses + 1 WHERE ats = ? AND ident = ?").run(ats, ident);

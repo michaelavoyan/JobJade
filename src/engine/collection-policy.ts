@@ -17,12 +17,20 @@ export interface CollectionPolicy {
   retryAfterMs: number;
 }
 
-export interface CollectionPolicyInputs {
-  segments?: readonly string[];
-  sources?: readonly string[];
+export interface CollectionSyncOptions {
+  now?: number;
   staleAfterMs?: number;
   retryAfterMs?: number;
 }
+
+export interface CollectionBoardOptions extends CollectionSyncOptions {
+  segments?: readonly string[];
+  /** Limit to boards whose ATS source is enabled in the market. */
+  sources?: readonly string[];
+  limit?: number;
+}
+
+export type CollectionPolicyInputs = Omit<CollectionBoardOptions, "now" | "limit">;
 
 /** One construction of the collection policy for runs and state freshness. */
 export function collectionPolicyFor(
@@ -35,19 +43,6 @@ export function collectionPolicyFor(
     staleAfterMs: Math.max(0, inputs.staleAfterMs ?? DEFAULT_COLLECTION_STALE_MS),
     retryAfterMs: Math.max(0, inputs.retryAfterMs ?? DEFAULT_COLLECTION_RETRY_MS),
   };
-}
-
-export interface CollectionSyncOptions {
-  now?: number;
-  staleAfterMs?: number;
-  retryAfterMs?: number;
-}
-
-export interface CollectionBoardOptions extends CollectionSyncOptions {
-  segments?: readonly string[];
-  /** Limit to boards whose ATS source is enabled in the market. */
-  sources?: readonly string[];
-  limit?: number;
 }
 
 function parseStamp(value: string | undefined): number {
