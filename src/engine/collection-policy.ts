@@ -58,11 +58,26 @@ function syncIsDue(
   retryAfterMs: number,
 ): boolean {
   const lastAttempt = parseStamp(state.lastAttemptAt);
-  if (state.status === "error" && lastAttempt && now - lastAttempt < retryAfterMs) {
+  const sinceAttempt = now - lastAttempt;
+  if (
+    state.status === "error" &&
+    lastAttempt &&
+    sinceAttempt >= 0 &&
+    sinceAttempt < retryAfterMs
+  ) {
     return false;
   }
-  if (!state.lastSuccessAt) return true;
-  return now - parseStamp(state.lastSuccessAt) >= staleAfterMs;
+  return successIsStale(state.lastSuccessAt, now, staleAfterMs);
+}
+
+function successIsStale(
+  lastSuccessAt: string | undefined,
+  now: number,
+  staleAfterMs: number,
+): boolean {
+  if (!lastSuccessAt) return true;
+  const sinceSuccess = now - parseStamp(lastSuccessAt);
+  return sinceSuccess < 0 || sinceSuccess >= staleAfterMs;
 }
 
 function isBoardDue(
@@ -184,10 +199,10 @@ export function collectionFreshness(
   for (const board of boards) {
     if (board.syncStatus === "error") failed++;
     if (board.lastSuccessAt) {
-      const old = now - parseStamp(board.lastSuccessAt) >= staleAfterMs;
-      if (old) stale++;
+      if (successIsStale(board.lastSuccessAt, now, staleAfterMs)) stale++;
       else fresh++;
-      if (!lastSuccessAt || parseStamp(board.lastSuccessAt) > parseStamp(lastSuccessAt)) {
+      const stamp = parseStamp(board.lastSuccessAt);
+      if (stamp <= now && (!lastSuccessAt || stamp > parseStamp(lastSuccessAt))) {
         lastSuccessAt = board.lastSuccessAt;
       }
     } else {

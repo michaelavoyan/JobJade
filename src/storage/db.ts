@@ -442,6 +442,8 @@ export function upsertJobs(
   db: Db,
   jobs: Job[],
   onChanged?: (id: string, kind: "insert" | "rescore") => void,
+  /** Runs in the same SQLite transaction as the job writes. */
+  beforeCommit?: () => void,
 ): { inserted: number; updated: number; rescored: number } {
   const hashes = new Map<string, string>();
   for (const row of db.prepare("SELECT job_id, content_hash FROM job_hashes").all() as Row[]) {
@@ -524,8 +526,7 @@ export function upsertJobs(
   let rescored = 0;
   const ts = nowIso();
 
-  db.exec("BEGIN");
-  try {
+  return inTransaction(db, () => {
     for (const [id, hash] of hashBackfills) saveHash.run(id, hash);
     for (const j of jobs) {
       const dh = contentHash(j.description);
@@ -580,12 +581,9 @@ export function upsertJobs(
         onChanged?.(j.id, "rescore");
       }
     }
-    db.exec("COMMIT");
-  } catch (err) {
-    db.exec("ROLLBACK");
-    throw err;
-  }
-  return { inserted, updated, rescored };
+    beforeCommit?.();
+    return { inserted, updated, rescored };
+  });
 }
 
 /**

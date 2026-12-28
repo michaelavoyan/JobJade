@@ -30,7 +30,12 @@ import {
   stats,
 } from "../src/storage/db.ts";
 import { recordBoardMiss } from "../src/engine/boards.ts";
-import { collectionFreshness, listBoardsForCollection } from "../src/engine/collection-policy.ts";
+import {
+  collectionFreshness,
+  dueFeedSources,
+  listBoardsForCollection,
+} from "../src/engine/collection-policy.ts";
+import { markScorePending } from "../src/engine/run/score-pending.ts";
 import { clearDecision } from "../src/engine/decisions.ts";
 import type { Job } from "../src/engine/types.ts";
 
@@ -706,4 +711,58 @@ test("collection queries can restrict candidates to enabled market sources", () 
   const freshness = collectionFreshness(db, { sources: ["greenhouse"] });
   assert.equal(freshness.total, 1);
   assert.equal(freshness.neverCollected, 1);
+});
+
+test("upsert transaction hooks roll back with the job writes", () => {
+  const db = open(":memory:");
+  assert.throws(
+    () =>
+      upsertJobs(db, [makeJob()], undefined, () => {
+        markScorePending(db);
+        throw new Error("commit interrupted");
+      }),
+    /commit interrupted/,
+  );
+  const jobs = db.prepare("SELECT COUNT(*) AS n FROM jobs").get() as { n: number };
+  assert.equal(Number(jobs.n), 0, "the job write rolled back");
+  const pending = db.prepare("SELECT value FROM meta WHERE key = 'score.pending'").get() as
+    | { value: string }
+    | undefined;
+  assert.equal(pending, undefined, "the pending marker rolled back with the job write");
+
+  let ran = false;
+  upsertJobs(db, [makeJob()], undefined, () => {
+    ran = true;
+  });
+  assert.equal(ran, true);
+  const committed = db.prepare("SELECT COUNT(*) AS n FROM jobs").get() as { n: number };
+  assert.equal(Number(committed.n), 1);
+});
+
+test("future collection timestamps fail toward collection instead of suppressing it", () => {
+  const db = open(":memory:");
+  const now = Date.parse("2026-12-28T12:00:00.000Z");
+  const future = new Date(now + 60 * 60_000).toISOString();
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "future-error", name: "Future Error" },
+    { ats: "greenhouse", ident: "future-ok", name: "Future Ok" },
+  ]);
+  recordBoardSync(db, [{ ats: "greenhouse", ident: "future-error", ok: false, at: future }]);
+  recordBoardSync(db, [{ ats: "greenhouse", ident: "future-ok", ok: true, at: future }]);
+  assert.deepEqual(
+    listBoardsForCollection(db, { now }).map((board) => board.ident).sort(),
+    ["future-error", "future-ok"],
+  );
+  const freshness = collectionFreshness(db, { now });
+  assert.equal(freshness.stale, 1, "a future success is not treated as fresh");
+  assert.equal(freshness.due, 2);
+  assert.equal(freshness.lastSuccessAt, null, "a future timestamp is not shown as last collection");
+
+  recordFeedSync(db, "remoteok", false, 0, future);
+  recordFeedSync(db, "adzuna", true, 1, future);
+  assert.deepEqual(
+    dueFeedSources(db, ["remoteok", "adzuna"], { now }),
+    ["remoteok", "adzuna"],
+    "future feed timestamps also fail toward collection",
+  );
 });

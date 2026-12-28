@@ -87,14 +87,15 @@ salary data are emitted.
 The Hebrew, Russian and Georgian UI and landing pages were reviewed and approved
 by the owner (owner confirmation 2026-12-18; the expanded UI strings added
 2026-12-19 were confirmed 2026-12-20; reviewer names are not recorded in this
-repository). The 2026-12-27 browser-storage privacy sentence update is a draft
-pending native review. The landing pages at `/he/`, `/ru/` and `/ka/` are indexable,
+repository). The 2026-12-20 Hosting privacy paragraph update for first-run
+market detection and the 2026-12-27 browser-storage privacy sentence update
+are drafts pending native review. The landing pages at `/he/`, `/ru/` and `/ka/` are indexable,
 appear in the sitemap, cross-link `hreflang` `he`/`ru`/`ka`, and point
 `hreflang="x-default"` at `https://jobjade.com/`. Hebrew sets
 `lang="he" dir="rtl"`; Russian sets `lang="ru"` and Georgian sets `lang="ka"`.
 
-No unreviewed drafts remain (`DRAFT_PATHS` is empty). If a future translation
-has not been reviewed:
+No unreviewed landing-page drafts remain (`DRAFT_PATHS` is empty). If a future
+translation has not been reviewed:
 
 1. Have a native speaker review and correct the copy in
    `src/shared/seo-pages.ts`.
