@@ -29,7 +29,6 @@ function ImportConfirmDialog({
     <Dialog
       onClose={onCancel}
       className="onboarding confirm"
-      backdropClassName="onboarding-backdrop nested"
       labelledBy="import-title"
     >
         <h2 id="import-title">{t("Replace all data?")}</h2>

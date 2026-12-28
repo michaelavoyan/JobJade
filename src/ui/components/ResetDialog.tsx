@@ -38,7 +38,6 @@ export function ResetDialog({
     <Dialog
       onClose={onClose}
       className="onboarding reset"
-      backdropClassName="onboarding-backdrop nested"
       labelledBy="reset-title"
       canClose={() => !busy}
     >

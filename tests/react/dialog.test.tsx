@@ -1,6 +1,9 @@
-import { expect, test } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { expect, test, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "../../src/ui/App.tsx";
+import { Dialog } from "../../src/ui/components/Dialog.tsx";
+import { ResetDialog } from "../../src/ui/components/ResetDialog.tsx";
 import { renderWithClient } from "./helpers.tsx";
 import { fakeServer } from "./server.ts";
 
@@ -60,5 +63,110 @@ test("the restore-all confirmation uses the accessible dialog, not window.confir
     );
   } finally {
     window.confirm = confirm;
+  }
+});
+
+test("Dialog closes on backdrop click only, and exposes its aria-label", () => {
+  const onClose = vi.fn();
+  render(
+    <Dialog onClose={onClose} className="onboarding" label="Example dialog">
+      <button type="button">Inside</button>
+    </Dialog>,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Example dialog" });
+  fireEvent.click(dialog);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Inside" }));
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(dialog.parentElement as HTMLElement);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("Dialog keeps focus on the panel when it has no focusable children", () => {
+  render(
+    <Dialog onClose={() => {}} className="onboarding" label="Read only">
+      <p>No controls here.</p>
+    </Dialog>,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Read only" });
+  expect(document.activeElement).toBe(dialog);
+  fireEvent.keyDown(dialog, { key: "Tab" });
+  expect(document.activeElement).toBe(dialog);
+  fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+  expect(document.activeElement).toBe(dialog);
+});
+
+test("canClose blocks both Escape and the backdrop", () => {
+  const onClose = vi.fn();
+  let allowed = false;
+  const { rerender } = render(
+    <Dialog
+      onClose={onClose}
+      className="onboarding"
+      label="Blocked"
+      canClose={() => allowed}
+    >
+      <button type="button">OK</button>
+    </Dialog>,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Blocked" });
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  fireEvent.click(dialog.parentElement as HTMLElement);
+  expect(onClose).not.toHaveBeenCalled();
+  allowed = true;
+  rerender(
+    <Dialog
+      onClose={onClose}
+      className="onboarding"
+      label="Blocked"
+      canClose={() => allowed}
+    >
+      <button type="button">OK</button>
+    </Dialog>,
+  );
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("closing one dialog restores focus to its opener", () => {
+  function Opener() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Open
+        </button>
+        {open && (
+          <Dialog onClose={() => setOpen(false)} className="onboarding" label="Single">
+            <button type="button">Close me</button>
+          </Dialog>
+        )}
+      </>
+    );
+  }
+  render(<Opener />);
+  const opener = screen.getByRole("button", { name: "Open" });
+  opener.focus();
+  fireEvent.click(opener);
+  const dialog = screen.getByRole("dialog", { name: "Single" });
+  expect(document.activeElement).toBe(dialog);
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(opener);
+});
+
+test("ResetDialog blocks Escape and backdrop while the reset is in flight", async () => {
+  const onClose = vi.fn();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = vi.fn(() => new Promise<Response>(() => {})) as typeof fetch;
+  try {
+    render(<ResetDialog onClose={onClose} />);
+    fireEvent.click(screen.getByRole("button", { name: "Clear everything" }));
+    expect(await screen.findByRole("button", { name: "Clearing…" })).toBeTruthy();
+    const dialog = screen.getByRole("dialog");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent.click(dialog.parentElement as HTMLElement);
+    expect(onClose).not.toHaveBeenCalled();
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

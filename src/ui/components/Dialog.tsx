@@ -1,15 +1,14 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
-interface DialogProps {
+type DialogProps = {
   onClose: () => void;
   className: string;
-  labelledBy?: string;
-  label?: string;
-  backdropClassName?: string;
   canClose?: () => boolean;
-  closeOnBackdrop?: boolean;
   children: ReactNode;
-}
+} & (
+  | { labelledBy: string; label?: never }
+  | { label: string; labelledBy?: never }
+);
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -28,9 +27,7 @@ export function Dialog({
   className,
   labelledBy,
   label,
-  backdropClassName = "onboarding-backdrop",
   canClose,
-  closeOnBackdrop = true,
   children,
 }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
@@ -93,9 +90,9 @@ export function Dialog({
 
   return (
     <div
-      className={backdropClassName}
+      className="onboarding-backdrop"
       onClick={(event) => {
-        if (closeOnBackdrop && event.target === event.currentTarget) requestClose();
+        if (event.target === event.currentTarget) requestClose();
       }}
     >
       <div
