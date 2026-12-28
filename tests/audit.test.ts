@@ -96,27 +96,29 @@ test("reports are valid JSON with a trailing newline", () => {
 test("run reports use the shared tuning defaults and env overrides", () => {
   const dir = freshDir();
   const db = open(":memory:");
-  const defaults = JSON.parse(readFileSync(writeRunReport(db, "stats", {}, dir), "utf8")) as {
-    options: { tuning: { batchSize: number; concurrency: number; minScore: number } };
-  };
-  assert.equal(defaults.options.tuning.batchSize, 40);
-  assert.equal(defaults.options.tuning.concurrency, 4);
-  assert.equal(defaults.options.tuning.minScore, 65);
-
-  const previousBatch = process.env.BATCH_SIZE;
-  const previousConcurrency = process.env.LLM_CONCURRENCY;
-  process.env.BATCH_SIZE = "7";
-  process.env.LLM_CONCURRENCY = "3";
+  const keys = ["BATCH_SIZE", "LLM_CONCURRENCY", "MIN_SCORE", "MAX_DIGEST_ROWS"] as const;
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   try {
+    for (const key of keys) delete process.env[key];
+    const defaults = JSON.parse(readFileSync(writeRunReport(db, "stats", {}, dir), "utf8")) as {
+      options: { tuning: { batchSize: number; concurrency: number; minScore: number } };
+    };
+    assert.equal(defaults.options.tuning.batchSize, 40);
+    assert.equal(defaults.options.tuning.concurrency, 4);
+    assert.equal(defaults.options.tuning.minScore, 65);
+
+    process.env.BATCH_SIZE = "7";
+    process.env.LLM_CONCURRENCY = "3";
     const tuned = JSON.parse(readFileSync(writeRunReport(db, "stats", {}, dir), "utf8")) as {
       options: { tuning: { batchSize: number; concurrency: number } };
     };
     assert.equal(tuned.options.tuning.batchSize, 7);
     assert.equal(tuned.options.tuning.concurrency, 3);
   } finally {
-    if (previousBatch === undefined) delete process.env.BATCH_SIZE;
-    else process.env.BATCH_SIZE = previousBatch;
-    if (previousConcurrency === undefined) delete process.env.LLM_CONCURRENCY;
-    else process.env.LLM_CONCURRENCY = previousConcurrency;
+    for (const key of keys) {
+      const value = previous[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });

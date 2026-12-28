@@ -828,25 +828,32 @@ try {
     throw new Error(`resume state did not survive reopen: ${JSON.stringify(reopened)}`);
   }
   recordingResume = true;
-  await page.click("#search");
-  await page.waitForFunction(
-    async () => {
-      const state = (await (await fetch("/api/state")).json()) as {
-        neverCollected: number;
-        staleBoards: number;
-      };
-      return state.neverCollected === 0 && state.staleBoards === 0;
-    },
-    null,
-    { timeout: 90_000 },
-  );
-  await page.waitForFunction(
-    () => !document.querySelector(".run-progress"),
-    null,
-    { timeout: 90_000 },
-  );
-  assert.deepEqual(resumedFetches, ["resume-26"], "the resumed search fetched only the remaining board");
-  releaseLastResumeBoard();
+  try {
+    await page.click("#search");
+    await page.waitForFunction(
+      async () => {
+        const state = (await (await fetch("/api/state")).json()) as {
+          neverCollected: number;
+          staleBoards: number;
+        };
+        return state.neverCollected === 0 && state.staleBoards === 0;
+      },
+      null,
+      { timeout: 90_000 },
+    );
+    await page.waitForFunction(
+      () => !document.querySelector(".run-progress"),
+      null,
+      { timeout: 90_000 },
+    );
+    assert.deepEqual(
+      resumedFetches,
+      ["resume-26"],
+      "the resumed search fetched only the remaining board",
+    );
+  } finally {
+    releaseLastResumeBoard();
+  }
 
   // A scan started from Settings closes the dialog, but not the run: progress
   // and Stop are page-level, and the status must report the result.
