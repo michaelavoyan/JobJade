@@ -4,7 +4,6 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { AGENT_NAMES, updateAgentFile } from "./agent-policy.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");

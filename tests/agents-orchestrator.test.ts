@@ -512,7 +512,7 @@ test("specialist agents cannot invoke orchestrator tools", async () => {
     ["docs_review", { task: "x" }],
     ["production_test", { task: "x" }],
   ];
-  for (const agent of ["code-reviewer", "security-reviewer", "release-auditor", "docs-reviewer", "production-tester"]) {
+  for (const agent of [...SPECIALIST_AGENTS, "developer"]) {
     for (const [name, input] of denied) {
       const tool = tools.get(name);
       assert.ok(tool, `${name} registered`);
@@ -734,7 +734,14 @@ test("the developer agent has scoped edit, shell and git-read permissions", () =
   assert.deepEqual(shellAllows, [...DEVELOPER_SHELL_ALLOWS].sort());
   for (const command of shellAllows) {
     assert.ok(!command.includes("*"), `exact shell command required: ${command}`);
-    assert.match(command, /^(git (status|diff|log|show|rev-parse|merge-base|branch|ls-files)|npm (test|run (typecheck|test:ui|test:web|test:server|build:web|build:ui|build:markets|check:markets)))\b/);
+    assert.doesNotMatch(command, /[;&|<>]/);
+    assert.ok(
+      /^git (status|diff|log|show|rev-parse|merge-base|branch|ls-files)\b/.test(command) ||
+        /^npm (test|run (typecheck|test:ui|test:web|test:server|build:web|build:ui|build:markets|check:markets|check:agents|sync:agents))$/.test(
+          command,
+        ),
+      `scoped command: ${command}`,
+    );
   }
   const forbidden = /^(git (add|commit|push|merge|rebase|tag|checkout|switch)( |$)|gh( |$))/;
   assert.ok(shellAllows.every((command) => !forbidden.test(command)));
@@ -747,4 +754,7 @@ test("the developer agent has scoped edit, shell and git-read permissions", () =
   assert.match(text, /Summary of changes/);
   assert.match(text, /Files changed/);
   assert.match(text, /Commands run and exact results/);
+  assert.match(text, /edit only the allowed paths \(source, tests, docs, scripts, seeds, templates, README\.md\)/);
+  assert.doesNotMatch(text, /allowed paths[^\n]*package\.json/);
+  assert.match(text, /package\.json.*outside the developer's edit scope/s);
 });

@@ -185,8 +185,8 @@ HEAD, or any mismatch. The same check applies to stored `skipped`,
 ## Permission model
 
 All agent frontmatter permissions are generated from `scripts/agent-policy.ts`
-by `scripts/sync-agent-permissions.ts`; `node scripts/sync-agent-permissions.ts
---check` and the agent tests fail on drift.
+by `scripts/sync-agent-permissions.ts`; `npm run check:agents` and the agent
+tests fail on drift (`npm run sync:agents` regenerates them).
 
 Every specialist and the developer agent deny:
 

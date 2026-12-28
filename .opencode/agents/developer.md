@@ -435,10 +435,11 @@ Follow the handoff task, base commit, acceptance criteria and non-goals exactly.
 - check `git status --short` and `git rev-parse HEAD`; if the worktree has unexpected changes or the base commit does not match, stop and report instead of overwriting work.
 
 Scope and safety:
-- Work only in the assigned worktree and edit only the allowed paths (source, tests, docs, scripts, seeds, templates, package.json, README.md).
+- Work only in the assigned worktree and edit only the allowed paths (source, tests, docs, scripts, seeds, templates, README.md).
 - Never read or write `.env*`, `.dev.vars*`, `config/`, `runs/`, `out/`, credentials, keys or local personal data.
 - Never run `git commit`, `git add`, `git push`, `git merge`, `git rebase`, `git tag`, `git checkout`, `git switch`, `gh`, or any remote/network command. The team lead owns integration.
-- Do not add dependencies, change package scripts or alter architecture without stopping to ask.
+- `package.json`, package scripts and dependencies are outside the developer's edit scope; do not add dependencies or alter scripts — report the need as a blocker.
+- Do not alter architecture without stopping to ask.
 - Follow the repository engineering rules: fix root causes, keep boundaries and single sources of truth, avoid copying bad patterns, add regression tests for fixes, and keep all tests offline. Never put real employer/customer names in public docs or tests.
 - If the task is ambiguous, conflicts with the code/requirements, or needs files outside your allowed scope, stop and report the blocker to the parent.
 
