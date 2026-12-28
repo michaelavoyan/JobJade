@@ -309,7 +309,6 @@ try {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ jobs: [] }) }),
   );
 
-  let extraRemoteJob = false;
   await context.route("https://remoteok.com/api", async (route) => {
     const postings = [
       {
@@ -320,18 +319,6 @@ try {
         description: "Platform engineering leadership role. TypeScript.",
         date: "2026-11-30",
       },
-      ...(extraRemoteJob
-        ? [
-            {
-              position: "Director of Engineering",
-              company: "Acme",
-              location: "Remote",
-              url: "https://example.com/2",
-              description: "Platform engineering leadership role. TypeScript and Kotlin.",
-              date: "2026-11-30",
-            },
-          ]
-        : []),
     ];
     await route.fulfill({
       status: 200,
@@ -339,6 +326,27 @@ try {
       body: JSON.stringify([{ legal: "notice" }, ...postings]),
     });
   });
+  // A second board discovered later supplies one fresh posting even though the
+  // first board and feeds are still inside their freshness window.
+  await context.route(
+    "https://api.lever.co/v0/postings/example-two?mode=json",
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            text: "Backend Team Lead",
+            categories: { location: "Herzliya" },
+            hostedUrl: "https://jobs.lever.co/example-two/1",
+            descriptionPlain: "Own the API.",
+            additionalPlain: "Hybrid, three days.",
+            createdAt: 1767225600000,
+          },
+        ]),
+      });
+    },
+  );
 
   await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#search, #drop", { state: "attached" });
@@ -633,9 +641,16 @@ try {
   const hidden = (await page.locator("#hiddenSummary").textContent())?.trim();
   if (hidden !== "1 hidden") throw new Error(`the decision did not survive a reload: ${hidden}`);
 
-  // A new posting forces a fresh scoring call: unchanged scores are reused, so
-  // the stop scenario below needs something new to send to the model.
-  extraRemoteJob = true;
+  // A newly discovered board is due for collection even while existing boards
+  // and feeds are fresh, so its posting forces a fresh scoring call for the
+  // stop scenario below.
+  await page.evaluate(async () => {
+    await fetch("/api/discover", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: "https://jobs.lever.co/example-two", name: "Example Two" }),
+    });
+  });
 
   // Stop: a slow model call must be cancelled, not waited out. The route holds
   // every scoring request for eight seconds; a stop that works finishes first.

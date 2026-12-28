@@ -934,6 +934,7 @@ test("a stopped scoring pass leaves unfinished postings queued and the next sear
       const controller = new AbortController();
       const stopped = await runScore(db, {
         provider: () => "opencode",
+        changedIds: ["b"],
         options: { ...defaultOptions("search"), signal: controller.signal },
         scoreJobs: async (requests) => {
           calls++;
@@ -946,6 +947,8 @@ test("a stopped scoring pass leaves unfinished postings queued and the next sear
       const asked: string[] = [];
       const recovered = await runScore(db, {
         provider: () => "opencode",
+        // Collection can be fresh and report no changes after an aborted pass.
+        changedIds: [],
         scoreJobs: async (requests) => {
           asked.push(...requests.map((r) => r.job.title));
           return outcome(requests.map((r) => ({ jobId: r.job.id, score: 70 })));
@@ -955,6 +958,18 @@ test("a stopped scoring pass leaves unfinished postings queued and the next sear
       assert.equal(recovered.scored, 1);
       const count = db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number };
       assert.equal(count.n, 2);
+
+      let extraCalls = 0;
+      const idle = await runScore(db, {
+        provider: () => "opencode",
+        changedIds: [],
+        scoreJobs: async () => {
+          extraCalls++;
+          return outcome([]);
+        },
+      });
+      assert.equal(idle.scored, 0);
+      assert.equal(extraCalls, 0, "once settled, an unchanged pass stays incremental");
     }),
   );
 });

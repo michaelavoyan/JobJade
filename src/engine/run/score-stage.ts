@@ -132,6 +132,10 @@ export async function runScore(
     .digest("hex");
   const incremental = call.newOnly ?? options.scoreNew;
   const storedPromptKey = getMeta(db, "score.prompt_key");
+  // A stopped or failed pass leaves unfinished postings behind. The marker
+  // makes the next run retry them even when collection had no changes.
+  const hasPending = getMeta(db, "score.pending") === "1";
+  const setPending = (value: boolean) => setMeta(db, "score.pending", value ? "1" : "0");
   const reuseScores = incremental || storedPromptKey === promptKey;
   const invalidated = !reuseScores;
   if (!reuseScores && providerNow) {
@@ -148,7 +152,8 @@ export async function runScore(
   // time. Stored scores decide what still needs the model.
   const market = d.loadMarket();
   const scopedIds =
-    call.onlyIds ?? (!invalidated && call.changedIds ? new Set(call.changedIds) : undefined);
+    call.onlyIds ??
+    (!invalidated && call.changedIds && !hasPending ? new Set(call.changedIds) : undefined);
   const scoped = scopedIds !== undefined;
   const useCandidates = invalidated && call.candidates !== undefined;
   const needsDescription =
@@ -221,7 +226,10 @@ export async function runScore(
   };
 
   if (!jobs.length) {
-    if (providerNow && !options.signal?.aborted) setMeta(db, "score.prompt_key", promptKey);
+    if (providerNow && !options.signal?.aborted) {
+      setMeta(db, "score.prompt_key", promptKey);
+      setPending(false);
+    }
     log("nothing new to score");
     return summary;
   }
@@ -242,12 +250,16 @@ export async function runScore(
   }
 
   if (!requests.length) {
-    if (providerNow && !options.signal?.aborted) setMeta(db, "score.prompt_key", promptKey);
+    if (providerNow && !options.signal?.aborted) {
+      setMeta(db, "score.prompt_key", promptKey);
+      setPending(false);
+    }
     log("nothing new to score");
     return summary;
   }
 
   log(`evaluated ${summary.evaluated} posting(s) · every one is scored`);
+  setPending(true);
 
   if (usingLearning) {
     const parts: string[] = [];
@@ -313,6 +325,12 @@ export async function runScore(
   // their scores make the next search skip them, while unfinished postings
   // have no score and stay pending.
   if (!options.signal?.aborted) setMeta(db, "score.prompt_key", promptKey);
+  const scoredIds = new Set(outcome.scores.map((s) => s.jobId));
+  const failedIds = new Set(outcome.failed.map((f) => f.job.id));
+  const unfinished = requests.some((r) => !scoredIds.has(r.job.id) && !failedIds.has(r.job.id));
+  const complete =
+    !options.signal?.aborted && outcome.failed.length === 0 && !unfinished;
+  setPending(!complete);
 
   // A bounded shadow pass: the same postings scored without learning, so the
   // comparison in `eval` has something to compare against. Off unless enabled,
