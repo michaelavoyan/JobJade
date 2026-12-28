@@ -47,7 +47,7 @@ import { renderDigest, writeDigest } from "../deliver/digest.ts";
 import { pushTelegram } from "../deliver/telegram.ts";
 import { configDir, log, nowIso, setRunSignal, warn } from "../util.ts";
 import { runCompanyListDiscovery } from "../discover-run.ts";
-import { resolveCompanyListProvider } from "../company-list.ts";
+import { resolveCompanyListProvider, wikipediaCategoryNames } from "../company-list.ts";
 import { join } from "node:path";
 import type { Job, Score, SourceError } from "../types.ts";
 
@@ -245,6 +245,7 @@ export async function growCompanyDirectory(
       provider: provider ?? undefined,
       ttlDays: options.companyListTtlDays,
       discover: d.discoverFromList,
+      loadCategoryNames: wikipediaCategoryNames,
       hooks: {
         log,
         warn,

@@ -30,6 +30,8 @@ export interface CompanyListDiscoveryOptions {
   ttlDays?: number;
   /** Injection point for tests and the agent plan. */
   discover?: typeof discoverFromList;
+  /** Provider-owned category reader; required when categories are supplied. */
+  loadCategoryNames?: (category: string, fetchFn: typeof fetch) => Promise<string[]>;
   hooks?: DirectorySweepHooks;
 }
 
@@ -147,6 +149,7 @@ export async function runCompanyListDiscovery(
       ...(domains ? { domains } : {}),
       ...(categories.length ? { categories } : {}),
       ...(categoryLimit !== undefined ? { categoryLimit } : {}),
+      ...(options.loadCategoryNames ? { loadCategoryNames: options.loadCategoryNames } : {}),
       known,
       skip,
       onHit: handleHit,

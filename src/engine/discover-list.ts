@@ -11,10 +11,7 @@
 import { scheduler } from "./concurrency.ts";
 import { normCompanyName as norm, slugCandidates } from "./company-name.ts";
 import { DISCOVERY_PROBES } from "./ingest/discovery.ts";
-import {
-  discoveryGet,
-  type DiscoveryHit,
-} from "./ingest/discovery-probe.ts";
+import type { DiscoveryHit } from "./ingest/discovery-probe.ts";
 
 export type BoardHit = DiscoveryHit;
 
@@ -29,20 +26,6 @@ export interface ListDiscovery {
 
 type Fetcher = typeof fetch;
 
-/** Company names from a Wikipedia category, through the public API. */
-async function categoryNames(category: string, fetchFn: Fetcher): Promise<string[]> {
-  const url =
-    "https://en.wikipedia.org/w/api.php?action=query&list=categorymembers" +
-    `&cmtitle=${encodeURIComponent(category)}&cmlimit=500&format=json`;
-  const res = await discoveryGet(fetchFn, url);
-  if (!res) throw new Error(`${category}: could not reach the list`);
-  // A silent zero here looked exactly like "this list is empty".
-  if (!res.ok) throw new Error(`${category}: HTTP ${res.status}`);
-  const data = (await res.json()) as { query?: { categorymembers?: { title?: string }[] } };
-  return (data.query?.categorymembers ?? [])
-    .map((m) => m.title ?? "")
-    .filter((t) => t && !/^Category:/.test(t));
-}
 
 async function probe(
   name: string,
@@ -72,6 +55,8 @@ export interface ListOptions {
   categoryLimit?: number;
   fetchFn?: Fetcher;
   categories?: readonly string[];
+  /** Provider-owned category reader; required when categories are supplied. */
+  loadCategoryNames?: (category: string, fetchFn: Fetcher) => Promise<string[]>;
   /** Called after each name is probed, for a long first sweep. */
   onProgress?: (done: number, total: number) => void;
   /** Called for each board the moment its probe returns, so it can be stored
@@ -99,11 +84,17 @@ export async function discoverFromList(options: ListOptions = {}): Promise<ListD
     else explicitUnique.push(name);
   };
   for (const name of explicit) add(name, false);
-  if (categories.length) {
+  const readCategories =
+    categories.length > 0 && !(explicitUnique.length > 0 && options.categoryLimit === 0);
+  if (readCategories) {
+    if (!options.loadCategoryNames) {
+      throw new Error("loadCategoryNames is required to read discovery categories");
+    }
+    const loader = options.loadCategoryNames;
     const groups = await Promise.all(
       categories.map(async (category) => {
         try {
-          return await categoryNames(category, fetchFn);
+          return await loader(category, fetchFn);
         } catch (err) {
           errors.push({ name: category, message: (err as Error).message });
           return [];
@@ -128,23 +119,54 @@ export async function discoverFromList(options: ListOptions = {}): Promise<ListD
     targets = categoryNamesFound.filter(eligible).slice(0, limit);
   }
   const hits: BoardHit[] = [];
-
   let done = 0;
-  const results = await scheduler.map(targets, () => "company", async (name) => {
-    let hit: BoardHit | null = null;
-    try {
-      hit = await probe(name, fetchFn, options.domains?.get(norm(name)));
-    } catch (err) {
-      errors.push({ name, message: (err as Error).message });
+  let failed = false;
+  let failure: unknown;
+  const stop = new AbortController();
+  const fail = (error: unknown) => {
+    if (!failed) {
+      failed = true;
+      failure = error;
+      stop.abort();
     }
-    // Persistence errors from onHit are not probe errors; let them propagate.
-    if (hit) options.onHit?.(hit);
-    done++;
-    options.onChecked?.(name);
-    options.onProgress?.(done, targets.length);
-    return hit;
-  });
-  for (const hit of results) if (hit) hits.push(hit);
+  };
+  const tasks = targets.map((name) =>
+    scheduler.run(
+      "company",
+      async () => {
+        if (failed) return null;
+        let hit: BoardHit | null = null;
+        try {
+          hit = await probe(name, fetchFn, options.domains?.get(norm(name)));
+        } catch (err) {
+          if (!failed) errors.push({ name, message: (err as Error).message });
+        }
+        if (failed) return null;
+        try {
+          if (hit) options.onHit?.(hit);
+          done++;
+          options.onChecked?.(name);
+          options.onProgress?.(done, targets.length);
+        } catch (err) {
+          fail(err);
+          throw err;
+        }
+        return hit;
+      },
+      stop.signal,
+    ),
+  );
+  const settled = await Promise.allSettled(tasks);
+  if (failed) throw failure;
+  for (const outcome of settled) {
+    if (outcome.status === "fulfilled" && outcome.value) hits.push(outcome.value);
+  }
 
-  return { names: explicitUnique.length + categoryNamesFound.length, probed: targets.length, hits, checked: targets, errors };
+  return {
+    names: explicitUnique.length + categoryNamesFound.length,
+    probed: targets.length,
+    hits,
+    checked: targets,
+    errors,
+  };
 }

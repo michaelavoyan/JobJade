@@ -5,6 +5,7 @@ import { sameCompany, slugCandidates } from "../src/engine/company-name.ts";
 import { envObject } from "../src/engine/util.ts";
 import { attemptedNames, listBoards, open, recordAttempts, upsertBoards } from "../src/storage/db.ts";
 import { runCompanyListDiscovery } from "../src/engine/discover-run.ts";
+import { wikipediaCategoryNames } from "../src/engine/company-list.ts";
 
 const response = (data: unknown, status = 200): Response =>
   new Response(typeof data === "string" ? data : JSON.stringify(data), {
@@ -52,7 +53,7 @@ test("only verified boards with roles are returned", async () => {
     return response({ status: 404 }, 404);
   }) as unknown as typeof fetch;
 
-  const result = await discoverFromList({ fetchFn, categories: ["Category:Test"] });
+  const result = await discoverFromList({ fetchFn, categories: ["Category:Test"], loadCategoryNames: wikipediaCategoryNames });
   assert.equal(result.probed, 3);
   assert.equal(result.hits.length, 1);
   assert.deepEqual(result.hits[0], {
@@ -248,6 +249,7 @@ test("companies already in the directory are not probed again", async () => {
   const result = await discoverFromList({
     fetchFn,
     categories: ["Category:Test"],
+    loadCategoryNames: wikipediaCategoryNames,
     known: new Set(["acme"]),
   });
   assert.equal(result.probed, 1);
@@ -266,7 +268,7 @@ test("the limit caps how many companies are checked", async () => {
     return response({ status: 404 }, 404);
   }) as unknown as typeof fetch;
 
-  const result = await discoverFromList({ fetchFn, categories: ["Category:Test"], limit: 2 });
+  const result = await discoverFromList({ fetchFn, categories: ["Category:Test"], limit: 2, loadCategoryNames: wikipediaCategoryNames });
   assert.equal(result.probed, 2);
 });
 
@@ -283,7 +285,7 @@ test("a failing probe is reported, not fatal", async () => {
     return response({ status: 404 }, 404);
   }) as unknown as typeof fetch;
 
-  const result = await discoverFromList({ fetchFn, categories: ["Category:Test"] });
+  const result = await discoverFromList({ fetchFn, categories: ["Category:Test"], loadCategoryNames: wikipediaCategoryNames });
   assert.equal(result.hits.length, 0);
 });
 
@@ -296,6 +298,7 @@ test("a refused list is reported instead of looking empty", async () => {
   const result = await discoverFromList({
     fetchFn,
     categories: ["Category:One", "Category:Two"],
+    loadCategoryNames: wikipediaCategoryNames,
   });
   assert.equal(result.names, 0);
   assert.equal(result.probed, 0);
@@ -324,6 +327,7 @@ test("explicit names and categories merge with a category cap and dedupe", async
     categories: ["Category:Example"],
     categoryLimit: 2,
     fetchFn,
+    loadCategoryNames: wikipediaCategoryNames,
   });
   assert.deepEqual(capped.checked, ["Alpha", "Epsilon", "Beta", "Gamma"]);
   const none = await discoverFromList({
@@ -331,6 +335,7 @@ test("explicit names and categories merge with a category cap and dedupe", async
     categories: ["Category:Example"],
     categoryLimit: 0,
     fetchFn,
+    loadCategoryNames: wikipediaCategoryNames,
   });
   assert.deepEqual(none.checked, ["Alpha"]);
 });
@@ -365,7 +370,7 @@ test("the list request identifies itself", async () => {
     return response({ status: 404 }, 404);
   }) as unknown as typeof fetch;
 
-  await discoverFromList({ fetchFn, categories: ["Category:One"] });
+  await discoverFromList({ fetchFn, categories: ["Category:One"], loadCategoryNames: wikipediaCategoryNames });
   assert.match(String(seen["user-agent"] ?? ""), /JobJade/);
 });
 
@@ -407,6 +412,44 @@ test("company-list discovery orchestration stores fresh boards and remembers att
   assert.equal(result.alreadyKnown, 1);
   assert.deepEqual(listBoards(db).map((board) => board.name).sort(), ["Existing Co", "Fresh Co"]);
   assert.deepEqual([...attemptedNames(db)].sort(), ["Existing Co", "Fresh Co", "Old Co"]);
+});
+
+test("handler failures wait for in-flight probes without calling handlers after failure", async () => {
+  let releaseBeta = () => {};
+  const betaGate = new Promise<void>((resolve) => {
+    releaseBeta = resolve;
+  });
+  const fetchFn = (async (input: string) => {
+    const url = String(input);
+    if (url.includes("alpha.careers.hibob.com/api/job-ad")) return response({ jobAdDetails: [{}] });
+    if (url.includes("beta.careers.hibob.com/api/job-ad")) {
+      await betaGate;
+      return response({ jobAdDetails: [{}] });
+    }
+    return response({ status: 404 }, 404);
+  }) as unknown as typeof fetch;
+  const events: string[] = [];
+  let settled = false;
+  const sweep = discoverFromList({
+    names: ["Alpha", "Beta"],
+    fetchFn,
+    onHit: () => {
+      events.push("hit");
+      throw new Error("disk full");
+    },
+    onChecked: () => events.push("checked"),
+    onProgress: () => events.push("progress"),
+  });
+  const observed = sweep.catch((error) => {
+    settled = true;
+    return error;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(settled, false, "the sweep waits for other in-flight probes");
+  releaseBeta();
+  const error = await observed;
+  assert.match((error as Error).message, /disk full/);
+  assert.deepEqual(events, ["hit"], "no handler runs after the failure was recorded");
 });
 
 test("streamed boards are persisted before their attempts", async () => {

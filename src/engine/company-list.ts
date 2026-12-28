@@ -136,9 +136,9 @@ export async function israelHighTechCompanies(
 export const US_COMPANY_LIST = "Wikipedia US technology company categories";
 const US_CATEGORY_PAGE_CAP = 4;
 
-export async function usTechCompanies(
+async function wikipediaCategoryCompanies(
+  categories: readonly string[],
   fetchFn: typeof fetch = fetch,
-  categories: readonly string[] = [],
 ): Promise<ListedCompany[]> {
   const titles: string[] = [];
   for (const category of categories) {
@@ -191,6 +191,21 @@ export async function usTechCompanies(
     companies.push({ name });
   }
   return companies;
+}
+
+export async function usTechCompanies(
+  fetchFn: typeof fetch = fetch,
+  categories: readonly string[] = [],
+): Promise<ListedCompany[]> {
+  return wikipediaCategoryCompanies(categories, fetchFn);
+}
+
+/** Shared Wikipedia category reader used by generic category discovery. */
+export async function wikipediaCategoryNames(
+  category: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<string[]> {
+  return (await wikipediaCategoryCompanies([category], fetchFn)).map((company) => company.name);
 }
 
 /**
