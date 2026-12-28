@@ -139,11 +139,18 @@ test("a fixture backfill provider builds and completes without builder switches"
         fixture_sweep: {
           summaryKey: "zzSweep",
           label: "Fixture sweep",
-          backfill: "zz",
-          completionMetaKey: "zz_backfill_completed_at",
-          run: async ({ options, catalog }) => {
+          backfill: {
+            id: "zz",
+            market: { code: "ZZ", file: "market.zz.yaml" },
+            completionMetaKey: "zz_backfill_completed_at",
+            envWindow: "ZZ_BACKFILL_WINDOW",
+            defaultWindow: 100,
+            targetPath: "dist/index-zz.json",
+            readCursor: () => 0,
+          },
+          run: async ({ catalog, windowRows }) => {
             ran = true;
-            assert.equal(options.windowRows, 123);
+            assert.equal(windowRows, 123);
             recordCatalogBoards(catalog, "ZZ", [
               { ats: "greenhouse", ident: "zzco", name: "ZZ Co", openRoles: 3 },
             ]);
@@ -163,6 +170,11 @@ test("a fixture backfill provider builds and completes without builder switches"
         getCatalogMeta(catalog, "zz_backfill_completed_at"),
         "2026-12-28T08:00:00.000Z",
       );
+      const row = catalog
+        .prepare("SELECT summary FROM run_log WHERE country = ? ORDER BY rowid DESC LIMIT 1")
+        .get("ZZ") as { summary: string };
+      const summary = JSON.parse(row.summary) as Record<string, unknown>;
+      assert.deepEqual(summary.zzSweep, { names: 1, hits: 1 });
     } finally {
       catalog.close();
     }
@@ -180,6 +192,61 @@ test("a fixture backfill provider builds and completes without builder switches"
           classify: async () => new Map(),
         }),
       /only supported for markets configured with that backfill/,
+    );
+    const backfillJob = {
+      id: "zz",
+      market: { code: "ZZ", file: "market.zz.yaml" },
+      completionMetaKey: "zz_backfill_completed_at",
+      envWindow: "ZZ_BACKFILL_WINDOW",
+      defaultWindow: 100,
+      targetPath: "dist/index-zz.json",
+      readCursor: () => 0,
+    };
+    await assert.rejects(
+      () =>
+        buildMarketIndex({
+          market: { code: "ZZ", file: "market.zz.yaml" },
+          templatesRoot: dir,
+          statePath,
+          privateKey: pem,
+          seedBoards: [],
+          fetchIndex: async () => null,
+          backfill: "zz",
+          runScan: async () => ({ added: 0, matchedRoles: 0, seconds: 0 }),
+          sweeps: {
+            fixture_sweep: {
+              summaryKey: "zzSweep",
+              label: "Fixture sweep",
+              backfill: { ...backfillJob, id: "other" },
+              run: async () => ({ summary: {}, message: "other" }),
+            },
+          },
+          classify: async () => new Map(),
+        }),
+      /no registered matching sweep/,
+    );
+    await assert.rejects(
+      () =>
+        buildMarketIndex({
+          market: { code: "ZZ", file: "market.zz.yaml" },
+          templatesRoot: dir,
+          statePath,
+          privateKey: pem,
+          seedBoards: [],
+          fetchIndex: async () => null,
+          backfill: "zz",
+          runScan: async () => ({ added: 0, matchedRoles: 0, seconds: 0 }),
+          sweeps: {
+            fixture_sweep: {
+              summaryKey: "zzSweep",
+              label: "Fixture sweep",
+              backfill: { ...backfillJob, completionMetaKey: "" },
+              run: async () => ({ summary: {}, message: "missing meta" }),
+            },
+          },
+          classify: async () => new Map(),
+        }),
+      /missing completion metadata/,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

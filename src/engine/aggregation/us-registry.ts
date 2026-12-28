@@ -9,6 +9,8 @@
 import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
 import { anySignal, getRunSignal } from "../util.ts";
 import type { BoardHit } from "../discover-list.ts";
+import { discoverFromList } from "../discover-list.ts";
+import type { SweepProvider } from "./sweep-provider.ts";
 import {
   getTextSweepState,
   recordCatalogBoards,
@@ -302,4 +304,47 @@ export function usRegistryProgress(
   sources: readonly UsRegistrySource[] = US_REGISTRY_SOURCES,
 ): string {
   return progressSignature(db, sources);
+}
+
+
+export function usRegistriesProvider(
+  sweepFn: typeof sweepUsRegistries = sweepUsRegistries,
+): SweepProvider {
+  return {
+    summaryKey: "usRegistrySweep",
+    label: "US registry",
+    backfill: {
+      id: "us",
+      market: { code: "US", file: "market.us.yaml" },
+      completionMetaKey: "us_backfill_completed_at",
+      envWindow: "US_BACKFILL_WINDOW",
+      defaultWindow: 16_000,
+      targetPath: "dist/index-us.json",
+      readCursor: (catalog) => usRegistryProgress(catalog),
+    },
+    run: async ({ catalog, skip, now, windowRows }) => {
+      const result = await sweepFn({
+        db: catalog,
+        skip,
+        ...(windowRows ? { limit: windowRows } : {}),
+        discover: async (request) =>
+          discoverFromList({ names: request.names, limit: request.limit }),
+        now: () => now().toISOString(),
+      });
+      return {
+        summary: {
+          source: result.source,
+          fetched: result.fetched,
+          names: result.names,
+          probed: result.probed,
+          hits: result.hits,
+          errors: result.errors.length,
+          cycleComplete: result.cycleComplete,
+          cursor: result.cursor,
+        },
+        message: `US registry${result.source ? ` (${result.source})` : ""}: ${result.names} name(s) checked · ${result.hits} hit(s)`,
+        complete: result.cycleComplete,
+      };
+    },
+  };
 }

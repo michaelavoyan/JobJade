@@ -16,6 +16,7 @@ import {
   recordCatalogBoards,
 } from "../src/engine/aggregation/catalog.ts";
 import { buildMarketIndex } from "../src/engine/aggregation/build.ts";
+import { aggregationSweeps } from "../src/engine/aggregation/sweeps.ts";
 
 const { privateKey } = generateKeyPairSync("ed25519");
 const pem = privateKey.export({ format: "pem", type: "pkcs8" }).toString();
@@ -39,7 +40,7 @@ test("a market build signs a v2 catalog, classifies new boards and persists stat
       privateKey: pem,
       statePath,
       fetchIndex: async () => null,
-      usSweep: emptyUsSweep,
+      sweeps: aggregationSweeps({ usAspending: emptyUsSweep }),
       runScan: async (db: Db) => {
         upsertBoards(db, [{ ats: "greenhouse", ident: "acme", name: "Acme", openRoles: 4 }]);
         return { added: 1, matchedRoles: 0, seconds: 0.1 };
@@ -111,7 +112,7 @@ test("a fresh catalog is seeded from the previous signed index before scanning",
         payload: canonicalIndex(previous),
         signature: signIndex(previous, pem),
       }),
-      usSweep: emptyUsSweep,
+      sweeps: aggregationSweeps({ usAspending: emptyUsSweep }),
       runScan: async (db: Db) => {
         upsertBoards(db, [{ ats: "greenhouse", ident: "newco", name: "New Co", openRoles: 1 }]);
         assert.ok(
@@ -160,7 +161,7 @@ test("the US build runs the USAspending sweep and keeps its segment labels", asy
         upsertBoards(db, [{ ats: "greenhouse", ident: "wiki", name: "Wiki Co" }]);
         return { added: 1, matchedRoles: 0, seconds: 0.1 };
       },
-      usSweep: async ({ db }) => {
+      sweeps: aggregationSweeps({ usAspending: async ({ db }) => {
         swept = true;
         recordCatalogBoards(db, "US", [
           { ats: "lever", ident: "foodco", name: "Food Co", openRoles: 3 },
@@ -176,7 +177,7 @@ test("the US build runs the USAspending sweep and keeps its segment labels", asy
           errors: [],
           next: { food: 2 },
         };
-      },
+      } }),
       classify: async () => new Map([["greenhouse:wiki", ["tech"]]]),
       now: () => new Date("2026-12-22T08:00:00.000Z"),
     });
@@ -209,7 +210,7 @@ test("the Israeli build runs the bounded registry sweep into the catalog", async
         upsertBoards(db, [{ ats: "greenhouse", ident: "hitech", name: "HiTech", segments: ["tech"] }]);
         return { added: 1, matchedRoles: 0, seconds: 0.1 };
       },
-      sweep: async ({ db }) => {
+      sweeps: aggregationSweeps({ israelRegistry: async ({ db }) => {
         swept = true;
         recordCatalogBoards(db, "IL", [
           { ats: "lever", ident: "registryco", name: "Registry Co", openRoles: 2 },
@@ -224,7 +225,7 @@ test("the Israeli build runs the bounded registry sweep into the catalog", async
           nextCursor: 32000,
           cycleComplete: false,
         };
-      },
+      } }),
       classify: async () => new Map(),
       now: () => new Date("2026-12-21T08:00:00.000Z"),
     });
@@ -260,7 +261,7 @@ test("an ica-only build skips the market scan and records cycle completion", asy
         return { added: 99, matchedRoles: 0, seconds: 1 };
       },
       windowRows: 16000,
-      sweep: async ({ db, limit }) => {
+      sweeps: aggregationSweeps({ israelRegistry: async ({ db, limit }) => {
         assert.equal(limit, 16000, "the backfill window override reaches the sweep");
         recordCatalogBoards(db, "IL", [
           { ats: "greenhouse", ident: "backfillco", name: "Backfill Co", openRoles: 2 },
@@ -275,7 +276,7 @@ test("an ica-only build skips the market scan and records cycle completion", asy
           nextCursor: 0,
           cycleComplete: true,
         };
-      },
+      } }),
       classify: async () => new Map(),
       now: () => new Date("2026-12-22T09:00:00.000Z"),
     });
@@ -308,26 +309,28 @@ test("a US backfill-only build skips scan and USAspending and records registry c
         return { added: 99, matchedRoles: 0, seconds: 1 };
       },
       windowRows: 16000,
-      usSweep: async () => {
-        usaSpending = true;
-        return { segments: 0, fetched: 0, names: 0, probed: 0, hits: 0, errors: [], next: {} };
-      },
-      usRegistrySweep: async ({ db, limit }) => {
-        assert.equal(limit, 16000, "the US registry window override reaches the sweep");
-        recordCatalogBoards(db, "US", [
-          { ats: "greenhouse", ident: "usbackfillco", name: "US Backfill Co", openRoles: 2 },
-        ]);
-        return {
-          source: "ny_corporations",
-          fetched: 16000,
-          names: 1,
-          probed: 1,
-          hits: 1,
-          errors: [],
-          cycleComplete: true,
-          cursor: "ny_corporations=done,tx_franchise=done",
-        };
-      },
+      sweeps: aggregationSweeps({
+        usAspending: async () => {
+          usaSpending = true;
+          return { segments: 0, fetched: 0, names: 0, probed: 0, hits: 0, errors: [], next: {} };
+        },
+        usRegistries: async ({ db, limit }) => {
+          assert.equal(limit, 16000, "the US registry window override reaches the sweep");
+          recordCatalogBoards(db, "US", [
+            { ats: "greenhouse", ident: "usbackfillco", name: "US Backfill Co", openRoles: 2 },
+          ]);
+          return {
+            source: "ny_corporations",
+            fetched: 16000,
+            names: 1,
+            probed: 1,
+            hits: 1,
+            errors: [],
+            cycleComplete: true,
+            cursor: "ny_corporations=done,tx_franchise=done",
+          };
+        },
+      }),
       classify: async () => new Map(),
       now: () => new Date("2026-12-23T09:00:00.000Z"),
     });
@@ -355,7 +358,7 @@ test("curated Comeet and Workday seeds enter the signed index with their public 
       { ats: "workday", ident: "example.wd5.myworkdayjobs.com/ExampleCareers", name: "Example Corp" },
     ],
     runScan: async () => ({ added: 0, matchedRoles: 0, seconds: 0.1 }),
-    sweep: async () => ({
+    sweeps: aggregationSweeps({ israelRegistry: async () => ({
       total: 0,
       offset: 0,
       names: 0,
@@ -364,7 +367,7 @@ test("curated Comeet and Workday seeds enter the signed index with their public 
       errors: [],
       nextCursor: 0,
       cycleComplete: false,
-    }),
+    }) }),
     evidence: async (boards) => {
       evidenceBoards = boards.map((board) => `${board.ats}:${board.ident}`);
       return boards.map((board) => ({
@@ -420,7 +423,7 @@ test("a definitely unhealthy seed is skipped during a verified build", async () 
       ],
     }),
     runScan: async () => ({ added: 0, matchedRoles: 0, seconds: 0.1 }),
-    sweep: async () => ({
+    sweeps: aggregationSweeps({ israelRegistry: async () => ({
       total: 0,
       offset: 0,
       names: 0,
@@ -429,7 +432,7 @@ test("a definitely unhealthy seed is skipped during a verified build", async () 
       errors: [],
       nextCursor: 0,
       cycleComplete: false,
-    }),
+    }) }),
     classify: async () => new Map(),
     warn: (message) => warnings.push(message),
     now: () => new Date("2026-12-25T12:00:00.000Z"),
@@ -466,7 +469,7 @@ test("a valid zero-role seed stays in a verified build", async () => {
       ],
     }),
     runScan: async () => ({ added: 0, matchedRoles: 0, seconds: 0.1 }),
-    sweep: async () => ({
+    sweeps: aggregationSweeps({ israelRegistry: async () => ({
       total: 0,
       offset: 0,
       names: 0,
@@ -475,7 +478,7 @@ test("a valid zero-role seed stays in a verified build", async () => {
       errors: [],
       nextCursor: 0,
       cycleComplete: false,
-    }),
+    }) }),
     classify: async () => new Map(),
     warn: (message) => warnings.push(message),
     now: () => new Date("2026-12-26T12:00:00.000Z"),
