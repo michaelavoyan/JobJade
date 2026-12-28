@@ -326,17 +326,6 @@ export async function runScore(
 
   const outcome = await scoreWithSamples(requests, scoreOptions);
 
-  // A stopped run's finished batches are already saved by onBatch above;
-  // their scores make the next search skip them, while unfinished postings
-  // have no score and stay pending.
-  if (!options.signal?.aborted) setMeta(db, "score.prompt_key", promptKey);
-  const scoredIds = new Set(outcome.scores.map((s) => s.jobId));
-  const failedIds = new Set(outcome.failed.map((f) => f.job.id));
-  const unfinished = requests.some((r) => !scoredIds.has(r.job.id) && !failedIds.has(r.job.id));
-  const complete =
-    !options.signal?.aborted && outcome.failed.length === 0 && !unfinished;
-  setPending(!complete);
-
   // A bounded shadow pass: the same postings scored without learning, so the
   // comparison in `eval` has something to compare against. Off unless enabled,
   // because it doubles the cost of the postings it touches. Only postings that
@@ -405,6 +394,18 @@ export async function runScore(
       });
     }
   }
+
+  // Only after the scores are safely stored is the pass complete. A stopped
+  // run's finished batches are already saved by onBatch above; their scores
+  // make the next search skip them, while unfinished postings stay pending.
+  if (!options.signal?.aborted) setMeta(db, "score.prompt_key", promptKey);
+  const scoredIds = new Set(outcome.scores.map((s) => s.jobId));
+  const failedIds = new Set(outcome.failed.map((f) => f.job.id));
+  const unfinished = requests.some((r) => !scoredIds.has(r.job.id) && !failedIds.has(r.job.id));
+  const complete =
+    !options.signal?.aborted && outcome.failed.length === 0 && !unfinished;
+  setPending(!complete);
+
   if (samples > 1 && "spread" in outcome) {
     log(
       `averaged ${samples} samples · mean distance from the reported score ` +

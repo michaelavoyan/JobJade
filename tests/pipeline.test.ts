@@ -1058,6 +1058,57 @@ test("a follow batch retries an unfinished scoring backlog and only then clears 
   );
 });
 
+test("a multi-sample scoring pass keeps pending until its scores are saved", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertJobs(db, [job("a", "Engineering Manager")]);
+  let calls = 0;
+  const learned = (requests: { job: Job }[]) => ({
+    ...outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 }))),
+    learnedJobIds: new Set(requests.map((r) => r.job.id)),
+  });
+  await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () => {
+      await assert.rejects(
+        () =>
+          runScore(db, {
+            provider: () => "opencode",
+            options: {
+              ...defaultOptions("search"),
+              samples: 2,
+              learningShadow: 1,
+            },
+            scoreJobs: async (requests) => {
+              calls++;
+              if (calls === 3) throw new Error("shadow interrupted");
+              return learned(requests);
+            },
+          }),
+        /shadow interrupted/,
+      );
+      assert.equal(getMeta(db, "score.pending"), "1");
+      assert.equal(getMeta(db, "score.prompt_key"), undefined);
+      const none = db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number };
+      assert.equal(none.n, 0, "interrupted multi-sample pass saved no scores");
+
+      const asked: string[] = [];
+      const recovered = await runScore(db, {
+        provider: () => "opencode",
+        changedIds: [],
+        scoreJobs: async (requests) => {
+          asked.push(...requests.map((r) => r.job.title));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 77 })));
+        },
+      });
+      assert.deepEqual(asked, ["Engineering Manager"]);
+      assert.equal(recovered.scored, 1);
+      assert.equal(getMeta(db, "score.pending"), "0");
+      const count = db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number };
+      assert.equal(count.n, 1);
+    }),
+  );
+});
+
 test("an unchanged profile reuses stored scores and a model change invalidates them", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");
