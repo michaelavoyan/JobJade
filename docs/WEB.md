@@ -343,8 +343,10 @@ raw postings, company names and model reasons stay in their source language.
 All four languages were reviewed and approved (owner confirmation, 2026-12-18;
 the expanded 2026-12-19 strings were confirmed by the owner on 2026-12-20;
 reviewer names are not recorded in this repository). The 2026-12-27
-browser-storage privacy sentence update and the 2026-12-28 generic
-`{label} (coming soon)` market option are drafts pending native review; use
+browser-storage privacy sentence update, the 2026-12-28 generic
+`{label} (coming soon)` market option, and the 25 user-facing toast/run/env/aria
+and Settings/Support label strings added for localization cleanup are drafts
+pending native review; use
 the project-local `.opencode/skills/localization-he-ru` skill and its
 glossary/QA checklist before editing translations, and update its
 `review-status.md` after a review. The

@@ -58,6 +58,9 @@ interface Options {
   failCv?: boolean;
   failRegions?: boolean;
   failRemoteAbroad?: boolean;
+  failConstraint?: boolean;
+  failExport?: boolean;
+  failImport?: boolean;
   regionsGate?: Promise<void> | null;
 }
 
@@ -110,6 +113,9 @@ export function fakeServer(options: Options = {}) {
     failCv: options.failCv ?? false,
     failRegions: options.failRegions ?? false,
     failRemoteAbroad: options.failRemoteAbroad ?? false,
+    failConstraint: options.failConstraint ?? false,
+    failExport: options.failExport ?? false,
+    failImport: options.failImport ?? false,
     regionsGate: options.regionsGate ?? null,
     cvGate: null as Promise<void> | null,
     sharedBoards: options.sharedBoards ?? [],
@@ -132,12 +138,16 @@ export function fakeServer(options: Options = {}) {
       }
       if (url.includes("/api/reset")) return json({ ok: true });
       if (url.includes("/api/export")) {
+        if (server.failExport) throw new Error("");
         return new Response(new Blob(["zip"], { type: "application/zip" }), {
           status: 200,
           headers: { "content-type": "application/zip" },
         });
       }
-      if (url.includes("/api/import")) return json({ ok: true });
+      if (url.includes("/api/import")) {
+        if (server.failImport) throw new Error("");
+        return json({ ok: true });
+      }
 
       if (url.includes("/api/jobs")) {
         if (server.failJobs) throw new Error("offline");
@@ -177,6 +187,7 @@ export function fakeServer(options: Options = {}) {
       }
 
       if (url.includes("/api/learning/constraint")) {
+        if (server.failConstraint) return json({ error: "no" }, 500);
         const body = bodyOf(init) as { id?: string; status?: "confirmed" | "rejected" };
         server.learning = {
           ...server.learning,

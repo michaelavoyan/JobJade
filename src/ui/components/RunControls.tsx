@@ -8,8 +8,7 @@ import { useDebugStore } from "../state/debug.ts";
 import { setCancelHook, setEarlySearchHandler } from "../run/session.ts";
 import { useRunStore } from "../state/run.ts";
 import { progressLine, stageLine } from "./progressText.ts";
-import { tGlobal } from "../i18n/index.ts";
-import { useI18n } from "../i18n/index.ts";
+import { tGlobal, useI18n } from "../i18n/index.ts";
 import { trackEvent } from "../analytics.ts";
 
 /** The funnel, in one line: what was fetched, filtered, scored, skipped. */
@@ -18,7 +17,7 @@ export function describeDiscovery(done: RunDone): string {
   if (done.error === "cancelled") return tGlobal("Stopped.");
   if (done.code !== 0) {
     const reason = (done.error ?? "").trim();
-    return reason ? `Discovery failed: ${reason.slice(0, 160)}` : tGlobal("Discovery failed — try again.");
+    return reason ? tGlobal("Discovery failed: {reason}", { reason: reason.slice(0, 160) }) : tGlobal("Discovery failed — try again.");
   }
   const summary = done.summary;
   const added = summary?.added ?? 0;
@@ -39,7 +38,7 @@ export function describeRun(done: RunDone, debug: boolean): string {
   if (done.code !== 0) {
     // The reason, not a pointer to a log a visitor cannot open.
     const reason = (done.error ?? "").trim().replace(/^run failed:\s*/i, "");
-    return reason ? `The run failed: ${reason.slice(0, 160)}` : tGlobal("The run failed — try again.");
+    return reason ? tGlobal("The run failed: {reason}", { reason: reason.slice(0, 160) }) : tGlobal("The run failed — try again.");
   }
   const summary = done.summary;
   if (!debug) {
@@ -65,20 +64,30 @@ export function describeRun(done: RunDone, debug: boolean): string {
   }
   if (!summary) return tGlobal("Done. Your matches are on the right.");
   const parts: string[] = [];
-  if (summary.collected) parts.push(`${summary.collected} collected`);
-  if (summary.evaluated) parts.push(`${summary.evaluated} checked`);
-  if (summary.scored != null) parts.push(`${summary.scored} scored`);
+  if (summary.collected) {
+    parts.push(tGlobal("{count} collected", { count: summary.collected }));
+  }
+  if (summary.evaluated) {
+    parts.push(tGlobal("{count} checked", { count: summary.evaluated }));
+  }
+  if (summary.scored != null) {
+    parts.push(tGlobal("{count} scored", { count: summary.scored }));
+  }
   const seconds = took(summary.seconds);
-  const sources = summary.sources ? ` · ${summary.sources} source${summary.sources === 1 ? "" : "s"}` : "";
+  const sources = summary.sources
+    ? ` · ${tGlobal(summary.sources === 1 ? "{count} source" : "{count} sources", {
+        count: summary.sources,
+      })}`
+    : "";
   if (!parts.length) return tGlobal("Done. Your matches are on the right.");
-  return parts.join(" · ") + sources + (seconds ? ` · took ${seconds}` : "");
+  return parts.join(" · ") + sources + (seconds ? ` · ${tGlobal("took {seconds}", { seconds })}` : "");
 }
 
 export function describeScan(done: RunDone): string {
   if (done.error === "cancelled") return tGlobal("Stopped.");
   if (done.code !== 0) {
     const reason = (done.error ?? "").trim();
-    return reason ? `The scan failed: ${reason.slice(0, 160)}` : tGlobal("The scan failed — try again.");
+    return reason ? tGlobal("The scan failed: {reason}", { reason: reason.slice(0, 160) }) : tGlobal("The scan failed — try again.");
   }
   const added = done.summary?.added ?? 0;
   const roles = done.summary?.matchedRoles ?? 0;

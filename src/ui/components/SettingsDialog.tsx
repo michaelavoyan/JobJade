@@ -122,7 +122,7 @@ export function SettingsDialog({
       link.click();
       URL.revokeObjectURL(url);
     } catch (reason) {
-      setError((reason as Error).message || "could not export");
+      setError((reason as Error).message || t("could not export"));
     } finally {
       setBusy(null);
     }
@@ -141,7 +141,7 @@ export function SettingsDialog({
       window.history.replaceState(null, "", clean);
       window.location.replace(clean);
     } catch (reason) {
-      setError((reason as Error).message || "could not import that file");
+      setError((reason as Error).message || t("could not import that file"));
       setBusy(null);
     }
   };
@@ -230,7 +230,7 @@ export function SettingsDialog({
                 onClose();
                 run(
                   "/api/run?action=scan",
-                  "Refreshing the company list…",
+                  t("Refreshing the company list…"),
                   describeDiscovery,
                 );
               }}

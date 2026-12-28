@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client.ts";
-import { parseEnv } from "../../shared/env.ts";
+import { parseEnv, type EnvWarning } from "../../shared/env.ts";
 import { keys } from "../state/queries.ts";
 import { useI18n } from "../i18n/index.ts";
 import {
@@ -28,7 +28,11 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
 
   const current = settings.data;
   const envInput = useRef<HTMLInputElement>(null);
-  const [envNote, setEnvNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [envNote, setEnvNote] = useState<
+    | { kind: "empty" }
+    | { kind: "imported"; used: string[]; warnings: EnvWarning[] }
+    | null
+  >(null);
   const [provider, setProvider] = useState<string>(current?.provider ?? DEFAULT_LLM_PROVIDER);
   const [model, setModel] = useState(current?.model ?? "");
   const [llmKey, setLlmKey] = useState("");
@@ -54,18 +58,14 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
   const importEnv = async (file: File) => {
     const result = parseEnv(await file.text());
     if (!result.used.length) {
-      setEnvNote({ text: t("No usable keys or model found in that .env file."), bad: true });
+      setEnvNote({ kind: "empty" });
       return;
     }
     if (result.settings.provider) setProvider(result.settings.provider);
     if (result.settings.model) setModel(result.settings.model);
     save.mutate(result.settings, {
       onSuccess: () =>
-        setEnvNote({
-          text:
-            t("Imported {used}.", { used: result.used.join(", ") }) +
-            (result.warnings.length ? ` ${result.warnings.join(" ")}` : ""),
-        }),
+        setEnvNote({ kind: "imported", used: result.used, warnings: result.warnings }),
     });
   };
 
@@ -156,7 +156,7 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
         <input
           ref={envInput}
           type="file"
-          aria-label="Import .env file"
+          aria-label={t("Import .env file")}
           hidden
           onChange={async (event) => {
             const file = event.target.files?.[0];
@@ -165,7 +165,16 @@ export function SettingsFields({ onStatus }: { onStatus?: (text: string) => void
           }}
         />
       </div>
-      {envNote && <p className={"note" + (envNote.bad ? " bad" : "")}>{envNote.text}</p>}
+      {envNote && (
+        <p className={"note" + (envNote.kind === "empty" ? " bad" : "")}>
+          {envNote.kind === "empty"
+            ? t("No usable keys or model found in that .env file.")
+            : [
+                t("Imported {used}.", { used: envNote.used.join(", ") }),
+                ...envNote.warnings.map((warning) => t(warning.key, warning.vars)),
+              ].join(" ")}
+        </p>
+      )}
       <p className="note">
         {t("Keys stay in this browser and go only to the provider you choose. Clearing site data removes them.")}
       </p>

@@ -9,10 +9,15 @@ export interface EnvImport {
   model?: string;
 }
 
+export interface EnvWarning {
+  key: string;
+  vars?: Record<string, string>;
+}
+
 export interface EnvImportResult {
   settings: EnvImport;
   used: string[];
-  warnings: string[];
+  warnings: EnvWarning[];
 }
 
 const PROVIDER_KEYS: [string, LlmProvider][] = LLM_PROVIDER_IDS.map((id) => [
@@ -46,7 +51,7 @@ export function parseEnv(text: string): EnvImportResult {
   const found = parseEnvEntries(text);
   const settings: EnvImport = {};
   const used: string[] = [];
-  const warnings: string[] = [];
+  const warnings: EnvWarning[] = [];
   const known = new Set<string>(["LLM_MODEL"]);
 
   const present = PROVIDER_KEYS.filter(([key]) => found.get(key));
@@ -57,12 +62,16 @@ export function parseEnv(text: string): EnvImportResult {
     used.push(key);
     known.add(key);
     if (present.length > 1) {
-      warnings.push(
-        `${present
-          .slice(1)
-          .map(([name]) => name)
-          .join(", ")} ignored; ${key} takes precedence, as in the local server.`,
-      );
+      warnings.push({
+        key: "{ignored} ignored; {used} takes precedence, as in the local server.",
+        vars: {
+          ignored: present
+            .slice(1)
+            .map(([name]) => name)
+            .join(", "),
+          used: key,
+        },
+      });
     }
   }
   for (const [key] of PROVIDER_KEYS) if (found.has(key)) known.add(key);
@@ -74,7 +83,9 @@ export function parseEnv(text: string): EnvImportResult {
   }
 
   for (const key of found.keys()) {
-    if (!known.has(key) && !used.includes(key)) warnings.push(`${key} is not used by the site.`);
+    if (!known.has(key) && !used.includes(key)) {
+      warnings.push({ key: "{key} is not used by the site.", vars: { key } });
+    }
   }
 
   return { settings, used, warnings };

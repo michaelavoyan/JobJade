@@ -1,7 +1,9 @@
 import { useDialogFocus } from "../hooks/useDialogFocus.ts";
 import { useEffect } from "react";
 import { useSupportStore } from "../state/support.ts";
-import { useI18n, translate } from "../i18n/index.ts";
+import { useI18n } from "../i18n/index.ts";
+
+type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
 function providerName(url: string): string {
   try {
@@ -14,18 +16,24 @@ function providerName(url: string): string {
   } catch {
     /* fall through */
   }
-  return "the support page";
+  return "";
 }
 
-function tipLabel(url: string): string {
+function providerLabel(url: string, t: Translate): string {
+  return providerName(url) || t("the support page");
+}
+
+function tipLabel(url: string, t: Translate): string {
   const name = providerName(url);
   return name === "Ko-fi" || name === "PayPal"
-    ? `Send a one-time tip via ${name}`
-    : "Send a one-time tip";
+    ? t("Send a one-time tip via {provider}", { provider: name })
+    : t("Send a one-time tip");
 }
 
-function githubLabel(url: string): string {
-  return providerName(url) === "GitHub Sponsors" ? "Sponsor on GitHub Sponsors" : "Support JobJade";
+function githubLabel(url: string, t: Translate): string {
+  return providerName(url) === "GitHub Sponsors"
+    ? t("Sponsor on GitHub Sponsors")
+    : t("Support JobJade");
 }
 
 function SupportDialog({
@@ -38,7 +46,7 @@ function SupportDialog({
   onClose: () => void;
 }) {
   const panel = useDialogFocus<HTMLDivElement>();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -47,16 +55,15 @@ function SupportDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const tr = (key: string, vars?: Record<string, string>) => translate(locale, key, vars);
   const providerNote =
     tipUrl && supportUrl
-      ? tr("No GitHub account is needed for the one-time tip. Both pages open in new tabs and handle the payment.")
+      ? t("No GitHub account is needed for the one-time tip. Both pages open in new tabs and handle the payment.")
       : tipUrl
-        ? tr("{provider} opens in a new tab and handles the payment.", { provider: providerName(tipUrl) })
+        ? t("{provider} opens in a new tab and handles the payment.", { provider: providerLabel(tipUrl, t) })
         : supportUrl
           ? providerName(supportUrl) === "GitHub Sponsors"
-            ? tr("GitHub Sponsors opens in a new tab and handles the payment.")
-            : tr("The support page opens in a new tab and is run by a payment provider.")
+            ? t("GitHub Sponsors opens in a new tab and handles the payment.")
+            : t("The support page opens in a new tab and is run by a payment provider.")
           : "";
 
   return (
@@ -103,7 +110,7 @@ function SupportDialog({
               target="_blank"
               rel="noreferrer noopener"
             >
-              {tr(tipLabel(tipUrl))} <span aria-hidden="true">↗</span>
+              {tipLabel(tipUrl, t)} <span aria-hidden="true">↗</span>
             </a>
           )}
           {supportUrl && (
@@ -113,7 +120,7 @@ function SupportDialog({
               target="_blank"
               rel="noreferrer noopener"
             >
-              {tr(githubLabel(supportUrl))} <span aria-hidden="true">↗</span>
+              {githubLabel(supportUrl, t)} <span aria-hidden="true">↗</span>
             </a>
           )}
         </div>
