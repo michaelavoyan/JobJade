@@ -10,22 +10,22 @@ permissions:
     resource: "*"
     effect: deny
   - action: read
-    resource: "**/.env*"
-    effect: deny
-  - action: read
     resource: ".env*"
     effect: deny
   - action: read
-    resource: "**/.dev.vars*"
+    resource: "**/.env*"
     effect: deny
   - action: read
     resource: ".dev.vars*"
     effect: deny
   - action: read
-    resource: "**/.wrangler/**"
+    resource: "**/.dev.vars*"
     effect: deny
   - action: read
     resource: ".wrangler/**"
+    effect: deny
+  - action: read
+    resource: "**/.wrangler/**"
     effect: deny
   - action: read
     resource: "config/**"
@@ -56,6 +56,12 @@ permissions:
     effect: deny
   - action: read
     resource: "**/.config/gh/**"
+    effect: deny
+  - action: read
+    resource: "~/.config/opencode/**"
+    effect: deny
+  - action: read
+    resource: "**/.config/opencode/**"
     effect: deny
   - action: read
     resource: "~/.local/share/opencode/**"
@@ -106,22 +112,22 @@ permissions:
     resource: "**/.git/config"
     effect: deny
   - action: grep
-    resource: "**/.env*"
-    effect: deny
-  - action: grep
     resource: ".env*"
     effect: deny
   - action: grep
-    resource: "**/.dev.vars*"
+    resource: "**/.env*"
     effect: deny
   - action: grep
     resource: ".dev.vars*"
     effect: deny
   - action: grep
-    resource: "**/.wrangler/**"
+    resource: "**/.dev.vars*"
     effect: deny
   - action: grep
     resource: ".wrangler/**"
+    effect: deny
+  - action: grep
+    resource: "**/.wrangler/**"
     effect: deny
   - action: grep
     resource: "config/**"
@@ -152,6 +158,12 @@ permissions:
     effect: deny
   - action: grep
     resource: "**/.config/gh/**"
+    effect: deny
+  - action: grep
+    resource: "~/.config/opencode/**"
+    effect: deny
+  - action: grep
+    resource: "**/.config/opencode/**"
     effect: deny
   - action: grep
     resource: "~/.local/share/opencode/**"
@@ -202,22 +214,22 @@ permissions:
     resource: "**/.git/config"
     effect: deny
   - action: glob
-    resource: "**/.env*"
-    effect: deny
-  - action: glob
     resource: ".env*"
     effect: deny
   - action: glob
-    resource: "**/.dev.vars*"
+    resource: "**/.env*"
     effect: deny
   - action: glob
     resource: ".dev.vars*"
     effect: deny
   - action: glob
-    resource: "**/.wrangler/**"
+    resource: "**/.dev.vars*"
     effect: deny
   - action: glob
     resource: ".wrangler/**"
+    effect: deny
+  - action: glob
+    resource: "**/.wrangler/**"
     effect: deny
   - action: glob
     resource: "config/**"
@@ -248,6 +260,12 @@ permissions:
     effect: deny
   - action: glob
     resource: "**/.config/gh/**"
+    effect: deny
+  - action: glob
+    resource: "~/.config/opencode/**"
+    effect: deny
+  - action: glob
+    resource: "**/.config/opencode/**"
     effect: deny
   - action: glob
     resource: "~/.local/share/opencode/**"
@@ -307,22 +325,22 @@ permissions:
     resource: "*"
     effect: deny
   - action: shell
-    resource: "node scripts/health-check.ts"
-    effect: allow
-  - action: shell
     resource: "node ./scripts/health-check.ts"
-    effect: allow
-  - action: shell
-    resource: "node scripts/production-smoke.ts"
     effect: allow
   - action: shell
     resource: "node ./scripts/production-smoke.ts"
     effect: allow
   - action: shell
-    resource: "node scripts/production-smoke.ts --no-browser"
+    resource: "node ./scripts/production-smoke.ts --no-browser"
     effect: allow
   - action: shell
-    resource: "node ./scripts/production-smoke.ts --no-browser"
+    resource: "node scripts/health-check.ts"
+    effect: allow
+  - action: shell
+    resource: "node scripts/production-smoke.ts"
+    effect: allow
+  - action: shell
+    resource: "node scripts/production-smoke.ts --no-browser"
     effect: allow
 ---
 
