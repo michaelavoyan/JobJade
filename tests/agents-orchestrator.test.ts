@@ -440,6 +440,41 @@ const PRODUCTION_SHELL_ALLOWS = [
   "node scripts/production-smoke.ts --no-browser",
 ];
 
+const DEVELOPER_EDIT_ALLOWS = [
+  "src/**",
+  "tests/**",
+  "docs/**",
+  "scripts/**",
+  "seeds/**",
+  "templates/**",
+  "package.json",
+  "README.md",
+];
+
+const DEVELOPER_SHELL_ALLOWS = [
+  "git status *",
+  "git diff *",
+  "git log *",
+  "git show *",
+  "git rev-parse *",
+  "git merge-base *",
+  "git branch --show-current",
+  "git branch --list",
+  "git ls-files",
+  "npm test *",
+  "npm run typecheck *",
+  "npm run test:ui *",
+  "npm run test:web *",
+  "npm run test:server *",
+  "npm run build:web *",
+  "npm run build:ui *",
+  "npm run build:markets *",
+  "npm run check:markets *",
+  "npx vitest run *",
+  "npx tsc *",
+  "node --test *",
+];
+
 function permissionsOf(agent: string): AgentPermission[] {
   const text = readFileSync(`.opencode/agents/${agent}.md`, "utf8");
   const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
@@ -730,4 +765,65 @@ test("request_pr_review requires a task when no state exists", async () => {
     ),
     /task is required/,
   );
+});
+
+test("the developer agent has scoped edit, shell and git-read permissions", () => {
+  const text = readFileSync(".opencode/agents/developer.md", "utf8");
+  const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  assert.ok(match, "developer: frontmatter");
+  const front = parseYaml(match[1]) as {
+    name: string;
+    mode: string;
+    permissions: AgentPermission[];
+  };
+  assert.equal(front.name, "developer");
+  assert.equal(front.mode, "subagent");
+  const permissions = front.permissions;
+  const has = (action: string, resource: string, effect: string) =>
+    permissions.some(
+      (p) => p.action === action && p.resource === resource && p.effect === effect,
+    );
+  assert.ok(has("edit", "*", "deny"));
+  for (const path of DEVELOPER_EDIT_ALLOWS) assert.ok(has("edit", path, "allow"), `edit ${path}`);
+  const editAllows = permissions
+    .filter((p) => p.action === "edit" && p.effect === "allow")
+    .map((p) => p.resource)
+    .sort();
+  assert.deepEqual(editAllows, [...DEVELOPER_EDIT_ALLOWS].sort());
+  assert.deepEqual(
+    permissions
+      .filter((p) => p.action === "edit" && p.effect === "allow" && !DEVELOPER_EDIT_ALLOWS.includes(p.resource)),
+    [],
+    "no edit permission outside the scoped paths",
+  );
+  for (const action of ["subagent", "shell", "webfetch", "websearch"]) {
+    assert.ok(has(action, "*", "deny"), `baseline ${action} deny`);
+  }
+  const secrets = [
+    ".env*", "**/.env*", ".dev.vars*", "**/.dev.vars*", ".wrangler/**", "**/.wrangler/**",
+    "config/**", "**/config/**", "graphify-out/**", "**/graphify-out/**", "runs/**", "out/**",
+    "~/.ssh/**", "**/.ssh/**", "~/.config/gh/**", "**/.config/gh/**",
+    "~/.local/share/opencode/**", "**/.local/share/opencode/**", "~/.aws/**", "**/.aws/**",
+    "~/.git-credentials", "**/.git-credentials", "~/.netrc", "**/.netrc", "~/.npmrc", "**/.npmrc",
+    "~/.config/gcloud/**", "**/.config/gcloud/**", "~/Library/Keychains/**", "**/Library/Keychains/**",
+    ".git/config", "**/.git/config",
+  ];
+  for (const secret of secrets) {
+    for (const action of ["read", "grep", "glob"]) {
+      assert.ok(has(action, secret, "deny"), `developer denies ${action} ${secret}`);
+    }
+  }
+  const shellAllows = permissions
+    .filter((p) => p.action === "shell" && p.effect === "allow")
+    .map((p) => p.resource)
+    .sort();
+  assert.deepEqual(shellAllows, [...DEVELOPER_SHELL_ALLOWS].sort());
+  for (const risky of ["git push", "git commit", "git merge ", "gh "]) {
+    assert.ok(
+      !shellAllows.some((pattern) => pattern.startsWith(risky)),
+      `developer shell never allows ${risky}`,
+    );
+  }
+  assert.match(text, /Never run `git commit`/);
+  assert.match(text, /stop and report the blocker/);
 });
