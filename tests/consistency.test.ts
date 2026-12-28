@@ -359,3 +359,42 @@ test("the UI uses network APIs only through the documented API client", () => {
     "responses decode JSON through the validated helper",
   );
 });
+
+test("LLM provider wire adapters live only in shared provider modules", () => {
+  const forbidden = [
+    "api.anthropic.com",
+    "opencode.ai",
+    "api.deepseek.com",
+    "api.openai.com",
+    "/chat/completions",
+    "anthropic-version",
+    "anthropic-dangerous-direct-browser-access",
+    "x-api-key",
+    "x-opencode-session",
+    "prompt_tokens",
+    "completion_tokens",
+    "input_tokens",
+    "output_tokens",
+    "stop_reason",
+    "choices",
+    "ANTHROPIC_API_KEY",
+    "OPENCODE_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "OPENAI_API_KEY",
+  ];
+  for (const rel of ["engine/score/llm.ts", "worker/index.ts"]) {
+    const text = readFileSync(join(SRC, rel), "utf8");
+    for (const token of forbidden) {
+      assert.ok(!text.includes(token), `${rel} hardcodes provider wire detail ${token}`);
+    }
+    assert.equal(
+      /\b(?:provider|p)\s*===\s*["'](?:anthropic|opencode|deepseek|openai)["']/.test(text),
+      false,
+      `${rel} branches on a concrete provider wire protocol`,
+    );
+  }
+  const wire = readFileSync(join(SRC, "shared", "llm-wire.ts"), "utf8");
+  for (const id of LLM_PROVIDER_IDS) {
+    assert.ok(new RegExp(`\\b${id}\\s*:`).test(wire), `shared/llm-wire.ts registers ${id}`);
+  }
+});

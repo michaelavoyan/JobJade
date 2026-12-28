@@ -8,7 +8,8 @@ import {
 import { parseAnalyticsPayload } from "../shared/analytics.ts";
 import { captureSentryError, normalizeSentryMarket } from "../shared/sentry.ts";
 import { API_HEADERS, APP_ISOLATION_HEADERS, SECURITY_HEADERS } from "../shared/security-headers.ts";
-import { isLlmProvider, LLM_PROVIDERS } from "../shared/providers.ts";
+import { isLlmProvider } from "../shared/providers.ts";
+import { LLM_WIRE_ADAPTERS, resolveWireSession } from "../shared/llm-wire.ts";
 import { isIndexMarket, LEGACY_ROOT_INDEX_MARKET } from "../shared/market-manifest.ts";
 
 /**
@@ -166,9 +167,6 @@ interface ChatBody {
   user?: unknown;
   maxTokens?: unknown;
 }
-
-/** A routing hint OpenCode expects; only safe values are forwarded. */
-const SESSION = /^[A-Za-z0-9._:-]{8,128}$/;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -413,88 +411,25 @@ async function llm(request: Request, env: Env): Promise<Response> {
     if (!isLlmProvider(provider)) {
       return json({ error: `unknown owner provider "${provider}"` }, 503);
     }
-    if (provider === "anthropic") {
-      const res = await fetch(LLM_PROVIDERS.anthropic.baseUrl, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-api-key": key,
-          "anthropic-version": "2023-06-01",
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: maxTokens,
-          temperature: 0,
-          system,
-          messages: [{ role: "user", content: user }],
-        }),
-        signal: AbortSignal.timeout(120_000),
-      });
-      if (!res.ok) {
-        return upstreamFailure("anthropic", res);
-      }
-      const data = (await res.json()) as {
-        content?: { type: string; text?: string }[];
-        stop_reason?: string;
-        usage?: { input_tokens?: number; output_tokens?: number };
-      };
-      return json({
-        text: (data.content ?? [])
-          .filter((part) => part.type === "text")
-          .map((part) => part.text ?? "")
-          .join(""),
-        model,
-        tokensIn: data.usage?.input_tokens ?? 0,
-        tokensOut: data.usage?.output_tokens ?? 0,
-        finishReason: data.stop_reason,
-      });
-    }
-
-    const base = LLM_PROVIDERS[provider].baseUrl;
-    const headers: Record<string, string> = {
-      "content-type": "application/json",
-      authorization: `Bearer ${key}`,
-    };
-    if (provider === "opencode") {
-      headers["user-agent"] = "jobjade/0.1";
-      // OpenCode Go routes on this header and rejects a request without it.
-      // The page sends one per load; a request from anywhere else gets its own.
-      const session = request.headers.get("x-opencode-session") ?? "";
-      headers["x-opencode-session"] = SESSION.test(session) ? session : crypto.randomUUID();
-    }
-
-    const res = await fetch(`${base}/chat/completions`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        max_tokens: maxTokens,
-        // Reasoning models can consume the entire JSON budget before writing
-        // content; the plan and scoring prompts need the final answer.
-        ...(provider === "opencode" ? { thinking: { type: "disabled" } } : {}),
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-      }),
+    const adapter = LLM_WIRE_ADAPTERS[provider];
+    const upstream = adapter.build({
+      apiKey: key,
+      model,
+      system,
+      user,
+      maxTokens,
+      temperature: 0,
+      session: resolveWireSession(provider, request.headers),
+      allowThinking: false,
+    });
+    const res = await fetch(upstream.url, {
+      ...upstream.init,
       signal: AbortSignal.timeout(120_000),
     });
     if (!res.ok) {
       return upstreamFailure(provider, res);
     }
-    const data = (await res.json()) as {
-      model?: string;
-      choices?: { message?: { content?: string }; finish_reason?: string }[];
-      usage?: { prompt_tokens?: number; completion_tokens?: number };
-    };
-    return json({
-      text: data.choices?.[0]?.message?.content ?? "",
-      model: data.model ?? model,
-      tokensIn: data.usage?.prompt_tokens ?? 0,
-      tokensOut: data.usage?.completion_tokens ?? 0,
-      finishReason: data.choices?.[0]?.finish_reason,
-    });
+    return json(adapter.parse(await res.json(), { model }));
   } catch (error) {
     await captureSentryError(
       sentryInit(request, env),

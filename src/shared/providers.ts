@@ -11,6 +11,8 @@ export interface LlmProviderInfo {
   baseUrl: string;
   /** Optional environment override for compatible endpoints. */
   baseUrlEnv?: string;
+  /** Coarse default price estimate in USD per million tokens. */
+  pricing: { input: number; output: number };
 }
 
 export const LLM_PROVIDERS: Record<LlmProvider, LlmProviderInfo> = {
@@ -19,6 +21,7 @@ export const LLM_PROVIDERS: Record<LlmProvider, LlmProviderInfo> = {
     label: "Anthropic",
     envKey: "ANTHROPIC_API_KEY",
     baseUrl: "https://api.anthropic.com/v1/messages",
+    pricing: { input: 3, output: 15 },
   },
   opencode: {
     id: "opencode",
@@ -26,6 +29,7 @@ export const LLM_PROVIDERS: Record<LlmProvider, LlmProviderInfo> = {
     envKey: "OPENCODE_API_KEY",
     baseUrl: "https://opencode.ai/inference/go/v1",
     baseUrlEnv: "OPENCODE_BASE_URL",
+    pricing: { input: 3, output: 15 },
   },
   deepseek: {
     id: "deepseek",
@@ -33,6 +37,7 @@ export const LLM_PROVIDERS: Record<LlmProvider, LlmProviderInfo> = {
     envKey: "DEEPSEEK_API_KEY",
     baseUrl: "https://api.deepseek.com",
     baseUrlEnv: "DEEPSEEK_BASE_URL",
+    pricing: { input: 0.3, output: 1.2 },
   },
   openai: {
     id: "openai",
@@ -40,6 +45,7 @@ export const LLM_PROVIDERS: Record<LlmProvider, LlmProviderInfo> = {
     envKey: "OPENAI_API_KEY",
     baseUrl: "https://api.openai.com/v1",
     baseUrlEnv: "OPENAI_BASE_URL",
+    pricing: { input: 0.5, output: 1.5 },
   },
 };
 
