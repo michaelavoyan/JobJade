@@ -64,7 +64,7 @@ src/
     analytics.ts           optional cookieless funnel events
     storage.ts             browser storage helpers
     theme.ts               appearance: system, light or dark
-    api/client.ts          the only place that calls fetch
+    api/client.ts          the only place that calls fetch; validates JSON and forwards AbortSignal
     state/
       queries.ts           keys, defaults, invalidation set
       run.ts               the live run
@@ -173,7 +173,14 @@ keys = {
 Defaults: `staleTime: 0` (the API sends `no-store`), `gcTime: 5 min`,
 `retry: 1`, `refetchOnWindowFocus: true`. `state` also polls every 20 seconds,
 replacing the old `setInterval`; `jobs` keeps the previous page while a new
-threshold loads.
+threshold loads. Queries pass React Query's `AbortSignal` into `api.getState`,
+`api.getJobs`, `api.getDecisions`, `api.getLearning` and `api.getSettings`, so
+unmounting or cancelling a query cancels its fetch. Every client response passes
+through the shared runtime validators in `shared/api-validate.ts`; malformed
+payloads fail as handled query/mutation errors rather than reaching the UI.
+`api.sendAnalytics` is the analytics transport, keeping the POST behind the
+client with `keepalive` and a five-second timeout (`analytics.ts` never calls
+`fetch` directly).
 
 ### 5.2 Invalidation
 
@@ -229,6 +236,11 @@ run(url, label, describe) → EventSource
   done      → close, describe(done), invalidate afterRun
   error     → close, "Connection lost — try again."
 ```
+
+Every SSE payload is parsed and validated (`parseRunLog`, `parseRunProgress`,
+`parseRunStage`, `parseRunBatch`, `parseRunCompanies`, `parseRunDone`); malformed
+events are ignored, and an unreadable `done` event fails the stream instead of
+applying partial state.
 
 Visitor status renders `progressLine ?? stageLine`; the run panel adds outcome steps, a real `done/total` progress bar, found company names and the early-search action. The elapsed timer lives in the run panel, not the inline status. The store is reset to idle in test setup between cases.
 

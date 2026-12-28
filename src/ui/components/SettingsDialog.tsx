@@ -95,7 +95,7 @@ export function SettingsDialog({
   const [resetting, setResetting] = useState(false);
   const [pendingImport, setPendingImport] = useState<File | null>(null);
   const [saveStatus, setSaveStatus] = useState("");
-  const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
+  const state = useQuery({ queryKey: keys.state, queryFn: ({ signal }) => api.getState(signal) });
   const { run, status } = useRunStream();
   const searching = status === "running";
   const theme = useThemeStore((store) => store.theme);

@@ -6,7 +6,7 @@ import { useI18n } from "../../i18n/index.ts";
 
 /** The target is planned from the CV; there is nothing to choose here. */
 export function FieldStep() {
-  const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
+  const state = useQuery({ queryKey: keys.state, queryFn: ({ signal }) => api.getState(signal) });
   const plan = state.data?.plan;
   const error = state.data?.planError;
   const debug = useDebugStore((store) => store.debug);

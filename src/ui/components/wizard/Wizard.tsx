@@ -18,7 +18,7 @@ import { WizardLoading } from "../Loading.tsx";
  * country and interests wait because they are read from the CV.
  */
 export function Wizard({ ownerMode = false }: { ownerMode?: boolean }) {
-  const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
+  const state = useQuery({ queryKey: keys.state, queryFn: ({ signal }) => api.getState(signal) });
   const { t } = useI18n();
   const hasCv = Boolean(state.data?.profile?.cvFile);
 

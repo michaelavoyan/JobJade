@@ -291,3 +291,11 @@ test("provider env keys and base URLs are not duplicated outside shared/provider
     }
   }
 });
+
+test("the UI calls fetch only through the documented API client", () => {
+  const callers = files(join(SRC, "ui"))
+    .filter((file) => /\.(ts|tsx)$/.test(file))
+    .filter((file) => /\bfetch\s*\(/.test(readFileSync(file, "utf8")))
+    .map((file) => relative(SRC, file).split("\\").join("/"));
+  assert.deepEqual(callers, ["ui/api/client.ts"]);
+});

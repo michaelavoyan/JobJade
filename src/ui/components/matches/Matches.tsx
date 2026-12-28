@@ -56,10 +56,10 @@ export function Matches({ children }: { children?: ReactNode }) {
     window.history.replaceState(null, "", next ? `?${next}` : window.location.pathname);
   }, [band, query, remote]);
 
-  const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
+  const state = useQuery({ queryKey: keys.state, queryFn: ({ signal }) => api.getState(signal) });
   const jobs = useQuery({
     queryKey: keys.jobs(band, query, remote),
-    queryFn: () => api.getJobs({ min: band, q: query, remote }),
+    queryFn: ({ signal }) => api.getJobs({ min: band, q: query, remote }, signal),
     placeholderData: (previous) => previous,
     enabled: !state.isPending,
   });

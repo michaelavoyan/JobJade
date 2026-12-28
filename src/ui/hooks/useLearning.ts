@@ -7,7 +7,7 @@ import { useI18n } from "../i18n/index.ts";
 export function useLearning() {
   return useQuery({
     queryKey: keys.learning,
-    queryFn: api.getLearning,
+    queryFn: ({ signal }) => api.getLearning(signal),
   });
 }
 

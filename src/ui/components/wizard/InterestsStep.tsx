@@ -17,7 +17,7 @@ function split(raw: string): string[] {
 
 
 export function InterestsStep() {
-  const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
+  const state = useQuery({ queryKey: keys.state, queryFn: ({ signal }) => api.getState(signal) });
   const save = useInterestsSave();
   const { t } = useI18n();
   const busy = useBusy();

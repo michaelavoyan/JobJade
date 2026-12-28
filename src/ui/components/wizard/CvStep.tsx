@@ -17,7 +17,7 @@ const ACCEPT = CV_ACCEPT;
 const CV_STEPS = ["Understanding your experience", "Saving your profile"];
 
 export function CvStep() {
-  const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
+  const state = useQuery({ queryKey: keys.state, queryFn: ({ signal }) => api.getState(signal) });
   const { mutation: upload, cancel } = useCvUpload();
   const busy = useBusy();
   const openPrivacy = usePrivacyStore((store) => store.open);

@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+import type { RunSummary } from "../../src/shared/api.ts";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import App from "../../src/ui/App.tsx";
 import { renderWithClient, stateFixture } from "./helpers.tsx";
@@ -31,14 +32,36 @@ class FakeEventSource {
   }
 
   emit(type: string, payload: unknown) {
+    this.emitRaw(type, JSON.stringify(payload));
+  }
+
+  emitRaw(type: string, data: string) {
     for (const listener of this.listeners[type] ?? []) {
-      listener({ data: JSON.stringify(payload) });
+      listener({ data });
     }
   }
 
   fail() {
     this.onerror?.();
   }
+}
+
+function summary(partial: Partial<RunSummary>): RunSummary {
+  return {
+    collected: null,
+    inserted: null,
+    evaluated: null,
+    eligible: null,
+    scored: null,
+    matches: null,
+    found: null,
+    stored: null,
+    added: null,
+    matchedRoles: null,
+    errors: null,
+    failure: null,
+    ...partial,
+  };
 }
 
 function installStreams() {
@@ -120,7 +143,7 @@ test("a follow run reports what the continuing sweep found", async () => {
 
   FakeEventSource.last!.emit("done", {
     code: 0,
-    summary: { added: 11, collected: 130, scored: 40, sources: null, seconds: 723 },
+    summary: summary({ added: 11, collected: 130, scored: 40, sources: null, seconds: 723 }),
   });
 
   expect(
@@ -151,7 +174,7 @@ test("the directory line is hidden while a run is working", async () => {
   expect(status).toBe("Reading the companies' job boards…");
   expect(document.querySelector(".run-progress .note")?.textContent).toMatch(/· \d+s/);
 
-  FakeEventSource.last!.emit("done", { code: 0, summary: { collected: 1, scored: 1 } });
+  FakeEventSource.last!.emit("done", { code: 0, summary: summary({ collected: 1, scored: 1 }) });
   expect(await screen.findByText(/14 companies in the directory/)).toBeTruthy();
 });
 
@@ -288,7 +311,7 @@ test("the sweep shows its count and hands over to the search early", async () =>
 
   FakeEventSource.last!.emit("done", {
     code: 0,
-    summary: { collected: 120, added: 200, scored: 40 },
+    summary: summary({ collected: 120, added: 200, scored: 40 }),
   });
   expect(await screen.findByText(/120 collected/)).toBeTruthy();
 });
@@ -309,7 +332,7 @@ test("the scan result pauses before the chained search", async () => {
   await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=scan"));
   expect(await screen.findByRole("button", { name: /Building/ })).toBeTruthy();
 
-  FakeEventSource.last!.emit("done", { code: 0, summary: { added: 221 } });
+  FakeEventSource.last!.emit("done", { code: 0, summary: summary({ added: 221 }) });
 
   const chained = (await screen.findByRole("button", {
     name: "Starting the search…",
@@ -347,7 +370,7 @@ test("a search streams, shows the last line, and refreshes the matches", async (
 
   source.emit("done", {
     code: 0,
-    summary: { collected: 10, evaluated: 10, eligible: 2, scored: 2 },
+    summary: summary({ collected: 10, evaluated: 10, eligible: 2, scored: 2 }),
   });
 
   expect(
@@ -563,7 +586,7 @@ test("owner diagnostics show engine search logs during and after a run", async (
   expect(diagnostics.textContent).toContain("stage times · plan 1.2s · collect 4.5s · total 6.0s");
   expect(diagnostics.textContent).toContain("collecting");
 
-  source.emit("done", { code: 0, summary: { collected: 2, scored: 1 } });
+  source.emit("done", { code: 0, summary: summary({ collected: 2, scored: 1 }) });
   expect(screen.getByLabelText("Search diagnostics").textContent).toContain("stage times");
 });
 
@@ -620,4 +643,31 @@ test("owner diagnostics no longer expose the removed description length control"
       (call) => call.url.includes("/api/settings") && call.body?.includes("descriptionChars"),
     ),
   ).toBe(false);
+});
+
+test("malformed SSE payloads are ignored instead of corrupting run state", async () => {
+  fakeServer();
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText("Mobile Team Lead");
+
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
+  const source = FakeEventSource.last!;
+
+  source.emitRaw("log", "{not json");
+  source.emitRaw("progress", JSON.stringify({ stage: "bogus", done: 1, total: 2 }));
+  source.emitRaw("batch", JSON.stringify({ companies: "ten", postings: 1, scored: 1 }));
+  source.emitRaw("companies", JSON.stringify({ names: [1, 2] }));
+  source.emitRaw("stage", JSON.stringify({ name: "" }));
+
+  source.emit("progress", { stage: "collect", done: 1, total: 2 });
+  expect(await screen.findByText(/1 of 2/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Searching/ })).toBeTruthy();
+
+  source.emit("done", { code: "0", summary: null });
+  expect(await screen.findByText("Connection lost — try again.")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Find jobs" }) as HTMLButtonElement).disabled).toBe(
+    false,
+  );
 });

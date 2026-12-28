@@ -1,4 +1,19 @@
 import { setActiveMarket } from "../../shared/market.ts";
+import type { AnalyticsPayload } from "../../shared/analytics.ts";
+import {
+  parseCvResponse,
+  parseDecisionsResponse,
+  parseInterestsResponse,
+  parseJobsResponse,
+  parseLearningResponse,
+  parseMarketResponse,
+  parseOkResponse,
+  parseRegionsResponse,
+  parseRemoteAbroadResponse,
+  parseSettingsView,
+  parseStateResponse,
+  parseSyncResponse,
+} from "../../shared/api-validate.ts";
 import type {
   CvResponse,
   DecisionsResponse,
@@ -36,104 +51,168 @@ async function messageOf(res: Response): Promise<string> {
   return text.slice(0, 300);
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+async function request<T>(
+  url: string,
+  parse: (value: unknown) => T,
+  init?: RequestInit,
+): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) throw new ApiError(res.status, await messageOf(res));
-  return (await res.json()) as T;
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    throw new Error("invalid JSON response");
+  }
+  return parse(body);
 }
 
-function getJson<T>(url: string): Promise<T> {
-  return request<T>(url);
+function getJson<T>(
+  url: string,
+  parse: (value: unknown) => T,
+  signal?: AbortSignal,
+): Promise<T> {
+  return request(url, parse, signal ? { signal } : undefined);
 }
 
-function postJson<T>(url: string, body: unknown): Promise<T> {
-  return request<T>(url, {
+function postJson<T>(
+  url: string,
+  body: unknown,
+  parse: (value: unknown) => T,
+  signal?: AbortSignal,
+): Promise<T> {
+  return request(url, parse, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    ...(signal ? { signal } : {}),
   });
 }
-
 export const api = {
-  getState: async (): Promise<StateResponse> => {
-    const state = await getJson<StateResponse>("/api/state");
+  getState: async (signal?: AbortSignal): Promise<StateResponse> => {
+    const state = await getJson("/api/state", parseStateResponse, signal);
     setActiveMarket(state.market?.country);
     return state;
   },
 
-  getJobs: (options: {
-    min?: number;
-    q?: string;
-    remote?: boolean;
-    limit?: number;
-  } = {}): Promise<JobsResponse> => {
+  getJobs: (
+    options: {
+      min?: number;
+      q?: string;
+      remote?: boolean;
+      limit?: number;
+    } = {},
+    signal?: AbortSignal,
+  ): Promise<JobsResponse> => {
     const params = new URLSearchParams();
     if (options.min !== undefined) params.set("min", String(options.min));
     if (options.q) params.set("q", options.q);
     if (options.remote) params.set("remote", "1");
     params.set("limit", String(options.limit ?? 300));
-    return getJson(`/api/jobs?${params.toString()}`);
+    return getJson(`/api/jobs?${params.toString()}`, parseJobsResponse, signal);
   },
 
-  getDecisions: (): Promise<DecisionsResponse> => getJson("/api/decisions"),
+  getDecisions: (signal?: AbortSignal): Promise<DecisionsResponse> =>
+    getJson("/api/decisions", parseDecisionsResponse, signal),
 
-  getLearning: (): Promise<LearningResponse> => getJson("/api/learning"),
+  getLearning: (signal?: AbortSignal): Promise<LearningResponse> =>
+    getJson("/api/learning", parseLearningResponse, signal),
 
-  feedback: (jobId: string, label: Stage, note?: string) =>
-    postJson("/api/feedback", { jobId, label, note }),
+  feedback: (jobId: string, label: Stage, note?: string, signal?: AbortSignal) =>
+    postJson("/api/feedback", { jobId, label, note }, parseOkResponse, signal),
 
-  undo: (jobId: string) => postJson("/api/undo", { jobId }),
+  undo: (jobId: string, signal?: AbortSignal) =>
+    postJson("/api/undo", { jobId }, parseOkResponse, signal),
 
-  undoAll: () => postJson("/api/undo", { all: true }),
+  undoAll: (signal?: AbortSignal) =>
+    postJson("/api/undo", { all: true }, parseOkResponse, signal),
 
   uploadCv: (file: File, signal?: AbortSignal): Promise<CvResponse> =>
-    request<CvResponse>(`/api/cv?name=${encodeURIComponent(file.name)}`, {
-      method: "POST",
-      body: file,
+    request(
+      `/api/cv?name=${encodeURIComponent(file.name)}`,
+      parseCvResponse,
+      { method: "POST", body: file, ...(signal ? { signal } : {}) },
+    ),
+
+  reset: (signal?: AbortSignal): Promise<{ ok: true }> =>
+    postJson("/api/reset", {}, parseOkResponse, signal),
+
+  syncCompanies: (signal?: AbortSignal): Promise<{
+    boards: number;
+    builtAt?: string;
+    reason?: string;
+  }> => postJson("/api/companies/sync", {}, parseSyncResponse, signal),
+
+  setMarket: async (market: string, signal?: AbortSignal): Promise<MarketResponse> => {
+    const response = await postJson(
+      "/api/market",
+      { market },
+      parseMarketResponse,
       signal,
-    }),
-
-  reset: (): Promise<{ ok: boolean }> => postJson("/api/reset", {}),
-
-  syncCompanies: (): Promise<{ boards: number; builtAt?: string; reason?: string }> =>
-    postJson("/api/companies/sync", {}),
-
-
-  setMarket: async (market: string): Promise<MarketResponse> => {
-    const response = await postJson<MarketResponse>("/api/market", { market });
+    );
     setActiveMarket(response.market.country);
     return response;
   },
 
-  setInterests: (interests: string[]): Promise<InterestsResponse> =>
-    postJson("/api/interests", { interests }),
+  setInterests: (interests: string[], signal?: AbortSignal): Promise<InterestsResponse> =>
+    postJson("/api/interests", { interests }, parseInterestsResponse, signal),
 
-  setRegions: (regions: string[]): Promise<RegionsResponse> =>
-    postJson("/api/regions", { regions }),
+  setRegions: (regions: string[], signal?: AbortSignal): Promise<RegionsResponse> =>
+    postJson("/api/regions", { regions }, parseRegionsResponse, signal),
 
-  setRemoteAbroad: (remoteAbroad: boolean): Promise<RemoteAbroadResponse> =>
-    postJson("/api/remote-abroad", { remoteAbroad }),
+  setRemoteAbroad: (
+    remoteAbroad: boolean,
+    signal?: AbortSignal,
+  ): Promise<RemoteAbroadResponse> =>
+    postJson("/api/remote-abroad", { remoteAbroad }, parseRemoteAbroadResponse, signal),
 
-  setConstraint: (id: string, status: "confirmed" | "rejected") =>
-    postJson("/api/learning/constraint", { id, status }),
+  setConstraint: (
+    id: string,
+    status: "confirmed" | "rejected",
+    signal?: AbortSignal,
+  ) => postJson("/api/learning/constraint", { id, status }, parseOkResponse, signal),
 
-  getSettings: (): Promise<SettingsView> => getJson("/api/settings"),
+  getSettings: (signal?: AbortSignal): Promise<SettingsView> =>
+    getJson("/api/settings", parseSettingsView, signal),
 
-  saveSettings: (settings: {
-    provider?: string;
-    llmKey?: string;
-    model?: string;
-  }): Promise<SettingsView> => postJson("/api/settings", settings),
+  saveSettings: (
+    settings: {
+      provider?: string;
+      llmKey?: string;
+      model?: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<SettingsView> =>
+    postJson("/api/settings", settings, parseSettingsView, signal),
 
-  exportData: async (): Promise<Blob> => {
-    const res = await fetch("/api/export");
+  exportData: async (signal?: AbortSignal): Promise<Blob> => {
+    const res = await fetch("/api/export", signal ? { signal } : undefined);
     if (!res.ok) throw new ApiError(res.status, await messageOf(res));
     return res.blob();
   },
 
-  importData: async (file: File): Promise<{ ok: true }> => {
-    const res = await fetch("/api/import", { method: "POST", body: file });
+  importData: async (file: File, signal?: AbortSignal): Promise<{ ok: true }> => {
+    const res = await fetch("/api/import", {
+      method: "POST",
+      body: file,
+      ...(signal ? { signal } : {}),
+    });
     if (!res.ok) throw new ApiError(res.status, await messageOf(res));
-    return (await res.json()) as { ok: true };
+    return parseOkResponse(await res.json());
+  },
+
+  sendAnalytics: async (payload: AnalyticsPayload): Promise<void> => {
+    try {
+      const signal = AbortSignal.timeout(5_000);
+      await fetch("/api/analytics", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+        keepalive: true,
+        signal,
+      });
+    } catch {
+      /* analytics never affects the product */
+    }
   },
 };
