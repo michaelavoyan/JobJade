@@ -99,7 +99,7 @@ in [`SECRETS.md`](./SECRETS.md).
 
 ## History
 
-In-repo notes exist for every release from `v0.1.0` through `v0.11.0` (118
+In-repo notes exist for every release from `v0.1.0` through `v0.11.1` (119
 files under [`docs/releases/`](./releases/)). The table below preserves the
 early milestones; later notes are the release pages themselves.
 
