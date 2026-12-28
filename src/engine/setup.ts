@@ -1,7 +1,9 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parse } from "yaml";
 import { templatesDir } from "./util.ts";
 import type { MarketManifestEntry } from "../shared/market-manifest.ts";
+import { marketOptions, type MarketOption, type MarketLaunch } from "../shared/market-options.ts";
 
 /** Countries that ship a template (or seeded virtual files in the browser). */
 export function availableMarkets(dir = templatesDir()): string[] {
@@ -9,6 +11,26 @@ export function availableMarkets(dir = templatesDir()): string[] {
     .filter((file) => /^market\..+\.yaml$/.test(file))
     .map((file) => file.slice("market.".length, -".yaml".length))
     .sort();
+}
+
+/** Market labels and launch gates read from the supplied template directory. */
+export function availableMarketOptions(dir = templatesDir()): MarketOption[] {
+  return availableMarkets(dir).flatMap((code) => {
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = (parse(readFileSync(join(dir, `market.${code}.yaml`), "utf8")) ?? {}) as Record<string, unknown>;
+    } catch {
+      // A malformed template still lists its code through the conservative gate.
+    }
+    const launch: MarketLaunch = parsed.launch_state === "public" ? "public" : "debug";
+    return marketOptions([
+      {
+        code,
+        ...(typeof parsed.market_label === "string" ? { label: parsed.market_label } : {}),
+        launch,
+      },
+    ]);
+  });
 }
 
 /** Browser template seeding entries: profile plus every generated market template. */

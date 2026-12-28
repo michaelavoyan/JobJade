@@ -82,6 +82,10 @@ export interface Profile {
 
 export interface Market {
   country: string;
+  /** Display label from template metadata; falls back in the shared options contract. */
+  market_label?: string;
+  /** Public or owner-debug launch gate from template metadata. */
+  launch_state?: "public" | "debug";
   currency: string;
   comp_period: string;
   sources: Record<string, { enabled: boolean; note?: string }>;
@@ -398,6 +402,22 @@ export function loadMarket(): Market {
   }
   if (m.adzuna_country !== undefined && typeof m.adzuna_country !== "string") {
     throw new Error("config/market.yaml: adzuna_country must be a string");
+  }
+  if (m.market_label !== undefined && typeof m.market_label !== "string") {
+    throw new Error("config/market.yaml: market_label must be a string");
+  }
+  if (
+    m.launch_state !== undefined &&
+    m.launch_state !== "public" &&
+    m.launch_state !== "debug"
+  ) {
+    throw new Error('config/market.yaml: launch_state must be "public" or "debug"');
+  }
+  if (m.market_label === undefined && manifestEntry?.label) {
+    m.market_label = manifestEntry.label;
+  }
+  if (m.launch_state === undefined && manifestEntry?.launch) {
+    m.launch_state = manifestEntry.launch;
   }
   if (m.company_list_categories === undefined && manifestEntry?.companyListCategories?.length) {
     m.company_list_categories = [...manifestEntry.companyListCategories];

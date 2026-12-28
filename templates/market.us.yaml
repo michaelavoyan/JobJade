@@ -5,6 +5,8 @@
 # another file like this one, not a code change.
 
 country: US
+market_label: United States
+launch_state: debug
 currency: USD
 comp_period: year            # US salaries are quoted annually
 country_names:

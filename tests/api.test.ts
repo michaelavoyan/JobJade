@@ -302,6 +302,18 @@ test("feedback rejects an unknown posting and a bad stage", async () => {
   );
 });
 
+test("state exposes market labels and launch gates from the shared contract", async () => {
+  const res = await fetch(`${base}/api/state`);
+  assert.equal(res.status, 200);
+  const state = (await res.json()) as {
+    markets: { code: string; label: string; launch: "public" | "debug" }[];
+  };
+  assert.deepEqual(state.markets, [
+    { code: "il", label: "Israel", launch: "public" },
+    { code: "us", label: "United States", launch: "debug" },
+  ]);
+});
+
 test("interests are saved and come back in state", async () => {
   const res = await fetch(`${base}/api/interests`, json({ interests: ["platform", "node"] }));
   assert.equal(res.status, 200);

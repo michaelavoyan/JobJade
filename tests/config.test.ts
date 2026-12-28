@@ -65,6 +65,11 @@ test("every market template declares the required fields", () => {
     assert.equal(m.country, code.toUpperCase(), `${file}: country must match its name`);
     assert.ok(m.currency, `${file}: currency is required`);
     assert.ok(m.comp_period, `${file}: comp_period is required`);
+    assert.equal(typeof m.market_label, "string", `${file}: market_label is required`);
+    assert.ok(
+      m.launch_state === "public" || m.launch_state === "debug",
+      `${file}: launch_state must be public or debug`,
+    );
     assert.ok(
       Object.keys(m.currency_markers as object).length > 0,
       `${file}: currency_markers is required`,
@@ -702,6 +707,8 @@ test("an older market.yaml inherits the new provider and aggregation keys from t
     assert.equal(market.seed_search_text, "United States");
     assert.equal(market.aggregation?.sweep, "usaspending");
     assert.equal(market.aggregation?.backfill_sweep, "us_registries");
+    assert.equal(market.market_label, "United States");
+    assert.equal(market.launch_state, "debug");
 
     writeFileSync(
       join(dir, "market.yaml"),
