@@ -138,31 +138,40 @@ export async function collect(
     perSource[source.name] = result.jobs.length;
     perSourceMs[source.name] = ms;
 
-    for (const outcome of outcomes) {
-      boards.push({ ats: source.name, ...outcome });
-    }
-    // A source that died before its per-target task reported still marks the
-    // targets it was given as attempted and failed.
-    const reported = new Set(outcomes.map((outcome) => outcome.ident));
-    for (const company of companies) {
-      if (company.source !== source.name) continue;
-      const ident = companyBoardKey(company);
-      if (!reported.has(ident)) {
-        boards.push({ ats: source.name, ident, ok: false, fetched: 0 });
+    const sourceCompanies = ctx.companies.filter((company) => company.source === source.name);
+    const sourceOutcomes = [...outcomes];
+    const reported = new Set(sourceOutcomes.map((outcome) => outcome.ident));
+    const boardCapable = source.boards ?? source.feed !== true;
+    if (boardCapable) {
+      // A source that died or skipped a target before reporting still marks the
+      // scoped targets it was given as attempted and failed.
+      for (const company of sourceCompanies) {
+        const ident = companyBoardKey(company);
+        if (!reported.has(ident)) {
+          sourceOutcomes.push({ ident, ok: false, fetched: 0 });
+        }
       }
+    }
+    for (const outcome of sourceOutcomes) {
+      boards.push({ ats: source.name, ...outcome });
     }
 
     // Only company-scoped sources can infer removal from absence. A feed
     // returns a slice of the market, so an unseen posting is not a closed one.
-    // A batch deactivates only the companies it fetched, never the whole source.
+    // A batch deactivates only the companies it fetched, and any failed target
+    // skips deactivation so cached postings survive transient errors.
     if (db && source.feed !== true) {
-      const sourceCompanies = companies
-        .filter((company) => company.source === source.name)
-        .map((company) => company.name);
-      const sourceFailed = result.errors.some((error) => error.source === source.name);
+      const sourceFailed =
+        result.errors.some((error) => error.source === source.name) ||
+        sourceOutcomes.some((outcome) => !outcome.ok);
       if (sourceCompanies.length && !sourceFailed) {
         const ids = result.jobs.filter((j) => j.source === source.name).map((j) => j.id);
-        deactivateMissing(db, source.name, ids, sourceCompanies);
+        deactivateMissing(
+          db,
+          source.name,
+          ids,
+          sourceCompanies.map((company) => company.name),
+        );
       }
     }
   }

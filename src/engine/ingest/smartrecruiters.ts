@@ -76,6 +76,7 @@ export const smartrecruiters: Source = {
       let ok = true;
       const slug = co.slug ?? co.uid;
       if (!slug) {
+        errors.push({ source: "smartrecruiters", message: `${co.name}: missing board slug` });
         ctx.onBoardOutcome?.({ ident: companyBoardKey(co), ok: false, fetched: 0 });
         return out;
       }

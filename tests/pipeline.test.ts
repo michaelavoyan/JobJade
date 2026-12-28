@@ -10,6 +10,7 @@ import {
   recordAttempts,
   open,
   recordFeedSync,
+  getFeedSync,
   saveScores,
   saveShadowScores,
   setMeta,
@@ -1754,7 +1755,11 @@ test("follow only runs the due feed sources and does not score an unchanged feed
       provider: () => "opencode",
       collect: async (_companies, _market, _db, _keywords, _onSource, scope, onlySources) => {
         calls.push({ scope, onlySources });
-        return { jobs: [], errors: [], perSource: {} };
+        return {
+          jobs: [],
+          errors: [],
+          perSource: Object.fromEntries((onlySources ?? []).map((name) => [name, 0])),
+        };
       },
       scoreJobs: async () => {
         scoreCalls++;
@@ -1763,6 +1768,7 @@ test("follow only runs the due feed sources and does not score an unchanged feed
     }),
   );
   assert.deepEqual(calls, [{ scope: "feeds", onlySources: ["jooble"] }]);
+  assert.equal(getFeedSync(db, "jooble")?.status, "ok");
   assert.equal(scoreCalls, 0, "unchanged feed postings do not trigger a scoring pass");
 
   const unchangedDir = feedConfigDir(["remoteok"]);

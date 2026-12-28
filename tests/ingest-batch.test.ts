@@ -188,3 +188,63 @@ test("collect reports explicit per-board outcomes when one board fails", async (
     ],
   );
 });
+
+test("feed scope with non-empty input companies reports no board outcomes", async (t) => {
+  t.mock.method(globalThis, "fetch", async () =>
+    new Response(JSON.stringify({ jobs: [] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+  );
+  const db = open(":memory:");
+  const market = marketWith({ workable: true });
+  const result = await collect(
+    [{ name: "Acme", source: "workable", ident: "acme", slug: "acme" }],
+    market,
+    db,
+    [],
+    undefined,
+    "feeds",
+  );
+  assert.deepEqual(result.boards, [], "feed scope never reports board targets");
+});
+
+test("a failed board outcome without a SourceError skips deactivation", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("must not fetch a target without a slug");
+  });
+  const db = open(":memory:");
+  upsertJobs(db, [job("sr-1", "smartrecruiters", "Acme")]);
+  const market = marketWith({ smartrecruiters: true });
+  const result = await collect(
+    [{ name: "Acme", source: "smartrecruiters", ident: "acme" }],
+    market,
+    db,
+    [],
+    undefined,
+    "boards",
+  );
+  assert.deepEqual(result.boards, [
+    { ats: "smartrecruiters", ident: "acme", ok: false, fetched: 0 },
+  ]);
+  assert.ok(result.errors.some((error) => error.source === "smartrecruiters"));
+  const row = db.prepare("SELECT active FROM jobs WHERE id = 'sr-1'").get() as { active: number };
+  assert.equal(row.active, 1, "failed outcome without SourceError still skips deactivation");
+});
+
+test("collect onlySources filters feed requests", async (t) => {
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    requests.push(String(input));
+    return new Response(JSON.stringify([]), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  const db = open(":memory:");
+  const market = marketWith({ remoteok: true, workable: true });
+  const result = await collect([], market, db, [], undefined, "feeds", ["remoteok"]);
+  assert.deepEqual(Object.keys(result.perSource), ["remoteok"]);
+  assert.ok(requests.some((url) => url.includes("remoteok.com")));
+  assert.ok(!requests.some((url) => url.includes("workable.com")));
+});

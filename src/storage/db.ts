@@ -937,7 +937,12 @@ export interface CollectionBoard extends Board {
   lastMatched: number;
 }
 
-export interface CollectionBoardOptions {
+export type CollectionSyncOptions = Pick<
+  CollectionBoardOptions,
+  "now" | "staleAfterMs" | "retryAfterMs"
+>;
+
+export interface CollectionBoardOptions extends CollectionSyncOptions {
   segments?: readonly string[];
   now?: number;
   /** A board checked within this window is fresh and skipped. Default 30 min. */
@@ -987,7 +992,7 @@ function isBoardDue(board: CollectionBoard, now: number, staleAfterMs: number, r
 export function dueFeedSources(
   db: Db,
   sources: readonly string[],
-  options: CollectionBoardOptions = {},
+  options: CollectionSyncOptions = {},
 ): string[] {
   const now = options.now ?? Date.now();
   const staleAfterMs = Math.max(0, options.staleAfterMs ?? DEFAULT_COLLECTION_STALE_MS);
