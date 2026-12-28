@@ -75,10 +75,15 @@ Snapshots live in `config/backups/` (Node/CLI only; browser runs skip snapshots 
  what each board produced   what the agent planned    │ tokens · cost · errs │
  per run                    and what happened         └──────────────────────┘
 
-┌──────────────────────┐
-│         meta         │  key/value state: score.prompt_key, backup.at,
-│ key PK · value       │  backup.data, read_model.job_best
-└──────────────────────┘
+┌──────────────────────┐  ┌──────────────────────┐  ┌──────────────────────┐
+│      board_sync      │  │      feed_sync       │  │         meta         │
+│ ats + ident PK       │  │ source PK            │  │ key PK · value       │
+│ last_attempt_at      │  │ last_attempt_at      │  │ score.prompt_key     │
+│ last_success_at      │  │ last_success_at      │  │ backup.at            │
+│ status · fetched     │  │ status · fetched     │  │ backup.data          │
+└──────────────────────┘  └──────────────────────┘  │ read_model.job_best  │
+ collection checkpoints    feed freshness state      └──────────────────────┘
+ for resumable catch-up
 ```
 
 `runs` records every session; `meta` holds the score prompt fingerprint and
@@ -94,7 +99,8 @@ backup state beside the indexed tables.
   engine/score      ──writes──▶  scores · shadow_scores · learning_runs
                                 meta (score.prompt_key)
   engine/learn      ──writes──▶  learning_constraints   proposals only
-  engine/run        ──writes──▶  runs · board_yield · policy_runs · meta
+  engine/run        ──writes──▶  runs · board_yield · policy_runs · meta ·
+                                board_sync · feed_sync
   engine/run/score  ──writes──▶  job_best (via jobs/scores triggers)
   server/cli        ──writes──▶  decisions · decision_log · boards ·
                                 discovery_attempts · meta (backup)

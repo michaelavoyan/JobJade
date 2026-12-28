@@ -1,7 +1,7 @@
 import type { Company, Market } from "../config.ts";
 import type { Job } from "../types.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
-import { asArray, pick } from "./types.ts";
+import { asArray, companyBoardKey, pick } from "./types.ts";
 import { atsJson } from "./ats-fetch.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
@@ -93,6 +93,7 @@ export const workable: Source = {
   name: "workable",
   label: "Workable",
   feed: true,
+  boards: true,
 
   async fetch(ctx: IngestCtx): Promise<SourceResult> {
     const jobs: Job[] = [];
@@ -109,64 +110,72 @@ export const workable: Source = {
     const country = ctx.market.country_names?.[0] ?? ctx.market.country;
     const maxPages = Math.max(1, numEnv("WORKABLE_MAX_PAGES", DEFAULT_MAX_PAGES));
 
-    let token: string | undefined;
-    for (let page = 0; page < maxPages; page++) {
-      const url = workableFeedUrl(country, token);
+    if (ctx.includeMarketFeed !== false) {
+      let token: string | undefined;
+      for (let page = 0; page < maxPages; page++) {
+        const url = workableFeedUrl(country, token);
 
-      try {
-        const data = (await atsJson(url.toString())) as {
-          jobs?: unknown[];
-          nextPageToken?: string;
-        };
-        for (const raw of asArray<unknown>(data.jobs)) {
-          const title = pick<string>(raw, ["title"]) ?? "";
-          const company = pick<string>(pick(raw, ["company"]), ["title"]) ?? "";
-          const id = pick<string>(raw, ["id"]) ?? "";
-          if (!title || !company || !id) continue;
+        try {
+          const data = (await atsJson(url.toString())) as {
+            jobs?: unknown[];
+            nextPageToken?: string;
+          };
+          for (const raw of asArray<unknown>(data.jobs)) {
+            const title = pick<string>(raw, ["title"]) ?? "";
+            const company = pick<string>(pick(raw, ["company"]), ["title"]) ?? "";
+            const id = pick<string>(raw, ["id"]) ?? "";
+            if (!title || !company || !id) continue;
 
-          const location = pick<Record<string, string>>(raw, ["location"]);
-          const locations = asArray<string>(pick(raw, ["locations"]));
-          const city = pick<string>(location, ["city"]) ?? "";
-          const countryName = pick<string>(location, ["countryName"]) ?? "";
-          const place = [city, countryName].filter(Boolean).join(", ");
+            const location = pick<Record<string, string>>(raw, ["location"]);
+            const locations = asArray<string>(pick(raw, ["locations"]));
+            const city = pick<string>(location, ["city"]) ?? "";
+            const countryName = pick<string>(location, ["countryName"]) ?? "";
+            const place = [city, countryName].filter(Boolean).join(", ");
 
-          add(
-            buildJob(
-              {
-                source: "workable",
-                company,
-                title,
-                url: pick<string>(raw, ["url"]) ?? "",
-                locations: locations.length ? locations : place ? [place] : [],
-                remote: pick<string>(raw, ["workplace"]) === "remote",
-                description: pick<string>(raw, ["description"]) ?? "",
-                postedAt: pick<string>(raw, ["created", "updated"]) ?? undefined,
-              },
-              ctx.market,
-            ),
-            id,
-          );
+            add(
+              buildJob(
+                {
+                  source: "workable",
+                  company,
+                  title,
+                  url: pick<string>(raw, ["url"]) ?? "",
+                  locations: locations.length ? locations : place ? [place] : [],
+                  remote: pick<string>(raw, ["workplace"]) === "remote",
+                  description: pick<string>(raw, ["description"]) ?? "",
+                  postedAt: pick<string>(raw, ["created", "updated"]) ?? undefined,
+                },
+                ctx.market,
+              ),
+              id,
+            );
+          }
+          token = data.nextPageToken;
+          if (!token || !data.jobs?.length) break;
+        } catch (err) {
+          errors.push({ source: "workable", message: (err as Error).message });
+          break;
         }
-        token = data.nextPageToken;
-        if (!token || !data.jobs?.length) break;
-      } catch (err) {
-        errors.push({ source: "workable", message: (err as Error).message });
-        break;
       }
+
     }
 
-    const targets = ctx.companies.filter((c) => c.source === "workable" && c.slug);
+    const targets =
+      ctx.includeCompanyBoards === false
+        ? []
+        : ctx.companies.filter((c) => c.source === "workable" && c.slug);
     const widgetResults = await scheduler.map(targets, () => "company", async (company) => {
       const slug = company.slug!;
+      let ok = true;
+      let entries: { job: Job; providerId?: string }[] = [];
       try {
         const data = (await atsJson(workableWidgetUrl(slug))) as {
           jobs?: unknown[];
         } | null;
         if (!data || typeof data !== "object" || !Array.isArray(data.jobs)) {
+          ok = false;
           errors.push({ source: "workable", message: `${company.name}: invalid workable widget response` });
-          return [] as { job: Job; providerId?: string }[];
+          return entries;
         }
-        const entries: { job: Job; providerId?: string }[] = [];
         for (const raw of asArray<Record<string, unknown>>(data.jobs)) {
           const job = widgetJob(raw, company, slug, ctx.market);
           if (!job) continue;
@@ -175,8 +184,11 @@ export const workable: Source = {
         }
         return entries;
       } catch (err) {
+        ok = false;
         errors.push({ source: "workable", message: `${company.name}: ${(err as Error).message}` });
-        return [] as { job: Job; providerId?: string }[];
+        return entries;
+      } finally {
+        ctx.onBoardOutcome?.({ ident: companyBoardKey(company), ok, fetched: entries.length });
       }
     });
     for (const batch of widgetResults) {

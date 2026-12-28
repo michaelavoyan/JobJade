@@ -1,7 +1,7 @@
 import type { Job } from "../types.ts";
 import type { Company, Market } from "../config.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
-import { asArray, getJson, pick, readJsonResponse } from "./types.ts";
+import { asArray, companyBoardKey, getJson, pick, readJsonResponse } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
 import { discoveryPageHtml } from "./discovery-probe.ts";
@@ -123,6 +123,7 @@ export const comeet: Source = {
     const targets = ctx.companies.filter((c) => c.source === "comeet");
     const results = await scheduler.map(targets, () => "company", async (co) => {
       const out: Job[] = [];
+      let ok = true;
       const url = comeetPositionsUrl(co.uid!, co.token!);
       try {
         const data = await getJson(url);
@@ -134,12 +135,16 @@ export const comeet: Source = {
                 .find((value): value is unknown[] => Array.isArray(value))
             : undefined;
         if (!positions) {
+          ok = false;
           errors.push({ source: "comeet", message: `${co.name}: invalid comeet response` });
           return out;
         }
         out.push(...mapPositions(data, co, ctx.market));
       } catch (err) {
+        ok = false;
         errors.push({ source: "comeet", message: `${co.name}: ${(err as Error).message}` });
+      } finally {
+        ctx.onBoardOutcome?.({ ident: companyBoardKey(co), ok, fetched: out.length });
       }
       return out;
     });

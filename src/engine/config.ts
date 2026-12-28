@@ -142,6 +142,8 @@ export interface Market {
 export interface Company {
   name: string;
   source: string;
+  /** Stored board ident; lets collection report per-board outcomes. */
+  ident?: string;
   slug?: string;
   uid?: string;
   token?: string;

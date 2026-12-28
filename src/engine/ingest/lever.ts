@@ -1,7 +1,7 @@
 import type { Job } from "../types.ts";
 import { PROVIDER_URLS, urlHost } from "../../shared/provider-directory.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
-import { asArray, getJson, pick } from "./types.ts";
+import { asArray, companyBoardKey, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
 import { normCompanyName, sameCompany } from "../company-name.ts";
@@ -36,10 +36,12 @@ export const lever: Source = {
 
     const results = await scheduler.map(targets, () => "company", async (co) => {
       const out: Job[] = [];
+      let ok = true;
       const url = leverPostingsUrl(co.slug!);
       try {
         const data = await getJson(url);
         if (!Array.isArray(data)) {
+          ok = false;
           errors.push({ source: "lever", message: `${co.name}: invalid lever response` });
           return out;
         }
@@ -77,7 +79,10 @@ export const lever: Source = {
           );
         }
       } catch (err) {
+        ok = false;
         errors.push({ source: "lever", message: `${co.name}: ${(err as Error).message}` });
+      } finally {
+        ctx.onBoardOutcome?.({ ident: companyBoardKey(co), ok, fetched: out.length });
       }
       return out;
     });

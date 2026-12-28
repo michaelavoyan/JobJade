@@ -14,5 +14,5 @@ export function boardToCompany(board: {
 }): Company {
   const mapper = BOARD_COMPANY_MAPPERS[board.ats];
   if (mapper) return mapper(board);
-  return { name: board.name, source: board.ats, slug: board.ident };
+  return { name: board.name, source: board.ats, ident: board.ident, slug: board.ident };
 }

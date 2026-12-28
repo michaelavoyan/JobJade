@@ -63,7 +63,7 @@ import {
   withDeps,
   type PipelineDeps,
 } from "./deps.ts";
-import { collectBoards, growCompanyDirectory, runCollect } from "./collect-stage.ts";
+import { collectBoards, collectFeeds, growCompanyDirectory, runCollect } from "./collect-stage.ts";
 import { runScore } from "./score-stage.ts";
 
 /** Requests and throttling by host, the usual cause of a slow sweep. */
@@ -274,6 +274,13 @@ export async function runFollow(
     // boards because the plan's segments narrow that selection.
     d.events?.stage?.("prepare");
     await ensurePlan(db, d, options);
+    stopIfCancelled(options.signal);
+    const feedSummary = await collectFeeds(db, d);
+    collected += feedSummary.fetched;
+    inserted += feedSummary.inserted;
+    errors.push(...feedSummary.errors);
+    for (const id of feedSummary.changedIds ?? []) pendingIds.add(id);
+    if (feedSummary.changedIds?.length) pendingScore = true;
     stopIfCancelled(options.signal);
     const plan = loadPlan();
     const existing = listBoardsForSegments(db, plan?.segments ?? [], false);

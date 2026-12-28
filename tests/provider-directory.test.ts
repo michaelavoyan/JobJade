@@ -292,7 +292,7 @@ test("seed validators, health checks and board mappers are registered by provide
   assert.equal(SEED_VALIDATORS.hibob?.({ ident: "Bad/Tenant" }), "hibob ident must be a tenant slug");
   assert.deepEqual(
     BOARD_COMPANY_MAPPERS.comeet?.({ name: "Example", ident: "1.00A", token: "token" }),
-    { name: "Example", source: "comeet", uid: "1.00A", token: "token" },
+    { name: "Example", source: "comeet", ident: "1.00A", uid: "1.00A", token: "token" },
   );
   assert.equal(
     apiUrl({ name: "Example", source: "workday", slug: "example.wd1.myworkdayjobs.com/Site" }),

@@ -1,6 +1,6 @@
 import type { Job } from "../types.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
-import { asArray, pick, readJsonResponse } from "./types.ts";
+import { asArray, companyBoardKey, pick, readJsonResponse } from "./types.ts";
 import { hibobProviderUrl, normalizeHibobTenant } from "../../shared/provider-directory.ts";
 
 export { normalizeHibobTenant };
@@ -48,9 +48,11 @@ export const hibob: Source = {
 
     const results = await scheduler.map(targets, () => "company", async (company) => {
       const out: Job[] = [];
+      let ok = true;
       const tenant = normalizeHibobTenant(company.slug!);
       if (!tenant) {
         errors.push({ source: "hibob", message: `${company.name}: invalid hibob tenant` });
+        ctx.onBoardOutcome?.({ ident: companyBoardKey(company), ok: false, fetched: 0 });
         return out;
       }
       const url = hibobJobAdUrl(tenant);
@@ -59,6 +61,7 @@ export const hibob: Source = {
           jobAdDetails?: unknown;
         } | null;
         if (!data || typeof data !== "object" || !Array.isArray(data.jobAdDetails)) {
+          ok = false;
           errors.push({ source: "hibob", message: `${company.name}: invalid hibob response` });
           return out;
         }
@@ -103,7 +106,10 @@ export const hibob: Source = {
           );
         }
       } catch (err) {
+        ok = false;
         errors.push({ source: "hibob", message: `${company.name}: ${(err as Error).message}` });
+      } finally {
+        ctx.onBoardOutcome?.({ ident: companyBoardKey(company), ok, fetched: out.length });
       }
       return out;
     });

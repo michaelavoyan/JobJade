@@ -10,6 +10,11 @@ import {
   upsertJobs,
   unscoredJobs,
   deactivateMissing,
+  recordBoardSync,
+  listBoardsForCollection,
+  collectionFreshness,
+  recordFeedSync,
+  getFeedSync,
   recordRejects,
   markEvaluated,
   saveScores,
@@ -562,4 +567,129 @@ test("signed index merge adds boards while preserving retirement and updates met
     listBoards(db, false).find((board) => board.ident === "new")?.name,
     "New Co Renamed",
   );
+});
+
+test("deactivateMissing scoped to a company batch leaves other companies active", () => {
+  const db = open(":memory:");
+  upsertJobs(db, [
+    makeJob({ id: "a1", source: "greenhouse", company: "Acme" }),
+    makeJob({ id: "a2", source: "greenhouse", company: "Acme" }),
+    makeJob({ id: "b1", source: "greenhouse", company: "Beta" }),
+    makeJob({ id: "c1", source: "lever", company: "Acme" }),
+  ]);
+  const n = deactivateMissing(db, "greenhouse", ["a1"], ["Acme"]);
+  assert.equal(n, 1, "only the missing posting of the fetched company is deactivated");
+  const rows = db.prepare("SELECT id, active FROM jobs ORDER BY id").all() as Record<string, unknown>[];
+  assert.deepEqual(
+    rows.map((row) => [row.id, row.active]),
+    [["a1", 1], ["a2", 0], ["b1", 1], ["c1", 1]],
+  );
+});
+
+test("board collection checkpoints prioritize never-collected and stale boards and honor retries", () => {
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "never", name: "Never Co", openRoles: 3 },
+    { ats: "greenhouse", ident: "never-big", name: "Never Big", openRoles: 12 },
+    { ats: "greenhouse", ident: "stale", name: "Stale Co", openRoles: 9 },
+    { ats: "greenhouse", ident: "fresh", name: "Fresh Co", openRoles: 20 },
+    { ats: "greenhouse", ident: "failed", name: "Failed Co", openRoles: 12 },
+  ]);
+  const now = Date.parse("2026-12-28T12:00:00.000Z");
+  const minute = 60_000;
+  recordBoardSync(db, [
+    { ats: "greenhouse", ident: "stale", ok: true, fetched: 4, at: new Date(now - 90 * minute).toISOString() },
+    { ats: "greenhouse", ident: "fresh", ok: true, fetched: 4, at: new Date(now - 5 * minute).toISOString() },
+    { ats: "greenhouse", ident: "failed", ok: true, fetched: 2, at: new Date(now - 120 * minute).toISOString() },
+  ]);
+  recordBoardSync(db, [
+    { ats: "greenhouse", ident: "failed", ok: false, at: new Date(now - 59 * minute).toISOString() },
+  ]);
+  const failedSync = db.prepare("SELECT last_success_at, status FROM board_sync WHERE ident = 'failed'").get() as {
+    last_success_at: string;
+    status: string;
+  };
+  assert.equal(failedSync.status, "error");
+  assert.equal(failedSync.last_success_at, new Date(now - 120 * minute).toISOString(), "failure keeps the last success timestamp");
+
+  const due = listBoardsForCollection(db, { now });
+  assert.deepEqual(due.map((board) => board.ident), ["never-big", "never", "stale"]);
+  assert.equal(due[1].openRoles, 3);
+  assert.equal(due[0].syncFetched, 0);
+  const fresh = collectionFreshness(db, { now });
+  assert.deepEqual(
+    { total: fresh.total, fresh: fresh.fresh, stale: fresh.stale, never: fresh.neverCollected, failed: fresh.failed, due: fresh.due },
+    { total: 5, fresh: 1, stale: 2, never: 2, failed: 1, due: 3 },
+  );
+  const stored = db.prepare("SELECT fetched, status FROM board_sync WHERE ident = 'stale'").get() as {
+    fetched: number;
+    status: string;
+  };
+  assert.equal(stored.fetched, 4);
+  assert.equal(stored.status, "ok");
+  const afterCooldown = listBoardsForCollection(db, { now: now + 2 * 60_000 });
+  assert.deepEqual(afterCooldown.map((board) => board.ident), ["never-big", "never", "stale", "failed"]);
+});
+
+test("collection freshness respects the plan segment filter", () => {
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "lever", ident: "tech", name: "Tech Co", segments: ["tech"] },
+    { ats: "lever", ident: "food", name: "Food Co", segments: ["food"] },
+  ]);
+  const freshness = collectionFreshness(db, { segments: ["food"] });
+  assert.equal(freshness.total, 1);
+  assert.equal(freshness.neverCollected, 1);
+  assert.equal(listBoardsForCollection(db, { segments: ["food"] })[0].ident, "food");
+});
+
+test("feed sync checkpoints keep the last success after a failed attempt", () => {
+  const db = open(":memory:");
+  const okAt = "2026-12-28T10:00:00.000Z";
+  recordFeedSync(db, "remoteok", true, 12, okAt);
+  recordFeedSync(db, "remoteok", false, 0, "2026-12-28T11:00:00.000Z");
+  const feed = getFeedSync(db, "remoteok");
+  assert.deepEqual(feed, {
+    source: "remoteok",
+    lastAttemptAt: "2026-12-28T11:00:00.000Z",
+    lastSuccessAt: okAt,
+    status: "error",
+    fetched: 0,
+  });
+});
+
+test("opening an older database adds sync tables without touching existing boards or jobs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-sync-migration-"));
+  const path = join(dir, "jobs.db");
+  try {
+    const legacy = open(path);
+    upsertBoards(legacy, [{ ats: "greenhouse", ident: "acme", name: "Acme", openRoles: 7 }]);
+    upsertJobs(legacy, [makeJob()]);
+    legacy.exec("DROP TABLE board_sync; DROP TABLE feed_sync;");
+    legacy.close();
+
+    const db = open(path);
+    try {
+      const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(
+        (row) => row.name,
+      );
+      assert.ok(tables.includes("board_sync"));
+      assert.ok(tables.includes("feed_sync"));
+      const boards = listBoards(db, false);
+      assert.deepEqual(boards.map((b) => [b.ats, b.ident, b.name, b.openRoles, b.enabled]), [
+        ["greenhouse", "acme", "Acme", 7, true],
+      ]);
+      const job = db.prepare("SELECT id, company, active FROM jobs").all() as {
+        id: string;
+        company: string;
+        active: number;
+      }[];
+      assert.deepEqual(job.map((row) => [row.id, row.company, row.active]), [["job1", "Acme", 1]]);
+      assert.equal(collectionFreshness(db).neverCollected, 1);
+    } finally {
+      db.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

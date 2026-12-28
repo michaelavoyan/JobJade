@@ -3,11 +3,28 @@ import type { Job, SourceError } from "../types.ts";
 import { anySignal, getRunSignal } from "../util.ts";
 import { HttpError, keyForUrl, retryAfterMs, scheduler } from "../concurrency.ts";
 
+export interface BoardOutcome {
+  ident: string;
+  ok: boolean;
+  fetched: number;
+}
+
+/** Stable board key for per-board results, including manual/legacy firms. */
+export function companyBoardKey(company: Company): string {
+  return company.ident ?? company.slug ?? company.uid ?? company.name;
+}
+
 export interface IngestCtx {
   companies: Company[];
   market: Market;
   /** What the model decided to search for, used by keyword-driven feeds. */
   keywords?: string[];
+  /** Fetch market-wide feeds; false for a board-only batch. */
+  includeMarketFeed?: boolean;
+  /** Fetch per-company board widgets; false for a feed-only pass. */
+  includeCompanyBoards?: boolean;
+  /** Called once for each attempted per-company target with its outcome. */
+  onBoardOutcome?: (outcome: BoardOutcome) => void;
   warn: (msg: string) => void;
 }
 
@@ -22,6 +39,11 @@ export interface Source {
   label: string;
   /** A market-wide feed: absence of a posting says nothing about closure. */
   feed?: boolean;
+  /**
+   * Reads per-company boards. Defaults to true for non-feed sources; a source
+   * with both a feed and per-company widgets sets this explicitly.
+   */
+  boards?: boolean;
   /** Read without a key or a tenant list, so a config written before the
    *  adapter shipped still uses it unless it says `enabled: false`. */
   defaultOn?: boolean;
