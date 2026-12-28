@@ -974,6 +974,90 @@ test("a stopped scoring pass leaves unfinished postings queued and the next sear
   );
 });
 
+test("a follow batch retries an unfinished scoring backlog and only then clears pending", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertJobs(db, [job("a", "Engineering Manager")]);
+  await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () => {
+      const base = () =>
+        runScore(db, {
+          provider: () => "opencode",
+          scoreJobs: async (requests) =>
+            outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 }))),
+        });
+      await base();
+
+      upsertJobs(db, [job("b", "Platform Lead")]);
+      const controller = new AbortController();
+      await runScore(db, {
+        provider: () => "opencode",
+        changedIds: ["b"],
+        options: { ...defaultOptions("search"), signal: controller.signal },
+        scoreJobs: async (requests) => {
+          controller.abort();
+          return outcome([], requests.map((r) => r.job));
+        },
+      });
+
+      // The follow sweep finds a new posting while the earlier pass is still
+      // unfinished; its scoped onlyIds pass must include the backlog.
+      upsertJobs(db, [job("c", "Team Lead")]);
+      const asked: string[] = [];
+      const follow = await runScore(db, {
+        provider: () => "opencode",
+        newOnly: true,
+        onlyIds: new Set(["c"]),
+        scoreJobs: async (requests) => {
+          asked.push(...requests.map((r) => r.job.title));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 75 })));
+        },
+      });
+      assert.deepEqual(asked.sort(), ["Platform Lead", "Team Lead"]);
+      assert.equal(follow.scored, 2);
+      assert.equal(getMeta(db, "score.pending"), "0");
+
+      // An empty scoped pass also retries a pending backlog instead of
+      // clearing the marker.
+      upsertJobs(db, [job("d", "Backend Team Lead")]);
+      const second = new AbortController();
+      await runScore(db, {
+        provider: () => "opencode",
+        changedIds: ["d"],
+        options: { ...defaultOptions("search"), signal: second.signal },
+        scoreJobs: async (requests) => {
+          second.abort();
+          return outcome([], requests.map((r) => r.job));
+        },
+      });
+      const retried: string[] = [];
+      const emptyScope = await runScore(db, {
+        provider: () => "opencode",
+        newOnly: true,
+        onlyIds: new Set<string>(),
+        scoreJobs: async (requests) => {
+          retried.push(...requests.map((r) => r.job.title));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 76 })));
+        },
+      });
+      assert.deepEqual(retried, ["Backend Team Lead"]);
+      assert.equal(emptyScope.scored, 1);
+
+      let calls = 0;
+      const settled = await runScore(db, {
+        provider: () => "opencode",
+        changedIds: [],
+        scoreJobs: async () => {
+          calls++;
+          return outcome([]);
+        },
+      });
+      assert.equal(settled.scored, 0);
+      assert.equal(calls, 0);
+    }),
+  );
+});
+
 test("an unchanged profile reuses stored scores and a model change invalidates them", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");

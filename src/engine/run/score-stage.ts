@@ -135,7 +135,10 @@ export async function runScore(
   // A stopped or failed pass leaves unfinished postings behind. The marker
   // makes the next run retry them even when collection had no changes.
   const hasPending = getMeta(db, "score.pending") === "1";
-  const setPending = (value: boolean) => setMeta(db, "score.pending", value ? "1" : "0");
+  const setPending = (value: boolean) => {
+    const next = value ? "1" : "0";
+    if (getMeta(db, "score.pending") !== next) setMeta(db, "score.pending", next);
+  };
   const reuseScores = incremental || storedPromptKey === promptKey;
   const invalidated = !reuseScores;
   if (!reuseScores && providerNow) {
@@ -151,9 +154,11 @@ export async function runScore(
   // writing an evaluated flag for ~30k rejected rows dominated browser SQLite
   // time. Stored scores decide what still needs the model.
   const market = d.loadMarket();
-  const scopedIds =
-    call.onlyIds ??
-    (!invalidated && call.changedIds && !hasPending ? new Set(call.changedIds) : undefined);
+  // An unfinished previous pass overrides both changedIds and onlyIds: a
+  // scoped batch must not clear the marker while older postings stay unscored.
+  const scopedIds = hasPending
+    ? undefined
+    : (call.onlyIds ?? (!invalidated && call.changedIds ? new Set(call.changedIds) : undefined));
   const scoped = scopedIds !== undefined;
   const useCandidates = invalidated && call.candidates !== undefined;
   const needsDescription =

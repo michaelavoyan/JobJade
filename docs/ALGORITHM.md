@@ -89,7 +89,8 @@ RUN(db):
       # titles, duplicates, clearance/citizenship requirements and below-floor
       # pay before the model, recording each reason in `rejects` and
       # `reject_stats`. Survivors are ordered best-signal first.
-      # New/changed ids are the candidates on an incremental run.
+      # New/changed ids are the candidates on an incremental run, unless an
+      # unfinished previous pass (score.pending) forces retrying all pending.
 
       for batches of up to 40 pending jobs (capped by tracks and reply budget),
       four starting calls in flight:
@@ -131,7 +132,7 @@ RUN(db):
 - **Scoring:** one model call per batch of up to 40 pending postings, four
   starting calls in flight. Every prefilter survivor is scored on a full pass;
   a repeat run with the same prompt identity scores only new or changed
-  postings.
+  postings, except an unfinished previous pass retries its pending postings.
 
 Knobs: `ATS_CONCURRENCY` (per host, 1–16; starts at 10), `WORKDAY_CONCURRENCY`
 (per tenant, 1–3), `COMPANY_CONCURRENCY`, `LLM_CONCURRENCY` (start only),
