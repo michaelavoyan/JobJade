@@ -84,7 +84,7 @@ export interface ScoreSummary {
   costUsd: number;
   rejectReasons: Record<string, number>;
   /** True when this pass left postings unscored for the next pass/run. */
-  pending?: boolean;
+  pending: boolean;
 }
 
 /**

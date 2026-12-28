@@ -5,8 +5,12 @@ const KEY = "score.pending";
 
 /** Current pending generation; 0 means nothing is waiting to be scored. */
 export function scorePendingToken(db: Db): number {
-  const value = Number(getMeta(db, KEY) ?? "0");
-  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  const raw = getMeta(db, KEY);
+  if (raw === undefined || raw === "0") return 0;
+  const value = Number(raw);
+  // A corrupted non-numeric marker is treated as pending so the next pass
+  // retries the backlog instead of silently dropping it.
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 1;
 }
 
 export function isScorePending(db: Db): boolean {
