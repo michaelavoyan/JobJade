@@ -12,6 +12,20 @@ export function withEnvTuning(options: RunOptions): RunOptions {
   return {
     ...options,
     batchSize: numEnv("BATCH_SIZE", options.batchSize),
+    collectionBatchSize: Math.max(
+      1,
+      numEnv("COLLECTION_BATCH_BOARDS", options.collectionBatchSize),
+    ),
+    collectionMaxBoards: Math.max(
+      1,
+      numEnv("COLLECTION_MAX_BOARDS", options.collectionMaxBoards),
+    ),
+    collectionTimeBudgetMs: Math.max(
+      1,
+      numEnv("COLLECTION_TIME_BUDGET_MS", options.collectionTimeBudgetMs),
+    ),
+    collectionStaleMs: Math.max(0, numEnv("COLLECTION_STALE_MS", options.collectionStaleMs)),
+    collectionRetryMs: Math.max(0, numEnv("COLLECTION_RETRY_MS", options.collectionRetryMs)),
     concurrency: numEnv("LLM_CONCURRENCY", options.concurrency),
     maxConcurrency: Math.max(1, numEnv("LLM_MAX_CONCURRENCY", options.maxConcurrency)),
     samples: Math.min(3, Math.max(1, numEnv("SCORE_SAMPLES", options.samples))),

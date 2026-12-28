@@ -250,6 +250,14 @@ export interface RunSummary {
   seconds?: number | null;
   /** Adapters the run read, however many postings each returned. */
   sources?: number | null;
+  /** Boards attempted in this run's bounded collection catch-up. */
+  boardsAttempted?: number | null;
+  boardsSucceeded?: number | null;
+  boardsFailed?: number | null;
+  /** Due boards left for the next run's catch-up. */
+  remainingBoards?: number | null;
+  /** True when catch-up paused with due boards remaining. */
+  partial?: boolean | null;
   /** The class of search failure, when the run stopped. */
   failure: SearchFailure | null;
 }

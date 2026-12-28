@@ -21,3 +21,7 @@ export interface SourceError {
   source: string;
   message: string;
 }
+
+/** Collection policy defaults: fresh boards are skipped for 30 min; failures wait 1 h. */
+export const DEFAULT_COLLECTION_STALE_MS = 30 * 60_000;
+export const DEFAULT_COLLECTION_RETRY_MS = 60 * 60_000;

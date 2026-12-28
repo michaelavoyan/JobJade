@@ -10,6 +10,8 @@ import {
   type Job,
   type Lang,
   type ScoredJob,
+  DEFAULT_COLLECTION_RETRY_MS,
+  DEFAULT_COLLECTION_STALE_MS,
   type Score,
   type SourceError,
   type Stage,
@@ -944,6 +946,8 @@ export type CollectionSyncOptions = Pick<
 
 export interface CollectionBoardOptions extends CollectionSyncOptions {
   segments?: readonly string[];
+  /** Limit to boards whose ATS source is enabled in the market. */
+  sources?: readonly string[];
   now?: number;
   /** A board checked within this window is fresh and skipped. Default 30 min. */
   staleAfterMs?: number;
@@ -951,9 +955,6 @@ export interface CollectionBoardOptions extends CollectionSyncOptions {
   retryAfterMs?: number;
   limit?: number;
 }
-
-export const DEFAULT_COLLECTION_STALE_MS = 30 * 60_000;
-export const DEFAULT_COLLECTION_RETRY_MS = 60 * 60_000;
 
 function parseStamp(value: string | undefined): number {
   if (!value) return 0;
@@ -1043,6 +1044,7 @@ function segmentBoardFilter(
 function eligibleCollectionBoards(
   db: Db,
   segments: readonly string[],
+  sources?: readonly string[],
 ): CollectionBoard[] {
   const filter = segmentBoardFilter(db, segments, true, "boards");
   const columns = BOARD_COLUMNS.split(",")
@@ -1063,16 +1065,19 @@ function eligibleCollectionBoards(
         WHERE boards.enabled = 1 AND ${filter.where}`,
     )
     .all(...filter.params) as Row[];
-  const boards: CollectionBoard[] = rows.map((row) => ({
-    ...rowToBoard(row),
-    ...(row.sync_attempt_at ? { lastAttemptAt: String(row.sync_attempt_at) } : {}),
-    ...(row.sync_success_at ? { lastSuccessAt: String(row.sync_success_at) } : {}),
-    ...(row.sync_status
-      ? { syncStatus: row.sync_status === "error" ? ("error" as const) : ("ok" as const) }
-      : {}),
-    syncFetched: Number(row.sync_fetched ?? 0),
-    lastMatched: Number(row.last_matched ?? 0),
-  }));
+  const allowed = sources ? new Set(sources) : null;
+  const boards: CollectionBoard[] = rows
+    .filter((row) => !allowed || allowed.has(String(row.ats)))
+    .map((row) => ({
+      ...rowToBoard(row),
+      ...(row.sync_attempt_at ? { lastAttemptAt: String(row.sync_attempt_at) } : {}),
+      ...(row.sync_success_at ? { lastSuccessAt: String(row.sync_success_at) } : {}),
+      ...(row.sync_status
+        ? { syncStatus: row.sync_status === "error" ? ("error" as const) : ("ok" as const) }
+        : {}),
+      syncFetched: Number(row.sync_fetched ?? 0),
+      lastMatched: Number(row.last_matched ?? 0),
+    }));
   return boards;
 }
 
@@ -1088,8 +1093,8 @@ export function listBoardsForCollection(
   const now = options.now ?? Date.now();
   const staleAfterMs = Math.max(0, options.staleAfterMs ?? DEFAULT_COLLECTION_STALE_MS);
   const retryAfterMs = Math.max(0, options.retryAfterMs ?? DEFAULT_COLLECTION_RETRY_MS);
-  const due = eligibleCollectionBoards(db, options.segments ?? []).filter((board) =>
-    isBoardDue(board, now, staleAfterMs, retryAfterMs),
+  const due = eligibleCollectionBoards(db, options.segments ?? [], options.sources).filter(
+    (board) => isBoardDue(board, now, staleAfterMs, retryAfterMs),
   );
   due.sort((a, b) => {
     const aNever = !a.lastSuccessAt;
@@ -1131,7 +1136,7 @@ export function collectionFreshness(
   const now = options.now ?? Date.now();
   const staleAfterMs = Math.max(0, options.staleAfterMs ?? DEFAULT_COLLECTION_STALE_MS);
   const retryAfterMs = Math.max(0, options.retryAfterMs ?? DEFAULT_COLLECTION_RETRY_MS);
-  const boards = eligibleCollectionBoards(db, options.segments ?? []);
+  const boards = eligibleCollectionBoards(db, options.segments ?? [], options.sources);
   let fresh = 0;
   let stale = 0;
   let neverCollected = 0;

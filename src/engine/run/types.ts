@@ -1,4 +1,8 @@
 import type { RunBatch, RunCompanies, RunProgress } from "../../shared/api.ts";
+import {
+  DEFAULT_COLLECTION_RETRY_MS,
+  DEFAULT_COLLECTION_STALE_MS,
+} from "../types.ts";
 
 /**
  * What a run is allowed to do, passed in by the caller.
@@ -26,6 +30,16 @@ export interface RunOptions {
   scoreNew: boolean;
   /** Boards per collection batch during a follow run. */
   batchCompanies: number;
+  /** Boards fetched in one resumable collection batch. */
+  collectionBatchSize: number;
+  /** Maximum boards attempted in one run before pausing catch-up. */
+  collectionMaxBoards: number;
+  /** Wall-clock budget for one run's board catch-up. */
+  collectionTimeBudgetMs: number;
+  /** A board checked within this window is skipped; default 30 min. */
+  collectionStaleMs: number;
+  /** A failed board waits this long before another attempt; default 1 h. */
+  collectionRetryMs: number;
   budget: RunBudget;
 
   /* Tuning. Defaults live here; an entry point may override them. */
@@ -52,6 +66,11 @@ export function defaultOptions(mode: RunMode): RunOptions {
     companyList: mode === "scan" || mode === "follow",
     scoreNew: mode === "follow",
     batchCompanies: 10,
+    collectionBatchSize: 25,
+    collectionMaxBoards: 200,
+    collectionTimeBudgetMs: 180_000,
+    collectionStaleMs: DEFAULT_COLLECTION_STALE_MS,
+    collectionRetryMs: DEFAULT_COLLECTION_RETRY_MS,
     budget: {},
     batchSize: 40,
     concurrency: 4,

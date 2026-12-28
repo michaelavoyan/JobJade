@@ -547,6 +547,11 @@ export class ApiBackend {
             failed: result.failed,
             added: result.added,
             errors: result.errors.length,
+            boardsAttempted: result.boardsAttempted,
+            boardsSucceeded: result.boardsSucceeded,
+            boardsFailed: result.boardsFailed,
+            remainingBoards: result.remainingBoards,
+            partial: result.partial,
             seconds: result.seconds,
           }),
         });
@@ -591,6 +596,11 @@ export class ApiBackend {
             errors: result.errors.length,
             seconds: result.seconds,
             sources: result.sources,
+            boardsAttempted: result.boardsAttempted,
+            boardsSucceeded: result.boardsSucceeded,
+            boardsFailed: result.boardsFailed,
+            remainingBoards: result.remainingBoards,
+            partial: result.partial,
           }),
         });
         return;

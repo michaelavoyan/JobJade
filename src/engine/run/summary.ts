@@ -9,6 +9,15 @@ function count(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function optionalCount(value: unknown): number | null | undefined {
+  return value === undefined ? undefined : count(value);
+}
+
+function optionalBool(value: unknown): boolean | null | undefined {
+  if (value === undefined) return undefined;
+  return typeof value === "boolean" ? value : null;
+}
+
 const FAILURES = new Set<SearchFailure>(["key", "rate-limit", "network", "other"]);
 
 function failure(value: unknown): SearchFailure | null {
@@ -44,6 +53,11 @@ export function runSummary(fields: RunSummaryFields = {}): RunSummary {
     ...(fields.failed !== undefined ? { failed: fields.failed } : {}),
     ...(fields.seconds !== undefined ? { seconds: fields.seconds } : {}),
     ...(fields.sources !== undefined ? { sources: fields.sources } : {}),
+    ...(fields.boardsAttempted !== undefined ? { boardsAttempted: fields.boardsAttempted } : {}),
+    ...(fields.boardsSucceeded !== undefined ? { boardsSucceeded: fields.boardsSucceeded } : {}),
+    ...(fields.boardsFailed !== undefined ? { boardsFailed: fields.boardsFailed } : {}),
+    ...(fields.remainingBoards !== undefined ? { remainingBoards: fields.remainingBoards } : {}),
+    ...(fields.partial !== undefined ? { partial: fields.partial } : {}),
     failure: failure(fields.failure),
   };
 }
@@ -63,6 +77,11 @@ export function summarizeReport(report: RunReport | null): RunSummary | null {
     added: count(detail.added),
     matchedRoles: count(detail.matchedRoles),
     errors: count(detail.errors),
+    boardsAttempted: optionalCount(detail.boardsAttempted),
+    boardsSucceeded: optionalCount(detail.boardsSucceeded),
+    boardsFailed: optionalCount(detail.boardsFailed),
+    remainingBoards: optionalCount(detail.remainingBoards),
+    partial: optionalBool(detail.partial),
     failure: typeof detail.failure === "string" ? detail.failure : null,
   });
 }

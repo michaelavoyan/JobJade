@@ -139,6 +139,17 @@ provider or credential is involved.
 - Each adapter fetches its companies in parallel under the `company` key; the
   `ats:<host>` keys keep one employer's platform from being hammered.
 - `collect` reads `boards` from storage. There is no company file.
+- **Resumable catch-up:** collection selects enabled boards for the active plan
+  segments and enabled market sources, prioritizing never-collected boards,
+  then stale boards by open roles/recent yield, while skipping fresh boards and
+  honoring a retry cooldown after failures. It fetches bounded batches
+  (`COLLECTION_BATCH_BOARDS`, default 25), persists jobs and `board_sync`
+  checkpoints after each batch, fetches due market feeds once (`feed_sync`),
+  and stops after `COLLECTION_MAX_BOARDS` (200) or
+  `COLLECTION_TIME_BUDGET_MS` (180s). The remaining boards stay queued for the
+  next search; a closed tab loses at most the in-flight batch. The follow
+  early-search phase runs existing boards through the same bounded loop.
+  Defaults: `COLLECTION_STALE_MS` 30 min, `COLLECTION_RETRY_MS` 1 h.
 
 ---
 

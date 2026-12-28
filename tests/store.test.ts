@@ -693,3 +693,18 @@ test("opening an older database adds sync tables without touching existing board
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("collection queries can restrict candidates to enabled market sources", () => {
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "gh", name: "GH Co", openRoles: 3 },
+    { ats: "lever", ident: "lv", name: "Lever Co", openRoles: 5 },
+  ]);
+  assert.deepEqual(
+    listBoardsForCollection(db, { sources: ["greenhouse"] }).map((board) => board.ident),
+    ["gh"],
+  );
+  const freshness = collectionFreshness(db, { sources: ["greenhouse"] });
+  assert.equal(freshness.total, 1);
+  assert.equal(freshness.neverCollected, 1);
+});

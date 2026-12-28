@@ -86,3 +86,33 @@ test("the roles in the field reach the page", () => {
   const summary = summarizeReport({ detail: { found: 2, stored: 2, added: 1, matchedRoles: 42 } });
   assert.equal(summary?.matchedRoles, 42);
 });
+
+test("catch-up counts and the partial flag pass through", () => {
+  const summary = summarizeReport({
+    detail: {
+      collected: 3,
+      boardsAttempted: 2,
+      boardsSucceeded: 2,
+      boardsFailed: 0,
+      remainingBoards: 5,
+      partial: true,
+    },
+  });
+  assert.equal(summary?.boardsAttempted, 2);
+  assert.equal(summary?.boardsSucceeded, 2);
+  assert.equal(summary?.boardsFailed, 0);
+  assert.equal(summary?.remainingBoards, 5);
+  assert.equal(summary?.partial, true);
+});
+
+test("malformed catch-up counts stay null and absent ones stay omitted", () => {
+  const bad = summarizeReport({
+    detail: { boardsAttempted: "2", remainingBoards: null, partial: "yes" },
+  });
+  assert.equal(bad?.boardsAttempted, null);
+  assert.equal(bad?.remainingBoards, null);
+  assert.equal(bad?.partial, null);
+  const absent = summarizeReport({ detail: { collected: 1 } });
+  assert.equal(absent?.boardsAttempted, undefined);
+  assert.equal(absent?.partial, undefined);
+});

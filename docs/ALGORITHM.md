@@ -65,24 +65,14 @@ RUN(db):
   COLLECT():
 
       revive boards that were disabled but still hold postings
-      boards = every enabled board whose segments overlap plan.segments,
-               plus unclassified boards; all boards when plan.segments is empty
-               or nothing classified matches
-      companies = those boards
-      adapters  = every enabled source, plus keyless defaults
-      keywords  = plan.field.label + plan.track labels
-
-      for each adapter in PARALLEL:
-          companies for that adapter are fetched in parallel under the
-          `company` key, capped per ATS host
-          jobs += adapter.fetch(companies of that source, market, keywords)
-          if the adapter is company-scoped:
-              mark its postings not seen this run as inactive
-
-      upsert jobs:
-          same id  → update
-          new id   → insert
-      return counts and source errors
+      if market feeds are due: fetch each due feed once and record feed_sync
+      due boards = enabled boards for plan segments and enabled market sources
+                   never collected first, then stale, excluding fresh/retry-waiting
+      for bounded batches (default 25) within per-run board/time budget:
+          fetch board-scoped adapters for those companies using the plan keywords
+          upsert jobs; record board_sync outcomes
+          deactivate missing postings only within that batch's companies
+      remaining due boards stay queued for the next search (partial catch-up)
 
   ── 5. SCORE PENDING POSTINGS ────────────────────────────
   SCORE():
@@ -99,7 +89,8 @@ RUN(db):
       # titles, duplicates, clearance/citizenship requirements and below-floor
       # pay before the model, recording each reason in `rejects` and
       # `reject_stats`. Survivors are ordered best-signal first.
-      # New/changed ids are the candidates on an incremental run.
+      # New/changed ids are the candidates on an incremental run, unless an
+      # unfinished previous pass (score.pending) forces retrying all pending.
 
       for batches of up to 40 pending jobs (capped by tracks and reply budget),
       four starting calls in flight:
@@ -141,7 +132,7 @@ RUN(db):
 - **Scoring:** one model call per batch of up to 40 pending postings, four
   starting calls in flight. Every prefilter survivor is scored on a full pass;
   a repeat run with the same prompt identity scores only new or changed
-  postings.
+  postings, except an unfinished previous pass retries its pending postings.
 
 Knobs: `ATS_CONCURRENCY` (per host, 1–16; starts at 10), `WORKDAY_CONCURRENCY`
 (per tenant, 1–3), `COMPANY_CONCURRENCY`, `LLM_CONCURRENCY` (start only),

@@ -11,6 +11,7 @@ import {
   open,
   recordFeedSync,
   getFeedSync,
+  recordBoardSync,
   saveScores,
   saveShadowScores,
   setMeta,
@@ -21,6 +22,7 @@ import {
 } from "../src/storage/db.ts";
 import { isRunAbort, runAll, runCollect, runDigest, runFollow, runScan, runScore } from "../src/engine/pipeline.ts";
 import { defaultOptions } from "../src/engine/run/types.ts";
+import { withEnvTuning } from "../src/engine/run/tuning.ts";
 import { loadMarket, loadProfile } from "../src/engine/config.ts";
 import { planInputKey, savePlan } from "../src/engine/plan.ts";
 import { enabledSourceNames } from "../src/engine/ingest/index.ts";
@@ -131,6 +133,14 @@ test("collect reads companies from the directory, not a file", async () => {
 
 test("collect uses the CV plan's segments to choose companies", async () => {
   const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
   const db = open(":memory:");
   upsertBoards(db, [
     { ats: "greenhouse", ident: "tech", name: "Tech Co", segments: ["tech"] },
@@ -155,6 +165,14 @@ test("collect uses the CV plan's segments to choose companies", async () => {
 
 test("follow waits for the CV plan before choosing existing companies by segment", async () => {
   const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
   const db = open(":memory:");
   upsertBoards(db, [
     { ats: "greenhouse", ident: "tech", name: "Tech Co", segments: ["tech"] },
@@ -258,6 +276,14 @@ test("a scoring run sends every posting to the model", async () => {
 
 test("the early search collects what exists, then each batch the sweep finds", async () => {
   const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  lever: { enabled: false }",
+      "  lever: { enabled: true }",
+    ),
+    "utf8",
+  );
   const db = open(":memory:");
   upsertBoards(db, [{ ats: "lever", ident: "known", name: "Known Co" }]);
 
@@ -297,6 +323,14 @@ test("the early search collects what exists, then each batch the sweep finds", a
 
 test("scoring batches are reported while a normal search is still running", async () => {
   const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  lever: { enabled: false }",
+      "  lever: { enabled: true }",
+    ),
+    "utf8",
+  );
   const db = open(":memory:");
   upsertBoards(db, [{ ats: "lever", ident: "known", name: "Known Co" }]);
   const batches: { companies: number; postings: number; scored: number }[] = [];
@@ -331,6 +365,14 @@ test("scoring batches are reported while a normal search is still running", asyn
 
 test("the follow search waits for the plan before choosing existing companies by segment", async () => {
   const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  lever: { enabled: false }",
+      "  lever: { enabled: true }",
+    ),
+    "utf8",
+  );
   const db = open(":memory:");
   upsertBoards(db, [
     { ats: "lever", ident: "known", name: "Known Co", segments: ["tech"] },
@@ -892,6 +934,7 @@ test("a stopped scoring pass leaves unfinished postings queued and the next sear
       const controller = new AbortController();
       const stopped = await runScore(db, {
         provider: () => "opencode",
+        changedIds: ["b"],
         options: { ...defaultOptions("search"), signal: controller.signal },
         scoreJobs: async (requests) => {
           calls++;
@@ -904,6 +947,8 @@ test("a stopped scoring pass leaves unfinished postings queued and the next sear
       const asked: string[] = [];
       const recovered = await runScore(db, {
         provider: () => "opencode",
+        // Collection can be fresh and report no changes after an aborted pass.
+        changedIds: [],
         scoreJobs: async (requests) => {
           asked.push(...requests.map((r) => r.job.title));
           return outcome(requests.map((r) => ({ jobId: r.job.id, score: 70 })));
@@ -913,6 +958,153 @@ test("a stopped scoring pass leaves unfinished postings queued and the next sear
       assert.equal(recovered.scored, 1);
       const count = db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number };
       assert.equal(count.n, 2);
+
+      let extraCalls = 0;
+      const idle = await runScore(db, {
+        provider: () => "opencode",
+        changedIds: [],
+        scoreJobs: async () => {
+          extraCalls++;
+          return outcome([]);
+        },
+      });
+      assert.equal(idle.scored, 0);
+      assert.equal(extraCalls, 0, "once settled, an unchanged pass stays incremental");
+    }),
+  );
+});
+
+test("a follow batch retries an unfinished scoring backlog and only then clears pending", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertJobs(db, [job("a", "Engineering Manager")]);
+  await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () => {
+      const base = () =>
+        runScore(db, {
+          provider: () => "opencode",
+          scoreJobs: async (requests) =>
+            outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 }))),
+        });
+      await base();
+
+      upsertJobs(db, [job("b", "Platform Lead")]);
+      const controller = new AbortController();
+      await runScore(db, {
+        provider: () => "opencode",
+        changedIds: ["b"],
+        options: { ...defaultOptions("search"), signal: controller.signal },
+        scoreJobs: async (requests) => {
+          controller.abort();
+          return outcome([], requests.map((r) => r.job));
+        },
+      });
+
+      // The follow sweep finds a new posting while the earlier pass is still
+      // unfinished; its scoped onlyIds pass must include the backlog.
+      upsertJobs(db, [job("c", "Team Lead")]);
+      const asked: string[] = [];
+      const follow = await runScore(db, {
+        provider: () => "opencode",
+        newOnly: true,
+        onlyIds: new Set(["c"]),
+        scoreJobs: async (requests) => {
+          asked.push(...requests.map((r) => r.job.title));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 75 })));
+        },
+      });
+      assert.deepEqual(asked.sort(), ["Platform Lead", "Team Lead"]);
+      assert.equal(follow.scored, 2);
+      assert.equal(getMeta(db, "score.pending"), "0");
+
+      // An empty scoped pass also retries a pending backlog instead of
+      // clearing the marker.
+      upsertJobs(db, [job("d", "Backend Team Lead")]);
+      const second = new AbortController();
+      await runScore(db, {
+        provider: () => "opencode",
+        changedIds: ["d"],
+        options: { ...defaultOptions("search"), signal: second.signal },
+        scoreJobs: async (requests) => {
+          second.abort();
+          return outcome([], requests.map((r) => r.job));
+        },
+      });
+      const retried: string[] = [];
+      const emptyScope = await runScore(db, {
+        provider: () => "opencode",
+        newOnly: true,
+        onlyIds: new Set<string>(),
+        scoreJobs: async (requests) => {
+          retried.push(...requests.map((r) => r.job.title));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 76 })));
+        },
+      });
+      assert.deepEqual(retried, ["Backend Team Lead"]);
+      assert.equal(emptyScope.scored, 1);
+
+      let calls = 0;
+      const settled = await runScore(db, {
+        provider: () => "opencode",
+        changedIds: [],
+        scoreJobs: async () => {
+          calls++;
+          return outcome([]);
+        },
+      });
+      assert.equal(settled.scored, 0);
+      assert.equal(calls, 0);
+    }),
+  );
+});
+
+test("a multi-sample scoring pass keeps pending until its scores are saved", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertJobs(db, [job("a", "Engineering Manager")]);
+  let calls = 0;
+  const learned = (requests: { job: Job }[]) => ({
+    ...outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 }))),
+    learnedJobIds: new Set(requests.map((r) => r.job.id)),
+  });
+  await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () => {
+      await assert.rejects(
+        () =>
+          runScore(db, {
+            provider: () => "opencode",
+            options: {
+              ...defaultOptions("search"),
+              samples: 2,
+              learningShadow: 1,
+            },
+            scoreJobs: async (requests) => {
+              calls++;
+              if (calls === 3) throw new Error("shadow interrupted");
+              return learned(requests);
+            },
+          }),
+        /shadow interrupted/,
+      );
+      assert.equal(getMeta(db, "score.pending"), "1");
+      assert.equal(getMeta(db, "score.prompt_key"), undefined);
+      const none = db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number };
+      assert.equal(none.n, 0, "interrupted multi-sample pass saved no scores");
+
+      const asked: string[] = [];
+      const recovered = await runScore(db, {
+        provider: () => "opencode",
+        changedIds: [],
+        scoreJobs: async (requests) => {
+          asked.push(...requests.map((r) => r.job.title));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 77 })));
+        },
+      });
+      assert.deepEqual(asked, ["Engineering Manager"]);
+      assert.equal(recovered.scored, 1);
+      assert.equal(getMeta(db, "score.pending"), "0");
+      const count = db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number };
+      assert.equal(count.n, 1);
     }),
   );
 });
@@ -1622,10 +1814,9 @@ test("follow fetches market feeds once, not once per board batch", async () => {
   const marketPath = join(dir, "market.yaml");
   writeFileSync(
     marketPath,
-    readFileSync(marketPath, "utf8").replace(
-      "  remoteok: { enabled: false }",
-      "  remoteok: { enabled: true }",
-    ),
+    readFileSync(marketPath, "utf8")
+      .replace("  remoteok: { enabled: false }", "  remoteok: { enabled: true }")
+      .replace("  lever: { enabled: false }", "  lever: { enabled: true }"),
     "utf8",
   );
   const db = open(":memory:");
@@ -1737,6 +1928,7 @@ test("follow merges feed errors and errors when a feed fails without postings", 
     }),
   );
   assert.deepEqual(summary.errors, [{ source: "remoteok", message: "feed down" }]);
+  assert.equal(getFeedSync(db, "remoteok")?.status, "error");
 });
 
 test("follow only runs the due feed sources and does not score an unchanged feed", async () => {
@@ -1792,4 +1984,416 @@ test("follow only runs the due feed sources and does not score an unchanged feed
     }),
   );
   assert.equal(unchangedScores, 0);
+});
+
+test("runCollect checkpoints bounded batches and resumes the remaining boards", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "one", name: "One Co", openRoles: 3 },
+    { ats: "greenhouse", ident: "two", name: "Two Co", openRoles: 2 },
+    { ats: "greenhouse", ident: "three", name: "Three Co", openRoles: 1 },
+  ]);
+  const calls: string[][] = [];
+  const collect = async (
+    companies: { name: string; source: string; ident?: string }[],
+  ) => {
+    calls.push(companies.map((company) => company.name));
+    const jobs = companies.map((company, index) => ({
+      ...job(`${company.ident}-${index}`, "Engineering Manager"),
+      source: company.source,
+      company: company.name,
+    }));
+    return {
+      jobs,
+      errors: [],
+      perSource: { greenhouse: jobs.length },
+      boards: companies.map((company) => ({
+        ats: company.source,
+        ident: company.ident ?? company.name,
+        ok: true,
+        fetched: 1,
+      })),
+    };
+  };
+  const options = {
+    ...defaultOptions("search"),
+    collectionBatchSize: 1,
+    collectionMaxBoards: 2,
+    companyList: false,
+  };
+  const progress: number[] = [];
+  const first = await withConfig(dir, async () =>
+    runCollect(db, {
+      options,
+      collect: collect as never,
+      events: { progress: (value) => progress.push(value.done) },
+    }),
+  );
+  assert.deepEqual(calls.flat(), ["One Co", "Two Co"]);
+  assert.equal(first.boardsAttempted, 2);
+  assert.equal(first.boardsSucceeded, 2);
+  assert.equal(first.remainingBoards, 1);
+  assert.equal(first.partial, true);
+  assert.deepEqual(progress, [1, 2]);
+  const afterFirst = db
+    .prepare("SELECT ident, status, fetched FROM board_sync ORDER BY ident")
+    .all() as { ident: string; status: string; fetched: number }[];
+  assert.deepEqual(
+    afterFirst.map((row) => [row.ident, row.status, row.fetched]),
+    [["one", "ok", 1], ["two", "ok", 1]],
+  );
+  const firstJobs = db.prepare("SELECT COUNT(*) AS n FROM jobs").get() as { n: number };
+  assert.equal(Number(firstJobs.n), 2, "batch jobs persist before the next run");
+
+  const second = await withConfig(dir, async () =>
+    runCollect(db, { options, collect: collect as never }),
+  );
+  assert.deepEqual(calls.flat(), ["One Co", "Two Co", "Three Co"]);
+  assert.equal(second.boardsAttempted, 1);
+  assert.equal(second.remainingBoards, 0);
+  assert.equal(second.partial, false);
+  const count = db.prepare("SELECT COUNT(*) AS n FROM board_sync").get() as { n: number };
+  assert.equal(Number(count.n), 3);
+});
+
+test("runCollect stops at its time budget after a committed batch", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "one", name: "One Co" },
+    { ats: "greenhouse", ident: "two", name: "Two Co" },
+  ]);
+  const calls: string[] = [];
+  const summary = await withConfig(dir, async () =>
+    runCollect(db, {
+      options: {
+        ...defaultOptions("search"),
+        collectionBatchSize: 1,
+        collectionTimeBudgetMs: 0,
+        companyList: false,
+      },
+      collect: (async (companies: { ident?: string }[]) => {
+        calls.push(...companies.map((company) => company.ident ?? ""));
+        return {
+          jobs: [],
+          errors: [],
+          perSource: { greenhouse: 0 },
+          boards: companies.map((company) => ({
+            ats: "greenhouse",
+            ident: company.ident ?? "",
+            ok: true,
+            fetched: 0,
+          })),
+        };
+      }) as never,
+    }),
+  );
+  assert.deepEqual(calls, ["one"]);
+  assert.equal(summary.boardsAttempted, 1);
+  assert.equal(summary.remainingBoards, 1);
+  assert.equal(summary.partial, true);
+});
+
+test("runAll reports partial catch-up and scores collected postings", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "one", name: "One Co", openRoles: 2 },
+    { ats: "greenhouse", ident: "two", name: "Two Co", openRoles: 1 },
+  ]);
+  const summary = await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () =>
+      runAll(db, {
+        options: {
+          ...defaultOptions("search"),
+          collectionBatchSize: 1,
+          collectionMaxBoards: 1,
+          companyList: false,
+          backup: false,
+        },
+        plan: async () => samplePlan,
+        provider: () => "opencode",
+        collect: (async (companies: { name: string; source: string; ident?: string }[]) => {
+          const jobs = companies.map((company) => ({
+            ...job(`${company.ident}-job`, "Engineering Manager"),
+            source: company.source,
+            company: company.name,
+          }));
+          return {
+            jobs,
+            errors: [],
+            perSource: { greenhouse: jobs.length },
+            boards: companies.map((company) => ({
+              ats: company.source,
+              ident: company.ident ?? company.name,
+              ok: true,
+              fetched: jobs.length,
+            })),
+          };
+        }) as never,
+        scoreJobs: async (requests) =>
+          outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 }))),
+        writeDigest: () => "out/digest.md",
+        pushTelegram: async () => false,
+      }),
+    ),
+  );
+  assert.equal(summary.partial, true);
+  assert.equal(summary.boardsAttempted, 1);
+  assert.equal(summary.boardsSucceeded, 1);
+  assert.equal(summary.remainingBoards, 1);
+  assert.equal(summary.scored, 1);
+});
+
+test("an invalidated scoring run still scores cached postings from fresh skipped boards", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [{ ats: "greenhouse", ident: "fresh", name: "Fresh Co" }]);
+  upsertJobs(db, [
+    { ...job("cached-job", "Engineering Manager"), source: "greenhouse", company: "Fresh Co" },
+  ]);
+  recordBoardSync(db, [{ ats: "greenhouse", ident: "fresh", ok: true, fetched: 1 }]);
+  const asked: string[] = [];
+  const summary = await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () =>
+      runAll(db, {
+        options: { ...defaultOptions("search"), companyList: false, backup: false },
+        plan: async () => samplePlan,
+        provider: () => "opencode",
+        collect: async () => {
+          throw new Error("fresh boards should not be fetched");
+        },
+        scoreJobs: async (requests) => {
+          asked.push(...requests.map((r) => r.job.id));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 81 })));
+        },
+        writeDigest: () => "out/digest.md",
+        pushTelegram: async () => false,
+      }),
+    ),
+  );
+  assert.deepEqual(asked, ["cached-job"]);
+  assert.equal(summary.scored, 1);
+  const score = db.prepare("SELECT score FROM scores WHERE job_id = 'cached-job'").get() as {
+    score: number;
+  };
+  assert.equal(score.score, 81);
+});
+
+test("collection tuning reads environment overrides", async () => {
+  await withEnv(
+    {
+      COLLECTION_BATCH_BOARDS: "7",
+      COLLECTION_MAX_BOARDS: "33",
+      COLLECTION_TIME_BUDGET_MS: "1234",
+      COLLECTION_STALE_MS: "5000",
+      COLLECTION_RETRY_MS: "6000",
+    },
+    async () => {
+      const tuned = withEnvTuning(defaultOptions("search"));
+      assert.equal(tuned.collectionBatchSize, 7);
+      assert.equal(tuned.collectionMaxBoards, 33);
+      assert.equal(tuned.collectionTimeBudgetMs, 1234);
+      assert.equal(tuned.collectionStaleMs, 5000);
+      assert.equal(tuned.collectionRetryMs, 6000);
+    },
+  );
+});
+
+test("follow collects existing boards in bounded batches, commits each, and reports remaining", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "one", name: "One Co", openRoles: 3 },
+    { ats: "greenhouse", ident: "two", name: "Two Co", openRoles: 2 },
+    { ats: "greenhouse", ident: "three", name: "Three Co", openRoles: 1 },
+  ]);
+  const calls: string[][] = [];
+  const collect = async (
+    companies: { name: string; source: string; ident?: string }[],
+  ) => {
+    calls.push(companies.map((company) => company.name));
+    const jobs = companies.map((company, index) => ({
+      ...job(`${company.ident}-${index}`, "Engineering Manager"),
+      source: company.source,
+      company: company.name,
+    }));
+    return {
+      jobs,
+      errors: [],
+      perSource: { greenhouse: jobs.length },
+      boards: companies.map((company) => ({
+        ats: company.source,
+        ident: company.ident ?? company.name,
+        ok: true,
+        fetched: 1,
+      })),
+    };
+  };
+  const options = {
+    ...defaultOptions("follow"),
+    collectionBatchSize: 1,
+    collectionMaxBoards: 2,
+    companyList: false,
+  };
+  const deps = {
+    options,
+    plan: async () => samplePlan,
+    provider: () => null,
+    collect: collect as never,
+    scoreJobs: async () => outcome([]),
+  };
+  const first = await withConfig(dir, () => runFollow(db, deps));
+  assert.deepEqual(calls.flat(), ["One Co", "Two Co"]);
+  assert.equal(first.boardsAttempted, 2);
+  assert.equal(first.boardsSucceeded, 2);
+  assert.equal(first.remainingBoards, 1);
+  assert.equal(first.partial, true);
+  const rows = db
+    .prepare("SELECT ident FROM board_sync ORDER BY ident")
+    .all() as { ident: string }[];
+  assert.deepEqual(rows.map((row) => row.ident), ["one", "two"]);
+
+  const second = await withConfig(dir, () => runFollow(db, deps));
+  assert.deepEqual(calls.flat(), ["One Co", "Two Co", "Three Co"]);
+  assert.equal(second.boardsAttempted, 1);
+  assert.equal(second.remainingBoards, 0);
+  assert.equal(second.partial, false);
+});
+
+test("follow stops existing board collection at its time budget", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "one", name: "One Co", openRoles: 2 },
+    { ats: "greenhouse", ident: "two", name: "Two Co", openRoles: 1 },
+  ]);
+  const calls: string[][] = [];
+  const summary = await withConfig(dir, () =>
+    runFollow(db, {
+      options: {
+        ...defaultOptions("follow"),
+        collectionBatchSize: 1,
+        collectionTimeBudgetMs: 0,
+        companyList: false,
+      },
+      plan: async () => samplePlan,
+      provider: () => null,
+      collect: async (companies) => {
+        calls.push(companies.map((company) => company.name));
+        return {
+          jobs: [],
+          errors: [],
+          perSource: { greenhouse: 0 },
+          boards: companies.map((company) => ({
+            ats: company.source,
+            ident: company.ident ?? company.name,
+            ok: true,
+            fetched: 0,
+          })),
+        };
+      },
+      scoreJobs: async () => outcome([]),
+    }),
+  );
+  assert.deepEqual(calls.flat(), ["One Co"]);
+  assert.equal(summary.boardsAttempted, 1);
+  assert.equal(summary.remainingBoards, 1);
+  assert.equal(summary.partial, true);
+});
+
+test("an invalidated scoring run keeps cached postings when a due board fails", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [{ ats: "greenhouse", ident: "flaky", name: "Flaky Co" }]);
+  upsertJobs(db, [
+    { ...job("cached-job", "Engineering Manager"), source: "greenhouse", company: "Flaky Co" },
+  ]);
+  const asked: string[] = [];
+  const summary = await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () =>
+      runAll(db, {
+        options: { ...defaultOptions("search"), companyList: false, backup: false },
+        plan: async () => samplePlan,
+        provider: () => "opencode",
+        collect: async (companies) => ({
+          jobs: [],
+          errors: [{ source: "greenhouse", message: "down" }],
+          perSource: { greenhouse: 0 },
+          boards: companies.map((company) => ({
+            ats: company.source,
+            ident: company.ident ?? company.name,
+            ok: false,
+            fetched: 0,
+          })),
+        }),
+        scoreJobs: async (requests) => {
+          asked.push(...requests.map((r) => r.job.id));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 82 })));
+        },
+        writeDigest: () => "out/digest.md",
+        pushTelegram: async () => false,
+      }),
+    ),
+  );
+  assert.deepEqual(asked, ["cached-job"]);
+  assert.equal(summary.scored, 1);
+  assert.equal(summary.boardsFailed, 1);
 });
