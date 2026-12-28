@@ -526,8 +526,7 @@ export function upsertJobs(
   let rescored = 0;
   const ts = nowIso();
 
-  db.exec("BEGIN");
-  try {
+  return inTransaction(db, () => {
     for (const [id, hash] of hashBackfills) saveHash.run(id, hash);
     for (const j of jobs) {
       const dh = contentHash(j.description);
@@ -583,12 +582,8 @@ export function upsertJobs(
       }
     }
     beforeCommit?.();
-    db.exec("COMMIT");
-  } catch (err) {
-    db.exec("ROLLBACK");
-    throw err;
-  }
-  return { inserted, updated, rescored };
+    return { inserted, updated, rescored };
+  });
 }
 
 /**

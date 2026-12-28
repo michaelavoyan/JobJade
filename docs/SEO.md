@@ -94,8 +94,8 @@ appear in the sitemap, cross-link `hreflang` `he`/`ru`/`ka`, and point
 `hreflang="x-default"` at `https://jobjade.com/`. Hebrew sets
 `lang="he" dir="rtl"`; Russian sets `lang="ru"` and Georgian sets `lang="ka"`.
 
-No unreviewed drafts remain (`DRAFT_PATHS` is empty). If a future translation
-has not been reviewed:
+No unreviewed landing-page drafts remain (`DRAFT_PATHS` is empty). If a future
+translation has not been reviewed:
 
 1. Have a native speaker review and correct the copy in
    `src/shared/seo-pages.ts`.

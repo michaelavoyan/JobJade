@@ -809,7 +809,6 @@ try {
   }
   if (!midState.lastCollectionAt) throw new Error("batch one did not record a collection time");
   await page.close();
-  releaseLastResumeBoard();
   page = await context.newPage();
   page.on("pageerror", (error) => pageErrors.push(String(error)));
   await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });

@@ -30,7 +30,11 @@ import {
   stats,
 } from "../src/storage/db.ts";
 import { recordBoardMiss } from "../src/engine/boards.ts";
-import { collectionFreshness, listBoardsForCollection } from "../src/engine/collection-policy.ts";
+import {
+  collectionFreshness,
+  dueFeedSources,
+  listBoardsForCollection,
+} from "../src/engine/collection-policy.ts";
 import { markScorePending } from "../src/engine/run/score-pending.ts";
 import { clearDecision } from "../src/engine/decisions.ts";
 import type { Job } from "../src/engine/types.ts";
@@ -752,4 +756,13 @@ test("future collection timestamps fail toward collection instead of suppressing
   const freshness = collectionFreshness(db, { now });
   assert.equal(freshness.stale, 1, "a future success is not treated as fresh");
   assert.equal(freshness.due, 2);
+  assert.equal(freshness.lastSuccessAt, null, "a future timestamp is not shown as last collection");
+
+  recordFeedSync(db, "remoteok", false, 0, future);
+  recordFeedSync(db, "adzuna", true, 1, future);
+  assert.deepEqual(
+    dueFeedSources(db, ["remoteok", "adzuna"], { now }),
+    ["remoteok", "adzuna"],
+    "future feed timestamps also fail toward collection",
+  );
 });

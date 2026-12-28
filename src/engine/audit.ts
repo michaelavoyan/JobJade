@@ -3,7 +3,9 @@ import { resolve } from "node:path";
 import type { Db } from "../storage/db.ts";
 import { funnelCounts, rejectSummary, scoreDistribution, stats, topScored } from "../storage/db.ts";
 import { loadMarket, loadProfile, loadTracks } from "./config.ts";
-import { envObject, numEnv, ROOT } from "./util.ts";
+import { envObject, ROOT } from "./util.ts";
+import { defaultOptions } from "./run/types.ts";
+import { withEnvTuning } from "./run/tuning.ts";
 
 export function runsDir(): string {
   return resolve(ROOT, "runs");
@@ -40,15 +42,16 @@ export function writeRunReport(
 }
 
 function collectOptions(): Record<string, unknown> {
+  const tuning = withEnvTuning(defaultOptions("search"));
   const options: Record<string, unknown> = {
     market: null,
     profile: null,
     tracks: [],
     tuning: {
-      minScore: numEnv("MIN_SCORE", 65),
-      batchSize: numEnv("BATCH_SIZE", 6),
-      concurrency: numEnv("LLM_CONCURRENCY", 2),
-      maxDigestRows: numEnv("MAX_DIGEST_ROWS", 15),
+      minScore: tuning.minScore,
+      batchSize: tuning.batchSize,
+      concurrency: tuning.concurrency,
+      maxDigestRows: tuning.maxDigestRows,
     },
   };
 

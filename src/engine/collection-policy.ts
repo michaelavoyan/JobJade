@@ -67,8 +67,16 @@ function syncIsDue(
   ) {
     return false;
   }
-  if (!state.lastSuccessAt) return true;
-  const sinceSuccess = now - parseStamp(state.lastSuccessAt);
+  return successIsStale(state.lastSuccessAt, now, staleAfterMs);
+}
+
+function successIsStale(
+  lastSuccessAt: string | undefined,
+  now: number,
+  staleAfterMs: number,
+): boolean {
+  if (!lastSuccessAt) return true;
+  const sinceSuccess = now - parseStamp(lastSuccessAt);
   return sinceSuccess < 0 || sinceSuccess >= staleAfterMs;
 }
 
@@ -191,11 +199,10 @@ export function collectionFreshness(
   for (const board of boards) {
     if (board.syncStatus === "error") failed++;
     if (board.lastSuccessAt) {
-      const sinceSuccess = now - parseStamp(board.lastSuccessAt);
-      const old = sinceSuccess < 0 || sinceSuccess >= staleAfterMs;
-      if (old) stale++;
+      if (successIsStale(board.lastSuccessAt, now, staleAfterMs)) stale++;
       else fresh++;
-      if (!lastSuccessAt || parseStamp(board.lastSuccessAt) > parseStamp(lastSuccessAt)) {
+      const stamp = parseStamp(board.lastSuccessAt);
+      if (stamp <= now && (!lastSuccessAt || stamp > parseStamp(lastSuccessAt))) {
         lastSuccessAt = board.lastSuccessAt;
       }
     } else {
