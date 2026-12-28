@@ -89,14 +89,14 @@ export async function discoverFromList(options: ListOptions = {}): Promise<ListD
 
   const errors: { name: string; message: string }[] = [];
   const seen = new Set<string>();
-  const names: string[] = [];
+  const explicitUnique: string[] = [];
   const categoryNamesFound: string[] = [];
   const add = (name: string, fromCategory: boolean) => {
     const key = norm(name);
     if (!key || seen.has(key)) return;
     seen.add(key);
-    names.push(name);
     if (fromCategory) categoryNamesFound.push(name);
+    else explicitUnique.push(name);
   };
   for (const name of explicit) add(name, false);
   if (categories.length) {
@@ -116,42 +116,35 @@ export async function discoverFromList(options: ListOptions = {}): Promise<ListD
   const eligible = (name: string) =>
     !options.known?.has(norm(name)) && !options.skip?.has(norm(name));
   let targets: string[];
-  if (explicit.length) {
-    const explicitLimit = Math.max(1, options.limit ?? explicit.length);
+  if (explicitUnique.length) {
+    const explicitLimit = Math.max(1, options.limit ?? explicitUnique.length);
     const categoryLimit = Math.max(0, options.categoryLimit ?? explicitLimit);
-    const categorySet = new Set(categoryNamesFound);
-    const unique = new Set<string>();
     targets = [
-      ...names.filter((name) => !categorySet.has(name)).filter(eligible).slice(0, explicitLimit),
+      ...explicitUnique.filter(eligible).slice(0, explicitLimit),
       ...categoryNamesFound.filter(eligible).slice(0, categoryLimit),
-    ].filter((name) => {
-      const key = norm(name);
-      if (unique.has(key)) return false;
-      unique.add(key);
-      return true;
-    });
+    ];
   } else {
     const limit = Math.max(1, options.limit ?? 120);
-    targets = names.filter(eligible).slice(0, limit);
+    targets = categoryNamesFound.filter(eligible).slice(0, limit);
   }
   const hits: BoardHit[] = [];
 
   let done = 0;
   const results = await scheduler.map(targets, () => "company", async (name) => {
+    let hit: BoardHit | null = null;
     try {
-      const hit = await probe(name, fetchFn, options.domains?.get(norm(name)));
-      if (hit) options.onHit?.(hit);
-      return hit;
+      hit = await probe(name, fetchFn, options.domains?.get(norm(name)));
     } catch (err) {
       errors.push({ name, message: (err as Error).message });
-      return null;
-    } finally {
-      done++;
-      options.onChecked?.(name);
-      options.onProgress?.(done, targets.length);
     }
+    // Persistence errors from onHit are not probe errors; let them propagate.
+    if (hit) options.onHit?.(hit);
+    done++;
+    options.onChecked?.(name);
+    options.onProgress?.(done, targets.length);
+    return hit;
   });
   for (const hit of results) if (hit) hits.push(hit);
 
-  return { names: names.length, probed: targets.length, hits, checked: targets, errors };
+  return { names: explicitUnique.length + categoryNamesFound.length, probed: targets.length, hits, checked: targets, errors };
 }

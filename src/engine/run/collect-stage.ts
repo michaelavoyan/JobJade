@@ -47,6 +47,7 @@ import { renderDigest, writeDigest } from "../deliver/digest.ts";
 import { pushTelegram } from "../deliver/telegram.ts";
 import { configDir, log, nowIso, setRunSignal, warn } from "../util.ts";
 import { runCompanyListDiscovery } from "../discover-run.ts";
+import { resolveCompanyListProvider } from "../company-list.ts";
 import { join } from "node:path";
 import type { Job, Score, SourceError } from "../types.ts";
 
@@ -223,21 +224,35 @@ export async function growCompanyDirectory(
   if (!options.companyList && options.discoverOnRun <= 0) return [];
   try {
     const market = d.loadMarket();
+    const provider =
+      options.companyList && market.company_list
+        ? resolveCompanyListProvider(market.company_list, market.company_list_categories ?? [], {
+            israelHighTech: d.companyList,
+            usWikipedia: d.usCompanyList,
+          })
+        : null;
+    if (options.companyList && market.company_list && !provider) {
+      warn(`company list provider "${market.company_list}" is not registered; skipped`);
+    }
+    const includeCategories =
+      options.discoverOnRun > 0 &&
+      !provider?.coversCategories &&
+      (market.company_list_categories?.length ?? 0) > 0;
     await runCompanyListDiscovery(db, {
       limit: options.discoverLimit,
-      categories: market.company_list_categories ?? [],
+      categories: includeCategories ? market.company_list_categories ?? [] : [],
+      categoryLimit: options.discoverLimit,
+      provider: provider ?? undefined,
       ttlDays: options.companyListTtlDays,
       discover: d.discoverFromList,
-      market,
-      companyList: options.companyList,
-      discoverOnRun: options.discoverOnRun,
-      discoverLimit: options.discoverLimit,
-      sources: { companyList: d.companyList, usCompanyList: d.usCompanyList },
-      log,
-      warn,
-      events: d.events,
-      onBoards: d.onBoards,
-      attemptOutcome: "company-list",
+      hooks: {
+        log,
+        warn,
+        onProgress: (progress) => d.events?.progress?.({ stage: "directory", ...progress }),
+        onCompanies: (names) => d.events?.companies?.({ names }),
+        onBoardBatch: (boards) => d.onBoards?.(boards),
+        attemptOutcome: "company-list",
+      },
     });
     return [];
   } catch (error) {

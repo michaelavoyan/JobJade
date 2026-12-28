@@ -303,6 +303,58 @@ test("a refused list is reported instead of looking empty", async () => {
   assert.match(result.errors[0].message, /429/);
 });
 
+test("explicit names and categories merge with a category cap and dedupe", async () => {
+  const fetchFn = (async (input: string) => {
+    if (String(input).includes("wikipedia.org")) {
+      return response({
+        query: {
+          categorymembers: [
+            { title: "Alpha" },
+            { title: "Beta" },
+            { title: "Gamma" },
+            { title: "Delta" },
+          ],
+        },
+      });
+    }
+    return response({ status: 404 }, 404);
+  }) as unknown as typeof fetch;
+  const capped = await discoverFromList({
+    names: ["Alpha", "alpha", "Epsilon"],
+    categories: ["Category:Example"],
+    categoryLimit: 2,
+    fetchFn,
+  });
+  assert.deepEqual(capped.checked, ["Alpha", "Epsilon", "Beta", "Gamma"]);
+  const none = await discoverFromList({
+    names: ["Alpha"],
+    categories: ["Category:Example"],
+    categoryLimit: 0,
+    fetchFn,
+  });
+  assert.deepEqual(none.checked, ["Alpha"]);
+});
+
+test("onHit storage errors propagate instead of becoming probe errors", async () => {
+  const fetchFn = (async (input: string) => {
+    if (String(input).includes("example.careers.hibob.com/api/job-ad")) {
+      return response({ jobAdDetails: [{}] });
+    }
+    return response({ status: 404 }, 404);
+  }) as unknown as typeof fetch;
+  await assert.rejects(
+    () =>
+      discoverFromList({
+        names: ["Example"],
+        fetchFn,
+        onHit: () => {
+          throw new Error("disk full");
+        },
+      }),
+    /disk full/,
+  );
+});
+
 test("the list request identifies itself", async () => {
   const seen: Record<string, string> = {};
   const fetchFn = (async (input: string, init?: RequestInit) => {
@@ -355,6 +407,25 @@ test("company-list discovery orchestration stores fresh boards and remembers att
   assert.equal(result.alreadyKnown, 1);
   assert.deepEqual(listBoards(db).map((board) => board.name).sort(), ["Existing Co", "Fresh Co"]);
   assert.deepEqual([...attemptedNames(db)].sort(), ["Existing Co", "Fresh Co", "Old Co"]);
+});
+
+test("streamed boards are persisted before their attempts", async () => {
+  const db = open(":memory:");
+  let storedBeforeAttempts = false;
+  const checked = ["Board Co", ...Array.from({ length: 24 }, (_, i) => `Other ${i}`)];
+  await runCompanyListDiscovery(db, {
+    limit: checked.length,
+    discover: async (options) => {
+      const hit = { name: "Board Co", source: "greenhouse", ident: "boardco", openRoles: 2 };
+      options?.onHit?.(hit);
+      for (const name of checked) options?.onChecked?.(name);
+      storedBeforeAttempts =
+        listBoards(db).some((board) => board.ident === "boardco") &&
+        attemptedNames(db).size === 25;
+      return { names: checked.length, probed: checked.length, hits: [hit], checked, errors: [] };
+    },
+  });
+  assert.equal(storedBeforeAttempts, true, "boards flush before attempts are recorded");
 });
 
 test("failed company discoveries are retried after the TTL", async () => {

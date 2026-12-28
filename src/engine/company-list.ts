@@ -337,3 +337,45 @@ export async function israelRegistryMeta(
     lastModified,
   };
 }
+
+
+/** Injection points for provider tests and the pipeline seam. */
+export interface CompanyListLoaders {
+  israelHighTech: typeof israelHighTechCompanies;
+  usWikipedia: typeof usTechCompanies;
+}
+
+export const DEFAULT_COMPANY_LIST_LOADERS: CompanyListLoaders = {
+  israelHighTech: israelHighTechCompanies,
+  usWikipedia: usTechCompanies,
+};
+
+/** Explicit company-list providers selectable by market config. */
+export interface CompanyListProvider {
+  label: string;
+  /** True when the provider already reads the market's category list. */
+  coversCategories: boolean;
+  load: () => Promise<ListedCompany[]>;
+}
+
+export function resolveCompanyListProvider(
+  key: string,
+  categories: readonly string[],
+  loaders: CompanyListLoaders = DEFAULT_COMPANY_LIST_LOADERS,
+): CompanyListProvider | null {
+  if (key === "israel_high_tech") {
+    return {
+      label: ISRAEL_HIGH_TECH_DIRECTORY,
+      coversCategories: false,
+      load: () => loaders.israelHighTech(),
+    };
+  }
+  if (key === "us_wikipedia") {
+    return {
+      label: US_COMPANY_LIST,
+      coversCategories: true,
+      load: () => loaders.usWikipedia(undefined, categories),
+    };
+  }
+  return null;
+}

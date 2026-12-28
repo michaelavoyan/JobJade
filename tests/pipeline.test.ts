@@ -1343,6 +1343,55 @@ test("a scan with DISCOVER_ON_RUN and companyList probes each source name once",
   assert.equal(listBoards(db).filter((board) => board.ident === "sharedco").length, 1);
 });
 
+test("a US scan with DISCOVER_ON_RUN reads the category source once", async () => {
+  const dir = usConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8") +
+      '\ncompany_list: us_wikipedia\n' +
+      'company_list_categories:\n  - "Category:Example US companies"\n',
+    "utf8",
+  );
+  const db = open(":memory:");
+  let usCalls = 0;
+  let seenUsCategories: readonly string[] | undefined;
+  let discoverCalls = 0;
+  let seenNames: string[] | undefined;
+  let seenCategories: readonly string[] | undefined;
+  await withConfig(dir, async () => {
+    await runScan(db, {
+      options: {
+        ...defaultOptions("scan"),
+        companyList: true,
+        discoverOnRun: 1,
+        discoverLimit: 2,
+      },
+      usCompanyList: async (_fetchFn, categories = []) => {
+        usCalls++;
+        seenUsCategories = categories;
+        return [{ name: "US Co" }];
+      },
+      discoverFromList: async (options) => {
+        discoverCalls++;
+        seenNames = options?.names;
+        seenCategories = options?.categories;
+        return {
+          names: 1,
+          probed: 1,
+          hits: [{ name: "US Co", source: "greenhouse", ident: "usco", openRoles: 2 }],
+          checked: ["US Co"],
+          errors: [],
+        };
+      },
+    });
+  });
+  assert.equal(usCalls, 1, "the Wikipedia provider is read once");
+  assert.equal(discoverCalls, 1, "provider names go through one sweep");
+  assert.deepEqual(seenUsCategories, ["Category:Example US companies"]);
+  assert.deepEqual(seenNames, ["US Co"]);
+  assert.equal(seenCategories, undefined, "provider categories are not fetched a second time");
+});
+
 test("a run can grow the directory before collecting", async () => {
   const dir = quietConfigDir();
   writeFileSync(
