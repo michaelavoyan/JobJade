@@ -131,6 +131,14 @@ test("collect reads companies from the directory, not a file", async () => {
 
 test("collect uses the CV plan's segments to choose companies", async () => {
   const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
   const db = open(":memory:");
   upsertBoards(db, [
     { ats: "greenhouse", ident: "tech", name: "Tech Co", segments: ["tech"] },
@@ -297,6 +305,14 @@ test("the early search collects what exists, then each batch the sweep finds", a
 
 test("scoring batches are reported while a normal search is still running", async () => {
   const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  lever: { enabled: false }",
+      "  lever: { enabled: true }",
+    ),
+    "utf8",
+  );
   const db = open(":memory:");
   upsertBoards(db, [{ ats: "lever", ident: "known", name: "Known Co" }]);
   const batches: { companies: number; postings: number; scored: number }[] = [];
@@ -1792,4 +1808,261 @@ test("follow only runs the due feed sources and does not score an unchanged feed
     }),
   );
   assert.equal(unchangedScores, 0);
+});
+
+test("runCollect checkpoints bounded batches and resumes the remaining boards", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "one", name: "One Co", openRoles: 3 },
+    { ats: "greenhouse", ident: "two", name: "Two Co", openRoles: 2 },
+    { ats: "greenhouse", ident: "three", name: "Three Co", openRoles: 1 },
+  ]);
+  const calls: string[][] = [];
+  const collect = async (
+    companies: { name: string; source: string; ident?: string }[],
+  ) => {
+    calls.push(companies.map((company) => company.name));
+    const jobs = companies.map((company, index) => ({
+      ...job(`${company.ident}-${index}`, "Engineering Manager"),
+      source: company.source,
+      company: company.name,
+    }));
+    return {
+      jobs,
+      errors: [],
+      perSource: { greenhouse: jobs.length },
+      boards: companies.map((company) => ({
+        ats: company.source,
+        ident: company.ident ?? company.name,
+        ok: true,
+        fetched: 1,
+      })),
+    };
+  };
+  const options = {
+    ...defaultOptions("search"),
+    collectionBatchSize: 1,
+    collectionMaxBoards: 2,
+    companyList: false,
+  };
+  const progress: number[] = [];
+  const first = await withConfig(dir, async () =>
+    runCollect(db, {
+      options,
+      collect: collect as never,
+      events: { progress: (value) => progress.push(value.done) },
+    }),
+  );
+  assert.deepEqual(calls.flat(), ["One Co", "Two Co"]);
+  assert.equal(first.boardsAttempted, 2);
+  assert.equal(first.boardsSucceeded, 2);
+  assert.equal(first.remainingBoards, 1);
+  assert.equal(first.partial, true);
+  assert.deepEqual(progress, [1, 2]);
+  const afterFirst = db
+    .prepare("SELECT ident, status, fetched FROM board_sync ORDER BY ident")
+    .all() as { ident: string; status: string; fetched: number }[];
+  assert.deepEqual(
+    afterFirst.map((row) => [row.ident, row.status, row.fetched]),
+    [["one", "ok", 1], ["two", "ok", 1]],
+  );
+
+  const second = await withConfig(dir, async () =>
+    runCollect(db, { options, collect: collect as never }),
+  );
+  assert.deepEqual(calls.flat(), ["One Co", "Two Co", "Three Co"]);
+  assert.equal(second.boardsAttempted, 1);
+  assert.equal(second.remainingBoards, 0);
+  assert.equal(second.partial, false);
+  const count = db.prepare("SELECT COUNT(*) AS n FROM board_sync").get() as { n: number };
+  assert.equal(Number(count.n), 3);
+});
+
+test("runCollect stops at its time budget after a committed batch", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "one", name: "One Co" },
+    { ats: "greenhouse", ident: "two", name: "Two Co" },
+  ]);
+  const calls: string[] = [];
+  const summary = await withConfig(dir, async () =>
+    runCollect(db, {
+      options: {
+        ...defaultOptions("search"),
+        collectionBatchSize: 1,
+        collectionTimeBudgetMs: 0,
+        companyList: false,
+      },
+      collect: (async (companies: { ident?: string }[]) => {
+        calls.push(...companies.map((company) => company.ident ?? ""));
+        return {
+          jobs: [],
+          errors: [],
+          perSource: { greenhouse: 0 },
+          boards: companies.map((company) => ({
+            ats: "greenhouse",
+            ident: company.ident ?? "",
+            ok: true,
+            fetched: 0,
+          })),
+        };
+      }) as never,
+    }),
+  );
+  assert.deepEqual(calls, ["one"]);
+  assert.equal(summary.boardsAttempted, 1);
+  assert.equal(summary.remainingBoards, 1);
+  assert.equal(summary.partial, true);
+});
+
+test("runAll reports partial catch-up and scores collected postings", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "one", name: "One Co", openRoles: 2 },
+    { ats: "greenhouse", ident: "two", name: "Two Co", openRoles: 1 },
+  ]);
+  const summary = await withEnvs({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () =>
+      runAll(db, {
+        options: {
+          ...defaultOptions("search"),
+          collectionBatchSize: 1,
+          collectionMaxBoards: 1,
+          companyList: false,
+          backup: false,
+        },
+        plan: async () => samplePlan,
+        provider: () => "opencode",
+        collect: (async (companies: { name: string; source: string; ident?: string }[]) => {
+          const jobs = companies.map((company) => ({
+            ...job(`${company.ident}-job`, "Engineering Manager"),
+            source: company.source,
+            company: company.name,
+          }));
+          return {
+            jobs,
+            errors: [],
+            perSource: { greenhouse: jobs.length },
+            boards: companies.map((company) => ({
+              ats: company.source,
+              ident: company.ident ?? company.name,
+              ok: true,
+              fetched: jobs.length,
+            })),
+          };
+        }) as never,
+        scoreJobs: async (requests) =>
+          outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 }))),
+        writeDigest: () => "out/digest.md",
+        pushTelegram: async () => false,
+      }),
+    ),
+  );
+  assert.equal(summary.partial, true);
+  assert.equal(summary.boardsAttempted, 1);
+  assert.equal(summary.boardsSucceeded, 1);
+  assert.equal(summary.remainingBoards, 1);
+  assert.equal(summary.scored, 1);
+});
+
+async function withEnvs<T>(
+  vars: Record<string, string | undefined>,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const saved = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+  for (const [k, v] of Object.entries(vars)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  try {
+    return await fn();
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
+test("runCollect fetches due feeds once before its board batches", async () => {
+  const dir = feedConfigDir(["remoteok"]);
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [{ ats: "greenhouse", ident: "one", name: "One Co" }]);
+  const scopes: (string | undefined)[] = [];
+  await withConfig(dir, async () =>
+    runCollect(db, {
+      options: { ...defaultOptions("search"), companyList: false },
+      collect: (async (
+        companies: { name: string; source: string; ident?: string }[],
+        _market: unknown,
+        _db: unknown,
+        _keywords: unknown,
+        _onSource: unknown,
+        scope?: string,
+      ) => {
+        scopes.push(scope);
+        if (scope === "feeds") {
+          return { jobs: [], errors: [], perSource: { remoteok: 0 } };
+        }
+        const jobs = companies.map((company) => ({
+          ...job(`${company.ident}-job`, "Engineering Manager"),
+          source: company.source,
+          company: company.name,
+        }));
+        return {
+          jobs,
+          errors: [],
+          perSource: { greenhouse: jobs.length },
+          boards: companies.map((company) => ({
+            ats: company.source,
+            ident: company.ident ?? company.name,
+            ok: true,
+            fetched: jobs.length,
+          })),
+        };
+      }) as never,
+    }),
+  );
+  assert.deepEqual(scopes, ["feeds", "boards"]);
+  assert.equal(getFeedSync(db, "remoteok")?.status, "ok");
+  const boards = db.prepare("SELECT status, fetched FROM board_sync WHERE ident = 'one'").get() as {
+    status: string;
+    fetched: number;
+  };
+  assert.deepEqual({ ...boards }, { status: "ok", fetched: 1 });
 });

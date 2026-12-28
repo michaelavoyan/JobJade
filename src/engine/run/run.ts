@@ -275,7 +275,10 @@ export async function runFollow(
     d.events?.stage?.("prepare");
     await ensurePlan(db, d, options);
     stopIfCancelled(options.signal);
-    const feedSummary = await collectFeeds(db, d);
+    const feedSummary = await collectFeeds(db, d, {
+      staleAfterMs: options.collectionStaleMs,
+      retryAfterMs: options.collectionRetryMs,
+    });
     collected += feedSummary.fetched;
     inserted += feedSummary.inserted;
     errors.push(...feedSummary.errors);
@@ -469,6 +472,11 @@ export async function runAll(
   digest?: string;
   seconds: number;
   sources: number;
+  boardsAttempted: number;
+  boardsSucceeded: number;
+  boardsFailed: number;
+  remainingBoards: number;
+  partial: boolean;
 }> {
   const d = withDeps(deps);
   const options = optionsOf(d, "search");
@@ -498,6 +506,11 @@ export async function runAll(
   let digestMatches = 0;
   let digestPath: string | undefined;
   let sourcesRead: Record<string, number> = {};
+  let boardsAttempted = 0;
+  let boardsSucceeded = 0;
+  let boardsFailed = 0;
+  let remainingBoards = 0;
+  let partial = false;
 
   // Every HTTP call of this run reads the signal, so a stop cancels the request
   // in flight instead of waiting for the stage to finish.
@@ -532,11 +545,16 @@ export async function runAll(
     inserted = c.inserted;
     errors = c.errors;
     sourcesRead = c.perSource;
+    boardsAttempted = c.boardsAttempted ?? 0;
+    boardsSucceeded = c.boardsSucceeded ?? 0;
+    boardsFailed = c.boardsFailed ?? 0;
+    remainingBoards = c.remainingBoards ?? 0;
+    partial = c.partial ?? false;
 
     stopIfCancelled(options.signal);
     const s = await runScore(db, d, {
-      candidates: c.jobs,
-      changedIds: c.changedIds,
+      ...(c.partial ? {} : { candidates: c.jobs }),
+      ...(c.changedIds ? { changedIds: c.changedIds } : {}),
     });
     lap("score");
     filtered = s.evaluated - s.eligible;
@@ -619,5 +637,10 @@ export async function runAll(
     digest: digestPath,
     seconds: (Date.now() - startedAtMs) / 1000,
     sources: Object.keys(sourcesRead).length,
+    boardsAttempted,
+    boardsSucceeded,
+    boardsFailed,
+    remainingBoards,
+    partial,
   };
 }

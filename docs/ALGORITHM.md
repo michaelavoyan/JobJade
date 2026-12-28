@@ -65,24 +65,14 @@ RUN(db):
   COLLECT():
 
       revive boards that were disabled but still hold postings
-      boards = every enabled board whose segments overlap plan.segments,
-               plus unclassified boards; all boards when plan.segments is empty
-               or nothing classified matches
-      companies = those boards
-      adapters  = every enabled source, plus keyless defaults
-      keywords  = plan.field.label + plan.track labels
-
-      for each adapter in PARALLEL:
-          companies for that adapter are fetched in parallel under the
-          `company` key, capped per ATS host
-          jobs += adapter.fetch(companies of that source, market, keywords)
-          if the adapter is company-scoped:
-              mark its postings not seen this run as inactive
-
-      upsert jobs:
-          same id  → update
-          new id   → insert
-      return counts and source errors
+      if market feeds are due: fetch each due feed once and record feed_sync
+      due boards = enabled boards for plan segments and enabled market sources
+                   never collected first, then stale, excluding fresh/retry-waiting
+      for bounded batches (default 25) within per-run board/time budget:
+          fetch board-scoped adapters for those companies using the plan keywords
+          upsert jobs; record board_sync outcomes
+          deactivate missing postings only within that batch's companies
+      remaining due boards stay queued for the next search (partial catch-up)
 
   ── 5. SCORE PENDING POSTINGS ────────────────────────────
   SCORE():
