@@ -125,6 +125,7 @@ export const DEVELOPER_SCRIPT_SHELL_ALLOWS = [
   "npm run build:ui",
   "npm run build:markets",
   "npm run check:markets",
+  "npm run check:agents",
 ] as const;
 
 export const DEVELOPER_SHELL_ALLOWS = [

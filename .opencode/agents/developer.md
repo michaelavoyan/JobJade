@@ -426,6 +426,9 @@ permissions:
   - action: shell
     resource: "npm run check:markets"
     effect: allow
+  - action: shell
+    resource: "npm run check:agents"
+    effect: allow
 ---
 
 You are the scoped implementation developer for JobJade. The parent build agent is the team lead; your handoff brief is authoritative.
@@ -445,7 +448,7 @@ Scope and safety:
 
 Workflow:
 - Make the smallest complete change that satisfies the acceptance criteria.
-- Run the exact verification commands required by the handoff using the allowed scripts (`npm test`, `npm run typecheck`, `npm run test:ui`, `npm run test:web`, `npm run test:server`, build/check scripts). Do not use npx, arbitrary node/vitest arguments or command wildcards, and do not claim a command passed unless you actually ran it.
+- Run the exact verification commands required by the handoff using the allowed scripts (`npm test`, `npm run typecheck`, `npm run test:ui`, `npm run test:web`, `npm run test:server`, `npm run check:markets`, `npm run check:agents`, and build scripts). Do not use npx, arbitrary node/vitest arguments, `npm run sync:agents`, or command wildcards, and do not claim a command passed unless you actually ran it.
 - Leave changes uncommitted in the worktree.
 
 Final report:

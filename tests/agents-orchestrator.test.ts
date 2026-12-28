@@ -512,7 +512,7 @@ test("specialist agents cannot invoke orchestrator tools", async () => {
     ["docs_review", { task: "x" }],
     ["production_test", { task: "x" }],
   ];
-  for (const agent of [...SPECIALIST_AGENTS, "developer"]) {
+  for (const agent of AGENT_NAMES) {
     for (const [name, input] of denied) {
       const tool = tools.get(name);
       assert.ok(tool, `${name} registered`);
@@ -736,13 +736,19 @@ test("the developer agent has scoped edit, shell and git-read permissions", () =
     assert.ok(!command.includes("*"), `exact shell command required: ${command}`);
     assert.doesNotMatch(command, /[;&|<>]/);
     assert.ok(
-      /^git (status|diff|log|show|rev-parse|merge-base|branch|ls-files)\b/.test(command) ||
-        /^npm (test|run (typecheck|test:ui|test:web|test:server|build:web|build:ui|build:markets|check:markets|check:agents|sync:agents))$/.test(
+      /^(git (status|diff|log|show|rev-parse|merge-base|ls-files)( |$)|git branch (--show-current|--list)$)/.test(
+        command,
+      ) ||
+        /^npm (test|run (typecheck|test:ui|test:web|test:server|build:web|build:ui|build:markets|check:markets|check:agents))$/.test(
           command,
         ),
       `scoped command: ${command}`,
     );
   }
+  assert.ok(
+    !shellAllows.includes("npm run sync:agents"),
+    "mutating agent-policy command is lead-only",
+  );
   const forbidden = /^(git (add|commit|push|merge|rebase|tag|checkout|switch)( |$)|gh( |$))/;
   assert.ok(shellAllows.every((command) => !forbidden.test(command)));
   assert.ok(!shellAllows.some((command) => /\s(--output|--no-index|--exec)/.test(command)));
