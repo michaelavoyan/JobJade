@@ -19,7 +19,7 @@ const SESSION = "run-12345678";
 
 interface Fixture {
   payload: unknown;
-  expected: LlmWireResult;
+  expected: ChatResult;
 }
 
 const FIXTURES: Record<LlmProvider, Fixture> = {
@@ -263,7 +263,7 @@ test("engine and Worker paths share requests and normalized results for every pr
         workerEnv(provider),
       );
       assert.equal(response.status, 200, provider);
-      const workerResult = (await response.json()) as LlmWireResult;
+      const workerResult = (await response.json()) as ChatResult;
 
       assert.equal(calls.length, 2, `${provider} upstream calls`);
       const [engineCall, workerCall] = calls;

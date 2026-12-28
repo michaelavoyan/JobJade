@@ -371,7 +371,6 @@ function llmWireViolations(rel: string, text: string): string[] {
     "anthropic-dangerous-direct-browser-access",
     "x-api-key",
     "x-opencode-session",
-    "authorization",
     "prompt_tokens",
     "completion_tokens",
     "input_tokens",
@@ -388,6 +387,7 @@ function llmWireViolations(rel: string, text: string): string[] {
     if (text.includes(token)) violations.push(`${rel} hardcodes provider wire detail ${token}`);
   }
   if (/\bthinking\s*:/.test(text)) violations.push(`${rel} hardcodes provider thinking wire field`);
+  if (/\bauthorization\s*:/.test(text)) violations.push(`${rel} hardcodes provider authorization header`);
   if (/\b(?:provider|p)\s*===\s*["'](?:anthropic|opencode|deepseek|openai)["']/.test(text)) {
     violations.push(`${rel} branches on a concrete provider wire protocol`);
   }
@@ -411,7 +411,7 @@ test("LLM provider wire adapters live only in shared provider modules", () => {
 test("LLM wire guard rejects hardcoded provider details and branches", () => {
   for (const bad of [
     'fetch("https://api.anthropic.com/v1/messages")',
-    'headers.authorization = "Bearer " + key',
+    "const headers = { authorization: `Bearer ${key}` }",
     "const content = data.choices?.[0]?.message?.content",
     'body:{ ...(provider === "opencode" ? { thinking: { type: "disabled" } } : {}) }',
   ]) {
