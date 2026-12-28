@@ -325,7 +325,10 @@ This is product text, not legal review.
 The React UI is served at `/`, with `noindex` headers. A worker hosts the
 engine and answers `/api/*`, so the app code has no second server. The
 browser's `fetch` and `EventSource` are bridged to that worker in
-`src/web/bridge.ts`. The static docs pages at `/guides/` and its three guides are
+`src/web/bridge.ts`. The postMessage control contract is scoped:
+`cancel-upload` aborts only that upload, `cancel-run` cancels only the active
+run whose id matches, and abort listeners are removed when a request settles so
+a completed upload's timeout cannot cancel a later search. The static docs pages at `/guides/` and its three guides are
 plain generated HTML under `src/shared/seo-pages.ts` and share no runtime with
 the app bundle. The "how it works" explanation is inline before a CV and
 reopenable as a popup; About lives in Settings, while Privacy and Terms are

@@ -18,7 +18,7 @@ import {
 } from "../shared/market-detect.ts";
 import { pickLaunchedMarket } from "../shared/market-options.ts";
 import { Backend } from "./api.ts";
-import { applyWorkerControl } from "./worker-control.ts";
+import { WorkerControl, type WorkerControlMessage } from "./worker-control.ts";
 
 type Incoming =
   | { type: "request"; id: number; url: string; method: string; body?: Record<string, unknown> }
@@ -26,8 +26,7 @@ type Incoming =
   | { type: "export"; id: number }
   | { type: "import"; id: number; bytes: ArrayBuffer }
   | { type: "run"; id: number; url: string }
-  | { type: "cancel-run"; id: number }
-  | { type: "cancel-upload"; id: number };
+  | WorkerControlMessage;
 
 const SENTRY = {
   dsn: SENTRY_DSN,
@@ -38,8 +37,7 @@ const SENTRY = {
 };
 installSentryErrorHandlers({ ...SENTRY, source: "web-worker" });
 
-const uploads = new Map<number, AbortController>();
-let activeRunId: number | null = null;
+const control = new WorkerControl();
 
 let ready: Promise<Backend> | null = null;
 
@@ -150,13 +148,12 @@ self.onmessage = async (event: MessageEvent<Incoming>) => {
     }
 
     if (data.type === "upload") {
-      const controller = new AbortController();
-      uploads.set(data.id, controller);
+      const controller = control.beginUpload(data.id);
       let result;
       try {
         result = await api.uploadCv(data.name, new Uint8Array(data.bytes), controller.signal);
       } finally {
-        uploads.delete(data.id);
+        control.finishUpload(data.id);
       }
       postMessage({ type: "response", id: data.id, status: result.status, body: result.body });
       return;
@@ -180,7 +177,7 @@ self.onmessage = async (event: MessageEvent<Incoming>) => {
     }
 
     if (data.type === "run") {
-      activeRunId = data.id;
+      const ownsRun = control.beginRun(data.id);
       try {
         await api.run(data.url, (kind, payload) => {
           // Events keep flowing after a stop request: the engine still has to
@@ -188,17 +185,13 @@ self.onmessage = async (event: MessageEvent<Incoming>) => {
           postMessage({ type: "event", id: data.id, event: kind, data: payload });
         });
       } finally {
-        if (activeRunId === data.id) activeRunId = null;
+        if (ownsRun) control.finishRun(data.id);
       }
       return;
     }
 
     if (data.type === "cancel-run" || data.type === "cancel-upload") {
-      applyWorkerControl(data, {
-        activeRunId,
-        cancelRun: () => api.cancel(),
-        abortUpload: (id) => uploads.get(id)?.abort(),
-      });
+      control.handle(data, () => api.cancel());
     }
   } catch (error) {
     // Reporting must not delay or block the UI response.

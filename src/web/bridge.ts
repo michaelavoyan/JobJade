@@ -11,7 +11,48 @@ interface Pending {
   reject: (error: Error) => void;
 }
 
+interface PendingBytes {
+  resolve: (value: { bytes: ArrayBuffer; filename: string }) => void;
+  reject: (error: Error) => void;
+}
+
 type Listener = (event: { data: string }) => void;
+
+const abortError = () => new DOMException("stopped", "AbortError");
+
+/**
+ * Settles a pending worker request with the caller's abort signal and removes
+ * the listener when the work finishes, so a later timeout cannot fire a stale
+ * cancel for completed work.
+ */
+function abortable<T>(
+  signal: AbortSignal | null | undefined,
+  onAbort: () => void,
+  work: () => Promise<T>,
+): Promise<T> {
+  if (!signal) return work();
+  if (signal.aborted) {
+    onAbort();
+    return Promise.reject(abortError());
+  }
+  return new Promise<T>((resolve, reject) => {
+    const handle = () => {
+      onAbort();
+      reject(abortError());
+    };
+    signal.addEventListener("abort", handle, { once: true });
+    work().then(
+      (value) => {
+        signal.removeEventListener("abort", handle);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", handle);
+        reject(error);
+      },
+    );
+  });
+}
 
 class WorkerEventSource {
   onerror: (() => void) | null = null;
@@ -57,10 +98,7 @@ class WorkerEventSource {
 let next = 1;
 const nextId = () => next++;
 const pending = new Map<number, Pending>();
-const pendingBytes = new Map<
-  number,
-  (value: { bytes: ArrayBuffer; filename: string }) => void
->();
+const pendingBytes = new Map<number, PendingBytes>();
 const sources = new Map<number, WorkerEventSource>();
 let worker: Worker;
 
@@ -82,7 +120,7 @@ export function installBridge(instance: Worker): void {
       return;
     }
     if (data.type === "bytes") {
-      pendingBytes.get(data.id)?.(data);
+      pendingBytes.get(data.id)?.resolve(data);
       pendingBytes.delete(data.id);
       return;
     }
@@ -101,14 +139,26 @@ export function installBridge(instance: Worker): void {
     // The page worker answers local data routes; analytics is a network event
     // for the Cloudflare Worker endpoint, not local browser storage.
     if (!url.startsWith("/api/") || url.startsWith("/api/analytics")) return realFetch(input, init);
+    const signal = init?.signal;
 
     if (url === "/api/export") {
       const id = nextId();
-      const response = new Promise<{ bytes: ArrayBuffer; filename: string }>((resolve) => {
-        pendingBytes.set(id, resolve);
+      const response = new Promise<{ bytes: ArrayBuffer; filename: string }>((resolve, reject) => {
+        pendingBytes.set(id, { resolve, reject });
       });
-      worker.postMessage({ type: "export", id });
-      const result = await response;
+      const result = await abortable(
+        signal,
+        () => {
+          response.catch(() => {});
+          pendingBytes.get(id)?.reject(abortError());
+          pendingBytes.delete(id);
+        },
+        async () => {
+          if (signal?.aborted) throw abortError();
+          worker.postMessage({ type: "export", id });
+          return response;
+        },
+      );
       return new Response(result.bytes, {
         status: 200,
         headers: {
@@ -130,11 +180,20 @@ export function installBridge(instance: Worker): void {
       const response = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
         pending.set(id, { resolve, reject });
       });
-      worker.postMessage(
-        { type: "import", id, bytes: await body.arrayBuffer() },
-        [],
+      const result = await abortable(
+        signal,
+        () => {
+          response.catch(() => {});
+          pending.get(id)?.reject(abortError());
+          pending.delete(id);
+        },
+        async () => {
+          const bytes = await body.arrayBuffer();
+          if (signal?.aborted) throw abortError();
+          worker.postMessage({ type: "import", id, bytes }, []);
+          return response;
+        },
       );
-      const result = await response;
       return new Response(JSON.stringify(result.body), {
         status: result.status,
         headers: { "content-type": "application/json" },
@@ -149,57 +208,61 @@ export function installBridge(instance: Worker): void {
         });
       }
       const id = nextId();
+      let posted = false;
       const response = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
         pending.set(id, { resolve, reject });
       });
-      // Stopping a CV read tells the worker to discard only this upload, then
-      // rejects the request so the mutation sees an abort instead of a hang.
-      const onAbort = () => {
-        worker.postMessage({ type: "cancel-upload", id });
-        pending.get(id)?.reject(new DOMException("stopped", "AbortError"));
-        pending.delete(id);
-      };
-      init?.signal?.addEventListener("abort", onAbort, { once: true });
-      try {
-        worker.postMessage(
-          { type: "upload", id, name: body.name, bytes: await body.arrayBuffer() },
-          [],
-        );
-        const result = await response;
-        return new Response(JSON.stringify(result.body), {
-          status: result.status,
-          headers: { "content-type": "application/json" },
-        });
-      } finally {
-        init?.signal?.removeEventListener("abort", onAbort);
-      }
+      const result = await abortable(
+        signal,
+        () => {
+          // Only an upload already sent to the worker needs a remote cancel;
+          // aborting while reading the local file must not post it at all.
+          if (posted) worker.postMessage({ type: "cancel-upload", id });
+          response.catch(() => {});
+          pending.get(id)?.reject(abortError());
+          pending.delete(id);
+        },
+        async () => {
+          const bytes = await body.arrayBuffer();
+          if (signal?.aborted) throw abortError();
+          posted = true;
+          worker.postMessage({ type: "upload", id, name: body.name, bytes }, []);
+          return response;
+        },
+      );
+      return new Response(JSON.stringify(result.body), {
+        status: result.status,
+        headers: { "content-type": "application/json" },
+      });
     }
 
     const id = nextId();
     const response = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
       pending.set(id, { resolve, reject });
     });
-    const onAbort = () => {
-      pending.get(id)?.reject(new DOMException("stopped", "AbortError"));
-      pending.delete(id);
-    };
-    init?.signal?.addEventListener("abort", onAbort, { once: true });
-    try {
-      worker.postMessage({
-        type: "request",
-        id,
-        url,
-        method: init?.method ?? "GET",
-        body: typeof body === "string" ? JSON.parse(body) : undefined,
-      });
-      const result = await response;
-      return new Response(JSON.stringify(result.body), {
-        status: result.status,
-        headers: { "content-type": "application/json" },
-      });
-    } finally {
-      init?.signal?.removeEventListener("abort", onAbort);
-    }
+    const result = await abortable(
+      signal,
+      () => {
+        response.catch(() => {});
+        pending.get(id)?.reject(abortError());
+        pending.delete(id);
+      },
+      async () => {
+        if (signal?.aborted) throw abortError();
+        worker.postMessage({
+          type: "request",
+          id,
+          url,
+          method: init?.method ?? "GET",
+          body: typeof body === "string" ? JSON.parse(body) : undefined,
+        });
+        return response;
+      },
+    );
+    return new Response(JSON.stringify(result.body), {
+      status: result.status,
+      headers: { "content-type": "application/json" },
+    });
   };
 
   globalThis.EventSource = WorkerEventSource as unknown as typeof EventSource;
