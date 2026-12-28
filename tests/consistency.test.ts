@@ -360,7 +360,7 @@ test("the UI uses network APIs only through the documented API client", () => {
   );
 });
 
-test("LLM provider wire adapters live only in shared provider modules", () => {
+function llmWireViolations(rel: string, text: string): string[] {
   const forbidden = [
     "api.anthropic.com",
     "opencode.ai",
@@ -371,6 +371,7 @@ test("LLM provider wire adapters live only in shared provider modules", () => {
     "anthropic-dangerous-direct-browser-access",
     "x-api-key",
     "x-opencode-session",
+    "authorization",
     "prompt_tokens",
     "completion_tokens",
     "input_tokens",
@@ -382,19 +383,38 @@ test("LLM provider wire adapters live only in shared provider modules", () => {
     "DEEPSEEK_API_KEY",
     "OPENAI_API_KEY",
   ];
+  const violations: string[] = [];
+  for (const token of forbidden) {
+    if (text.includes(token)) violations.push(`${rel} hardcodes provider wire detail ${token}`);
+  }
+  if (/\bthinking\s*:/.test(text)) violations.push(`${rel} hardcodes provider thinking wire field`);
+  if (/\b(?:provider|p)\s*===\s*["'](?:anthropic|opencode|deepseek|openai)["']/.test(text)) {
+    violations.push(`${rel} branches on a concrete provider wire protocol`);
+  }
+  return violations;
+}
+
+test("LLM provider wire adapters live only in shared provider modules", () => {
   for (const rel of ["engine/score/llm.ts", "worker/index.ts"]) {
-    const text = readFileSync(join(SRC, rel), "utf8");
-    for (const token of forbidden) {
-      assert.ok(!text.includes(token), `${rel} hardcodes provider wire detail ${token}`);
-    }
-    assert.equal(
-      /\b(?:provider|p)\s*===\s*["'](?:anthropic|opencode|deepseek|openai)["']/.test(text),
-      false,
-      `${rel} branches on a concrete provider wire protocol`,
+    assert.deepEqual(
+      llmWireViolations(rel, readFileSync(join(SRC, rel), "utf8")),
+      [],
+      rel,
     );
   }
   const wire = readFileSync(join(SRC, "shared", "llm-wire.ts"), "utf8");
   for (const id of LLM_PROVIDER_IDS) {
     assert.ok(new RegExp(`\\b${id}\\s*:`).test(wire), `shared/llm-wire.ts registers ${id}`);
+  }
+});
+
+test("LLM wire guard rejects hardcoded provider details and branches", () => {
+  for (const bad of [
+    'fetch("https://api.anthropic.com/v1/messages")',
+    'headers.authorization = "Bearer " + key',
+    "const content = data.choices?.[0]?.message?.content",
+    'body:{ ...(provider === "opencode" ? { thinking: { type: "disabled" } } : {}) }',
+  ]) {
+    assert.ok(llmWireViolations("engine/example.ts", bad).length > 0, bad);
   }
 });

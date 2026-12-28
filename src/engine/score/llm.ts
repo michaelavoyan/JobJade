@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { anySignal, env, getRunSignal, numEnv, sleep, warn } from "../util.ts";
 import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
 import { marketHeader } from "../config.ts";
-import { LLM_WIRE_ADAPTERS, WIRE_SESSION_HEADER } from "../../shared/llm-wire.ts";
+import {
+  LLM_WIRE_ADAPTERS,
+  WIRE_SESSION_HEADER,
+  type ChatResult,
+} from "../../shared/llm-wire.ts";
+
+export type { ChatResult } from "../../shared/llm-wire.ts";
 import {
   LLM_PROVIDER_IDS,
   LLM_PROVIDERS,
@@ -10,19 +16,6 @@ import {
 } from "../../shared/providers.ts";
 
 export type Provider = LlmProvider | "proxy";
-
-export interface ChatResult {
-  text: string;
-  model: string;
-  tokensIn: number;
-  tokensOut: number;
-  /** "stop", "length", "max_tokens" — "length" means the reply was cut off. */
-  finishReason?: string;
-  /** Real charge when the provider reports one. */
-  costUsd?: number;
-  /** Subscription allowance consumed, when the provider reports it. */
-  allowanceUsd?: number;
-}
 
 /** Stable routing session for providers that advertise a session header. */
 const WIRE_SESSION = randomUUID();

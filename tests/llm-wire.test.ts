@@ -4,8 +4,8 @@ import worker, { type Env } from "../src/worker/index.ts";
 import { chat } from "../src/engine/score/llm.ts";
 import {
   LLM_WIRE_ADAPTERS,
+  type ChatResult,
   type LlmWireOptions,
-  type LlmWireResult,
 } from "../src/shared/llm-wire.ts";
 import {
   LLM_PROVIDER_IDS,
@@ -183,13 +183,11 @@ test("every provider adapter builds its own request and normalizes the response"
   }
 });
 
-test("provider adapters honor explicit base URL, thinking and extra options", () => {
+test("provider adapters honor explicit base URL and thinking options", () => {
   const shared: LlmWireOptions = {
     ...options(),
     baseUrl: "https://gateway.example/v1/",
     allowThinking: true,
-    extraHeaders: { "x-extra": "yes" },
-    extraBody: { seed: 7 },
   };
   for (const provider of LLM_PROVIDER_IDS) {
     const request = LLM_WIRE_ADAPTERS[provider].build(shared);
@@ -198,9 +196,7 @@ test("provider adapters honor explicit base URL, thinking and extra options", ()
       assert.equal(request.url, "https://gateway.example/v1/chat/completions", provider);
     }
     const body = parseBody(request.init.body);
-    assert.equal(body.seed, 7, provider);
     assert.equal(body.thinking, undefined, `${provider} must honor allowThinking`);
-    assert.equal(new Headers(request.init.headers).get("x-extra"), "yes", provider);
   }
 });
 
@@ -296,6 +292,72 @@ test("engine and Worker paths share requests and normalized results for every pr
       assert.deepEqual(workerResult, engineResult, `${provider} normalized result`);
       assert.deepEqual(engineResult, FIXTURES[provider].expected, `${provider} engine result`);
     }
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const key of ENV_KEYS) {
+      const value = saved[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("engine applies LLM_THINKING and provider base URL overrides", async () => {
+  const originalFetch = globalThis.fetch;
+  const ENV_KEYS = [
+    "ANTHROPIC_API_KEY",
+    "OPENCODE_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "OPENAI_API_KEY",
+    "LLM_MODEL",
+    "LLM_PROXY",
+    "LLM_TEMPERATURE",
+    "LLM_THINKING",
+    "OPENCODE_BASE_URL",
+    "DEEPSEEK_BASE_URL",
+    "OPENAI_BASE_URL",
+  ] as const;
+  const saved = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+  try {
+    for (const key of ENV_KEYS) delete process.env[key];
+    process.env.LLM_MODEL = MODEL;
+    for (const provider of ["opencode", "deepseek", "openai"] as const) {
+      for (const key of ENV_KEYS) delete process.env[key];
+      process.env.LLM_MODEL = MODEL;
+      process.env[LLM_PROVIDERS[provider].envKey] = KEY;
+      const baseEnv = LLM_PROVIDERS[provider].baseUrlEnv!;
+      process.env[baseEnv] = "https://gateway.example/v1/";
+      if (provider === "opencode") process.env.LLM_THINKING = "enabled";
+      let seenUrl = "";
+      let seenBody: Record<string, unknown> = {};
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        seenUrl = String(input);
+        seenBody = parseBody(String(init?.body));
+        return new Response(JSON.stringify(FIXTURES[provider].payload), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }) as typeof fetch;
+      const result = await chat("sys", "usr", 100);
+      assert.equal(seenUrl, "https://gateway.example/v1/chat/completions", provider);
+      assert.equal(seenBody.thinking, undefined, `${provider} thinking config`);
+      assert.deepEqual(result, FIXTURES[provider].expected, provider);
+    }
+
+    for (const key of ENV_KEYS) delete process.env[key];
+    process.env.LLM_MODEL = MODEL;
+    process.env.OPENCODE_API_KEY = KEY;
+    process.env.LLM_THINKING = "disabled";
+    let disabledBody: Record<string, unknown> = {};
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      disabledBody = parseBody(String(init?.body));
+      return new Response(JSON.stringify(FIXTURES.opencode.payload), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+    await chat("sys", "usr", 100);
+    assert.deepEqual(disabledBody.thinking, { type: "disabled" });
   } finally {
     globalThis.fetch = originalFetch;
     for (const key of ENV_KEYS) {

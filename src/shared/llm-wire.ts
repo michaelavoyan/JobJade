@@ -23,8 +23,6 @@ export interface LlmWireOptions {
   session?: string;
   /** Keep the provider's default reasoning behaviour instead of disabling it. */
   allowThinking?: boolean;
-  extraHeaders?: Record<string, string>;
-  extraBody?: Record<string, unknown>;
 }
 
 export interface LlmWireRequest {
@@ -36,13 +34,17 @@ export interface LlmWireRequest {
   };
 }
 
-export interface LlmWireResult {
+/** Normalized result of one provider call, shared by engine and Worker. */
+export interface ChatResult {
   text: string;
   model: string;
   tokensIn: number;
   tokensOut: number;
+  /** "stop", "length", "max_tokens" — "length" means the reply was cut off. */
   finishReason?: string;
+  /** Real charge when the provider reports one. */
   costUsd?: number;
+  /** Subscription allowance consumed, when the provider reports it. */
   allowanceUsd?: number;
 }
 
@@ -50,7 +52,7 @@ export interface LlmWireAdapter {
   /** A provider-specific request header that carries a routing session. */
   session?: { header: string; pattern: RegExp };
   build(options: LlmWireOptions): LlmWireRequest;
-  parse(payload: unknown, options: { model: string }): LlmWireResult;
+  parse(payload: unknown, options: { model: string }): ChatResult;
 }
 
 type Rec = Record<string, unknown>;
@@ -85,8 +87,8 @@ function result(fields: {
   finishReason?: unknown;
   costUsd?: unknown;
   allowanceUsd?: unknown;
-}): LlmWireResult {
-  const out: LlmWireResult = {
+}): ChatResult {
+  const out: ChatResult = {
     text: fields.text,
     model: fields.model,
     tokensIn: fields.tokensIn,
@@ -111,6 +113,54 @@ function jsonRequest(
   };
 }
 
+interface InternalOpenAiExtras {
+  headers?: Record<string, string>;
+  body?: Record<string, unknown>;
+}
+
+function buildOpenAiRequest(
+  options: LlmWireOptions,
+  baseUrl: string,
+  extras: InternalOpenAiExtras = {},
+): LlmWireRequest {
+  const base = baseUrl.replace(/\/+$/, "");
+  return jsonRequest(
+    `${base}/chat/completions`,
+    {
+      "content-type": "application/json",
+      authorization: `Bearer ${options.apiKey}`,
+      ...(extras.headers ?? {}),
+    },
+    {
+      model: options.model,
+      max_tokens: options.maxTokens,
+      temperature: options.temperature,
+      ...(extras.body ?? {}),
+      messages: [
+        { role: "system", content: options.system },
+        { role: "user", content: options.user },
+      ],
+    },
+  );
+}
+
+function parseOpenAiResponse(payload: unknown, options: { model: string }): ChatResult {
+  const data = rec(payload);
+  const choice = rec(arr(data.choices)[0]);
+  const message = rec(choice.message);
+  const usage = rec(data.usage);
+  const opencode = rec(usage.opencode);
+  return result({
+    text: str(message.content),
+    model: options.model,
+    tokensIn: count(usage.prompt_tokens),
+    tokensOut: count(usage.completion_tokens),
+    finishReason: choice.finish_reason,
+    costUsd: usage.cost,
+    allowanceUsd: opencode.allowance,
+  });
+}
+
 function anthropicAdapter(): LlmWireAdapter {
   return {
     build(options) {
@@ -123,7 +173,6 @@ function anthropicAdapter(): LlmWireAdapter {
           // Anthropic blocks browser-origin calls unless the client opts in. The
           // header is harmless for the Worker's server-side calls.
           "anthropic-dangerous-direct-browser-access": "true",
-          ...(options.extraHeaders ?? {}),
         },
         {
           model: options.model,
@@ -131,7 +180,6 @@ function anthropicAdapter(): LlmWireAdapter {
           temperature: options.temperature,
           system: options.system,
           messages: [{ role: "user", content: options.user }],
-          ...(options.extraBody ?? {}),
         },
       );
     },
@@ -153,57 +201,15 @@ function anthropicAdapter(): LlmWireAdapter {
   };
 }
 
-const openAiCompatible: LlmWireAdapter = {
-  build(options) {
-    const base = (options.baseUrl ?? LLM_PROVIDERS.openai.baseUrl).replace(/\/+$/, "");
-    return jsonRequest(
-      `${base}/chat/completions`,
-      {
-        "content-type": "application/json",
-        authorization: `Bearer ${options.apiKey}`,
-        ...(options.extraHeaders ?? {}),
-      },
-      {
-        model: options.model,
-        max_tokens: options.maxTokens,
-        temperature: options.temperature,
-        ...(options.extraBody ?? {}),
-        messages: [
-          { role: "system", content: options.system },
-          { role: "user", content: options.user },
-        ],
-      },
-    );
-  },
-  parse(payload, options) {
-    const data = rec(payload);
-    const choice = rec(arr(data.choices)[0]);
-    const message = rec(choice.message);
-    const usage = rec(data.usage);
-    const opencode = rec(usage.opencode);
-    return result({
-      text: str(message.content),
-      model: options.model,
-      tokensIn: count(usage.prompt_tokens),
-      tokensOut: count(usage.completion_tokens),
-      finishReason: choice.finish_reason,
-      costUsd: usage.cost,
-      allowanceUsd: opencode.allowance,
-    });
-  },
-};
-
-function openAiCompatibleFor(
-  provider: "deepseek" | "openai",
-): LlmWireAdapter {
+function openAiCompatibleFor(provider: "deepseek" | "openai"): LlmWireAdapter {
   return {
     build(options) {
-      return openAiCompatible.build({
-        ...options,
-        baseUrl: options.baseUrl ?? LLM_PROVIDERS[provider].baseUrl,
-      });
+      return buildOpenAiRequest(
+        options,
+        options.baseUrl ?? LLM_PROVIDERS[provider].baseUrl,
+      );
     },
-    parse: openAiCompatible.parse,
+    parse: parseOpenAiResponse,
   };
 }
 
@@ -213,21 +219,15 @@ const openCodeAdapter: LlmWireAdapter = {
     pattern: /^[A-Za-z0-9._:-]{8,128}$/,
   },
   build(options) {
-    return openAiCompatible.build({
-      ...options,
-      baseUrl: options.baseUrl ?? LLM_PROVIDERS.opencode.baseUrl,
-      extraHeaders: {
+    return buildOpenAiRequest(options, options.baseUrl ?? LLM_PROVIDERS.opencode.baseUrl, {
+      headers: {
         "user-agent": "jobjade/0.1",
         ...(options.session ? { [WIRE_SESSION_HEADER]: options.session } : {}),
-        ...(options.extraHeaders ?? {}),
       },
-      extraBody: {
-        ...(options.allowThinking ? {} : { thinking: { type: "disabled" } }),
-        ...(options.extraBody ?? {}),
-      },
+      body: options.allowThinking ? {} : { thinking: { type: "disabled" } },
     });
   },
-  parse: openAiCompatible.parse,
+  parse: parseOpenAiResponse,
 };
 
 export const LLM_WIRE_ADAPTERS: Record<LlmProvider, LlmWireAdapter> = {
