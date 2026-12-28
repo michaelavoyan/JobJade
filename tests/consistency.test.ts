@@ -274,6 +274,54 @@ test("engine API delegates profile and tracks persistence", () => {
   }
 });
 
+function modalMarkupViolations(rel: string, text: string): string[] {
+  const violations: string[] = [];
+  if (rel === "ui/components/Dialog.tsx") return violations;
+  if (rel !== "ui/components/wizard/MarketStep.tsx") {
+    if (/\brole\s*=\s*(?:"dialog"|'dialog'|\{\s*["']dialog["']\s*\})/.test(text)) {
+      violations.push("ad-hoc dialog role outside Dialog");
+    }
+  }
+  if (text.includes("aria-modal")) violations.push("ad-hoc aria-modal");
+  if (text.includes("onboarding-backdrop")) violations.push("duplicated backdrop markup");
+  if (/\bwindow\.confirm\b/.test(text)) violations.push("window.confirm bypasses the dialog");
+  return violations;
+}
+
+test("modal dialogs use the shared accessible primitive", () => {
+  for (const file of files(join(SRC, "ui")).filter((path) => /\.(ts|tsx)$/.test(path))) {
+    const rel = relative(SRC, file).split("\\").join("/");
+    assert.deepEqual(modalMarkupViolations(rel, readFileSync(file, "utf8")), [], rel);
+  }
+  const primitive = readFileSync(join(SRC, "ui", "components", "Dialog.tsx"), "utf8");
+  assert.match(primitive, /role="dialog"/, "Dialog owns role=dialog");
+  assert.match(primitive, /aria-modal="true"/, "Dialog owns aria-modal");
+  assert.match(primitive, /aria-labelledby/, "Dialog requires a labelledBy or label name");
+  assert.match(primitive, /aria-label/, "Dialog supports the aria-label name path");
+});
+
+test("modal guard rejects ad-hoc dialog markup and duplicate backdrops", () => {
+  for (const markup of [
+    '<div role="dialog" aria-label="Area">',
+    "<div role={'dialog'}>",
+    '<div className="onboarding-backdrop"><div aria-modal="true" /></div>',
+    '<button onClick={() => window.confirm("clear?")} />',
+  ]) {
+    assert.ok(
+      modalMarkupViolations("ui/components/Example.tsx", markup).length > 0,
+      markup,
+    );
+  }
+  assert.deepEqual(
+    modalMarkupViolations(
+      "ui/components/wizard/MarketStep.tsx",
+      '<div id="region-menu" role="dialog" aria-label={t("Area")}>',
+    ),
+    [],
+    "the documented non-modal region popover stays allowed",
+  );
+});
+
 test("provider env keys and base URLs are not duplicated outside shared/providers.ts", () => {
   const keys = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey);
   const urls = LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].baseUrl.replace(/^https:\/\//, ""));

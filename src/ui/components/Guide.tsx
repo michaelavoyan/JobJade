@@ -1,4 +1,4 @@
-import { useDialogFocus, useEscapeKey } from "../hooks/useDialogFocus.ts";
+import { Dialog } from "./Dialog.tsx";
 import { useGuideStore } from "../state/guide.ts";
 import { useI18n } from "../i18n/index.ts";
 
@@ -83,21 +83,10 @@ export function GuideContent({ titleId = "guide-title" }: { titleId?: string }) 
 }
 
 function GuideDialog({ onClose }: { onClose: () => void }) {
-  const panel = useDialogFocus<HTMLDivElement>();
-  useEscapeKey(onClose);
   const { t } = useI18n();
 
   return (
-    <div className="onboarding-backdrop" onClick={onClose}>
-      <div
-        className="onboarding guide"
-        tabIndex={-1}
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="guide-title"
-        onClick={(event) => event.stopPropagation()}
-      >
+    <Dialog onClose={onClose} className="onboarding guide" labelledBy="guide-title">
         <div className="guide-body">
           <GuideContent titleId="guide-title" />
         </div>
@@ -107,8 +96,7 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
             {t("Get started")}
           </button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 

@@ -82,12 +82,12 @@ test("restore all asks first, then clears everything", async () => {
   renderWithClient(<App />);
   await screen.findByText("2 hidden");
 
-  const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
   fireEvent.click(screen.getByRole("button", { name: "Restore all" }));
-
-  expect(ask).toHaveBeenCalledTimes(1);
-  expect(String(ask.mock.calls[0][0])).toMatch(/Restore all 2 hidden postings/);
-  expect(String(ask.mock.calls[0][0])).toMatch(/clears their Applied and Skipped labels/);
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText(/Restore all 2 hidden postings/)).toBeTruthy();
+  expect(dialog.getByText(/clears their Applied and Skipped labels/)).toBeTruthy();
+  expect(server.calls.some((call) => call.url.includes("/api/undo"))).toBe(false);
+  fireEvent.click(dialog.getByRole("button", { name: "Restore all" }));
 
   await waitFor(() => {
     expect(
@@ -105,8 +105,9 @@ test("restore all does nothing when the confirmation is declined", async () => {
   renderWithClient(<App />);
   await screen.findByText("2 hidden");
 
-  vi.spyOn(window, "confirm").mockReturnValue(false);
   fireEvent.click(screen.getByRole("button", { name: "Restore all" }));
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
 
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(server.calls.some((call) => call.url.includes("/api/undo"))).toBe(false);

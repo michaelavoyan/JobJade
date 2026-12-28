@@ -87,7 +87,6 @@ src/
       useElapsed.ts        ticking timer for the run panel
       useMasonry.ts        row spans so cards flow under the wizard
       useScrollRestoration.ts  restores the page scroll position
-      useDialogFocus.ts    dialog focus, restore and Escape
     components/
       Header.tsx           title, status, language menu, Settings
       Footer.tsx           copyright, version, links and dialogs
@@ -107,6 +106,7 @@ src/
       SettingsPanel.tsx    the key fields (autosaved) and .env import
       ResetDialog.tsx      the destructive confirmation
       Loading.tsx          skeleton placeholders
+      Dialog.tsx           accessible modal primitive: trap, Escape stack, focus restore, backdrop
       LanguageMenu.tsx     header language picker
       wizard/              CvStep, FieldStep, MarketStep, InterestsStep, Wizard,
                            HowItWorks
