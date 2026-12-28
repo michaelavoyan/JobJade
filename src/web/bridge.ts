@@ -32,7 +32,7 @@ class WorkerEventSource {
 
   close(): void {
     sources.delete(this.id);
-    worker.postMessage({ type: "cancel", id: this.id });
+    worker.postMessage({ type: "cancel-run", id: this.id });
   }
 
   /**
@@ -40,7 +40,7 @@ class WorkerEventSource {
    * still arrives and the page can say what state the run ended in.
    */
   stop(): void {
-    worker.postMessage({ type: "cancel", id: this.id });
+    worker.postMessage({ type: "cancel-run", id: this.id });
   }
 
   emit(type: string, data: unknown): void {
@@ -152,52 +152,54 @@ export function installBridge(instance: Worker): void {
       const response = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
         pending.set(id, { resolve, reject });
       });
-      // Stopping a CV read tells the worker to discard it, then rejects the
-      // request so the mutation sees an abort instead of a hung promise.
-      init?.signal?.addEventListener(
-        "abort",
-        () => {
-          worker.postMessage({ type: "cancel", id });
-          pending.get(id)?.reject(new DOMException("stopped", "AbortError"));
-          pending.delete(id);
-        },
-        { once: true },
-      );
-      worker.postMessage(
-        { type: "upload", id, name: body.name, bytes: await body.arrayBuffer() },
-        [],
-      );
-      const result = await response;
-      return new Response(JSON.stringify(result.body), {
-        status: result.status,
-        headers: { "content-type": "application/json" },
-      });
+      // Stopping a CV read tells the worker to discard only this upload, then
+      // rejects the request so the mutation sees an abort instead of a hang.
+      const onAbort = () => {
+        worker.postMessage({ type: "cancel-upload", id });
+        pending.get(id)?.reject(new DOMException("stopped", "AbortError"));
+        pending.delete(id);
+      };
+      init?.signal?.addEventListener("abort", onAbort, { once: true });
+      try {
+        worker.postMessage(
+          { type: "upload", id, name: body.name, bytes: await body.arrayBuffer() },
+          [],
+        );
+        const result = await response;
+        return new Response(JSON.stringify(result.body), {
+          status: result.status,
+          headers: { "content-type": "application/json" },
+        });
+      } finally {
+        init?.signal?.removeEventListener("abort", onAbort);
+      }
     }
 
     const id = nextId();
     const response = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
       pending.set(id, { resolve, reject });
     });
-    init?.signal?.addEventListener(
-      "abort",
-      () => {
-        pending.get(id)?.reject(new DOMException("stopped", "AbortError"));
-        pending.delete(id);
-      },
-      { once: true },
-    );
-    worker.postMessage({
-      type: "request",
-      id,
-      url,
-      method: init?.method ?? "GET",
-      body: typeof body === "string" ? JSON.parse(body) : undefined,
-    });
-    const result = await response;
-    return new Response(JSON.stringify(result.body), {
-      status: result.status,
-      headers: { "content-type": "application/json" },
-    });
+    const onAbort = () => {
+      pending.get(id)?.reject(new DOMException("stopped", "AbortError"));
+      pending.delete(id);
+    };
+    init?.signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      worker.postMessage({
+        type: "request",
+        id,
+        url,
+        method: init?.method ?? "GET",
+        body: typeof body === "string" ? JSON.parse(body) : undefined,
+      });
+      const result = await response;
+      return new Response(JSON.stringify(result.body), {
+        status: result.status,
+        headers: { "content-type": "application/json" },
+      });
+    } finally {
+      init?.signal?.removeEventListener("abort", onAbort);
+    }
   };
 
   globalThis.EventSource = WorkerEventSource as unknown as typeof EventSource;

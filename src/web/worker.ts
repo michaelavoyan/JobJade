@@ -18,6 +18,7 @@ import {
 } from "../shared/market-detect.ts";
 import { pickLaunchedMarket } from "../shared/market-options.ts";
 import { Backend } from "./api.ts";
+import { applyWorkerControl } from "./worker-control.ts";
 
 type Incoming =
   | { type: "request"; id: number; url: string; method: string; body?: Record<string, unknown> }
@@ -25,7 +26,8 @@ type Incoming =
   | { type: "export"; id: number }
   | { type: "import"; id: number; bytes: ArrayBuffer }
   | { type: "run"; id: number; url: string }
-  | { type: "cancel"; id: number };
+  | { type: "cancel-run"; id: number }
+  | { type: "cancel-upload"; id: number };
 
 const SENTRY = {
   dsn: SENTRY_DSN,
@@ -37,6 +39,7 @@ const SENTRY = {
 installSentryErrorHandlers({ ...SENTRY, source: "web-worker" });
 
 const uploads = new Map<number, AbortController>();
+let activeRunId: number | null = null;
 
 let ready: Promise<Backend> | null = null;
 
@@ -177,17 +180,25 @@ self.onmessage = async (event: MessageEvent<Incoming>) => {
     }
 
     if (data.type === "run") {
-      await api.run(data.url, (kind, payload) => {
-        // Events keep flowing after a stop request: the engine still has to
-        // send the final "done", and a closed stream ignores it anyway.
-        postMessage({ type: "event", id: data.id, event: kind, data: payload });
-      });
+      activeRunId = data.id;
+      try {
+        await api.run(data.url, (kind, payload) => {
+          // Events keep flowing after a stop request: the engine still has to
+          // send the final "done", and a closed stream ignores it anyway.
+          postMessage({ type: "event", id: data.id, event: kind, data: payload });
+        });
+      } finally {
+        if (activeRunId === data.id) activeRunId = null;
+      }
       return;
     }
 
-    if (data.type === "cancel") {
-      api.cancel();
-      uploads.get(data.id)?.abort();
+    if (data.type === "cancel-run" || data.type === "cancel-upload") {
+      applyWorkerControl(data, {
+        activeRunId,
+        cancelRun: () => api.cancel(),
+        abortUpload: (id) => uploads.get(id)?.abort(),
+      });
     }
   } catch (error) {
     // Reporting must not delay or block the UI response.
