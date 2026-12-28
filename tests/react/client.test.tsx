@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { ApiError, api } from "../../src/ui/api/client.ts";
+import { API_TIMEOUTS, ApiError, api } from "../../src/ui/api/client.ts";
 import { stateFixture } from "./helpers.tsx";
 
 function respond(body: unknown, status = 200) {
@@ -34,34 +34,53 @@ test("a non-JSON failure still says something useful", async () => {
   await expect(api.getState()).rejects.toThrow("gateway down");
 });
 
-test("malformed API payloads fail with a handled error instead of corrupt data", async () => {
+test("malformed API payloads fail with a typed handled error instead of corrupt data", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => respond({ ...stateFixture, profile: { name: 5 } })),
   );
-  await expect(api.getState()).rejects.toThrow("invalid profile response");
+  await expect(api.getState()).rejects.toMatchObject({
+    name: "ApiError",
+    kind: "invalid-payload",
+    status: 200,
+    message: "invalid profile response",
+  });
 
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => respond({ jobs: [{ id: "x" }], total: 1, postings: 1 })),
   );
-  await expect(api.getJobs()).rejects.toThrow("invalid jobs response");
+  await expect(api.getJobs()).rejects.toMatchObject({
+    name: "ApiError",
+    kind: "invalid-payload",
+    message: "invalid jobs response",
+  });
 
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => respond({ provider: "other", model: null, hasLlmKey: false })),
   );
-  await expect(api.getSettings()).rejects.toThrow("invalid settings response");
+  await expect(api.getSettings()).rejects.toMatchObject({
+    name: "ApiError",
+    kind: "invalid-payload",
+    message: "invalid settings response",
+  });
 
   vi.stubGlobal("fetch", vi.fn(async () => new Response("not json", { status: 200 })));
-  await expect(api.getState()).rejects.toThrow("invalid JSON response");
+  await expect(api.getState()).rejects.toMatchObject({
+    name: "ApiError",
+    kind: "invalid-json",
+    status: 200,
+    message: "invalid JSON response",
+  });
 });
 
-test("API methods forward AbortSignals, including export and import", async () => {
-  const signals: (AbortSignal | null | undefined)[] = [];
+test("API methods forward AbortSignals, including upload, export and import", async () => {
+  const signals: AbortSignal[] = [];
   let reply: () => Response = () => respond(stateFixture);
   const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-    signals.push(init?.signal);
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    signals.push(init?.signal as AbortSignal);
     return reply();
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -74,13 +93,39 @@ test("API methods forward AbortSignals, including export and import", async () =
   await api.exportData(controller.signal);
   reply = () => respond({ ok: true });
   await api.importData(new File(["zip"], "backup.zip"), controller.signal);
+  reply = () =>
+    respond({
+      profile: {
+        name: "Jane",
+        headline: "",
+        years: 1,
+        managementYears: 0,
+        domains: [],
+        stack: [],
+      },
+      characters: 10,
+    });
+  await api.uploadCv(new File(["cv"], "cv.pdf"), controller.signal);
 
-  expect(signals).toEqual([
-    controller.signal,
-    controller.signal,
-    controller.signal,
-    controller.signal,
-  ]);
+  expect(signals).toHaveLength(5);
+  for (const signal of signals) expect(signal.aborted).toBe(false);
+  controller.abort();
+  for (const signal of signals) expect(signal.aborted).toBe(true);
+});
+
+test("the transport applies the shared timeout policy to reads and analytics", async () => {
+  const timeout = vi.spyOn(AbortSignal, "timeout");
+  vi.stubGlobal("fetch", vi.fn(async () => respond(stateFixture)));
+  try {
+    await api.getState();
+    expect(timeout).toHaveBeenLastCalledWith(API_TIMEOUTS.request);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+    await api.sendAnalytics({ event: "app_open", locale: "en", mode: "byok" });
+    expect(timeout).toHaveBeenLastCalledWith(API_TIMEOUTS.analytics);
+    expect(API_TIMEOUTS.upload).toBeGreaterThan(API_TIMEOUTS.analytics);
+  } finally {
+    timeout.mockRestore();
+  }
 });
 
 test("aborting a query on unmount aborts its fetch", async () => {

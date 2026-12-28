@@ -6,20 +6,28 @@ import {
   type DecisionsResponse,
   type Job,
   type JobsResponse,
+  type Lang,
   type LearningResponse,
   type MarketResponse,
   type MarketSummary,
+  type OkResponse,
   type Preference,
   type ProfileSummary,
   type RemoteAbroadResponse,
   type InterestsResponse,
   type RegionsResponse,
+  type RunBatch,
+  type RunCompanies,
   type RunDone,
+  type RunLog,
+  type RunProgress,
+  type RunStage,
   type RunSummary,
   type ScoredJob,
   type SettingsView,
   type ShadowView,
   type StateResponse,
+  type SyncResponse,
   type TrackCalibration,
 } from "./api.ts";
 import { isLlmProvider } from "./providers.ts";
@@ -32,13 +40,10 @@ const isStr = (value: unknown): value is string => typeof value === "string";
 const isNum = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 const isBool = (value: unknown): value is boolean => typeof value === "boolean";
-const isNull = (value: unknown): value is null => value === null;
+const isLang = (value: unknown): value is Lang =>
+  value === "he" || value === "en" || value === "mixed" || value === "und";
 const isStrArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every(isStr);
-const isNumArray = (value: unknown): value is number[] =>
-  Array.isArray(value) && value.every(isNum);
-const isRecordOf = (value: unknown, check: (entry: unknown) => boolean): boolean =>
-  isRec(value) && Object.values(value).every(check);
 const isRecordOfStrings = (value: unknown): value is Record<string, string> =>
   isRec(value) && Object.values(value).every(isStr);
 const isStrRecordArray = (value: unknown): value is Record<string, string[]> =>
@@ -48,8 +53,8 @@ function invalid(name: string): never {
   throw new Error(`invalid ${name} response`);
 }
 
-function parseProfile(value: unknown): ProfileSummary {
-  if (value === null) return null as never;
+function parseProfile(value: unknown): ProfileSummary | null {
+  if (value === null) return null;
   if (!isRec(value)) invalid("profile");
   if (
     !isStr(value.name) ||
@@ -186,7 +191,7 @@ function parseJob(value: unknown): ScoredJob {
     !isBool(value.remote) ||
     !isStr(value.description) ||
     !(value.postedAt === undefined || isStr(value.postedAt)) ||
-    !isStr(value.lang) ||
+    !isLang(value.lang) ||
     !isStr(value.country) ||
     !isStr(value.track) ||
     !isNum(value.score) ||
@@ -383,16 +388,12 @@ export function parseRemoteAbroadResponse(value: unknown): RemoteAbroadResponse 
   return { remoteAbroad: value.remoteAbroad };
 }
 
-export function parseOkResponse(value: unknown): { ok: true } {
+export function parseOkResponse(value: unknown): OkResponse {
   if (!isRec(value) || value.ok !== true) invalid("operation");
   return { ok: true };
 }
 
-export function parseSyncResponse(value: unknown): {
-  boards: number;
-  builtAt?: string;
-  reason?: string;
-} {
+export function parseSyncResponse(value: unknown): SyncResponse {
   if (
     !isRec(value) ||
     !isNum(value.boards) ||
@@ -416,18 +417,12 @@ export function parseJsonEvent(text: string): unknown | null {
   }
 }
 
-export function parseRunLog(value: unknown): { text: string } {
+export function parseRunLog(value: unknown): RunLog {
   if (!isRec(value) || !isStr(value.text)) invalid("run log");
   return { text: value.text };
 }
 
-export function parseRunProgress(value: unknown): {
-  stage: "directory" | "collect" | "score";
-  done: number;
-  total: number;
-  found?: number;
-  postings?: number;
-} {
+export function parseRunProgress(value: unknown): RunProgress {
   if (
     !isRec(value) ||
     (value.stage !== "directory" && value.stage !== "collect" && value.stage !== "score") ||
@@ -447,16 +442,12 @@ export function parseRunProgress(value: unknown): {
   };
 }
 
-export function parseRunStage(value: unknown): { name: string } {
+export function parseRunStage(value: unknown): RunStage {
   if (!isRec(value) || !isStr(value.name) || !value.name) invalid("run stage");
   return { name: value.name };
 }
 
-export function parseRunBatch(value: unknown): {
-  companies: number;
-  postings: number;
-  scored: number;
-} {
+export function parseRunBatch(value: unknown): RunBatch {
   if (
     !isRec(value) ||
     !isNum(value.companies) ||
@@ -468,7 +459,7 @@ export function parseRunBatch(value: unknown): {
   return { companies: value.companies, postings: value.postings, scored: value.scored };
 }
 
-export function parseRunCompanies(value: unknown): { names: string[] } {
+export function parseRunCompanies(value: unknown): RunCompanies {
   if (!isRec(value) || !isStrArray(value.names)) invalid("run companies");
   return { names: value.names };
 }

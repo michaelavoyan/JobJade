@@ -53,8 +53,11 @@ import type {
   DiscoverResponse,
   JobsResponse,
   MarketSummary,
+  OkResponse,
   ProfileSummary,
+  RunEmitter,
   StateResponse,
+  SyncResponse,
 } from "../shared/api.ts";
 import { isRunAction } from "../shared/api-routes.ts";
 import { normalizeInterests } from "../shared/profile.ts";
@@ -475,10 +478,7 @@ export class ApiBackend {
     this.active?.abort(new DOMException("stopped by the user", "AbortError"));
   }
 
-  async run(
-    url: string,
-    emit: (event: "log" | "done" | "progress" | "stage" | "batch" | "companies", data: unknown) => void,
-  ): Promise<void> {
+  async run(url: string, emit: RunEmitter): Promise<void> {
     if (this.running) {
       emit("done", { code: 1, summary: null, error: "a run is already in progress" });
       return;

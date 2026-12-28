@@ -177,10 +177,14 @@ threshold loads. Queries pass React Query's `AbortSignal` into `api.getState`,
 `api.getJobs`, `api.getDecisions`, `api.getLearning` and `api.getSettings`, so
 unmounting or cancelling a query cancels its fetch. Every client response passes
 through the shared runtime validators in `shared/api-validate.ts`; malformed
-payloads fail as handled query/mutation errors rather than reaching the UI.
-`api.sendAnalytics` is the analytics transport, keeping the POST behind the
-client with `keepalive` and a five-second timeout (`analytics.ts` never calls
-`fetch` directly).
+JSON or payloads fail as typed `ApiError` kinds (`invalid-json`,
+`invalid-payload`, alongside HTTP failures) so queries and mutations surface a
+handled error rather than reaching the UI with corrupt data. All requests use
+one transport helper with the timeout policy in `API_TIMEOUTS` (reads 30 s,
+uploads 120 s, import/export 60 s, analytics 5 s), composing the caller's
+`AbortSignal` with the timeout. `api.sendAnalytics` is the analytics transport,
+keeping the POST behind the client with `keepalive` and the five-second timeout
+(`analytics.ts` never calls `fetch` directly).
 
 ### 5.2 Invalidation
 

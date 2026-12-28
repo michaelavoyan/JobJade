@@ -59,7 +59,8 @@ Allowed property values:
 - `result`: `ok`, `error`, `cancelled`, `selected`, `cleared` (`selected`/`cleared` are only used by `area_filter_used`)
 
 The contract lives in `src/shared/analytics.ts`; the Worker handler is in
-`src/worker/index.ts`; the client loader is `src/ui/analytics.ts`; the static
+`src/worker/index.ts`; the client loader is `src/ui/analytics.ts` and its POST goes
+through `api.sendAnalytics` in `src/ui/api/client.ts` with a five-second timeout; the static
 pages' optional beacon loader is in `src/web/public/theme.js`.
 
 ## Enabling it

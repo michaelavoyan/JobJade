@@ -262,6 +262,63 @@ export interface RunDone {
   error?: string | null;
 }
 
+/** One live count named by the stage that produced it. */
+export interface RunProgress {
+  stage: "directory" | "collect" | "score";
+  done: number;
+  total: number;
+  /** Companies with open roles, during the directory sweep. */
+  found?: number;
+  /** Postings read so far, during collection. */
+  postings?: number;
+}
+
+export interface RunLog {
+  text: string;
+}
+
+export interface RunStage {
+  name: string;
+}
+
+export interface RunBatch {
+  companies: number;
+  postings: number;
+  scored: number;
+}
+
+/** New company names stored during the directory sweep, for the live panel. */
+export interface RunCompanies {
+  names: string[];
+}
+
+/** Event names and payloads of one run SSE stream. */
+export interface RunEventMap {
+  log: RunLog;
+  progress: RunProgress;
+  stage: RunStage;
+  batch: RunBatch;
+  companies: RunCompanies;
+  done: RunDone;
+}
+
+export type RunEventName = keyof RunEventMap;
+
+export type RunEmitter = <K extends RunEventName>(
+  event: K,
+  data: RunEventMap[K],
+) => void;
+
+export interface OkResponse {
+  ok: true;
+}
+
+export interface SyncResponse {
+  boards: number;
+  builtAt?: string;
+  reason?: string;
+}
+
 /* ---------- local settings ---------- */
 
 export interface SettingsView {

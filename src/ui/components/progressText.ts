@@ -1,4 +1,4 @@
-import type { RunProgress } from "../state/run.ts";
+import type { RunProgress } from "../../shared/api.ts";
 import { tGlobal } from "../i18n/index.ts";
 
 const n = (value: number) => value.toLocaleString();

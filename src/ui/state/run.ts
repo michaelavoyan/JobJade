@@ -1,25 +1,13 @@
 import { create } from "zustand";
-import type { RunSummary } from "../../shared/api.ts";
+import type { RunBatch, RunProgress, RunSummary } from "../../shared/api.ts";
 
 export type RunStatus = "idle" | "running" | "failed";
-
-export interface RunProgress {
-  stage: "directory" | "collect" | "score";
-  done: number;
-  total: number;
-  found?: number;
-  postings?: number;
-}
 
 /** What the run is doing, so the page-level panel can name it. */
 export type RunPhase = "scan" | "search" | "follow";
 
-/** What the engine reports as it works. */
-export interface RunCounters {
-  companies: number;
-  postings: number;
-  scored: number;
-}
+/** What the engine reports as it works; one shared wire shape. */
+export type RunCounters = RunBatch;
 
 interface RunStore {
   status: RunStatus;
@@ -46,7 +34,7 @@ interface RunStore {
   setProgress: (value: RunProgress | null) => void;
   setPhase: (value: RunPhase | null) => void;
   setStage: (value: string | null) => void;
-  addBatch: (value: { companies: number; postings: number; scored: number }) => void;
+  addBatch: (value: RunBatch) => void;
   addCompanies: (names: string[]) => void;
   setEarlySearch: (value: boolean) => void;
   log: (line: string) => void;

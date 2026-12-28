@@ -23,21 +23,35 @@ import type {
   MarketResponse,
   RegionsResponse,
   RemoteAbroadResponse,
+  OkResponse,
   SettingsView,
   Stage,
   StateResponse,
+  SyncResponse,
 } from "../../shared/api.ts";
+
+export type ApiErrorKind = "http" | "invalid-json" | "invalid-payload";
 
 /** A failed request, with the server's own message when it gave one. */
 export class ApiError extends Error {
   readonly status: number;
+  readonly kind: ApiErrorKind;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, kind: ApiErrorKind = "http") {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.kind = kind;
   }
 }
+
+/** One timeout policy for every UI transport call. */
+export const API_TIMEOUTS = {
+  request: 30_000,
+  upload: 120_000,
+  transfer: 60_000,
+  analytics: 5_000,
+} as const;
 
 async function messageOf(res: Response): Promise<string> {
   const text = await res.text().catch(() => "");
@@ -51,20 +65,51 @@ async function messageOf(res: Response): Promise<string> {
   return text.slice(0, 300);
 }
 
+function transportSignal(signal: AbortSignal | null | undefined, timeoutMs: number): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+/** The one fetch path: timeout policy, cancellation and HTTP error decoding. */
+async function send(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs: number = API_TIMEOUTS.request,
+): Promise<Response> {
+  const { signal, ...rest } = init;
+  const res = await fetch(url, {
+    ...rest,
+    signal: transportSignal(signal, timeoutMs),
+  });
+  if (!res.ok) throw new ApiError(res.status, await messageOf(res), "http");
+  return res;
+}
+
+async function readJson(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    throw new ApiError(res.status, "invalid JSON response", "invalid-json");
+  }
+}
+
+function validate<T>(res: Response, body: unknown, parse: (value: unknown) => T): T {
+  try {
+    return parse(body);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "invalid response";
+    throw new ApiError(res.status, message, "invalid-payload");
+  }
+}
+
 async function request<T>(
   url: string,
   parse: (value: unknown) => T,
-  init?: RequestInit,
+  init: RequestInit = {},
+  timeoutMs: number = API_TIMEOUTS.request,
 ): Promise<T> {
-  const res = await fetch(url, init);
-  if (!res.ok) throw new ApiError(res.status, await messageOf(res));
-  let body: unknown;
-  try {
-    body = await res.json();
-  } catch {
-    throw new Error("invalid JSON response");
-  }
-  return parse(body);
+  const res = await send(url, init, timeoutMs);
+  return validate(res, await readJson(res), parse);
 }
 
 function getJson<T>(
@@ -132,16 +177,14 @@ export const api = {
       `/api/cv?name=${encodeURIComponent(file.name)}`,
       parseCvResponse,
       { method: "POST", body: file, ...(signal ? { signal } : {}) },
+      API_TIMEOUTS.upload,
     ),
 
-  reset: (signal?: AbortSignal): Promise<{ ok: true }> =>
+  reset: (signal?: AbortSignal): Promise<OkResponse> =>
     postJson("/api/reset", {}, parseOkResponse, signal),
 
-  syncCompanies: (signal?: AbortSignal): Promise<{
-    boards: number;
-    builtAt?: string;
-    reason?: string;
-  }> => postJson("/api/companies/sync", {}, parseSyncResponse, signal),
+  syncCompanies: (signal?: AbortSignal): Promise<SyncResponse> =>
+    postJson("/api/companies/sync", {}, parseSyncResponse, signal),
 
   setMarket: async (market: string, signal?: AbortSignal): Promise<MarketResponse> => {
     const response = await postJson(
@@ -186,31 +229,35 @@ export const api = {
     postJson("/api/settings", settings, parseSettingsView, signal),
 
   exportData: async (signal?: AbortSignal): Promise<Blob> => {
-    const res = await fetch("/api/export", signal ? { signal } : undefined);
-    if (!res.ok) throw new ApiError(res.status, await messageOf(res));
+    const res = await send(
+      "/api/export",
+      signal ? { signal } : undefined,
+      API_TIMEOUTS.transfer,
+    );
     return res.blob();
   },
 
-  importData: async (file: File, signal?: AbortSignal): Promise<{ ok: true }> => {
-    const res = await fetch("/api/import", {
-      method: "POST",
-      body: file,
-      ...(signal ? { signal } : {}),
-    });
-    if (!res.ok) throw new ApiError(res.status, await messageOf(res));
-    return parseOkResponse(await res.json());
+  importData: async (file: File, signal?: AbortSignal): Promise<OkResponse> => {
+    const res = await send(
+      "/api/import",
+      { method: "POST", body: file, ...(signal ? { signal } : {}) },
+      API_TIMEOUTS.transfer,
+    );
+    return validate(res, await readJson(res), parseOkResponse);
   },
 
   sendAnalytics: async (payload: AnalyticsPayload): Promise<void> => {
     try {
-      const signal = AbortSignal.timeout(5_000);
-      await fetch("/api/analytics", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-        keepalive: true,
-        signal,
-      });
+      await send(
+        "/api/analytics",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+          keepalive: true,
+        },
+        API_TIMEOUTS.analytics,
+      );
     } catch {
       /* analytics never affects the product */
     }
