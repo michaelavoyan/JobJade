@@ -13,6 +13,7 @@ import { loadMarket } from "../engine/config.ts";
 import { availableMarkets, initConfig } from "../engine/setup.ts";
 import { configDir, dbPath, env } from "../engine/util.ts";
 import { open, vacuumDatabaseInto, type Db } from "../storage/db.ts";
+import { fetchPublishedIndex, publishedIndexFetchOptions } from "../engine/index-sync.ts";
 
 function removeDbFiles(): void {
   const path = dbPath();
@@ -21,8 +22,13 @@ function removeDbFiles(): void {
   }
 }
 
+export interface NodeApiAdapterOptions {
+  fetchFn?: typeof fetch;
+  indexOrigin?: string;
+}
+
 /** Node filesystem adapter for the shared API backend. */
-export function nodeApiAdapter(): ApiBackendAdapter {
+export function nodeApiAdapter(options: NodeApiAdapterOptions = {}): ApiBackendAdapter {
   return {
     exportDatabase(db: Db): Uint8Array {
       const temp = mkdtempSync(join(tmpdir(), "jobjade-export-"));
@@ -70,9 +76,14 @@ export function nodeApiAdapter(): ApiBackendAdapter {
       return open();
     },
 
-    async fetchIndex(): Promise<{ payload?: unknown; signature?: unknown } | null> {
-      // The local server never hosts a shared signed index.
-      return null;
+    async fetchIndex(market: string): Promise<{ payload?: unknown; signature?: unknown } | null> {
+      return fetchPublishedIndex(
+        market,
+        publishedIndexFetchOptions({
+          ...(options.indexOrigin !== undefined ? { origin: options.indexOrigin } : {}),
+          ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
+        }),
+      );
     },
 
     sentry: {
@@ -84,6 +95,14 @@ export function nodeApiAdapter(): ApiBackendAdapter {
   };
 }
 
-export function createNodeBackend(initialMarket = "il"): ApiBackend {
-  return new ApiBackend({ adapter: nodeApiAdapter(), initialMarket, applyStoredSettings: true });
+export function createNodeBackend(
+  initialMarket = "il",
+  options: NodeApiAdapterOptions & { indexPublicKey?: string } = {},
+): ApiBackend {
+  return new ApiBackend({
+    adapter: nodeApiAdapter(options),
+    initialMarket,
+    applyStoredSettings: true,
+    ...(options.indexPublicKey !== undefined ? { indexPublicKey: options.indexPublicKey } : {}),
+  });
 }

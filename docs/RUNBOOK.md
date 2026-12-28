@@ -56,6 +56,9 @@ runs a bounded real plan → collect → prefilter → model score → digest an
    synthetic check validates market, board count and age.
 4. Signature failures in browser/Sentry point to an `INDEX_PUBLIC_KEY` /
    `INDEX_SIGNING_KEY` mismatch; rotate both and redeploy, then rebuild.
+5. A local CLI/server directory that is stale means the local sync did not run:
+   put `INDEX_PUBLIC_KEY` in `.env` and run `npm run sync-index`; `run`/`collect`
+   also sync best-effort unless `SYNC_PUBLISHED_INDEX=0` or `--no-index-sync`.
 
 ## Curated seed health failure
 

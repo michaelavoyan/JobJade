@@ -88,8 +88,11 @@ to read them.
 - Release needs none: `GITHUB_TOKEN` is provided per job
 
 The CLI reads keys from `.env`, which is gitignored. `.env.example` carries the
-names with empty values. The site uses per-browser keys in Settings, or the
-Worker secrets in owner mode.
+names with empty values. `INDEX_PUBLIC_KEY` is also copied into local `.env` to
+verify the published signed index for `npm run sync-index` and automatic CLI
+sync; `PUBLISHED_INDEX_ORIGIN`, `INDEX_SYNC_TIMEOUT_MS` and
+`SYNC_PUBLISHED_INDEX` tune that sync. The site uses per-browser keys in
+Settings, or the Worker secrets in owner mode.
 
 ---
 

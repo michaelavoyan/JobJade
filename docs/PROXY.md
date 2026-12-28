@@ -90,7 +90,9 @@ design.
   whole directory when the plan names none or nothing matches.
 - **Local-first:** a local site build without an index public key has no shared
   index, so it scans and `GET /api/companies` answers
-  `{payload:null,signature:null}`.
+  `{payload:null,signature:null}`. The local Node server and CLI can sync the
+  published signed index when `INDEX_PUBLIC_KEY` is configured (see
+  [`SERVER.md`](./SERVER.md)).
 - **Workflow safety:** `company-index` runs only on its schedule or manual
   dispatch, has read-only permissions, and skips build/publish with a warning
   when `INDEX_SIGNING_KEY` is unset. `npm run build:index` verifies its own

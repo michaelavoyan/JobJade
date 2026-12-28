@@ -84,6 +84,24 @@ second clears every decision in one transaction and returns the count.
 to 12 MB; the filename is sanitized before use. DOCX archives are bounded in
 entry count and unpacked size.
 
+### Local company-index sync
+
+`POST /api/companies/sync` refreshes the local Node directory from the published
+signed index. The Node adapter fetches `PUBLISHED_INDEX_ORIGIN/api/companies?market=<CC>`
+(default `https://jobjade.com`, timeout `INDEX_SYNC_TIMEOUT_MS`, default 10000
+ms), verifies the Ed25519 signature, age and market with `INDEX_PUBLIC_KEY`, and
+merges a newer snapshot through the shared engine sync. Missing boards enter
+enabled; existing boards keep their local enabled/misses state. Without a key
+or when the origin is unavailable the route returns the active local board
+count in `boards`, with a `reason` and a machine-readable `code`, and the page
+keeps its current directory or scans; `GET /api/companies` remains empty on the
+local server. The same helper is available in the CLI:
+`npm run sync-index` imports explicitly (and fails clearly when the key is
+missing or the index is unavailable), while `npm run run` and `npm run collect`
+attempt a best-effort sync first. Disable automatic sync with
+`SYNC_PUBLISHED_INDEX=0` or `--no-index-sync`; copy the public key from the
+repository variable into local `.env`.
+
 ---
 
 ## 3. A run, over SSE

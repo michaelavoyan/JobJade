@@ -26,6 +26,7 @@ import { chat, provider, requireModel } from "../src/engine/score/llm.ts";
 import { configDir, env, envObject, loadEnv, setConfigDir, templatesDir } from "../src/engine/util.ts";
 import { MAX_INDEX_AGE_MS, parseIndex, type CompanyIndex, type IndexBoard } from "../src/index/schema.ts";
 import { verifyIndex } from "../src/index/verify.ts";
+import { fetchPublishedIndex } from "../src/engine/index-sync.ts";
 import { listBoards, open, upsertBoards, upsertJobs, type Db } from "../src/storage/db.ts";
 import type { Job, SourceError } from "../src/engine/types.ts";
 
@@ -264,16 +265,9 @@ async function defaultFetchIndex(
   market: string,
   baseUrl: string,
 ): Promise<{ payload: string; signature: string }> {
-  const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/api/companies?market=${encodeURIComponent(market)}`, {
-    headers: { accept: "application/json" },
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!response.ok) throw new Error(`company index HTTP ${response.status}`);
-  const body = (await response.json()) as { payload?: unknown; signature?: unknown };
-  if (typeof body.payload !== "string" || typeof body.signature !== "string" || !body.payload || !body.signature) {
-    throw new Error("company index is unavailable");
-  }
-  return { payload: body.payload, signature: body.signature };
+  const body = await fetchPublishedIndex(market, { origin: baseUrl, timeoutMs: 20_000 });
+  if (!body) throw new Error("company index is unavailable");
+  return body;
 }
 
 const DEFAULT_DEPS: ValidationDeps = {

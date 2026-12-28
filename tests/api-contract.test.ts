@@ -15,6 +15,10 @@ import { API_ROUTES } from "../src/shared/api-routes.ts";
 const ENV_KEYS = [
   "LLM_MODEL",
   "LLM_PROXY",
+  "INDEX_PUBLIC_KEY",
+  "PUBLISHED_INDEX_ORIGIN",
+  "INDEX_SYNC_TIMEOUT_MS",
+  "SYNC_PUBLISHED_INDEX",
   ...LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey),
 ] as const;
 
@@ -144,6 +148,7 @@ function normalise(value: unknown, dir: string): unknown {
 
 function withSavedEnv<T>(fn: () => Promise<T>): Promise<T> {
   const saved = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+  for (const key of ENV_KEYS) delete process.env[key];
   const restore = () => {
     for (const key of ENV_KEYS) {
       const value = saved[key];
@@ -162,7 +167,7 @@ test("Node server and browser backend return the same route contract", async () 
   try {
     const realFetch = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).startsWith("/api/companies")) {
+      if (String(input).includes("/api/companies")) {
         return new Response(JSON.stringify({ payload: null, signature: null }), {
           status: 200,
           headers: { "content-type": "application/json" },
