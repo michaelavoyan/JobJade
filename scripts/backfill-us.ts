@@ -95,8 +95,8 @@ export async function runUsBackfill(
       ? { configuredPublicKey: options.configuredPublicKey }
       : {}),
     statePath: options.statePath,
-    usBackfillOnly: true,
-    usRegistryWindowRows: windowRows,
+    backfill: "us",
+    windowRows,
   });
   const target = options.targetPath ?? "dist/index-us.json";
   mkdirSync(dirname(target), { recursive: true });

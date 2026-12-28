@@ -254,12 +254,12 @@ test("an ica-only build skips the market scan and records cycle completion", asy
       statePath,
       seedBoards: [],
       fetchIndex: async () => null,
-      icaOnly: true,
+      backfill: "ica",
       runScan: async () => {
         scanned = true;
         return { added: 99, matchedRoles: 0, seconds: 1 };
       },
-      icaWindowRows: 16000,
+      windowRows: 16000,
       sweep: async ({ db, limit }) => {
         assert.equal(limit, 16000, "the backfill window override reaches the sweep");
         recordCatalogBoards(db, "IL", [
@@ -280,7 +280,7 @@ test("an ica-only build skips the market scan and records cycle completion", asy
       now: () => new Date("2026-12-22T09:00:00.000Z"),
     });
 
-    assert.equal(scanned, false, "ica-only skips the israelhightech market scan");
+    assert.equal(scanned, false, "backfill skips the market scan");
     assert.deepEqual(result.index.boards.map((board) => board.ident), ["backfillco"]);
     assert.equal(
       getCatalogMeta(openCatalog(statePath), "ica_backfill_completed_at"),
@@ -302,12 +302,12 @@ test("a US backfill-only build skips scan and USAspending and records registry c
       privateKey: pem,
       statePath,
       fetchIndex: async () => null,
-      usBackfillOnly: true,
+      backfill: "us",
       runScan: async () => {
         scanned = true;
         return { added: 99, matchedRoles: 0, seconds: 1 };
       },
-      usRegistryWindowRows: 16000,
+      windowRows: 16000,
       usSweep: async () => {
         usaSpending = true;
         return { segments: 0, fetched: 0, names: 0, probed: 0, hits: 0, errors: [], next: {} };
@@ -332,8 +332,8 @@ test("a US backfill-only build skips scan and USAspending and records registry c
       now: () => new Date("2026-12-23T09:00:00.000Z"),
     });
 
-    assert.equal(scanned, false, "usBackfillOnly skips the market scan");
-    assert.equal(usaSpending, false, "usBackfillOnly skips the weekly USAspending sweep");
+    assert.equal(scanned, false, "US backfill skips the market scan");
+    assert.equal(usaSpending, false, "US backfill skips the weekly USAspending sweep");
     assert.deepEqual(result.index.boards.map((board) => board.ident), ["usbackfillco"]);
     assert.equal(
       getCatalogMeta(openCatalog(statePath), "us_backfill_completed_at"),

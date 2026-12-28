@@ -94,8 +94,8 @@ export async function runIcaBackfill(
       ? { configuredPublicKey: options.configuredPublicKey }
       : {}),
     statePath: options.statePath,
-    icaOnly: true,
-    icaWindowRows: windowRows,
+    backfill: "ica",
+    windowRows,
   });
   const target = options.targetPath ?? "dist/index-il.json";
   mkdirSync(dirname(target), { recursive: true });

@@ -70,14 +70,12 @@ export interface BuildMarketOptions {
   verifySeeds?: boolean;
   /** Injectable seed health checker for tests. */
   seedHealth?: (market: string) => Promise<SeedHealthReport>;
-  /** Hourly ICA backfill: only sweep the Israel registry and publish the catalog. */
-  icaOnly?: boolean;
-  /** Override the registry page size for bounded backfill runs (max 32,000). */
-  icaWindowRows?: number;
-  /** Self-chaining US backfill: only sweep the state registries and publish. */
-  usBackfillOnly?: boolean;
-  /** Override the US registry page size for bounded backfill runs (max 32,000). */
-  usRegistryWindowRows?: number;
+  /** Generic backfill selector matching the market's aggregation.backfill and registry entry. */
+  backfill?: string;
+  /** Override the provider window size for bounded backfill runs (max 32,000). */
+  windowRows?: number;
+  /** Injectable sweep registry (defaults to the built-in providers). */
+  sweeps?: Readonly<Record<string, SweepRegistryEntry>>;
   fetchIndex?: (market: string) => Promise<{ payload: string; signature: string } | null>;
   runScan?: typeof runScan;
   sweep?: typeof sweepIsraelRegistry;
@@ -127,24 +125,26 @@ export async function fetchPublishedIndex(
   }
 }
 
-interface SweepContext {
+export interface SweepContext {
   options: BuildMarketOptions;
   catalog: CatalogDb;
   skip: Set<string>;
   now: () => Date;
 }
 
-interface SweepOutput {
+export interface SweepOutput {
   summary: Record<string, unknown>;
   message: string;
   complete?: boolean;
 }
 
-type SweepSummaryKey = "sweep" | "usSweep" | "usRegistrySweep";
-
-interface SweepRegistryEntry {
-  summaryKey: SweepSummaryKey;
+export interface SweepRegistryEntry {
+  summaryKey: string;
   label: string;
+  /** Backfill provider id when this sweep supports bounded backfill windows. */
+  backfill?: string;
+  /** Catalog meta key recorded when a backfill cycle completes. */
+  completionMetaKey?: string;
   run: (context: SweepContext) => Promise<SweepOutput>;
 }
 
@@ -153,12 +153,14 @@ const AGGREGATION_SWEEPS: Record<string, SweepRegistryEntry> = {
   israel_registry: {
     summaryKey: "sweep",
     label: "IL registry",
+    backfill: "ica",
+    completionMetaKey: "ica_backfill_completed_at",
     run: async ({ options, catalog, skip, now }) => {
       const sweepFn = options.sweep ?? sweepIsraelRegistry;
       const sweepInput: SweepInput = {
         db: catalog,
         skip,
-        ...(options.icaWindowRows ? { limit: options.icaWindowRows } : {}),
+        ...(options.windowRows ? { limit: options.windowRows } : {}),
         discover: async (request) =>
           discoverFromList({
             names: request.names,
@@ -213,12 +215,14 @@ const AGGREGATION_SWEEPS: Record<string, SweepRegistryEntry> = {
   us_registries: {
     summaryKey: "usRegistrySweep",
     label: "US registry",
+    backfill: "us",
+    completionMetaKey: "us_backfill_completed_at",
     run: async ({ options, catalog, skip, now }) => {
       const sweepFn = options.usRegistrySweep ?? sweepUsRegistries;
       const result = await sweepFn({
         db: catalog,
         skip,
-        ...(options.usRegistryWindowRows ? { limit: options.usRegistryWindowRows } : {}),
+        ...(options.windowRows ? { limit: options.windowRows } : {}),
         discover: async (request) =>
           discoverFromList({
             names: request.names,
@@ -266,11 +270,24 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
   try {
     const marketConfig = loadMarket();
     const aggregation = marketConfig.aggregation ?? {};
-    if (options.icaOnly && aggregation.backfill !== "ica") {
-      throw new Error("icaOnly is only supported for markets with the ica backfill");
+    const backfill = options.backfill;
+    const sweeps = options.sweeps ?? AGGREGATION_SWEEPS;
+    if (backfill && aggregation.backfill !== backfill) {
+      throw new Error(
+        `backfill "${backfill}" is only supported for markets configured with that backfill`,
+      );
     }
-    if (options.usBackfillOnly && aggregation.backfill !== "us") {
-      throw new Error("usBackfillOnly is only supported for markets with the us backfill");
+    const requestedSweep = backfill
+      ? aggregation.backfill_sweep ?? aggregation.sweep
+      : aggregation.sweep;
+    const requestedEntry = requestedSweep ? sweeps[requestedSweep] : undefined;
+    if (backfill) {
+      if (!aggregation.backfill || aggregation.backfill !== backfill) {
+        throw new Error(`market has no "${backfill}" backfill provider`);
+      }
+      if (!requestedSweep || !requestedEntry || requestedEntry.backfill !== backfill) {
+        throw new Error(`backfill "${backfill}" has no registered matching sweep`);
+      }
     }
 
     const existing = catalogBoards(catalog, code);
@@ -331,7 +348,7 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       })),
     );
 
-    if (!options.icaOnly && !options.usBackfillOnly) {
+    if (!backfill) {
       const scanFn = options.runScan ?? runScan;
       try {
         await scanFn(db, {
@@ -357,19 +374,16 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       at,
     );
 
-    const summaries: Record<SweepSummaryKey, Record<string, unknown> | null> = {
-      sweep: null,
-      usSweep: null,
-      usRegistrySweep: null,
-    };
+    const summaries: Record<string, Record<string, unknown> | null> = Object.fromEntries(
+      Object.values(sweeps).map((entry) => [entry.summaryKey, null]),
+    );
     const skip = new Set([
       ...runtimeBoards.map((board) => keyOf(board.name)),
       ...[...attemptedNames(db)].map(keyOf),
     ]);
-    const backfill = Boolean(options.icaOnly || options.usBackfillOnly);
-    const sweepName = backfill ? aggregation.backfill_sweep ?? aggregation.sweep : aggregation.sweep;
+    const sweepName = requestedSweep;
     if (sweepName) {
-      const entry = AGGREGATION_SWEEPS[sweepName];
+      const entry = sweeps[sweepName];
       if (!entry) {
         warn(`aggregation sweep "${sweepName}" is not registered; skipped`);
       } else {
@@ -377,8 +391,12 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
           const output = await entry.run({ options, catalog, skip, now });
           summaries[entry.summaryKey] = output.summary;
           log(output.message);
-          if (backfill && output.complete && aggregation.backfill) {
-            setCatalogMeta(catalog, `${aggregation.backfill}_backfill_completed_at`, at);
+          if (backfill && output.complete && entry.backfill === backfill) {
+            setCatalogMeta(
+              catalog,
+              entry.completionMetaKey ?? `${backfill}_backfill_completed_at`,
+              at,
+            );
           }
         } catch (error) {
           warn(`${entry.label} sweep skipped: ${(error as Error).message}`);
@@ -456,9 +474,7 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       builtAt: at,
       boards: exportBoards.length,
       classified,
-      sweep: summaries.sweep,
-      usSweep: summaries.usSweep,
-      usRegistrySweep: summaries.usRegistrySweep,
+      ...summaries,
     }, at);
     return { index, payload, signature, publicKey, boards: exportBoards.length, classified };
   } finally {
