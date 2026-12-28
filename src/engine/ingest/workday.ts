@@ -1,15 +1,16 @@
 import type { Job } from "../types.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
-import { asArray, pick } from "./types.ts";
+import { asArray, pick, readJsonResponse } from "./types.ts";
 import { atsJson, atsPost } from "./ats-fetch.ts";
 import { buildJob } from "../enrich/index.ts";
 import { numEnv } from "../util.ts";
 import { scheduler } from "../concurrency.ts";
 import { locationsInMarket } from "../filter/location.ts";
-import { parseWorkdaySlug, type WorkdayBoard } from "../boards.ts";
+import { parseWorkdaySlug, type WorkdayBoard } from "./workday-board.ts";
 import type { Detection } from "./detect.ts";
+import type { SeedHealthCheckContext, SeedHealthCheckResult, SeedValidationInput } from "./provider-registry.ts";
 
-export { parseWorkdaySlug, type WorkdayBoard } from "../boards.ts";
+export { parseWorkdaySlug, type WorkdayBoard } from "./workday-board.ts";
 
 /** Workday caps a page at 20 postings; a larger limit is rejected. */
 const PAGE = 20;
@@ -205,3 +206,60 @@ export const workday: Source = {
     return { jobs, errors };
   },
 };
+
+export function validateWorkdaySeed(entry: SeedValidationInput): string | null {
+  return parseWorkdaySlug(entry.ident) ? null : "workday ident must be host/site";
+}
+
+export async function checkWorkdaySeedHealth(
+  board: { ident: string },
+  ctx: SeedHealthCheckContext,
+): Promise<SeedHealthCheckResult> {
+  const parsed = parseWorkdaySlug(board.ident);
+  if (!parsed) return { ok: false, error: "bad workday host/site" };
+  const url = workdayListUrl(parsed);
+  const searchText = ctx.searchText ?? "";
+  const query = async (text: string): Promise<Response> =>
+    ctx.fetchFn(url, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        "user-agent": "JobJade/0.1",
+      },
+      body: JSON.stringify({
+        appliedFacets: {},
+        limit: 1,
+        offset: 0,
+        searchText: text,
+      }),
+      signal: AbortSignal.timeout(ctx.timeoutMs),
+    });
+  const readTotal = async (res: Response): Promise<number | null> => {
+    if (!res.ok) return null;
+    const data = (await readJsonResponse(res)) as { total?: unknown; jobPostings?: unknown } | null;
+    if (!data || !Array.isArray(data.jobPostings)) return null;
+    if (data.total === undefined) return data.jobPostings.length;
+    return typeof data.total === "number" && Number.isInteger(data.total) && data.total >= 0
+      ? data.total
+      : null;
+  };
+
+  const res = await query(searchText);
+  if (!res.ok) return { ok: false, status: res.status, error: `HTTP ${res.status}` };
+  const roles = await readTotal(res);
+  if (roles === null) return { ok: false, error: "invalid workday response" };
+  if (roles > 0) return { ok: true, roles };
+  if (!searchText) return { ok: true, roles: 0 };
+
+  let unfiltered: Response | null = null;
+  try {
+    unfiltered = await query("");
+  } catch {
+    /* keep the valid zero-market result */
+  }
+  if (!unfiltered || !unfiltered.ok) return { ok: true, roles: 0 };
+  const totalRoles = await readTotal(unfiltered);
+  if (totalRoles === null) return { ok: true, roles: 0 };
+  return { ok: true, roles: 0, totalRoles };
+}

@@ -8,10 +8,7 @@
  */
 import type { CatalogBoardInput } from "./catalog.ts";
 import { loadSeedBoards } from "./seeds.ts";
-import { normalizeHibobTenant, parseWorkdaySlug } from "../boards.ts";
-import { comeetPositionsUrl } from "../ingest/comeet.ts";
-import { hibobJobAdUrl } from "../ingest/hibob.ts";
-import { workdayListUrl } from "../ingest/workday.ts";
+import { SEED_HEALTH_CHECKERS } from "../ingest/provider-registry.ts";
 import { MARKET_MANIFEST, type MarketManifestEntry } from "../../shared/market-manifest.ts";
 
 
@@ -51,14 +48,6 @@ export function defaultSeedSearchText(
   return entries.find((entry) => entry.code === code)?.seedSearchText ?? code;
 }
 
-async function responseJson(res: Response): Promise<unknown> {
-  try {
-    return await res.json();
-  } catch {
-    return null;
-  }
-}
-
 export async function checkSeedBoard(
   board: CatalogBoardInput,
   options: SeedHealthOptions = {},
@@ -67,99 +56,14 @@ export async function checkSeedBoard(
   const timeoutMs = options.timeoutMs ?? 15_000;
   const base: SeedHealthEntry = { ats: board.ats, ident: board.ident, name: board.name, ok: false };
   try {
-    if (board.ats === "comeet") {
-      const url = comeetPositionsUrl(board.ident, board.token ?? "", false);
-      const res = await fetchFn(url, {
-        headers: { accept: "application/json", "user-agent": "JobJade/0.1" },
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (!res.ok) return { ...base, status: res.status, error: `HTTP ${res.status}` };
-      const data = await responseJson(res);
-      const rows = Array.isArray(data)
-        ? data
-        : data && typeof data === "object"
-          ? (["positions", "data", "jobs"] as const)
-              .map((key) => (data as Record<string, unknown>)[key])
-              .find((value): value is unknown[] => Array.isArray(value))
-          : undefined;
-      if (!rows) return { ...base, error: "invalid comeet response" };
-      return { ...base, ok: true, roles: rows.length };
-    }
-    if (board.ats === "hibob") {
-      const slug = normalizeHibobTenant(board.ident);
-      if (!slug) return { ...base, error: "bad hibob tenant" };
-      const url = hibobJobAdUrl(slug);
-      const res = await fetchFn(url, {
-        headers: {
-          accept: "application/json",
-          "user-agent": "JobJade/0.1",
-          companyidentifier: slug,
-        },
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (!res.ok) return { ...base, status: res.status, error: `HTTP ${res.status}` };
-      const data = (await responseJson(res)) as { jobAdDetails?: unknown } | null;
-      if (!data || typeof data !== "object" || !Array.isArray(data.jobAdDetails)) {
-        return { ...base, error: "invalid hibob response" };
-      }
-      return { ...base, ok: true, roles: data.jobAdDetails.length };
-    }
-    if (board.ats === "workday") {
-      const parsed = parseWorkdaySlug(board.ident);
-      if (!parsed) return { ...base, error: "bad workday host/site" };
-      const url = workdayListUrl(parsed);
-      const searchText = options.searchText ?? "";
-      const query = async (text: string): Promise<Response> =>
-        fetchFn(url, {
-          method: "POST",
-          headers: {
-            accept: "application/json",
-            "content-type": "application/json",
-            "user-agent": "JobJade/0.1",
-          },
-          body: JSON.stringify({
-            appliedFacets: {},
-            limit: 1,
-            offset: 0,
-            searchText: text,
-          }),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      const readTotal = async (res: Response): Promise<number | null> => {
-        if (!res.ok) return null;
-        const data = (await responseJson(res)) as { total?: unknown; jobPostings?: unknown } | null;
-        if (!data || !Array.isArray(data.jobPostings)) return null;
-        if (data.total === undefined) return data.jobPostings.length;
-        return typeof data.total === "number" &&
-          Number.isInteger(data.total) &&
-          data.total >= 0
-          ? data.total
-          : null;
-      };
-
-      const res = await query(searchText);
-      if (!res.ok) return { ...base, status: res.status, error: `HTTP ${res.status}` };
-      const roles = await readTotal(res);
-      if (roles === null) return { ...base, error: "invalid workday response" };
-      if (roles > 0) return { ...base, ok: true, roles };
-      if (!searchText) return { ...base, ok: true, roles: 0 };
-
-      // A market search can hide every role on a live global board. Ask once
-      // without the filter for the board's total. The market response already
-      // proved the endpoint alive, so a transient fallback failure must not
-      // downgrade it to unhealthy; totalRoles is only diagnostic.
-      let unfiltered: Response | null = null;
-      try {
-        unfiltered = await query("");
-      } catch {
-        /* keep the valid zero-market result */
-      }
-      if (!unfiltered || !unfiltered.ok) return { ...base, ok: true, roles: 0 };
-      const totalRoles = await readTotal(unfiltered);
-      if (totalRoles === null) return { ...base, ok: true, roles: 0 };
-      return { ...base, ok: true, roles: 0, totalRoles };
-    }
-    return { ...base, error: `no health check for ${board.ats}` };
+    const checker = SEED_HEALTH_CHECKERS[board.ats];
+    if (!checker) return { ...base, error: `no health check for ${board.ats}` };
+    const outcome = await checker(board, {
+      fetchFn,
+      timeoutMs,
+      searchText: options.searchText ?? "",
+    });
+    return { ...base, ...outcome };
   } catch (error) {
     const name = (error as Error)?.name;
     return { ...base, error: name === "TimeoutError" ? "timeout" : (error as Error).message };

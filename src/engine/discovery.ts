@@ -1,4 +1,5 @@
 import type { Company } from "./config.ts";
+import { BOARD_COMPANY_MAPPERS } from "./ingest/provider-registry.ts";
 
 /**
  * A stored board in the shape the collection adapters consume. Search-based
@@ -11,8 +12,7 @@ export function boardToCompany(board: {
   token?: string;
   name: string;
 }): Company {
-  if (board.ats === "comeet") {
-    return { name: board.name, source: "comeet", uid: board.ident, token: board.token };
-  }
+  const mapper = BOARD_COMPANY_MAPPERS[board.ats];
+  if (mapper) return mapper(board);
   return { name: board.name, source: board.ats, slug: board.ident };
 }

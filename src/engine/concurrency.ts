@@ -1,4 +1,5 @@
 import { numEnv } from "./util.ts";
+import { PROVIDER_SCHEDULERS } from "./provider-limits.ts";
 
 /**
  * One queue for every outbound call, with a limit per destination.
@@ -45,10 +46,9 @@ export interface SchedulerOptions {
   limits?: Record<string, KeyLimit>;
 }
 
-const DEFAULTS: Record<string, KeyLimit> = {
+const BASE_DEFAULTS: Record<string, KeyLimit> = {
   search: { start: 4, min: 1, max: 8 },
   ats: { start: 10, min: 1, max: 16 },
-  workday: { start: 2, min: 1, max: 3 },
   // No key-specific ceiling: the global cap is the real limit.
   llm: { start: 4, min: 1, max: Number.POSITIVE_INFINITY },
   company: { start: 20, min: 1, max: 40 },
@@ -57,9 +57,17 @@ const DEFAULTS: Record<string, KeyLimit> = {
   notify: { start: 1, min: 1, max: 1 },
 };
 
+function initialLimits(): Record<string, KeyLimit> {
+  const limits: Record<string, KeyLimit> = { ...BASE_DEFAULTS };
+  for (const provider of PROVIDER_SCHEDULERS) {
+    limits[provider.key] = { ...provider.defaults };
+  }
+  return limits;
+}
+
 const HOST_KEY = "ats:";
 
-/** The destination key for an HTTP URL. Workday tenants share a lower cap. */
+/** The destination key for an HTTP URL. */
 export function keyForUrl(raw: string): string {
   try {
     const host = new URL(raw, "https://localhost").hostname;
@@ -104,7 +112,7 @@ export class KeyedScheduler {
   // No global fuse by default: each key is bounded by its own limit and the
   // provider is the real ceiling. GLOBAL_CONCURRENCY can set a fuse.
   private global = Number.POSITIVE_INFINITY;
-  private limits: Record<string, KeyLimit> = { ...DEFAULTS };
+  private limits: Record<string, KeyLimit> = initialLimits();
   private queue: Task[] = [];
   private active = new Map<string, number>();
   private activeGlobal = 0;
@@ -215,7 +223,9 @@ export class KeyedScheduler {
   private limitFor(key: string): KeyLimit {
     if (this.limits[key]) return this.limits[key];
     if (key.startsWith(HOST_KEY)) {
-      return key.includes("myworkdayjobs.com") ? this.limits.workday : this.limits.ats;
+      const host = key.slice(HOST_KEY.length).toLowerCase();
+      const provider = PROVIDER_SCHEDULERS.find((entry) => entry.matchesHost?.(host));
+      if (provider && this.limits[provider.key]) return this.limits[provider.key];
     }
     return this.limits.ats;
   }
@@ -332,17 +342,25 @@ export function configureScheduler(): void {
 
   scheduler.reset();
   const global = numEnv("GLOBAL_CONCURRENCY", 0);
+  const limits: Record<string, KeyLimit> = {
+    search: { start: clamp("SEARCH_CONCURRENCY", 4, 1, 8), min: 1, max: 8 },
+    ats: { start: clamp("ATS_CONCURRENCY", 10, 1, 16), min: 1, max: 16 },
+    llm: { start: clamp("LLM_CONCURRENCY", 4, 1, 32), min: 1, max: Number.POSITIVE_INFINITY },
+    company: { start: clamp("COMPANY_CONCURRENCY", 20, 1, 40), min: 1, max: 40 },
+    directory: { start: 2, min: 1, max: 4 },
+    notify: { start: 1, min: 1, max: 1 },
+  };
+  for (const provider of PROVIDER_SCHEDULERS) {
+    if (provider.env) {
+      const { name, fallback, min, max } = provider.env;
+      limits[provider.key] = { start: clamp(name, fallback, min, max), min, max };
+    } else {
+      limits[provider.key] = { ...provider.defaults };
+    }
+  }
   scheduler.configure({
     // 0 or unset means no fuse; a positive value is the cap.
     global: global > 0 ? global : Number.POSITIVE_INFINITY,
-    limits: {
-      search: { start: clamp("SEARCH_CONCURRENCY", 4, 1, 8), min: 1, max: 8 },
-      ats: { start: clamp("ATS_CONCURRENCY", 10, 1, 16), min: 1, max: 16 },
-      workday: { start: clamp("WORKDAY_CONCURRENCY", 2, 1, 3), min: 1, max: 3 },
-      llm: { start: clamp("LLM_CONCURRENCY", 4, 1, 32), min: 1, max: Number.POSITIVE_INFINITY },
-      company: { start: clamp("COMPANY_CONCURRENCY", 20, 1, 40), min: 1, max: 40 },
-      directory: { start: 2, min: 1, max: 4 },
-      notify: { start: 1, min: 1, max: 1 },
-    },
+    limits,
   });
 }

@@ -1,10 +1,11 @@
 import type { Job } from "../types.ts";
+import { PROVIDER_URLS } from "../../shared/provider-directory.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 
 export function remoteokFeedUrl(): string {
-  return "https://remoteok.com/api";
+  return `${PROVIDER_URLS.remoteokApi}/api`;
 }
 
 /** One global feed, not per-company. Noisy; the filters do the work. */

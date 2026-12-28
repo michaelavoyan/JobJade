@@ -5,8 +5,11 @@ import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { anySignal, env, getRunSignal } from "../util.ts";
 import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
-
-const BASE = "https://api.adzuna.com/v1/api/jobs";
+import {
+  adzunaProxyPath,
+  adzunaUpstreamUrl,
+  type AdzunaFeedRequest,
+} from "../../shared/provider-proxies.ts";
 
 /**
  * Adzuna is the only aggregator here that answers "what is open across this
@@ -58,12 +61,13 @@ export function mapResults(data: unknown, market: Market): Job[] {
 class AdzunaNotConfigured extends Error {}
 
 async function fetchPage(country: string, page: number): Promise<unknown> {
+  const request: AdzunaFeedRequest = { country, page };
   if (env("ADZUNA_PROXY")) {
     return scheduler.run(
       "adzuna",
       async () => {
         const res = await fetch(
-          `/api/adzuna?country=${encodeURIComponent(country)}&page=${page}`,
+          adzunaProxyPath(request),
           {
             headers: { accept: "application/json" },
             signal: anySignal(AbortSignal.timeout(20_000), getRunSignal()),
@@ -89,12 +93,7 @@ async function fetchPage(country: string, page: number): Promise<unknown> {
   const appId = env("ADZUNA_APP_ID");
   const appKey = env("ADZUNA_APP_KEY");
   if (!appId || !appKey) throw new AdzunaNotConfigured("Adzuna keys are not configured");
-  const url =
-    `${BASE}/${encodeURIComponent(country)}/search/${page}` +
-    `?app_id=${encodeURIComponent(appId)}` +
-    `&app_key=${encodeURIComponent(appKey)}` +
-    "&results_per_page=50&content-type=application/json";
-  return getJson(url, {}, "adzuna");
+  return getJson(adzunaUpstreamUrl(request, { appId, appKey }), {}, "adzuna");
 }
 
 export const adzuna: Source = {

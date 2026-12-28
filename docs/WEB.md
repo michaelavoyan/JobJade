@@ -408,6 +408,8 @@ Cloudflare Worker, which adds the owner key; see
   engine and the Worker; the Worker adds secret injection, timeouts and daily
   limits around the same adapter
 
+Provider origins, ATS allowed routes/headers, feed-proxy validation and scheduler/seed-health hooks are metadata descriptors (`shared/provider-directory.ts`, `shared/provider-proxies.ts`, `engine/ingest/provider-registry.ts`, `engine/provider-limits.ts`); the Worker, CSP builder and engine dispatch through them.
+
 Adzuna and Jooble need keys that Settings does not collect. Adzuna is enabled
 for the US only (no Israeli coverage); Jooble is enabled for the US with a key
 issued for `jooble.org` and disabled for IL (an `il.jooble.org` key is required,

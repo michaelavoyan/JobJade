@@ -5,8 +5,8 @@ import { asArray, pick, postJson } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { anySignal, env, getRunSignal, numEnv } from "../util.ts";
 import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
+import { joobleUpstreamUrl } from "../../shared/provider-proxies.ts";
 
-const BASE = "https://jooble.org/api";
 /** The API has no per-country index; a keyword and a place are its query. */
 const MAX_KEYWORDS = 4;
 
@@ -84,7 +84,7 @@ async function fetchPage(
   const key = env("JOOBLE_KEY");
   if (!key) throw new JoobleNotConfigured("Jooble key is not configured");
   return postJson(
-    `${BASE}/${encodeURIComponent(key)}`,
+    joobleUpstreamUrl(key),
     { keywords, location, page },
     {},
     "jooble",

@@ -1,10 +1,9 @@
 import type { Job } from "../types.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
-import { asArray, pick } from "./types.ts";
+import { asArray, pick, readJsonResponse } from "./types.ts";
 import { atsJson } from "./ats-fetch.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
-import { normalizeHibobTenant } from "../boards.ts";
 import { normCompanyName, sameCompany } from "../company-name.ts";
 import {
   discoveryBoardJson,
@@ -12,8 +11,16 @@ import {
   type DiscoveryHit,
   type DiscoveryProbeContext,
 } from "./discovery-probe.ts";
+import type { SeedHealthCheckContext, SeedHealthCheckResult, SeedValidationInput } from "./provider-registry.ts";
 
 /** Provider-owned URLs and identity verification for HiBob discovery/ingest. */
+export function normalizeHibobTenant(value: string): string | null {
+  const tenant = value.trim().toLowerCase();
+  if (tenant.length > 63) return null;
+  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(tenant)) return null;
+  return tenant;
+}
+
 export function hibobJobAdUrl(tenant: string): string {
   return `https://${tenant}.careers.hibob.com/api/job-ad`;
 }
@@ -126,4 +133,31 @@ export async function probeHibobSlug(
     : await discoveryPageTitle(fetchFn, hibobCareersUrl(slug), { viaProxy: true });
   if (!hibobIdentityMatches(name, slug, title)) return null;
   return { name, source: "hibob", ident: slug, openRoles: count };
+}
+
+export function validateHibobSeed(entry: SeedValidationInput): string | null {
+  return normalizeHibobTenant(entry.ident) ? null : "hibob ident must be a tenant slug";
+}
+
+export async function checkHibobSeedHealth(
+  board: { ident: string },
+  ctx: SeedHealthCheckContext,
+): Promise<SeedHealthCheckResult> {
+  const slug = normalizeHibobTenant(board.ident);
+  if (!slug) return { ok: false, error: "bad hibob tenant" };
+  const url = hibobJobAdUrl(slug);
+  const res = await ctx.fetchFn(url, {
+    headers: {
+      accept: "application/json",
+      "user-agent": "JobJade/0.1",
+      companyidentifier: slug,
+    },
+    signal: AbortSignal.timeout(ctx.timeoutMs),
+  });
+  if (!res.ok) return { ok: false, status: res.status, error: `HTTP ${res.status}` };
+  const data = (await readJsonResponse(res)) as { jobAdDetails?: unknown } | null;
+  if (!data || typeof data !== "object" || !Array.isArray(data.jobAdDetails)) {
+    return { ok: false, error: "invalid hibob response" };
+  }
+  return { ok: true, roles: data.jobAdDetails.length };
 }

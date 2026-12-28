@@ -1,4 +1,5 @@
 import type { Job } from "../types.ts";
+import { PROVIDER_URLS } from "../../shared/provider-directory.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
@@ -21,7 +22,7 @@ export function detectLever(url: URL, name?: string): Detection | null {
 }
 
 export function leverPostingsUrl(slug: string): string {
-  return `https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`;
+  return `${PROVIDER_URLS.leverApi}/v0/postings/${encodeURIComponent(slug)}?mode=json`;
 }
 
 export const lever: Source = {
@@ -94,7 +95,7 @@ export async function probeLeverSlug(
   const data = await lever.json();
   const count = Array.isArray(data) ? data.length : 0;
   if (!count) return null;
-  const title = await discoveryPageTitle(fetchFn, `https://jobs.lever.co/${slug}`);
+  const title = await discoveryPageTitle(fetchFn, `${PROVIDER_URLS.leverJobs}/${slug}`);
   if (title ? sameCompany(name, title) : normCompanyName(name) === slug) {
     return { name, source: "lever", ident: slug, openRoles: count };
   }

@@ -1,13 +1,15 @@
 import type { Job } from "../types.ts";
 import type { Company, Market } from "../config.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
-import { asArray, getJson, pick } from "./types.ts";
+import { asArray, getJson, pick, readJsonResponse } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
 import { discoveryPageHtml } from "./discovery-probe.ts";
+import { PROVIDER_URLS } from "../../shared/provider-directory.ts";
 import type { Detection } from "./detect.ts";
+import type { SeedHealthCheckContext, SeedHealthCheckResult, SeedValidationInput } from "./provider-registry.ts";
 
-const BASE = "https://www.comeet.co/careers-api/2.0/company";
+const BASE = `${PROVIDER_URLS.comeetApi}/careers-api/2.0/company`;
 
 export function comeetPositionsUrl(uid: string, token: string, details = true): string {
   return `${BASE}/${encodeURIComponent(uid)}/positions?token=${encodeURIComponent(token)}&details=${details}`;
@@ -88,7 +90,7 @@ export function mapPositions(data: unknown, company: Company, market: Market): J
     const uid = pick<string>(p, ["uid", "id", "position_uid"]) ?? "";
     const url =
       pick<string>(p, ["url_active_page", "url_comeet_hosted_page", "url"]) ??
-      (company.uid ? `https://www.comeet.com/jobs/${company.uid}/${uid}` : "");
+      (company.uid ? `${PROVIDER_URLS.comeetWeb}/jobs/${company.uid}/${uid}` : "");
 
     jobs.push(
       buildJob(
@@ -146,3 +148,29 @@ export const comeet: Source = {
     return { jobs, errors };
   },
 };
+
+export function validateComeetSeed(entry: SeedValidationInput): string | null {
+  return entry.token ? null : "comeet entry needs its public company token";
+}
+
+export async function checkComeetSeedHealth(
+  board: { ident: string; token?: string },
+  ctx: SeedHealthCheckContext,
+): Promise<SeedHealthCheckResult> {
+  const url = comeetPositionsUrl(board.ident, board.token ?? "", false);
+  const res = await ctx.fetchFn(url, {
+    headers: { accept: "application/json", "user-agent": "JobJade/0.1" },
+    signal: AbortSignal.timeout(ctx.timeoutMs),
+  });
+  if (!res.ok) return { ok: false, status: res.status, error: `HTTP ${res.status}` };
+  const data = await readJsonResponse(res);
+  const rows = Array.isArray(data)
+    ? data
+    : data && typeof data === "object"
+      ? (["positions", "data", "jobs"] as const)
+          .map((key) => (data as Record<string, unknown>)[key])
+          .find((value): value is unknown[] => Array.isArray(value))
+      : undefined;
+  if (!rows) return { ok: false, error: "invalid comeet response" };
+  return { ok: true, roles: rows.length };
+}

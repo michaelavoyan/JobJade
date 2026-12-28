@@ -7,18 +7,19 @@ import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
 import { numEnv } from "../util.ts";
 import type { Detection } from "./detect.ts";
+import { PROVIDER_URLS } from "../../shared/provider-directory.ts";
 
 const DEFAULT_MAX_PAGES = 40;
 
 export function workableFeedUrl(country: string, pageToken?: string): URL {
-  const url = new URL("https://jobs.workable.com/api/v1/jobs");
+  const url = new URL(`${PROVIDER_URLS.workableJobs}/api/v1/jobs`);
   url.searchParams.set("location", country);
   if (pageToken) url.searchParams.set("pageToken", pageToken);
   return url;
 }
 
 export function workableWidgetUrl(slug: string): string {
-  return `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(slug)}?details=true`;
+  return `${PROVIDER_URLS.workableApply}/api/v1/widget/accounts/${encodeURIComponent(slug)}?details=true`;
 }
 
 export function detectWorkable(url: URL, name?: string): Detection | null {

@@ -1,4 +1,5 @@
 import type { Job } from "../types.ts";
+import { PROVIDER_URLS } from "../../shared/provider-directory.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
@@ -20,7 +21,7 @@ export function detectGreenhouse(url: URL, name?: string): Detection | null {
 }
 
 export function greenhouseBoardUrl(slug: string): string {
-  return `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}`;
+  return `${PROVIDER_URLS.greenhouseApi}/v1/boards/${encodeURIComponent(slug)}`;
 }
 
 export function greenhouseJobsUrl(slug: string, content = true): string {

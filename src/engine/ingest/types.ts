@@ -101,3 +101,12 @@ export async function postJson(
     getRunSignal(),
   );
 }
+
+/** Parse JSON from a provider response without throwing on malformed bodies. */
+export async function readJsonResponse(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
