@@ -94,6 +94,12 @@ export async function runScore(
     candidates?: readonly Job[];
     /** New or description-changed posting ids for an incremental pass. */
     changedIds?: readonly string[];
+    /**
+     * Whether unfinished posting backlog existed before this run collected.
+     * Collection sets the pending marker for its own committed batches too, so
+     * a same-run scoring pass needs the pre-collection value to stay scoped.
+     */
+    pendingBacklog?: boolean;
   } = {},
 ): Promise<ScoreSummary> {
   const d = withDeps(deps);
@@ -134,7 +140,7 @@ export async function runScore(
   const storedPromptKey = getMeta(db, "score.prompt_key");
   // A stopped or failed pass leaves unfinished postings behind. The marker
   // makes the next run retry them even when collection had no changes.
-  const hasPending = getMeta(db, "score.pending") === "1";
+  const hasPending = call.pendingBacklog ?? getMeta(db, "score.pending") === "1";
   const setPending = (value: boolean) => {
     const next = value ? "1" : "0";
     if (getMeta(db, "score.pending") !== next) setMeta(db, "score.pending", next);
@@ -231,8 +237,8 @@ export async function runScore(
   };
 
   if (!jobs.length) {
-    if (providerNow && !options.signal?.aborted) {
-      setMeta(db, "score.prompt_key", promptKey);
+    if (!options.signal?.aborted) {
+      if (providerNow) setMeta(db, "score.prompt_key", promptKey);
       setPending(false);
     }
     log("nothing new to score");
@@ -255,8 +261,8 @@ export async function runScore(
   }
 
   if (!requests.length) {
-    if (providerNow && !options.signal?.aborted) {
-      setMeta(db, "score.prompt_key", promptKey);
+    if (!options.signal?.aborted) {
+      if (providerNow) setMeta(db, "score.prompt_key", promptKey);
       setPending(false);
     }
     log("nothing new to score");

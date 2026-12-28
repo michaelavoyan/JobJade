@@ -174,6 +174,9 @@ function applyCollectResult(db: Db, totals: CollectionTotals, result: CollectRes
   const upsertStarted = Date.now();
   const counts = upsertJobs(db, result.jobs, (id) => batchChanged.push(id));
   const upsertMs = Date.now() - upsertStarted;
+  // Persisted postings are unscored until the scorer saves them. Marking the
+  // pass here survives a closed tab between a committed batch and scoring.
+  if (batchChanged.length) setMeta(db, "score.pending", "1");
   totals.fetched += result.jobs.length;
   totals.inserted += counts.inserted;
   totals.updated += counts.updated;

@@ -1058,6 +1058,93 @@ test("a follow batch retries an unfinished scoring backlog and only then clears 
   );
 });
 
+test("resuming after an interrupted collection scores postings from the committed batch", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "one", name: "One Co", openRoles: 2 },
+    { ats: "greenhouse", ident: "two", name: "Two Co", openRoles: 1 },
+  ]);
+  const options = {
+    ...defaultOptions("search"),
+    collectionBatchSize: 1,
+    companyList: false,
+    backup: false,
+  };
+  const asked: string[] = [];
+  const scoreStub = async (requests: { job: Job }[]) => {
+    asked.push(...requests.map((r) => r.job.company));
+    return outcome(requests.map((r) => ({ jobId: r.job.id, score: 79 })));
+  };
+  const collectFor = (title: string, failSecond: boolean) => {
+    let calls = 0;
+    return async (companies: { name: string; source: string; ident?: string }[]) => {
+      calls++;
+      if (failSecond && calls > 1) throw new Error("tab closed");
+      const jobs = companies.map((company, index) => ({
+        ...job(`${company.ident}-${index}`, title),
+        source: company.source,
+        company: company.name,
+      }));
+      return {
+        jobs,
+        errors: [],
+        perSource: { greenhouse: jobs.length },
+        boards: companies.map((company) => ({
+          ats: company.source,
+          ident: company.ident ?? company.name,
+          ok: true,
+          fetched: jobs.length,
+        })),
+      };
+    };
+  };
+  await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () => {
+      await assert.rejects(
+        () =>
+          runAll(db, {
+            options,
+            plan: async () => samplePlan,
+            provider: () => "opencode",
+            collect: collectFor("Engineering Manager", true) as never,
+            scoreJobs: scoreStub,
+            writeDigest: () => "out/digest.md",
+            pushTelegram: async () => false,
+          }),
+        /tab closed/,
+      );
+      assert.equal(getMeta(db, "score.pending"), "1");
+      assert.equal(
+        (db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number }).n,
+        0,
+        "the interrupted collection scored nothing",
+      );
+
+      const resumed = await runAll(db, {
+        options,
+        plan: async () => samplePlan,
+        provider: () => "opencode",
+        collect: collectFor("Engineering Manager", false) as never,
+        scoreJobs: scoreStub,
+        writeDigest: () => "out/digest.md",
+        pushTelegram: async () => false,
+      });
+      assert.deepEqual(asked.sort(), ["One Co", "Two Co"]);
+      assert.equal(resumed.scored, 2);
+      assert.equal(getMeta(db, "score.pending"), "0");
+    }),
+  );
+});
+
 test("a multi-sample scoring pass keeps pending until its scores are saved", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");

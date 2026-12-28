@@ -90,7 +90,8 @@ RUN(db):
       # pay before the model, recording each reason in `rejects` and
       # `reject_stats`. Survivors are ordered best-signal first.
       # New/changed ids are the candidates on an incremental run, unless an
-      # unfinished previous pass (score.pending) forces retrying all pending.
+      # unfinished previous pass or committed collection batch (score.pending)
+      # forces retrying the pending backlog.
 
       for batches of up to 40 pending jobs (capped by tracks and reply budget),
       four starting calls in flight:

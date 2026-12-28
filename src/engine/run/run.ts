@@ -216,6 +216,7 @@ export async function runFollow(
   let boardsSucceeded = 0;
   let boardsFailed = 0;
   let remainingBoards = 0;
+  let backlogPending = getMeta(db, "score.pending") === "1";
 
   const overBudget = (): boolean => {
     if (options.budget.maxTokens !== undefined && tokens >= options.budget.maxTokens) return true;
@@ -274,8 +275,10 @@ export async function runFollow(
     }
     const s = await runScore(db, d, {
       newOnly: true,
+      pendingBacklog: backlogPending,
       ...(ids ? { onlyIds: ids } : {}),
     });
+    backlogPending = getMeta(db, "score.pending") === "1";
     scored += s.scored;
     failed += s.failed;
     if (s.failure && !failure) failure = s.failure;
@@ -570,6 +573,7 @@ export async function runAll(
 
     stopIfCancelled(options.signal);
     lap("board");
+    const pendingBacklog = getMeta(db, "score.pending") === "1";
     const c = await runCollect(db, d);
     lap("collect");
     collected = c.fetched;
@@ -584,6 +588,7 @@ export async function runAll(
 
     stopIfCancelled(options.signal);
     const s = await runScore(db, d, {
+      pendingBacklog,
       ...(c.candidatesComplete ? { candidates: c.jobs } : {}),
       ...(c.changedIds ? { changedIds: c.changedIds } : {}),
     });
