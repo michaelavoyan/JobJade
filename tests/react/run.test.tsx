@@ -7,6 +7,7 @@ import { fakeServer } from "./server.ts";
 
 class FakeEventSource {
   static last: FakeEventSource | null = null;
+  static all: FakeEventSource[] = [];
   listeners: Record<string, ((event: { data: string }) => void)[]> = {};
   onerror: (() => void) | null = null;
   readonly url: string;
@@ -15,6 +16,7 @@ class FakeEventSource {
   constructor(url: string) {
     this.url = url;
     FakeEventSource.last = this;
+    FakeEventSource.all.push(this);
   }
 
   addEventListener(type: string, listener: (event: { data: string }) => void) {
@@ -66,6 +68,7 @@ function summary(partial: Partial<RunSummary>): RunSummary {
 
 function installStreams() {
   FakeEventSource.last = null;
+  FakeEventSource.all = [];
   vi.stubGlobal("EventSource", FakeEventSource);
 }
 
@@ -212,6 +215,7 @@ test("a run shows a plain progress sentence for the scoring stage", async () => 
   await screen.findByText("Mobile Team Lead");
 
   fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
   const source = FakeEventSource.last!;
   source.emit("stage", { name: "score" });
   expect(await screen.findByText("Scoring postings against your CV…")).toBeTruthy();
@@ -357,8 +361,9 @@ test("a search streams, shows the last line, and refreshes the matches", async (
 
   const before = server.calls.filter((call) => call.url.includes("/api/jobs")).length;
   fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
-  expect(screen.getByText("AI is working")).toBeTruthy();
+  expect(await screen.findByText("AI is working")).toBeTruthy();
 
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
   const source = FakeEventSource.last!;
   expect(source.url).toContain("action=run");
 
@@ -504,6 +509,7 @@ test("a run that ends with an error says so instead of showing success", async (
   await screen.findByText("Mobile Team Lead");
 
   fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
   FakeEventSource.last!.emit("done", { code: 1, summary: null });
 
   const status = await screen.findByText("The run failed — try again.");
@@ -518,6 +524,7 @@ test("a lost connection is reported and the button comes back", async () => {
   await screen.findByText("Mobile Team Lead");
 
   fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
   FakeEventSource.last!.fail();
 
   expect(await screen.findByText("Connection lost — try again.")).toBeTruthy();
@@ -533,6 +540,7 @@ test("Stop asks the engine to stop and waits for it to confirm", async () => {
   await screen.findByText("Mobile Team Lead");
 
   fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
   const source = FakeEventSource.last!;
   fireEvent.click(screen.getByRole("button", { name: "Stop" }));
 
@@ -559,6 +567,7 @@ test("a failed run names its reason instead of pointing at a log", async () => {
   await screen.findByText("Mobile Team Lead");
 
   fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
   FakeEventSource.last!.emit("done", {
     code: 1,
     summary: null,
@@ -670,4 +679,88 @@ test("malformed SSE payloads are ignored instead of corrupting run state", async
   expect((screen.getByRole("button", { name: "Find jobs" }) as HTMLButtonElement).disabled).toBe(
     false,
   );
+});
+
+test("an existing directory imports a newer signed index before searching", async () => {
+  const server = fakeServer({
+    state: { boards: 222, lastScan: null },
+    syncBoards: 1730,
+  });
+  installStreams();
+  renderWithClient(<App />);
+  expect(await screen.findByText(/222 companies in the directory/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
+  const urls = server.calls.map((call) => call.url);
+  expect(urls.some((url) => url.includes("/api/companies/sync"))).toBe(true);
+  expect(urls.some((url) => url.includes("action=scan"))).toBe(false);
+
+  FakeEventSource.last!.emit("done", {
+    code: 0,
+    summary: summary({ collected: 0 }),
+  });
+  expect(await screen.findByText(/1,730 companies in the directory/)).toBeTruthy();
+});
+
+test("a failed sync keeps the existing directory and starts the search", async () => {
+  const server = fakeServer({
+    state: { boards: 222, lastScan: null },
+    failSync: true,
+  });
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText(/222 companies in the directory/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
+  expect(server.calls.some((call) => call.url.includes("/api/companies/sync"))).toBe(true);
+  expect(server.calls.some((call) => call.url.includes("action=scan"))).toBe(false);
+});
+
+test("a fresh browser imports the signed index and searches without scanning", async () => {
+  const server = fakeServer({
+    state: {
+      boards: 0,
+      lastScan: null,
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+    syncBoards: 1730,
+  });
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText(/CV: jane-doe.pdf/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Start setup and search" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
+  expect(server.calls.some((call) => call.url.includes("/api/companies/sync"))).toBe(true);
+  expect(server.calls.some((call) => call.url.includes("action=scan"))).toBe(false);
+});
+
+test("pressing Find jobs while the index sync is pending starts one search", async () => {
+  const server = fakeServer({
+    state: { boards: 222, lastScan: null },
+    syncBoards: 1730,
+  });
+  let release!: () => void;
+  server.syncGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  installStreams();
+  renderWithClient(<App />);
+  await screen.findByText(/222 companies in the directory/);
+
+  const button = screen.getByRole("button", { name: "Find jobs" });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(
+      server.calls.filter((call) => call.url.includes("/api/companies/sync")),
+    ).toHaveLength(1),
+  );
+  expect(FakeEventSource.last).toBeNull();
+  release();
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
+  expect(server.calls.filter((call) => call.url.includes("/api/companies/sync"))).toHaveLength(1);
+  expect(FakeEventSource.all.filter((stream) => stream.url.includes("action=run"))).toHaveLength(1);
 });

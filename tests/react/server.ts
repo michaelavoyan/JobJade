@@ -49,6 +49,9 @@ interface Options {
   sharedBoards?: { ats: string; ident: string; name: string }[];
   decisions?: Decision[];
   boards?: number;
+  syncBoards?: number;
+  failSync?: boolean;
+  syncGate?: Promise<void> | null;
   interests?: string[];
   regions?: string[];
   learning?: LearningResponse;
@@ -98,6 +101,7 @@ function bodyOf(init?: RequestInit): Record<string, unknown> {
  */
 export function fakeServer(options: Options = {}) {
   const server = {
+    syncGate: options.syncGate ?? (null as Promise<void> | null),
     jobs: options.jobs ?? [jobFixture],
     decisions: options.decisions ?? [],
     state: {
@@ -119,6 +123,8 @@ export function fakeServer(options: Options = {}) {
     regionsGate: options.regionsGate ?? null,
     cvGate: null as Promise<void> | null,
     sharedBoards: options.sharedBoards ?? [],
+    syncBoards: options.syncBoards,
+    failSync: options.failSync ?? false,
     calls: [] as Call[],
   };
 
@@ -131,7 +137,20 @@ export function fakeServer(options: Options = {}) {
 
       if (url.includes("/api/state")) return json(server.state);
       if (url.includes("/api/companies/sync")) {
-        return json({ boards: server.sharedBoards.length });
+        if (server.syncGate) await server.syncGate;
+        if (server.failSync) throw new Error("offline");
+        if (server.syncBoards !== undefined) {
+          const added = Math.max(0, server.syncBoards - server.state.boards);
+          server.state = { ...server.state, boards: server.syncBoards };
+          return json({ boards: server.syncBoards, updated: true, added });
+        }
+        if (server.sharedBoards.length) {
+          const boards = Math.max(server.state.boards, server.sharedBoards.length);
+          const added = Math.max(0, boards - server.state.boards);
+          server.state = { ...server.state, boards };
+          return json({ boards, updated: true, added });
+        }
+        return json({ boards: server.state.boards, reason: "no index" });
       }
       if (url.includes("/api/companies")) {
         return json({ payload: null, signature: null });

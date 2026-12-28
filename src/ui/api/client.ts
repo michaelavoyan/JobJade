@@ -1,4 +1,5 @@
 import { setActiveMarket } from "../../shared/market.ts";
+import { INDEX_SYNC_REQUEST_TIMEOUT_MS } from "../../shared/index-sync.ts";
 import type { AnalyticsPayload } from "../../shared/analytics.ts";
 import {
   parseCvResponse,
@@ -50,6 +51,7 @@ export const API_TIMEOUTS = {
   request: 30_000,
   upload: 120_000,
   transfer: 60_000,
+  sync: INDEX_SYNC_REQUEST_TIMEOUT_MS,
   analytics: 5_000,
 } as const;
 
@@ -184,7 +186,17 @@ export const api = {
     postJson("/api/reset", {}, parseOkResponse, signal),
 
   syncCompanies: (signal?: AbortSignal): Promise<SyncResponse> =>
-    postJson("/api/companies/sync", {}, parseSyncResponse, signal),
+    request(
+      "/api/companies/sync",
+      parseSyncResponse,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+        ...(signal ? { signal } : {}),
+      },
+      API_TIMEOUTS.sync,
+    ),
 
   setMarket: async (market: string, signal?: AbortSignal): Promise<MarketResponse> => {
     const response = await postJson(

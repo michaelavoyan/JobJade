@@ -27,10 +27,8 @@ import {
   STAGES,
   stats,
   topScored,
-  upsertBoards,
   type Db,
   getMeta,
-  setMeta,
 } from "../storage/db.ts";
 import {
   invalidFieldSelection,
@@ -79,9 +77,8 @@ import { runSummary } from "./run/summary.ts";
 import { clearAllDecisions, clearDecision } from "./decisions.ts";
 import { enabledSources } from "./ingest/index.ts";
 import { defaultOptions } from "./run/types.ts";
-import { verifyIndex } from "../index/verify.ts";
-import { MAX_INDEX_AGE_MS } from "../index/schema.ts";
 import { INDEX_PUBLIC_KEY } from "../index/public-key.ts";
+import { fetchPublishedIndex, syncSignedIndex } from "./index-sync.ts";
 import { withEnvTuning } from "./run/tuning.ts";
 import { provider } from "./score/llm.ts";
 import { extractProfile, readCv } from "./profile/extract.ts";
@@ -137,6 +134,8 @@ export interface ApiBackendOptions {
   initialMarket?: string;
   /** Apply settings.json over the environment on startup (Node server). */
   applyStoredSettings?: boolean;
+  /** Override the compiled index verification key (for tests/embedders). */
+  indexPublicKey?: string;
 }
 
 /** Wire summary for a loaded market; state and market switches share one shape. */
@@ -175,10 +174,12 @@ export class ApiBackend {
   db: Db;
   running = false;
   private readonly applyStoredSettings: boolean;
+  private readonly indexPublicKey?: string;
 
   constructor(options: ApiBackendOptions) {
     this.adapter = options.adapter;
     this.applyStoredSettings = options.applyStoredSettings === true;
+    this.indexPublicKey = options.indexPublicKey;
     // Fresh storage starts from the shipped templates and the first-run market;
     // existing config keeps whatever the user chose.
     try {
@@ -302,38 +303,30 @@ export class ApiBackend {
 
   /**
    * Fetches the signed company index, verifies it against the compiled public
-   * key, and imports it. A missing key, a bad signature or an old Worker answer
-   * leaves the directory untouched; the caller then scans as before.
+   * key, and merges newer boards. A missing key, a bad signature, the same
+   * snapshot or an old Worker answer leaves the local directory untouched.
    */
   private async syncCompanies(): Promise<ApiResponse> {
     refreshMarket();
     try {
       const market = loadMarket().country;
       setActiveMarket(market);
-      let body: { payload?: unknown; signature?: unknown };
-      if (this.adapter.fetchIndex) {
-        body = (await this.adapter.fetchIndex(market)) ?? {};
-      } else {
-        const response = await fetch(
-          `/api/companies?market=${encodeURIComponent(market)}`,
-          { headers: { accept: "application/json" } },
-        );
-        if (!response.ok) return { status: 200, body: { boards: 0, reason: "no index" } };
-        body = (await response.json()) as { payload?: unknown; signature?: unknown };
-      }
-      if (typeof body.payload !== "string" || typeof body.signature !== "string") {
-        return { status: 200, body: { boards: 0, reason: "no index" } };
-      }
-      const index = await verifyIndex(body.payload, body.signature, INDEX_PUBLIC_KEY, {
+      const adapterFetchIndex = this.adapter.fetchIndex;
+      const fetchIndex = adapterFetchIndex
+        ? () => adapterFetchIndex(market)
+        : () => fetchPublishedIndex(market);
+      const result = await syncSignedIndex(this.db, {
         market,
-        maxAgeMs: MAX_INDEX_AGE_MS,
+        publicKey: this.indexPublicKey ?? env("INDEX_PUBLIC_KEY") ?? INDEX_PUBLIC_KEY,
+        fetchIndex,
       });
-      upsertBoards(this.db, index.boards);
-      setMeta(this.db, "index.at", index.builtAt);
-      return { status: 200, body: { boards: index.boards.length, builtAt: index.builtAt } };
+      return { status: 200, body: result };
     } catch (error) {
       await this.capture(error, "sync-companies", undefined, getActiveMarket());
-      return { status: 200, body: { boards: 0, reason: (error as Error).message } };
+      return {
+        status: 200,
+        body: { boards: listBoards(this.db).length, reason: (error as Error).message },
+      };
     }
   }
 
