@@ -6,6 +6,7 @@ import {
   type AnalyticsResult,
 } from "../shared/analytics.ts";
 import { useLocaleStore } from "./i18n/index.ts";
+import { api } from "./api/client.ts";
 
 declare const __ANALYTICS_ON__: boolean;
 declare const __ANALYTICS_TOKEN__: string;
@@ -74,15 +75,8 @@ export function trackEvent(
   });
   if (!payload) return;
   try {
-    void fetch("/api/analytics", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-      keepalive: true,
-    }).catch(() => {
-      /* analytics never affects the product */
-    });
+    void api.sendAnalytics(payload);
   } catch {
-    /* fetch unavailable or blocked */
+    /* analytics never affects the product */
   }
 }

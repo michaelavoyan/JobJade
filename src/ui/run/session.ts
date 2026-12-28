@@ -1,5 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { RunDone } from "../../shared/api.ts";
+import {
+  parseJsonEvent,
+  parseRunBatch,
+  parseRunCompanies,
+  parseRunDone,
+  parseRunLog,
+  parseRunProgress,
+  parseRunStage,
+} from "../../shared/api-validate.ts";
 import { afterRun, keys } from "../state/queries.ts";
 import { useResultsStore } from "../state/results.ts";
 import { useRunStore } from "../state/run.ts";
@@ -26,6 +35,19 @@ let jobsTimer: ReturnType<typeof setTimeout> | null = null;
 let firstMatchTracked = false;
 
 const JOB_REFRESH_MS = 250;
+
+function eventPayload<T>(
+  event: Event,
+  parse: (value: unknown) => T,
+): T | null {
+  const raw = parseJsonEvent((event as MessageEvent<string>).data);
+  if (raw === null) return null;
+  try {
+    return parse(raw);
+  } catch {
+    return null;
+  }
+}
 
 function refreshJobs(): void {
   if (!client || jobsTimer) return;
@@ -83,8 +105,9 @@ export function startRun(
   stopping = false;
 
   source.addEventListener("log", (event) => {
-    const { text } = JSON.parse((event as MessageEvent).data) as { text: string };
-    const lines = text
+    const payload = eventPayload(event, parseRunLog);
+    if (!payload) return;
+    const lines = payload.text
       .split("\n")
       .map((line) => line.trim())
       .filter(Boolean);
@@ -92,31 +115,22 @@ export function startRun(
   });
 
   source.addEventListener("progress", (event) => {
-    const value = JSON.parse((event as MessageEvent).data) as {
-      stage: "directory" | "collect" | "score";
-      done: number;
-      total: number;
-      found?: number;
-      postings?: number;
-    };
-    useRunStore.getState().setProgress(value);
+    const value = eventPayload(event, parseRunProgress);
+    if (value) useRunStore.getState().setProgress(value);
   });
 
   source.addEventListener("stage", (event) => {
-    const { name } = JSON.parse((event as MessageEvent).data) as { name?: string };
-    if (!name) return;
+    const payload = eventPayload(event, parseRunStage);
+    if (!payload) return;
     const store = useRunStore.getState();
-    store.setStage(name);
+    store.setStage(payload.name);
     // A count belongs to the stage that produced it; a new stage starts clean.
     store.setProgress(null);
   });
 
   source.addEventListener("batch", (event) => {
-    const value = JSON.parse((event as MessageEvent).data) as {
-      companies: number;
-      postings: number;
-      scored: number;
-    };
+    const value = eventPayload(event, parseRunBatch);
+    if (!value) return;
     useRunStore.getState().addBatch(value);
     if (value.scored > 0 && !firstMatchTracked) {
       firstMatchTracked = true;
@@ -128,9 +142,8 @@ export function startRun(
   });
 
   source.addEventListener("companies", (event) => {
-    const value = JSON.parse((event as MessageEvent).data) as { names?: unknown };
-    if (!Array.isArray(value.names)) return;
-    useRunStore.getState().addCompanies(value.names as string[]);
+    const value = eventPayload(event, parseRunCompanies);
+    if (value) useRunStore.getState().addCompanies(value.names);
   });
 
   source.addEventListener("done", (event) => {
@@ -138,7 +151,12 @@ export function startRun(
     clearJobsTimer();
     source.close();
     active = null;
-    const done = JSON.parse((event as MessageEvent).data) as RunDone;
+    const done = eventPayload(event, parseRunDone);
+    if (!done) {
+      stopping = false;
+      useRunStore.getState().fail(tGlobal("Connection lost — try again."));
+      return;
+    }
     // The server names its own cancellation; the local flag covers a stream
     // that ends before the server can say so.
     const cancelled = done.code !== 0 && (stopping || done.error === "cancelled");

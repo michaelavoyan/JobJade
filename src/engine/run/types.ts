@@ -1,3 +1,5 @@
+import type { RunBatch, RunCompanies, RunProgress } from "../../shared/api.ts";
+
 /**
  * What a run is allowed to do, passed in by the caller.
  *
@@ -65,22 +67,11 @@ export function defaultOptions(mode: RunMode): RunOptions {
   };
 }
 
-/** A live count for the page, named by the stage that produced it. */
-export interface RunProgress {
-  stage: "directory" | "collect" | "score";
-  done: number;
-  total: number;
-  /** Companies with open roles, during the directory sweep. */
-  found?: number;
-  /** Postings read so far, during collection. */
-  postings?: number;
-}
-
 /** What the engine reports while it works; the page renders these. */
 export interface RunEvents {
   stage?(name: string): void;
   progress?(value: RunProgress): void;
-  batch?(value: { companies: number; postings: number; scored: number }): void;
+  batch?(value: RunBatch): void;
   /** New company names stored during the directory sweep, for the live panel. */
-  companies?(value: { names: string[] }): void;
+  companies?(value: RunCompanies): void;
 }

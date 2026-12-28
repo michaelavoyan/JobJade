@@ -19,7 +19,7 @@ export function Header({
 }) {
   const state = useQuery({
     queryKey: keys.state,
-    queryFn: api.getState,
+    queryFn: ({ signal }) => api.getState(signal),
     refetchInterval: 20_000,
   });
 

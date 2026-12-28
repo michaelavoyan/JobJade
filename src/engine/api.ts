@@ -53,8 +53,11 @@ import type {
   DiscoverResponse,
   JobsResponse,
   MarketSummary,
+  OkResponse,
   ProfileSummary,
+  RunEmitter,
   StateResponse,
+  SyncResponse,
 } from "../shared/api.ts";
 import { isRunAction } from "../shared/api-routes.ts";
 import { normalizeInterests } from "../shared/profile.ts";
@@ -134,6 +137,18 @@ export interface ApiBackendOptions {
   initialMarket?: string;
   /** Apply settings.json over the environment on startup (Node server). */
   applyStoredSettings?: boolean;
+}
+
+/** Wire summary for a loaded market; state and market switches share one shape. */
+function marketSummary(m: ReturnType<typeof loadMarket>): MarketSummary {
+  return {
+    country: m.country,
+    currency: m.currency,
+    period: m.comp_period,
+    regions: Object.keys(m.location_regions ?? {}),
+    groups: m.location_groups ?? {},
+    labels: m.location_labels ?? {},
+  };
 }
 
 /** Refresh the in-worker market used by Sentry routing; broken config keeps the last value. */
@@ -463,10 +478,7 @@ export class ApiBackend {
     this.active?.abort(new DOMException("stopped by the user", "AbortError"));
   }
 
-  async run(
-    url: string,
-    emit: (event: "log" | "done" | "progress" | "stage" | "batch" | "companies", data: unknown) => void,
-  ): Promise<void> {
+  async run(url: string, emit: RunEmitter): Promise<void> {
     if (this.running) {
       emit("done", { code: 1, summary: null, error: "a run is already in progress" });
       return;
@@ -652,14 +664,7 @@ export class ApiBackend {
     try {
       const m = loadMarket();
       setActiveMarket(m.country);
-      market = {
-        country: m.country,
-        currency: m.currency,
-        period: m.comp_period,
-        regions: Object.keys(m.location_regions ?? {}),
-        groups: m.location_groups ?? {},
-        labels: m.location_labels ?? {},
-      };
+      market = marketSummary(m);
       try {
         const profileLocations = loadProfile();
         regions = selectedRegions(profileLocations, m);
@@ -899,10 +904,7 @@ export class ApiBackend {
     copyFileSync(source, join(configDir(), "market.yaml"));
     const market = loadMarket();
     setActiveMarket(market.country);
-    return {
-      status: 200,
-      body: { market: { country: market.country, currency: market.currency, period: market.comp_period } },
-    };
+    return { status: 200, body: { market: marketSummary(market) } };
   }
 
   private regions(body: Body): ApiResponse {

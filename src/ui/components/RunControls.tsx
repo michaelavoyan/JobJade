@@ -96,7 +96,7 @@ export function describeScan(done: RunDone): string {
 }
 
 export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
-  const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
+  const state = useQuery({ queryKey: keys.state, queryFn: ({ signal }) => api.getState(signal) });
   const queryClient = useQueryClient();
   const { run, status, cancel } = useRunStream();
   const { t } = useI18n();

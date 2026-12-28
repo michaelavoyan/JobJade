@@ -9,7 +9,7 @@ import { useI18n } from "../i18n/index.ts";
 export function useDecisions() {
   return useQuery({
     queryKey: keys.decisions,
-    queryFn: api.getDecisions,
+    queryFn: ({ signal }) => api.getDecisions(signal),
   });
 }
 

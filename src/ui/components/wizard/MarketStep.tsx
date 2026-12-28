@@ -15,7 +15,7 @@ import { trackEvent } from "../../analytics.ts";
 import { visibleMarketOptions } from "../../../shared/market-options.ts";
 
 export function MarketStep() {
-  const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
+  const state = useQuery({ queryKey: keys.state, queryFn: ({ signal }) => api.getState(signal) });
   const change = useMarketChange();
   const saveRegions = useRegionsSave();
   const saveRemoteAbroad = useRemoteAbroadSave();

@@ -119,6 +119,25 @@ test("US state regions validate, expand groups, filter jobs, and clear again", a
   assert.deepEqual(initial.market.groups, template.location_groups);
   assert.deepEqual(initial.market.labels, template.location_labels);
 
+  const switched = await fetch(`${base}/api/market`, json({ market: "us" }));
+  assert.equal(switched.status, 200);
+  const switchedBody = (await switched.json()) as {
+    market: {
+      country: string;
+      currency: string;
+      period: string;
+      regions: string[];
+      groups: Record<string, string[]>;
+      labels: Record<string, string>;
+    };
+  };
+  assert.equal(switchedBody.market.country, "US");
+  assert.equal(switchedBody.market.currency, "USD");
+  assert.equal(switchedBody.market.period, "year");
+  assert.deepEqual(switchedBody.market.regions, regionKeys);
+  assert.deepEqual(switchedBody.market.groups, template.location_groups);
+  assert.deepEqual(switchedBody.market.labels, template.location_labels);
+
   const saved = await fetch(
     `${base}/api/regions`,
     json({ regions: ["west", "bogus", "west"] }),

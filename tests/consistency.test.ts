@@ -291,3 +291,23 @@ test("provider env keys and base URLs are not duplicated outside shared/provider
     }
   }
 });
+
+test("the UI uses network APIs only through the documented API client", () => {
+  for (const file of files(join(SRC, "ui")).filter((path) => /\.(ts|tsx)$/.test(path))) {
+    const rel = relative(SRC, file).split("\\").join("/");
+    if (rel === "ui/api/client.ts") continue;
+    const text = readFileSync(file, "utf8");
+    assert.equal(
+      /\b(?:fetch|sendBeacon)\s*\(|\b(?:XMLHttpRequest|WebSocket)\b/.test(text),
+      false,
+      `${rel} must use api/client.ts for network calls`,
+    );
+  }
+  const client = readFileSync(join(SRC, "ui", "api", "client.ts"), "utf8");
+  assert.equal((client.match(/\bfetch\s*\(/g) ?? []).length, 1, "one fetch transport helper");
+  assert.equal(
+    (client.match(/\.json\(\)/g) ?? []).length,
+    1,
+    "responses decode JSON through the validated helper",
+  );
+});
