@@ -702,6 +702,8 @@ test("an older market.yaml inherits the new provider and aggregation keys from t
     assert.equal(market.seed_search_text, "United States");
     assert.equal(market.aggregation?.sweep, "usaspending");
     assert.equal(market.aggregation?.backfill_sweep, "us_registries");
+    assert.equal(market.market_label, "United States");
+    assert.equal(market.launch_state, "debug");
 
     writeFileSync(
       join(dir, "market.yaml"),
