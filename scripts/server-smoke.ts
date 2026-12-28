@@ -131,7 +131,9 @@ try {
 
   await page.locator('input[aria-label="Import data file"]').setInputFiles(exported);
   await page.getByRole("dialog", { name: "Replace all data?" }).waitFor({ state: "visible" });
+  const reloaded = page.waitForEvent("load");
   await page.getByRole("button", { name: "Replace data" }).click();
+  await reloaded;
   await page.waitForSelector("#search, #drop", { state: "attached", timeout: 20_000 });
 
   // Import clears settings and the run plan; enter the key again and restore
