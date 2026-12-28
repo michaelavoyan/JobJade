@@ -2082,3 +2082,168 @@ test("collection tuning reads environment overrides", async () => {
     },
   );
 });
+
+test("follow collects existing boards in bounded batches, commits each, and reports remaining", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "one", name: "One Co", openRoles: 3 },
+    { ats: "greenhouse", ident: "two", name: "Two Co", openRoles: 2 },
+    { ats: "greenhouse", ident: "three", name: "Three Co", openRoles: 1 },
+  ]);
+  const calls: string[][] = [];
+  const collect = async (
+    companies: { name: string; source: string; ident?: string }[],
+  ) => {
+    calls.push(companies.map((company) => company.name));
+    const jobs = companies.map((company, index) => ({
+      ...job(`${company.ident}-${index}`, "Engineering Manager"),
+      source: company.source,
+      company: company.name,
+    }));
+    return {
+      jobs,
+      errors: [],
+      perSource: { greenhouse: jobs.length },
+      boards: companies.map((company) => ({
+        ats: company.source,
+        ident: company.ident ?? company.name,
+        ok: true,
+        fetched: 1,
+      })),
+    };
+  };
+  const options = {
+    ...defaultOptions("follow"),
+    collectionBatchSize: 1,
+    collectionMaxBoards: 2,
+    companyList: false,
+  };
+  const deps = {
+    options,
+    plan: async () => samplePlan,
+    provider: () => null,
+    collect: collect as never,
+    scoreJobs: async () => outcome([]),
+  };
+  const first = await withConfig(dir, () => runFollow(db, deps));
+  assert.deepEqual(calls.flat(), ["One Co", "Two Co"]);
+  assert.equal(first.boardsAttempted, 2);
+  assert.equal(first.boardsSucceeded, 2);
+  assert.equal(first.remainingBoards, 1);
+  assert.equal(first.partial, true);
+  const rows = db
+    .prepare("SELECT ident FROM board_sync ORDER BY ident")
+    .all() as { ident: string }[];
+  assert.deepEqual(rows.map((row) => row.ident), ["one", "two"]);
+
+  const second = await withConfig(dir, () => runFollow(db, deps));
+  assert.deepEqual(calls.flat(), ["One Co", "Two Co", "Three Co"]);
+  assert.equal(second.boardsAttempted, 1);
+  assert.equal(second.remainingBoards, 0);
+  assert.equal(second.partial, false);
+});
+
+test("follow stops existing board collection at its time budget", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "one", name: "One Co", openRoles: 2 },
+    { ats: "greenhouse", ident: "two", name: "Two Co", openRoles: 1 },
+  ]);
+  const calls: string[][] = [];
+  const summary = await withConfig(dir, () =>
+    runFollow(db, {
+      options: {
+        ...defaultOptions("follow"),
+        collectionBatchSize: 1,
+        collectionTimeBudgetMs: 0,
+        companyList: false,
+      },
+      plan: async () => samplePlan,
+      provider: () => null,
+      collect: async (companies) => {
+        calls.push(companies.map((company) => company.name));
+        return {
+          jobs: [],
+          errors: [],
+          perSource: { greenhouse: 0 },
+          boards: companies.map((company) => ({
+            ats: company.source,
+            ident: company.ident ?? company.name,
+            ok: true,
+            fetched: 0,
+          })),
+        };
+      },
+      scoreJobs: async () => outcome([]),
+    }),
+  );
+  assert.deepEqual(calls.flat(), ["One Co"]);
+  assert.equal(summary.boardsAttempted, 1);
+  assert.equal(summary.remainingBoards, 1);
+  assert.equal(summary.partial, true);
+});
+
+test("an invalidated scoring run keeps cached postings when a due board fails", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [{ ats: "greenhouse", ident: "flaky", name: "Flaky Co" }]);
+  upsertJobs(db, [
+    { ...job("cached-job", "Engineering Manager"), source: "greenhouse", company: "Flaky Co" },
+  ]);
+  const asked: string[] = [];
+  const summary = await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () =>
+      runAll(db, {
+        options: { ...defaultOptions("search"), companyList: false, backup: false },
+        plan: async () => samplePlan,
+        provider: () => "opencode",
+        collect: async (companies) => ({
+          jobs: [],
+          errors: [{ source: "greenhouse", message: "down" }],
+          perSource: { greenhouse: 0 },
+          boards: companies.map((company) => ({
+            ats: company.source,
+            ident: company.ident ?? company.name,
+            ok: false,
+            fetched: 0,
+          })),
+        }),
+        scoreJobs: async (requests) => {
+          asked.push(...requests.map((r) => r.job.id));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 82 })));
+        },
+        writeDigest: () => "out/digest.md",
+        pushTelegram: async () => false,
+      }),
+    ),
+  );
+  assert.deepEqual(asked, ["cached-job"]);
+  assert.equal(summary.scored, 1);
+  assert.equal(summary.boardsFailed, 1);
+});

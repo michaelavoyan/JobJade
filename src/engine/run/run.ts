@@ -1,8 +1,6 @@
 import type { Db } from "../../storage/db.ts";
 import {
   listBoards,
-  listBoardsForCollection,
-  listBoardsForSegments,
   finishRun,
   markEvaluated,
   recordLearningRun,
@@ -64,7 +62,13 @@ import {
   withDeps,
   type PipelineDeps,
 } from "./deps.ts";
-import { collectBoards, collectFeeds, growCompanyDirectory, runCollect } from "./collect-stage.ts";
+import {
+  collectBoards,
+  collectDueBoardsBounded,
+  collectFeeds,
+  growCompanyDirectory,
+  runCollect,
+} from "./collect-stage.ts";
 import { runScore } from "./score-stage.ts";
 
 /** Requests and throttling by host, the usual cause of a slow sweep. */
@@ -173,8 +177,12 @@ export interface FollowSummary {
   failed: number;
   failure?: string;
   errors: SourceError[];
-  /** True when the run stopped at its token or cost budget. */
+  /** True when the run stopped at its token/cost budget or collection remains due. */
   partial: boolean;
+  boardsAttempted: number;
+  boardsSucceeded: number;
+  boardsFailed: number;
+  remainingBoards: number;
   seconds: number;
 }
 
@@ -190,7 +198,6 @@ export async function runFollow(
   deps: Partial<PipelineDeps> = {},
 ): Promise<FollowSummary> {
   const d = withDeps(deps);
-  const market = d.loadMarket();
   const options = optionsOf(d, "follow");
   configureScheduler();
   setRunSignal(options.signal ?? null);
@@ -205,6 +212,10 @@ export async function runFollow(
   let tokens = 0;
   let costUsd = 0;
   let partial = false;
+  let boardsAttempted = 0;
+  let boardsSucceeded = 0;
+  let boardsFailed = 0;
+  let remainingBoards = 0;
 
   const overBudget = (): boolean => {
     if (options.budget.maxTokens !== undefined && tokens >= options.budget.maxTokens) return true;
@@ -233,6 +244,9 @@ export async function runFollow(
     const c = await collectBoards(db, d, boards);
     collected += c.fetched;
     inserted += c.inserted;
+    boardsAttempted += c.boardsAttempted ?? 0;
+    boardsSucceeded += c.boardsSucceeded ?? 0;
+    boardsFailed += c.boardsFailed ?? 0;
     errors.push(...c.errors);
     if (c.changedIds?.length) {
       for (const id of c.changedIds) pendingIds.add(id);
@@ -287,21 +301,26 @@ export async function runFollow(
     for (const id of feedSummary.changedIds ?? []) pendingIds.add(id);
     if (feedSummary.changedIds?.length) pendingScore = true;
     stopIfCancelled(options.signal);
-    const plan = loadPlan();
-    const existing = listBoardsForCollection(db, {
-      segments: plan?.segments ?? [],
-      sources: enabledSourceNames(market, "boards"),
+    const existing = await collectDueBoardsBounded(db, d, {
+      segments: loadPlan()?.segments ?? [],
+      batchSize: options.collectionBatchSize,
+      maxBoards: options.collectionMaxBoards,
+      timeBudgetMs: options.collectionTimeBudgetMs,
       staleAfterMs: options.collectionStaleMs,
       retryAfterMs: options.collectionRetryMs,
-      limit: options.collectionMaxBoards,
+      signal: options.signal,
+      stage: "existing",
     });
-    if (existing.length) {
-      d.events?.stage?.("existing");
-      log(
-        `searching ${existing.length} compan${existing.length === 1 ? "y" : "ies"} ` +
-          "already found",
-      );
-      await collectBatch(existing);
+    boardsAttempted += existing.boardsAttempted ?? 0;
+    boardsSucceeded += existing.boardsSucceeded ?? 0;
+    boardsFailed += existing.boardsFailed ?? 0;
+    remainingBoards = existing.remainingBoards ?? 0;
+    if (remainingBoards > 0 || existing.partial) partial = true;
+    collected += existing.fetched;
+    inserted += existing.inserted;
+    errors.push(...existing.errors);
+    for (const id of existing.changedIds ?? []) pendingIds.add(id);
+    if (existing.changedIds?.length) {
       const firstIds = new Set(pendingIds);
       pendingIds.clear();
       pendingScore = false;
@@ -414,6 +433,10 @@ export async function runFollow(
       ...(failure ? { failure } : {}),
       errors,
       partial,
+      boardsAttempted,
+      boardsSucceeded,
+      boardsFailed,
+      remainingBoards,
       seconds,
     };
   } finally {

@@ -2,7 +2,6 @@ import type { Db } from "../../storage/db.ts";
 import {
   collectionFreshness,
   dueFeedSources,
-  listBoards,
   listBoardsForCollection,
   listBoardsForSegments,
   recordBoardSync,
@@ -259,42 +258,49 @@ async function collectFeedsInto(
   }
 }
 
-export async function runCollect(
+export interface BoundedCollectionOptions {
+  segments?: readonly string[];
+  batchSize: number;
+  maxBoards: number;
+  timeBudgetMs: number;
+  staleAfterMs?: number;
+  retryAfterMs?: number;
+  signal?: AbortSignal;
+  /** Emit this stage only when at least one board is due. */
+  stage?: string;
+  /** Preserve the legacy empty-directory collection call for stubs/CLI. */
+  emptyDirectoryFallback?: boolean;
+}
+
+/** Collect due enabled boards in bounded, committed, resumable batches. */
+export async function collectDueBoardsBounded(
   db: Db,
-  deps: Partial<PipelineDeps> = {},
+  d: PipelineDeps,
+  options: BoundedCollectionOptions,
 ): Promise<CollectSummary> {
-  const d = withDeps(deps);
   const market = d.loadMarket();
-  const options = optionsOf(d, "search");
   const plan = loadPlan();
-  const segments = plan?.segments ?? [];
+  const segments = options.segments ?? plan?.segments ?? [];
   const keywords = plan ? [plan.field.label, ...plan.tracks.map((track) => track.label)] : [];
   const totals = emptyTotals();
   const onSourceProgress = (_name: string, _count: number): void => {};
-
-  d.events?.stage?.("collect");
-  reviveProductiveBoards(db);
-  await collectFeedsInto(db, d, totals, {
-    staleAfterMs: options.collectionStaleMs,
-    retryAfterMs: options.collectionRetryMs,
-  });
-
   const boardSources = enabledSourceNames(market, "boards");
   const collectionPolicy = {
     segments,
     sources: boardSources,
-    staleAfterMs: options.collectionStaleMs,
-    retryAfterMs: options.collectionRetryMs,
+    staleAfterMs: options.staleAfterMs,
+    retryAfterMs: options.retryAfterMs,
   };
   const due = listBoardsForCollection(db, collectionPolicy);
-  const selected = due.slice(0, Math.max(1, options.collectionMaxBoards));
-  const batchSize = Math.max(1, options.collectionBatchSize);
-  const deadline = Date.now() + Math.max(0, options.collectionTimeBudgetMs);
+  const selected = due.slice(0, Math.max(1, options.maxBoards));
+  const batchSize = Math.max(1, options.batchSize);
+  const deadline = Date.now() + Math.max(0, options.timeBudgetMs);
   let processed = 0;
+  if (options.stage && selected.length) d.events?.stage?.(options.stage);
 
   if (!selected.length) {
     const directoryEmpty = listBoardsForSegments(db, segments).length === 0;
-    if (directoryEmpty && totals.fetched === 0 && totals.errors.length === 0) {
+    if (options.emptyDirectoryFallback && directoryEmpty) {
       const result = await d.collect([], market, db, keywords, onSourceProgress, "boards");
       applyCollectResult(db, totals, result);
       if (result.jobs.length) {
@@ -333,10 +339,7 @@ export async function runCollect(
     );
   }
 
-  const coverage = collectionFreshness(db, {
-    segments,
-    sources: boardSources,
-  });
+  const coverage = collectionFreshness(db, { segments, sources: boardSources });
   const remainingBoards = listBoardsForCollection(db, collectionPolicy).length;
   const partial = remainingBoards > 0;
   const boardsSucceeded = totals.outcomes.filter((outcome) => outcome.ok).length;
@@ -347,15 +350,6 @@ export async function runCollect(
     selected.length === due.length &&
     processed === due.length &&
     boardsFailed === 0;
-  log(
-    `collected ${totals.fetched} postings · ${processed} board(s) attempted this run · ` +
-      `${remainingBoards} board(s) remain`,
-  );
-  log(`  new ${totals.inserted} · updated ${totals.updated} · needs re-score ${totals.rescored}`);
-  if (totals.errors.length) {
-    warn(`${totals.errors.length} source error(s):`);
-    for (const error of totals.errors.slice(0, 10)) warn(`  ${error.source}: ${error.message}`);
-  }
   return summaryFromTotals(totals, {
     boardsAttempted: processed,
     boardsSucceeded,
@@ -364,6 +358,89 @@ export async function runCollect(
     partial,
     candidatesComplete,
   });
+}
+
+function mergeSummaries(a: CollectSummary, b: CollectSummary): CollectSummary {
+  const perSource = { ...a.perSource };
+  for (const [name, count] of Object.entries(b.perSource)) {
+    perSource[name] = (perSource[name] ?? 0) + count;
+  }
+  const perSourceMs = { ...(a.perSourceMs ?? {}) };
+  for (const [name, ms] of Object.entries(b.perSourceMs ?? {})) {
+    perSourceMs[name] = (perSourceMs[name] ?? 0) + ms;
+  }
+  const fetchedBoards = { ...(a.fetchedBoards ?? {}) };
+  for (const [key, count] of Object.entries(b.fetchedBoards ?? {})) {
+    fetchedBoards[key] = (fetchedBoards[key] ?? 0) + count;
+  }
+  const addMs = (x?: number, y?: number) =>
+    x === undefined && y === undefined ? undefined : (x ?? 0) + (y ?? 0);
+  const timings = {
+    ...(addMs(a.timings?.fetchMs, b.timings?.fetchMs) !== undefined
+      ? { fetchMs: addMs(a.timings?.fetchMs, b.timings?.fetchMs) }
+      : {}),
+    ...(addMs(a.timings?.deactivateMs, b.timings?.deactivateMs) !== undefined
+      ? { deactivateMs: addMs(a.timings?.deactivateMs, b.timings?.deactivateMs) }
+      : {}),
+    ...(addMs(a.timings?.upsertMs, b.timings?.upsertMs) !== undefined
+      ? { upsertMs: addMs(a.timings?.upsertMs, b.timings?.upsertMs) }
+      : {}),
+  };
+  return {
+    fetched: a.fetched + b.fetched,
+    inserted: a.inserted + b.inserted,
+    updated: a.updated + b.updated,
+    rescored: a.rescored + b.rescored,
+    errors: [...a.errors, ...b.errors],
+    perSource,
+    perSourceMs,
+    changedIds: [...(a.changedIds ?? []), ...(b.changedIds ?? [])],
+    jobs: [...(a.jobs ?? []), ...(b.jobs ?? [])],
+    fetchedBoards,
+    timings,
+    boardsAttempted: b.boardsAttempted ?? a.boardsAttempted ?? 0,
+    boardsSucceeded: b.boardsSucceeded ?? a.boardsSucceeded ?? 0,
+    boardsFailed: b.boardsFailed ?? a.boardsFailed ?? 0,
+    remainingBoards: b.remainingBoards ?? a.remainingBoards ?? 0,
+    partial: b.partial ?? a.partial ?? false,
+    candidatesComplete: b.candidatesComplete ?? a.candidatesComplete,
+  };
+}
+
+export async function runCollect(
+  db: Db,
+  deps: Partial<PipelineDeps> = {},
+): Promise<CollectSummary> {
+  const d = withDeps(deps);
+  const options = optionsOf(d, "search");
+  const plan = loadPlan();
+  d.events?.stage?.("collect");
+  reviveProductiveBoards(db);
+  const feedSummary = await collectFeeds(db, d, {
+    staleAfterMs: options.collectionStaleMs,
+    retryAfterMs: options.collectionRetryMs,
+  });
+  const boardSummary = await collectDueBoardsBounded(db, d, {
+    segments: plan?.segments ?? [],
+    batchSize: options.collectionBatchSize,
+    maxBoards: options.collectionMaxBoards,
+    timeBudgetMs: options.collectionTimeBudgetMs,
+    staleAfterMs: options.collectionStaleMs,
+    retryAfterMs: options.collectionRetryMs,
+    signal: options.signal,
+    emptyDirectoryFallback: true,
+  });
+  const summary = mergeSummaries(feedSummary, boardSummary);
+  log(
+    `collected ${summary.fetched} postings · ${summary.boardsAttempted ?? 0} board(s) attempted this run · ` +
+      `${summary.remainingBoards ?? 0} board(s) remain`,
+  );
+  log(`  new ${summary.inserted} · updated ${summary.updated} · needs re-score ${summary.rescored}`);
+  if (summary.errors.length) {
+    warn(`${summary.errors.length} source error(s):`);
+    for (const error of summary.errors.slice(0, 10)) warn(`  ${error.source}: ${error.message}`);
+  }
+  return summary;
 }
 
 /** Collect from a known set of boards; the sweep uses it batch by batch. */
@@ -393,7 +470,14 @@ export async function collectBoards(
   );
   const totals = emptyTotals();
   applyCollectResult(db, totals, result);
-  return summaryFromTotals(totals);
+  const boardsSucceeded = totals.outcomes.filter((outcome) => outcome.ok).length;
+  return summaryFromTotals(totals, {
+    boardsAttempted: totals.outcomes.length,
+    boardsSucceeded,
+    boardsFailed: totals.outcomes.length - boardsSucceeded,
+    remainingBoards: 0,
+    partial: false,
+  });
 }
 
 /** Fetch due market feeds once, separately from board batches. */
