@@ -99,7 +99,7 @@ const browser = await chromium.launch();
 // route does not reliably intercept the worker's own fetches. A scan test needs
 // them intercepted, or it waits on the real internet.
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-const page = await context.newPage();
+let page = await context.newPage();
 const pageErrors: string[] = [];
 page.on("pageerror", (error) => pageErrors.push(String(error)));
 
@@ -296,7 +296,12 @@ try {
   });
   // The public company-directory probe is a production enhancement; this
   // browser check has no budget for thousands of outside requests.
-  await context.route("https://www.israelhightech.com/**", (route) => route.abort());
+  await context.route("https://www.israelhightech.com/**", async (route) => {
+    // Keep the scan visibly in flight long enough to assert the page-level
+    // progress panel is shown after Settings closes.
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route.abort();
+  });
 
   await context.route("https://api.lever.co/v0/postings/example?mode=json", async (route) => {
     await route.fulfill({
@@ -707,6 +712,126 @@ try {
     null,
     { timeout: 90_000 },
   );
+  await page.waitForFunction(
+    () => {
+      const button = document.querySelector("#search") as HTMLButtonElement | null;
+      return Boolean(button && !button.disabled) && !document.querySelector(".run-progress");
+    },
+    null,
+    { timeout: 90_000 },
+  );
+
+  // Closing the tab mid-collection keeps completed batches on disk and the
+  // next search resumes the remaining board instead of starting over.
+  let releaseLastResumeBoard!: () => void;
+  const lastResumeBoardGate = new Promise<void>((resolve) => {
+    releaseLastResumeBoard = resolve;
+  });
+  let resume26Entered!: () => void;
+  const resume26Started = new Promise<void>((resolve) => {
+    resume26Entered = resolve;
+  });
+  let resumedFetches: string[] = [];
+  let recordingResume = false;
+  await context.route(
+    /https:\/\/api\.lever\.co\/v0\/postings\/resume-/,
+    async (route) => {
+      const slug = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+      if (recordingResume) resumedFetches.push(slug);
+      if (slug === "resume-26") {
+        resume26Entered();
+        await lastResumeBoardGate;
+      }
+      try {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify([
+            {
+              text: "Engineering Manager",
+              categories: { location: "Tel Aviv" },
+              hostedUrl: `https://jobs.lever.co/${slug}/1`,
+              descriptionPlain: "Lead the team.",
+              createdAt: 1767225600000,
+            },
+          ]),
+        });
+      } catch {
+        /* the tab was closed before the held response */
+      }
+    },
+  );
+  await page.evaluate(async () => {
+    for (let i = 1; i <= 26; i++) {
+      const slug = `resume-${String(i).padStart(2, "0")}`;
+      const response = await fetch("/api/discover", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          url: `https://jobs.lever.co/${slug}`,
+          name: `Resume ${String(i).padStart(2, "0")}`,
+        }),
+      });
+      if (!response.ok) throw new Error(`could not seed ${slug}: ${response.status}`);
+    }
+  });
+  await page.click("#search");
+  await page.waitForFunction(
+    () => document.querySelector(".run-progress")?.textContent?.includes("25 of 26"),
+    null,
+    { timeout: 90_000 },
+  );
+  await resume26Started;
+  const midState = await page.evaluate(async () =>
+    (await fetch("/api/state")).json() as Promise<{
+      staleBoards: number;
+      neverCollected: number;
+      lastCollectionAt: string | null;
+    }>,
+  );
+  if (midState.neverCollected !== 1 || midState.staleBoards !== 0) {
+    throw new Error(`unexpected mid-run freshness: ${JSON.stringify(midState)}`);
+  }
+  if (!midState.lastCollectionAt) throw new Error("batch one did not record a collection time");
+  await page.close();
+  releaseLastResumeBoard();
+  page = await context.newPage();
+  page.on("pageerror", (error) => pageErrors.push(String(error)));
+  await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#search", { state: "attached" });
+  await page.waitForFunction(
+    () => {
+      const button = document.querySelector("#search") as HTMLButtonElement | null;
+      return Boolean(button && !button.disabled);
+    },
+    null,
+    { timeout: 30_000 },
+  );
+  const reopened = await page.evaluate(async () =>
+    (await fetch("/api/state")).json() as Promise<{ neverCollected: number; staleBoards: number }>,
+  );
+  if (reopened.neverCollected !== 1 || reopened.staleBoards !== 0) {
+    throw new Error(`resume state did not survive reopen: ${JSON.stringify(reopened)}`);
+  }
+  recordingResume = true;
+  await page.click("#search");
+  await page.waitForFunction(
+    async () => {
+      const state = (await (await fetch("/api/state")).json()) as {
+        neverCollected: number;
+        staleBoards: number;
+      };
+      return state.neverCollected === 0 && state.staleBoards === 0;
+    },
+    null,
+    { timeout: 90_000 },
+  );
+  await page.waitForFunction(
+    () => !document.querySelector(".run-progress"),
+    null,
+    { timeout: 90_000 },
+  );
+  assert.deepEqual(resumedFetches, ["resume-26"], "the resumed search fetched only the remaining board");
 
   // A scan started from Settings closes the dialog, but not the run: progress
   // and Stop are page-level, and the status must report the result.
@@ -766,7 +891,7 @@ try {
   await mobileContext.close();
 
   if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);
-  console.log("web: settings, CV, area filter, field, run, stop, decision, reload and reset are green");
+  console.log("web: settings, CV, area filter, field, run, stop, decision, reload, resume and reset are green");
 } finally {
   await browser.close();
   server.kill("SIGTERM");

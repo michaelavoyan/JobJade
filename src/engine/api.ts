@@ -76,6 +76,7 @@ import { runAll, runFollow, runScan } from "./pipeline.ts";
 import { runSummary } from "./run/summary.ts";
 import { clearAllDecisions, clearDecision } from "./decisions.ts";
 import { enabledSources } from "./ingest/index.ts";
+import { collectionFreshness, collectionPolicyFor } from "./collection-policy.ts";
 import { defaultOptions } from "./run/types.ts";
 import { INDEX_PUBLIC_KEY } from "../index/public-key.ts";
 import { fetchPublishedIndex, syncSignedIndex } from "./index-sync.ts";
@@ -668,10 +669,29 @@ export class ApiBackend {
     let market: MarketSummary | null = null;
     let regions: string[] = [];
     let remoteAbroad = false;
+    let collection = {
+      stale: 0,
+      neverCollected: 0,
+      failed: 0,
+      due: 0,
+      lastSuccessAt: null as string | null,
+    };
+    const collectionTuning = withEnvTuning(defaultOptions("search"));
     try {
       const m = loadMarket();
       setActiveMarket(m.country);
       market = marketSummary(m);
+      try {
+        collection = collectionFreshness(
+          this.db,
+          collectionPolicyFor(m, {
+            staleAfterMs: collectionTuning.collectionStaleMs,
+            retryAfterMs: collectionTuning.collectionRetryMs,
+          }),
+        );
+      } catch (error) {
+        noteConfigError(error);
+      }
       try {
         const profileLocations = loadProfile();
         regions = selectedRegions(profileLocations, m);
@@ -743,6 +763,11 @@ export class ApiBackend {
       tracksDebug: loadTracksDebug(),
       fields,
       boards: listBoards(this.db).length,
+      staleBoards: collection.stale,
+      neverCollected: collection.neverCollected,
+      failedBoards: collection.failed,
+      dueBoards: collection.due,
+      lastCollectionAt: collection.lastSuccessAt,
       lastScan: getMeta(this.db, "scan.at") ?? null,
       platforms: new Set(listBoards(this.db).map((board) => board.ats)).size,
       sources: (() => {

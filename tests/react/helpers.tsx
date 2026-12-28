@@ -64,6 +64,11 @@ export const stateFixture: StateResponse = {
   tracksDebug: null,
   fields: [{ id: "it", label: "Hi-Tech & Software" }],
   boards: 28,
+  staleBoards: 0,
+  neverCollected: 0,
+  failedBoards: 0,
+  dueBoards: 0,
+  lastCollectionAt: null,
   lastScan: "2026-12-12T00:00:00.000Z",
   platforms: 5,
   sources: [

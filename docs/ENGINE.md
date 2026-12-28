@@ -139,8 +139,11 @@ provider or credential is involved.
 - Each adapter fetches its companies in parallel under the `company` key; the
   `ats:<host>` keys keep one employer's platform from being hammered.
 - `collect` reads `boards` from storage. There is no company file.
-- **Resumable catch-up:** collection selects enabled boards for the active plan
-  segments and enabled market sources, prioritizing never-collected boards,
+- **Resumable catch-up:** `engine/collection-policy.ts` owns the collection
+  policy inputs (plan segments, enabled board sources, tuning), due selection
+  and freshness classification; storage returns board and checkpoint rows.
+  Collection selects enabled boards for the active plan segments and enabled
+  market sources, prioritizing never-collected boards,
   then stale boards by open roles/recent yield, while skipping fresh boards and
   honoring a retry cooldown after failures. It fetches bounded batches
   (`COLLECTION_BATCH_BOARDS`, default 25), persists jobs and `board_sync`

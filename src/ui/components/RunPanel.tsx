@@ -68,7 +68,7 @@ export function RunPanel() {
   const bar = progress && progress.total > 0
     ? { label: progressLine(progress) ?? title, done: progress.done, total: progress.total }
     : null;
-  const earlyCount = progress?.found ?? 0;
+  const earlyCount = progress?.stage === "directory" ? (progress.found ?? 0) : 0;
   const canSearchEarly =
     running && scanning && earlySearch && progress?.stage === "directory" && earlyCount >= 10;
 
@@ -80,7 +80,7 @@ export function RunPanel() {
       detail={detail}
       activeStep={stage ? (STAGE_INDEX[phaseKey][stage] ?? 0) : 0}
       note={note}
-      foot={t("Keep this tab open; the run stops when it closes.")}
+      foot={`${t("Keep this tab open; the run stops when it closes.")} ${t("Completed batches are saved; the next search continues from there.")}`}
       onStop={cancel}
       progress={bar}
       companies={foundCompanies}

@@ -1,11 +1,6 @@
 import type { Db } from "../../storage/db.ts";
 import {
-  collectionFreshness,
-  dueFeedSources,
-  listBoardsForCollection,
-  listBoardsForSegments,
   recordBoardSync,
-  type CollectionSyncOptions,
   recordFeedSync,
   finishRun,
   markEvaluated,
@@ -41,6 +36,13 @@ import {
 } from "../ingest/index.ts";
 import { loadPlan, planInputKey, planRun, savePlan } from "../plan.ts";
 import { prefilterJobs } from "../filter/prefilter.ts";
+import {
+  collectionFreshness,
+  collectionPolicyFor,
+  dueFeedSources,
+  listBoardsForCollection,
+  type CollectionSyncOptions,
+} from "../collection-policy.ts";
 import { boardToCompany } from "../discovery.ts";
 import { markScorePending } from "./score-pending.ts";
 import { combineScoreOutcomes } from "../score/merge.ts";
@@ -250,7 +252,13 @@ async function collectFeedsInto(
     (_name, count) => {
       done++;
       postings += count;
-      d.events?.progress?.({ stage: "collect", done, total: dueFeeds.length, postings });
+      d.events?.progress?.({
+        stage: "collect",
+        unit: "sources",
+        done,
+        total: dueFeeds.length,
+        postings,
+      });
     },
     "feeds",
     dueFeeds,
@@ -263,7 +271,6 @@ async function collectFeedsInto(
 }
 
 export interface BoundedCollectionOptions {
-  segments?: readonly string[];
   batchSize: number;
   maxBoards: number;
   timeBudgetMs: number;
@@ -284,17 +291,15 @@ export async function collectDueBoardsBounded(
 ): Promise<CollectSummary> {
   const market = d.loadMarket();
   const plan = loadPlan();
-  const segments = options.segments ?? plan?.segments ?? [];
+  const segments = plan?.segments ?? [];
   const keywords = plan ? [plan.field.label, ...plan.tracks.map((track) => track.label)] : [];
   const totals = emptyTotals();
   const onSourceProgress = (_name: string, _count: number): void => {};
-  const boardSources = enabledSourceNames(market, "boards");
-  const collectionPolicy = {
+  const collectionPolicy = collectionPolicyFor(market, {
     segments,
-    sources: boardSources,
     staleAfterMs: options.staleAfterMs,
     retryAfterMs: options.retryAfterMs,
-  };
+  });
   const due = listBoardsForCollection(db, collectionPolicy);
   const selected = due.slice(0, Math.max(1, options.maxBoards));
   const batchSize = Math.max(1, options.batchSize);
@@ -302,9 +307,9 @@ export async function collectDueBoardsBounded(
   let processed = 0;
   if (options.stage && selected.length) d.events?.stage?.(options.stage);
 
+  const coverage = collectionFreshness(db, collectionPolicy);
   if (!selected.length) {
-    const directoryEmpty = listBoardsForSegments(db, segments).length === 0;
-    if (options.emptyDirectoryFallback && directoryEmpty) {
+    if (options.emptyDirectoryFallback && coverage.total === 0) {
       const result = await d.collect([], market, db, keywords, onSourceProgress, "boards");
       applyCollectResult(db, totals, result);
       if (result.jobs.length) {
@@ -330,6 +335,7 @@ export async function collectDueBoardsBounded(
     processed += batchBoards.length;
     d.events?.progress?.({
       stage: "collect",
+      unit: "companies",
       done: processed,
       total: selected.length,
       postings: totals.jobs.length,
@@ -343,7 +349,6 @@ export async function collectDueBoardsBounded(
     );
   }
 
-  const coverage = collectionFreshness(db, { segments, sources: boardSources });
   const remainingBoards = listBoardsForCollection(db, collectionPolicy).length;
   const partial = remainingBoards > 0;
   const boardsSucceeded = totals.outcomes.filter((outcome) => outcome.ok).length;
@@ -417,7 +422,6 @@ export async function runCollect(
 ): Promise<CollectSummary> {
   const d = withDeps(deps);
   const options = optionsOf(d, "search");
-  const plan = loadPlan();
   d.events?.stage?.("collect");
   reviveProductiveBoards(db);
   const feedSummary = await collectFeeds(db, d, {
@@ -425,7 +429,6 @@ export async function runCollect(
     retryAfterMs: options.collectionRetryMs,
   });
   const boardSummary = await collectDueBoardsBounded(db, d, {
-    segments: plan?.segments ?? [],
     batchSize: options.collectionBatchSize,
     maxBoards: options.collectionMaxBoards,
     timeBudgetMs: options.collectionTimeBudgetMs,
@@ -468,7 +471,13 @@ export async function collectBoards(
     (_name, count) => {
       done++;
       postings += count;
-      d.events?.progress?.({ stage: "collect", done, total: sources, postings });
+      d.events?.progress?.({
+        stage: "collect",
+        unit: "sources",
+        done,
+        total: sources,
+        postings,
+      });
     },
     "boards",
   );

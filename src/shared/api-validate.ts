@@ -148,6 +148,11 @@ export function parseStateResponse(value: unknown): StateResponse {
     !Array.isArray(value.fields) ||
     !value.fields.every((field) => isRec(field) && isStr(field.id) && isStr(field.label)) ||
     !isNum(value.boards) ||
+    !isNum(value.staleBoards) ||
+    !isNum(value.neverCollected) ||
+    !isNum(value.failedBoards) ||
+    !isNum(value.dueBoards) ||
+    !(value.lastCollectionAt === null || isStr(value.lastCollectionAt)) ||
     !(value.lastScan === null || isStr(value.lastScan)) ||
     !isNum(value.platforms) ||
     !Array.isArray(value.sources) ||
@@ -439,23 +444,47 @@ export function parseRunLog(value: unknown): RunLog {
 }
 
 export function parseRunProgress(value: unknown): RunProgress {
-  if (
-    !isRec(value) ||
-    (value.stage !== "directory" && value.stage !== "collect" && value.stage !== "score") ||
-    !isNum(value.done) ||
-    !isNum(value.total) ||
-    (value.found !== undefined && !isNum(value.found)) ||
-    (value.postings !== undefined && !isNum(value.postings))
-  ) {
+  if (!isRec(value) || !isNum(value.done) || !isNum(value.total)) {
     invalid("run progress");
   }
-  return {
-    stage: value.stage,
-    done: value.done,
-    total: value.total,
-    ...(value.found !== undefined ? { found: value.found } : {}),
-    ...(value.postings !== undefined ? { postings: value.postings } : {}),
-  };
+  if (value.stage === "directory") {
+    if (
+      value.unit !== undefined ||
+      value.postings !== undefined ||
+      (value.found !== undefined && !isNum(value.found))
+    ) {
+      invalid("run progress");
+    }
+    return {
+      stage: "directory",
+      done: value.done,
+      total: value.total,
+      ...(value.found !== undefined ? { found: value.found } : {}),
+    };
+  }
+  if (value.stage === "collect") {
+    if (
+      (value.unit !== "companies" && value.unit !== "sources") ||
+      value.found !== undefined ||
+      (value.postings !== undefined && !isNum(value.postings))
+    ) {
+      invalid("run progress");
+    }
+    return {
+      stage: "collect",
+      unit: value.unit,
+      done: value.done,
+      total: value.total,
+      ...(value.postings !== undefined ? { postings: value.postings } : {}),
+    };
+  }
+  if (value.stage === "score") {
+    if (value.unit !== undefined || value.found !== undefined || value.postings !== undefined) {
+      invalid("run progress");
+    }
+    return { stage: "score", done: value.done, total: value.total };
+  }
+  invalid("run progress");
 }
 
 export function parseRunStage(value: unknown): RunStage {

@@ -244,6 +244,114 @@ test("a run shows a plain progress sentence for the scoring stage", async () => 
   );
 });
 
+test("the directory line shows collection freshness and work left for the next search", async () => {
+  fakeServer({
+    state: {
+      boards: 12,
+      lastScan: null,
+      lastCollectionAt: "2026-12-20T10:00:00.000Z",
+      staleBoards: 4,
+      neverCollected: 3,
+      failedBoards: 1,
+      dueBoards: 2,
+      stats: { jobs: 10, active: 10, scored: 10, decisions: 0, rejects: 0 },
+    },
+  });
+  renderWithClient(<App />, { debug: false });
+  expect(await screen.findByText(/12 companies in the directory/)).toBeTruthy();
+  expect(screen.getByText(/2 to check on the next search/)).toBeTruthy();
+  expect(screen.queryByText(/7 to check on the next search/)).toBeNull();
+});
+
+test("collection progress names companies and says completed batches are kept", async () => {
+  fakeServer();
+  installStreams();
+  renderWithClient(<App />, { debug: false });
+  await screen.findByText("Mobile Team Lead");
+
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
+  const source = FakeEventSource.last!;
+  source.emit("stage", { name: "collect" });
+  source.emit("progress", {
+    stage: "collect",
+    unit: "companies",
+    done: 3,
+    total: 10,
+    postings: 42,
+  });
+  expect(
+    (await screen.findAllByText("Reading job boards — 3 of 10 companies, 42 postings so far"))
+      .length,
+  ).toBeGreaterThan(0);
+  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("30");
+  expect(screen.getByText(/Completed batches are saved/)).toBeTruthy();
+
+  source.emit("progress", {
+    stage: "collect",
+    unit: "sources",
+    done: 2,
+    total: 4,
+    postings: 50,
+  });
+  expect(
+    (await screen.findAllByText("Reading job boards — 2 of 4 sources, 50 postings so far"))
+      .length,
+  ).toBeGreaterThan(0);
+});
+
+test("a partial search reports how many companies remain for the next search", async () => {
+  fakeServer();
+  installStreams();
+  renderWithClient(<App />, { debug: false });
+  await screen.findByText("Mobile Team Lead");
+
+  fireEvent.click(screen.getByRole("button", { name: "Find jobs" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=run"));
+  FakeEventSource.last!.emit("done", {
+    code: 0,
+    summary: summary({ collected: 5, partial: true, remainingBoards: 7 }),
+  });
+  expect(await screen.findByText(/7 to check on the next search\./)).toBeTruthy();
+});
+
+test("a partial follow run also reports remaining companies", async () => {
+  fakeServer({
+    state: {
+      boards: 0,
+      lastScan: null,
+      stats: { jobs: 0, active: 0, scored: 0, decisions: 0, rejects: 0 },
+    },
+  });
+  installStreams();
+  renderWithClient(<App />, { debug: false });
+  await screen.findByText(/CV: jane-doe.pdf/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Start setup and search" }));
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=scan"));
+  const scan = FakeEventSource.last!;
+  scan.emit("progress", { stage: "directory", done: 30, total: 200, found: 12 });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Search the 12 companies found so far" }),
+  );
+  scan.emit("done", { code: 1, summary: null, error: "cancelled" });
+  await waitFor(() => expect(FakeEventSource.last?.url).toContain("action=follow"));
+  FakeEventSource.last!.emit("done", {
+    code: 0,
+    summary: summary({
+      added: 2,
+      collected: 10,
+      scored: 4,
+      partial: true,
+      remainingBoards: 3,
+      seconds: 5,
+    }),
+  });
+  expect(
+    await screen.findByText(/Found 2 more companies · 10 postings · 4 scored\. 3 to check on the next search\. Took 5s\./),
+  ).toBeTruthy();
+});
+
 test("a stopped run is not reported as a failure", async () => {
   fakeServer({
     state: {
@@ -671,7 +779,9 @@ test("malformed SSE payloads are ignored instead of corrupting run state", async
   source.emitRaw("stage", JSON.stringify({ name: "" }));
 
   source.emit("progress", { stage: "collect", done: 1, total: 2 });
-  expect(await screen.findByText(/1 of 2/)).toBeTruthy();
+  expect(screen.queryByText(/1 of 2/)).toBeNull();
+  source.emit("progress", { stage: "collect", unit: "companies", done: 1, total: 2 });
+  expect(await screen.findByText(/1 of 2 companies/)).toBeTruthy();
   expect(screen.getByRole("button", { name: /Searching/ })).toBeTruthy();
 
   source.emit("done", { code: "0", summary: null });
