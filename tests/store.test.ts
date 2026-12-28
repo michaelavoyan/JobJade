@@ -590,6 +590,7 @@ test("board collection checkpoints prioritize never-collected and stale boards a
   const db = open(":memory:");
   upsertBoards(db, [
     { ats: "greenhouse", ident: "never", name: "Never Co", openRoles: 3 },
+    { ats: "greenhouse", ident: "never-big", name: "Never Big", openRoles: 12 },
     { ats: "greenhouse", ident: "stale", name: "Stale Co", openRoles: 9 },
     { ats: "greenhouse", ident: "fresh", name: "Fresh Co", openRoles: 20 },
     { ats: "greenhouse", ident: "failed", name: "Failed Co", openRoles: 12 },
@@ -612,15 +613,22 @@ test("board collection checkpoints prioritize never-collected and stale boards a
   assert.equal(failedSync.last_success_at, new Date(now - 120 * minute).toISOString(), "failure keeps the last success timestamp");
 
   const due = listBoardsForCollection(db, { now });
-  assert.deepEqual(due.map((board) => board.ident), ["never", "stale"]);
-  assert.equal(due[0].openRoles, 3);
+  assert.deepEqual(due.map((board) => board.ident), ["never-big", "never", "stale"]);
+  assert.equal(due[1].openRoles, 3);
+  assert.equal(due[0].syncFetched, 0);
   const fresh = collectionFreshness(db, { now });
   assert.deepEqual(
     { total: fresh.total, fresh: fresh.fresh, stale: fresh.stale, never: fresh.neverCollected, failed: fresh.failed, due: fresh.due },
-    { total: 4, fresh: 1, stale: 2, never: 1, failed: 1, due: 2 },
+    { total: 5, fresh: 1, stale: 2, never: 2, failed: 1, due: 3 },
   );
+  const stored = db.prepare("SELECT fetched, status FROM board_sync WHERE ident = 'stale'").get() as {
+    fetched: number;
+    status: string;
+  };
+  assert.equal(stored.fetched, 4);
+  assert.equal(stored.status, "ok");
   const afterCooldown = listBoardsForCollection(db, { now: now + 2 * 60_000 });
-  assert.deepEqual(afterCooldown.map((board) => board.ident), ["never", "stale", "failed"]);
+  assert.deepEqual(afterCooldown.map((board) => board.ident), ["never-big", "never", "stale", "failed"]);
 });
 
 test("collection freshness respects the plan segment filter", () => {
@@ -648,4 +656,40 @@ test("feed sync checkpoints keep the last success after a failed attempt", () =>
     status: "error",
     fetched: 0,
   });
+});
+
+test("opening an older database adds sync tables without touching existing boards or jobs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-sync-migration-"));
+  const path = join(dir, "jobs.db");
+  try {
+    const legacy = open(path);
+    upsertBoards(legacy, [{ ats: "greenhouse", ident: "acme", name: "Acme", openRoles: 7 }]);
+    upsertJobs(legacy, [makeJob()]);
+    legacy.exec("DROP TABLE board_sync; DROP TABLE feed_sync;");
+    legacy.close();
+
+    const db = open(path);
+    try {
+      const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(
+        (row) => row.name,
+      );
+      assert.ok(tables.includes("board_sync"));
+      assert.ok(tables.includes("feed_sync"));
+      const boards = listBoards(db, false);
+      assert.deepEqual(boards.map((b) => [b.ats, b.ident, b.name, b.openRoles, b.enabled]), [
+        ["greenhouse", "acme", "Acme", 7, true],
+      ]);
+      const job = db.prepare("SELECT id, company, active FROM jobs").all() as {
+        id: string;
+        company: string;
+        active: number;
+      }[];
+      assert.deepEqual(job.map((row) => [row.id, row.company, row.active]), [["job1", "Acme", 1]]);
+      assert.equal(collectionFreshness(db).neverCollected, 1);
+    } finally {
+      db.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

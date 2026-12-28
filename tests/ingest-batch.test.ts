@@ -125,3 +125,23 @@ test("Workable can be fetched for widgets without its country feed, and feeds wi
   assert.ok(requests.some((url) => url.includes("jobs.workable.com")), "feed fetched in the feed pass");
   assert.ok(requests.every((url) => !url.includes("apply.workable.com")), "no widgets in the feed pass");
 });
+
+test("a source error skips deactivation for the fetched batch", async (t) => {
+  t.mock.method(globalThis, "fetch", async () =>
+    new Response("upstream down", { status: 503, statusText: "Service Unavailable" }),
+  );
+  const db = open(":memory:");
+  upsertJobs(db, [job("a", "greenhouse", "Acme")]);
+  const market = marketWith({ greenhouse: true });
+  const result = await collect(
+    [{ name: "Acme", source: "greenhouse", slug: "acme" }],
+    market,
+    db,
+    [],
+    undefined,
+    "boards",
+  );
+  assert.ok(result.errors.length > 0);
+  const row = db.prepare("SELECT active FROM jobs WHERE id = 'a'").get() as { active: number };
+  assert.equal(row.active, 1, "an errored source must not disable cached postings");
+});

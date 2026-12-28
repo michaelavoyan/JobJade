@@ -1,7 +1,12 @@
 import type { Db } from "../../storage/db.ts";
 import {
+  DEFAULT_COLLECTION_RETRY_MS,
+  DEFAULT_COLLECTION_STALE_MS,
+  getFeedSync,
   listBoards,
   listBoardsForSegments,
+  recordBoardSync,
+  recordFeedSync,
   finishRun,
   markEvaluated,
   recordLearningRun,
@@ -82,6 +87,53 @@ export interface CollectSummary {
   timings?: { fetchMs?: number; deactivateMs?: number; upsertMs?: number };
 }
 
+function fetchedByBoard(jobs: readonly Job[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const job of jobs) {
+    const key = `${job.source}\u0000${job.company.trim().toLowerCase()}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function recordBoardBatch(
+  db: Db,
+  boards: readonly { ats: string; ident: string; name: string }[],
+  result: { jobs: readonly Job[]; errors: readonly SourceError[] },
+  at = nowIso(),
+): void {
+  if (!boards.length) return;
+  const counts = fetchedByBoard(result.jobs);
+  recordBoardSync(
+    db,
+    boards.map((board) => ({
+      ats: board.ats,
+      ident: board.ident,
+      ok: !result.errors.some((error) => error.source === board.ats),
+      fetched: counts.get(`${board.ats}\u0000${board.name.trim().toLowerCase()}`) ?? 0,
+    })),
+    at,
+  );
+}
+
+function recordFeedBatch(
+  db: Db,
+  market: ReturnType<PipelineDeps["loadMarket"]>,
+  result: { errors: readonly SourceError[]; perSource: Readonly<Record<string, number>> },
+  at = nowIso(),
+): void {
+  for (const name of enabledSourceNames(market, "feeds")) {
+    if (!(name in result.perSource)) continue;
+    recordFeedSync(
+      db,
+      name,
+      !result.errors.some((error) => error.source === name),
+      result.perSource[name] ?? 0,
+      at,
+    );
+  }
+}
+
 export async function runCollect(
   db: Db,
   deps: Partial<PipelineDeps> = {},
@@ -136,6 +188,8 @@ export async function runCollect(
     changedIds.push(id);
   });
   const upsertMs = Date.now() - upsertStarted;
+  recordBoardBatch(db, boards, collected);
+  recordFeedBatch(db, market, collected);
   log(
     `collect db: sources ${((collectTimings?.fetchMs ?? 0) / 1000).toFixed(1)}s · ` +
       `deactivate ${((collectTimings?.deactivateMs ?? 0) / 1000).toFixed(1)}s · ` +
@@ -186,7 +240,7 @@ export async function collectBoards(
   reviveProductiveBoards(db);
   const plan = loadPlan();
   const keywords = plan ? [plan.field.label, ...plan.tracks.map((track) => track.label)] : [];
-  const sources = enabledSources(market).length;
+  const sources = enabledSources(market, "boards").length;
   let done = 0;
   let postings = 0;
   const { jobs, errors, perSource, perSourceMs = {} } = await d.collect(
@@ -205,6 +259,75 @@ export async function collectBoards(
   const { inserted, updated, rescored } = upsertJobs(db, jobs, (id) => {
     changedIds.push(id);
   });
+  recordBoardBatch(db, boards, { jobs, errors });
+  return {
+    fetched: jobs.length,
+    inserted,
+    updated,
+    rescored,
+    errors,
+    perSource,
+    perSourceMs,
+    changedIds,
+  };
+}
+
+/** Fetch due market feeds once, separately from board batches. */
+export async function collectFeeds(
+  db: Db,
+  d: PipelineDeps,
+): Promise<CollectSummary> {
+  const empty: CollectSummary = {
+    fetched: 0,
+    inserted: 0,
+    updated: 0,
+    rescored: 0,
+    errors: [],
+    perSource: {},
+    changedIds: [],
+  };
+  const market = d.loadMarket();
+  const feedNames = enabledSourceNames(market, "feeds");
+  if (!feedNames.length) return empty;
+  const now = Date.now();
+  const due = feedNames.some((name) => {
+    const sync = getFeedSync(db, name);
+    if (!sync) return true;
+    const attempt = Date.parse(sync.lastAttemptAt);
+    if (sync.status === "error" && Number.isFinite(attempt) && now - attempt < DEFAULT_COLLECTION_RETRY_MS) {
+      return false;
+    }
+    if (!sync.lastSuccessAt) return true;
+    const success = Date.parse(sync.lastSuccessAt);
+    return !Number.isFinite(success) || now - success >= DEFAULT_COLLECTION_STALE_MS;
+  });
+  if (!due) return empty;
+  const plan = loadPlan();
+  const keywords = plan ? [plan.field.label, ...plan.tracks.map((track) => track.label)] : [];
+  const sources = enabledSources(market, "feeds").length;
+  let done = 0;
+  let postings = 0;
+  const collected = await d.collect(
+    [],
+    market,
+    db,
+    keywords,
+    (_name, count) => {
+      done++;
+      postings += count;
+      d.events?.progress?.({ stage: "collect", done, total: sources, postings });
+    },
+    "feeds",
+  );
+  const { jobs, errors, perSource, perSourceMs = {} } = collected;
+  const changedIds: string[] = [];
+  const { inserted, updated, rescored } = upsertJobs(db, jobs, (id) => {
+    changedIds.push(id);
+  });
+  recordFeedBatch(db, market, collected);
+  if (jobs.length) {
+    d.events?.batch?.({ companies: 0, postings: jobs.length, scored: 0 });
+  }
   return {
     fetched: jobs.length,
     inserted,

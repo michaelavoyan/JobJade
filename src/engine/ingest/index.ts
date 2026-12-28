@@ -43,16 +43,26 @@ export interface CollectResult {
 
 /** The adapters a run uses: every platform the market enables, plus the ones
  *  that need no key, unless the market explicitly turns them off. */
-export function enabledSources(market: Market): { name: string; label: string }[] {
+export function sourceInScope(source: Source, scope: CollectScope): boolean {
+  if (scope === "boards") return source.boards ?? source.feed !== true;
+  if (scope === "feeds") return source.feed === true;
+  return true;
+}
+
+export function enabledSources(
+  market: Market,
+  scope: CollectScope = "all",
+): { name: string; label: string }[] {
   return SOURCES.filter((source) => {
+    if (!sourceInScope(source, scope)) return false;
     const setting = market.sources?.[source.name];
     if (setting) return setting.enabled === true;
     return source.defaultOn === true;
   }).map((source) => ({ name: source.name, label: source.label }));
 }
 
-export function enabledSourceNames(market: Market): string[] {
-  return enabledSources(market).map((source) => source.name);
+export function enabledSourceNames(market: Market, scope: CollectScope = "all"): string[] {
+  return enabledSources(market, scope).map((source) => source.name);
 }
 
 export async function collect(
@@ -64,14 +74,8 @@ export async function collect(
   onSource?: (name: string, postings: number) => void,
   scope: CollectScope = "all",
 ): Promise<CollectResult> {
-  const names = enabledSourceNames(market);
-  const enabledSources = SOURCES.filter((source) => names.includes(source.name)).filter(
-    (source) => {
-      if (scope === "boards") return source.boards ?? source.feed !== true;
-      if (scope === "feeds") return source.feed === true;
-      return true;
-    },
-  );
+  const names = enabledSourceNames(market, scope);
+  const enabledSources = SOURCES.filter((source) => names.includes(source.name));
 
   const ctx: IngestCtx = {
     companies: scope === "feeds" ? [] : companies,

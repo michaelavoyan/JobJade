@@ -843,6 +843,8 @@ export function mergeIndexBoards(
   return { added, total: listBoards(db, false).length };
 }
 
+export type SyncStatus = "ok" | "error";
+
 export interface BoardSyncRecord {
   ats: string;
   ident: string;
@@ -892,7 +894,7 @@ export interface FeedSync {
   source: string;
   lastAttemptAt: string;
   lastSuccessAt?: string;
-  status: string;
+  status: SyncStatus;
   fetched: number;
 }
 
@@ -903,7 +905,7 @@ export function getFeedSync(db: Db, source: string): FeedSync | undefined {
     source: String(row.source),
     lastAttemptAt: String(row.last_attempt_at),
     ...(row.last_success_at ? { lastSuccessAt: String(row.last_success_at) } : {}),
-    status: String(row.status),
+    status: row.status === "error" ? "error" : "ok",
     fetched: Number(row.fetched ?? 0),
   };
 }
@@ -930,7 +932,7 @@ export function recordFeedSync(
 export interface CollectionBoard extends Board {
   lastAttemptAt?: string;
   lastSuccessAt?: string;
-  syncStatus?: string;
+  syncStatus?: SyncStatus;
   syncFetched: number;
   lastMatched: number;
 }
@@ -963,25 +965,39 @@ function isBoardDue(board: CollectionBoard, now: number, staleAfterMs: number, r
   return now - parseStamp(board.lastSuccessAt) >= staleAfterMs;
 }
 
+/**
+ * One definition of the segment-mask selection rule for board readers: match
+ * classified boards plus unclassified boards, or fall back to the whole set
+ * when no classified board matches.
+ */
+function segmentBoardFilter(
+  db: Db,
+  segments: readonly string[],
+  onlyEnabled = true,
+  qualifier = "",
+): { where: string; params: number[] } {
+  const mask = segmentMaskFromIds(segments);
+  if (!mask) return { where: "1 = 1", params: [] };
+  const base = onlyEnabled ? "enabled = 1" : "1 = 1";
+  const matched = db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM boards
+        WHERE ${base} AND segments_mask <> 0 AND (segments_mask & ?) <> 0`,
+    )
+    .get(mask) as Row;
+  if (Number(matched.n ?? 0) === 0) return { where: "1 = 1", params: [] };
+  const prefix = qualifier ? `${qualifier}.` : "";
+  return {
+    where: `(${prefix}segments_mask = 0 OR (${prefix}segments_mask & ?) <> 0)`,
+    params: [mask],
+  };
+}
+
 function eligibleCollectionBoards(
   db: Db,
   segments: readonly string[],
 ): CollectionBoard[] {
-  const mask = segmentMaskFromIds(segments);
-  let where = "boards.enabled = 1";
-  const params: number[] = [];
-  if (mask) {
-    const matched = db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM boards
-         WHERE enabled = 1 AND segments_mask <> 0 AND (segments_mask & ?) <> 0`,
-      )
-      .get(mask) as Row;
-    if (Number(matched.n ?? 0) > 0) {
-      where += " AND (boards.segments_mask = 0 OR (boards.segments_mask & ?) <> 0)";
-      params.push(mask);
-    }
-  }
+  const filter = segmentBoardFilter(db, segments, true, "boards");
   const columns = BOARD_COLUMNS.split(",")
     .map((column) => `boards.${column.trim()}`)
     .join(", ");
@@ -997,14 +1013,16 @@ function eligibleCollectionBoards(
                 ORDER BY y.at DESC LIMIT 1) AS last_matched
          FROM boards
          LEFT JOIN board_sync s ON s.ats = boards.ats AND s.ident = boards.ident
-        WHERE ${where}`,
+        WHERE boards.enabled = 1 AND ${filter.where}`,
     )
-    .all(...params) as Row[];
+    .all(...filter.params) as Row[];
   const boards: CollectionBoard[] = rows.map((row) => ({
     ...rowToBoard(row),
     ...(row.sync_attempt_at ? { lastAttemptAt: String(row.sync_attempt_at) } : {}),
     ...(row.sync_success_at ? { lastSuccessAt: String(row.sync_success_at) } : {}),
-    ...(row.sync_status ? { syncStatus: String(row.sync_status) } : {}),
+    ...(row.sync_status
+      ? { syncStatus: row.sync_status === "error" ? ("error" as const) : ("ok" as const) }
+      : {}),
     syncFetched: Number(row.sync_fetched ?? 0),
     lastMatched: Number(row.last_matched ?? 0),
   }));
@@ -1147,23 +1165,15 @@ export function listBoardsForSegments(
   segments: readonly string[],
   onlyEnabled = true,
 ): Board[] {
-  const mask = segmentMaskFromIds(segments);
-  if (!mask) return listBoards(db, onlyEnabled);
   const base = onlyEnabled ? "enabled = 1" : "1 = 1";
-  const matched = db
-    .prepare(
-      `SELECT COUNT(*) AS n FROM boards
-       WHERE ${base} AND segments_mask <> 0 AND (segments_mask & ?) <> 0`,
-    )
-    .get(mask) as Row;
-  if (Number(matched.n ?? 0) === 0) return listBoards(db, onlyEnabled);
+  const filter = segmentBoardFilter(db, segments, onlyEnabled);
   const rows = db
     .prepare(
       `SELECT ${BOARD_COLUMNS} FROM boards
-       WHERE ${base} AND (segments_mask = 0 OR (segments_mask & ?) <> 0)
+       WHERE ${base} AND ${filter.where}
        ORDER BY open_roles DESC`,
     )
-    .all(mask) as Row[];
+    .all(...filter.params) as Row[];
   return rows.map(rowToBoard);
 }
 

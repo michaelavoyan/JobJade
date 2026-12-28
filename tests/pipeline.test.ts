@@ -1614,3 +1614,36 @@ test("runAll with backup:false skips Node snapshots for browser runs", async () 
   );
   assert.equal(existsSync(join(dir, "backups")), false);
 });
+
+test("follow fetches market feeds once, not once per board batch", async () => {
+  const dir = quietConfigDir();
+  const marketPath = join(dir, "market.yaml");
+  writeFileSync(
+    marketPath,
+    readFileSync(marketPath, "utf8").replace(
+      "  remoteok: { enabled: false }",
+      "  remoteok: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [{ ats: "lever", ident: "known", name: "Known Co" }]);
+  const calls: { scope: string | undefined; companies: string[] }[] = [];
+  await withConfig(dir, async () =>
+    runFollow(db, {
+      options: { ...defaultOptions("follow"), companyList: false },
+      plan: async () => samplePlan,
+      provider: () => null,
+      collect: async (companies, _market, _db, _keywords, _onSource, scope) => {
+        calls.push({ scope, companies: companies.map((company) => company.name) });
+        return { jobs: [], errors: [], perSource: scope === "feeds" ? { remoteok: 0 } : {} };
+      },
+      scoreJobs: async () => outcome([]),
+      writeDigest: () => "out/digest.md",
+      pushTelegram: async () => false,
+    }),
+  );
+  assert.deepEqual(calls.map((call) => call.scope), ["feeds", "boards"]);
+  assert.deepEqual(calls[0].companies, [], "feed pass sends no company list");
+  assert.ok(calls[1].companies.includes("Known Co"));
+});

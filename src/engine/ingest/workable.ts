@@ -111,51 +111,51 @@ export const workable: Source = {
     const maxPages = Math.max(1, numEnv("WORKABLE_MAX_PAGES", DEFAULT_MAX_PAGES));
 
     if (ctx.includeMarketFeed !== false) {
-    let token: string | undefined;
-    for (let page = 0; page < maxPages; page++) {
-      const url = workableFeedUrl(country, token);
+      let token: string | undefined;
+      for (let page = 0; page < maxPages; page++) {
+        const url = workableFeedUrl(country, token);
 
-      try {
-        const data = (await atsJson(url.toString())) as {
-          jobs?: unknown[];
-          nextPageToken?: string;
-        };
-        for (const raw of asArray<unknown>(data.jobs)) {
-          const title = pick<string>(raw, ["title"]) ?? "";
-          const company = pick<string>(pick(raw, ["company"]), ["title"]) ?? "";
-          const id = pick<string>(raw, ["id"]) ?? "";
-          if (!title || !company || !id) continue;
+        try {
+          const data = (await atsJson(url.toString())) as {
+            jobs?: unknown[];
+            nextPageToken?: string;
+          };
+          for (const raw of asArray<unknown>(data.jobs)) {
+            const title = pick<string>(raw, ["title"]) ?? "";
+            const company = pick<string>(pick(raw, ["company"]), ["title"]) ?? "";
+            const id = pick<string>(raw, ["id"]) ?? "";
+            if (!title || !company || !id) continue;
 
-          const location = pick<Record<string, string>>(raw, ["location"]);
-          const locations = asArray<string>(pick(raw, ["locations"]));
-          const city = pick<string>(location, ["city"]) ?? "";
-          const countryName = pick<string>(location, ["countryName"]) ?? "";
-          const place = [city, countryName].filter(Boolean).join(", ");
+            const location = pick<Record<string, string>>(raw, ["location"]);
+            const locations = asArray<string>(pick(raw, ["locations"]));
+            const city = pick<string>(location, ["city"]) ?? "";
+            const countryName = pick<string>(location, ["countryName"]) ?? "";
+            const place = [city, countryName].filter(Boolean).join(", ");
 
-          add(
-            buildJob(
-              {
-                source: "workable",
-                company,
-                title,
-                url: pick<string>(raw, ["url"]) ?? "",
-                locations: locations.length ? locations : place ? [place] : [],
-                remote: pick<string>(raw, ["workplace"]) === "remote",
-                description: pick<string>(raw, ["description"]) ?? "",
-                postedAt: pick<string>(raw, ["created", "updated"]) ?? undefined,
-              },
-              ctx.market,
-            ),
-            id,
-          );
+            add(
+              buildJob(
+                {
+                  source: "workable",
+                  company,
+                  title,
+                  url: pick<string>(raw, ["url"]) ?? "",
+                  locations: locations.length ? locations : place ? [place] : [],
+                  remote: pick<string>(raw, ["workplace"]) === "remote",
+                  description: pick<string>(raw, ["description"]) ?? "",
+                  postedAt: pick<string>(raw, ["created", "updated"]) ?? undefined,
+                },
+                ctx.market,
+              ),
+              id,
+            );
+          }
+          token = data.nextPageToken;
+          if (!token || !data.jobs?.length) break;
+        } catch (err) {
+          errors.push({ source: "workable", message: (err as Error).message });
+          break;
         }
-        token = data.nextPageToken;
-        if (!token || !data.jobs?.length) break;
-      } catch (err) {
-        errors.push({ source: "workable", message: (err as Error).message });
-        break;
       }
-    }
 
     }
 
