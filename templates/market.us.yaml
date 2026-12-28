@@ -53,10 +53,10 @@ sources:
     note: "Per-tenant public API. Browser-readable, no header."
   workday:
     enabled: true
-    note: "Per-tenant POST through the Worker route; discovery reads *.myworkdayjobs.com."
+    note: "Per-tenant POST through the Worker route; discovery reads Workday careers hosts."
   jooble:
     enabled: true
-    note: "Aggregated keyword feed (US key from jooble.org/api/about). Uses a Worker secret in hosted mode or JOOBLE_KEY in .env locally; skips with a warning when unconfigured."
+    note: "Aggregated keyword feed (US partner API key). Uses a Worker secret in hosted mode or JOOBLE_KEY in .env locally; skips with a warning when unconfigured."
   adzuna:
     enabled: true
     note: "Country-wide feed. Uses Worker secrets in hosted mode or ADZUNA_APP_ID/ADZUNA_APP_KEY in .env locally; skips with a warning when unconfigured."

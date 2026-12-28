@@ -12,7 +12,7 @@ import {
   LLM_PROVIDERS,
 } from "../src/shared/providers.ts";
 import { parseEnv } from "../src/shared/env.ts";
-import { featureBoundaryViolations, relativeImportsOf } from "./imports.ts";
+import { featureBoundaryViolations, relativeImportsOf, tokensOf } from "./imports.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SRC = join(ROOT, "src");
@@ -117,7 +117,7 @@ test("engine and shared DTO shapes come from shared/api.ts", () => {
   assert.doesNotMatch(engineSource, /type (Job|ScoredJob|Comp)\s*=/);
 });
 
-test("provider-specific hosts and URLs stay in their ingest modules", () => {
+test("provider-specific hosts and URLs stay in provider metadata and modules", () => {
   const hosts = [
     "boards-api.greenhouse.io",
     "api.ashbyhq.com",
@@ -144,22 +144,22 @@ test("provider-specific hosts and URLs stay in their ingest modules", () => {
       assert.ok(!generic.includes(host), `${genericPath} hardcodes provider host ${host}`);
     }
   }
-  for (const [host, owner] of [
-    ["boards-api.greenhouse.io", "shared/provider-directory.ts"],
-    ["api.ashbyhq.com", "shared/provider-directory.ts"],
-    ["api.lever.co", "shared/provider-directory.ts"],
-    ["api.smartrecruiters.com", "shared/provider-directory.ts"],
-    ["careers.hibob.com", "engine/ingest/hibob.ts"],
-    ["myworkdayjobs.com", "engine/ingest/workday-board.ts"],
-    ["comeet.co", "shared/provider-directory.ts"],
-    ["comeet.com", "engine/ingest/comeet.ts"],
-    ["jobs.workable.com", "shared/provider-directory.ts"],
-    ["remoteok.com", "shared/provider-directory.ts"],
-  ] as const) {
-    const source = readFileSync(join(SRC, owner), "utf8");
+  for (const host of [
+    "boards-api.greenhouse.io",
+    "api.ashbyhq.com",
+    "api.lever.co",
+    "api.smartrecruiters.com",
+    "careers.hibob.com",
+    "myworkdayjobs.com",
+    "comeet.co",
+    "comeet.com",
+    "workable.com",
+    "remoteok.com",
+  ]) {
+    const source = readFileSync(join(SRC, "shared/provider-directory.ts"), "utf8");
     assert.ok(
       source.includes(host) || source.includes(host.replaceAll(".", "\\.")),
-      `${owner} owns provider host ${host}`,
+      `shared/provider-directory.ts owns provider host ${host}`,
     );
   }
   const registry = readFileSync(join(SRC, "engine", "ingest", "discovery.ts"), "utf8");
@@ -423,59 +423,48 @@ test("LLM wire guard rejects hardcoded provider details and branches", () => {
   }
 });
 
-// Documented allowlist: provider modules and provider descriptor registries only.
-// engine/company-list.ts owns the company-list providers (directory, Wikipedia,
-// registry) behind their explicit provider interface. Generic engine, storage,
-// worker and security-header files must dispatch via provider hooks/descriptors.
-const PROVIDER_MODULE_ALLOWLIST = new Set([
-  "engine/company-list.ts",
-  "engine/provider-limits.ts",
-  "engine/ingest/adzuna.ts",
-  "engine/ingest/ashby.ts",
-  "engine/ingest/comeet.ts",
-  "engine/ingest/greenhouse.ts",
-  "engine/ingest/hibob.ts",
-  "engine/ingest/jooble.ts",
-  "engine/ingest/lever.ts",
-  "engine/ingest/provider-registry.ts",
-  "engine/ingest/remoteok.ts",
-  "engine/ingest/smartrecruiters.ts",
-  "engine/ingest/workable.ts",
-  "engine/ingest/workday.ts",
-  "engine/ingest/workday-board.ts",
-  "engine/aggregation/sweep.ts",
-  "engine/aggregation/us-registry.ts",
-  "engine/aggregation/usaspending.ts",
+// Canonical provider metadata owns every external provider host/origin.
+const PROVIDER_METADATA_FILES = new Set([
   "shared/provider-directory.ts",
-  "shared/provider-proxies.ts",
   "shared/providers.ts",
 ]);
 
 const EXTERNAL_PROVIDER_HOSTS = [
-  "boards-api.greenhouse.io",
-  "api.ashbyhq.com",
-  "jobs.ashbyhq.com",
-  "api.lever.co",
-  "jobs.lever.co",
+  "https://api.adzuna.com",
+  "https://jooble.org",
+  "https://jobs.workable.com",
+  "https://apply.workable.com",
+  "https://api.smartrecruiters.com",
+  "https://jobs.smartrecruiters.com",
+  "https://www.comeet.co",
+  "https://www.comeet.com",
+  "https://boards-api.greenhouse.io",
+  "https://boards.greenhouse.io",
+  "https://job-boards.greenhouse.io",
+  "https://api.lever.co",
+  "https://jobs.lever.co",
+  "https://api.ashbyhq.com",
+  "https://jobs.ashbyhq.com",
+  "https://remoteok.com",
+  "https://api.usaspending.gov",
+  "https://www.usaspending.gov",
+  "https://data.gov.il",
+  "https://data.ny.gov",
+  "https://data.texas.gov",
+  "https://www.israelhightech.com",
+  "https://en.wikipedia.org",
   "careers.hibob.com",
   "myworkdayjobs.com",
-  "comeet.co",
+  "workable.com",
   "comeet.com",
-  "jobs.workable.com",
-  "apply.workable.com",
-  "remoteok.com",
-  "api.smartrecruiters.com",
-  "jobs.smartrecruiters.com",
-  "api.adzuna.com",
-  "jooble.org",
-  "api.usaspending.gov",
-  "usaspending.gov",
-  "data.gov.il",
-  "data.ny.gov",
-  "data.texas.gov",
-  "israelhightech.com",
   "supabase.co",
-  "en.wikipedia.org",
+  "lever.co",
+  "ashbyhq.com",
+  "greenhouse.io",
+  "smartrecruiters.com",
+  "remoteok.com",
+  "usaspending.gov",
+  "israelhightech.com",
 ];
 
 const PROVIDER_NAMES = [
@@ -497,23 +486,75 @@ const PROVIDER_NAMES = [
   "us_wikipedia",
 ];
 
-test("provider hosts, URLs and board dispatch stay in provider modules and descriptors", () => {
+// Provider modules own their own ats/source matching, but generic files may not.
+const PROVIDER_DISPATCH_ALLOWLIST = new Set([
+  "engine/company-list.ts",
+  "engine/ingest/adzuna.ts",
+  "engine/ingest/ashby.ts",
+  "engine/ingest/comeet.ts",
+  "engine/ingest/greenhouse.ts",
+  "engine/ingest/hibob.ts",
+  "engine/ingest/jooble.ts",
+  "engine/ingest/lever.ts",
+  "engine/ingest/provider-registry.ts",
+  "engine/ingest/remoteok.ts",
+  "engine/ingest/smartrecruiters.ts",
+  "engine/ingest/workable.ts",
+  "engine/ingest/workday.ts",
+  "engine/ingest/workday-board.ts",
+  "engine/aggregation/sweep.ts",
+  "engine/aggregation/us-registry.ts",
+  "engine/aggregation/usaspending.ts",
+  "shared/provider-directory.ts",
+  "shared/provider-proxies.ts",
+  "shared/providers.ts",
+]);
+
+function providerHostViolations(rel: string, text: string): string[] {
+  if (PROVIDER_METADATA_FILES.has(rel)) return [];
+  const violations: string[] = [];
+  for (const token of tokensOf(text)) {
+    if (token.kind !== "string" && token.kind !== "other") continue;
+    for (const host of EXTERNAL_PROVIDER_HOSTS) {
+      if (token.value.includes(host)) {
+        violations.push(`${rel} hardcodes provider host ${host}`);
+        break;
+      }
+    }
+  }
+  return violations;
+}
+
+test("provider hosts stay only in canonical shared provider metadata", () => {
   const scanned = [
     ...files(join(SRC, "engine")),
     ...files(join(SRC, "storage")),
     ...files(join(SRC, "worker")),
-    join(SRC, "shared", "security-headers.ts"),
+    ...files(join(SRC, "shared")),
+  ].filter((file) => /\.(ts|tsx)$/.test(file));
+  for (const file of scanned) {
+    const rel = relative(SRC, file).split("\\").join("/");
+    assert.deepEqual(
+      providerHostViolations(rel, readFileSync(file, "utf8")),
+      [],
+      rel,
+    );
+  }
+});
+
+test("generic engine, storage and Worker files do not dispatch on provider names", () => {
+  const scanned = [
+    ...files(join(SRC, "engine")),
+    ...files(join(SRC, "storage")),
+    ...files(join(SRC, "worker")),
   ].filter((file) => /\.(ts|tsx)$/.test(file));
   const dispatch = new RegExp(
     `\\.(?:ats|source)\\s*===\\s*[\"'](?:${PROVIDER_NAMES.join("|")})[\"']`,
   );
   for (const file of scanned) {
     const rel = relative(SRC, file).split("\\").join("/");
-    if (PROVIDER_MODULE_ALLOWLIST.has(rel)) continue;
+    if (PROVIDER_DISPATCH_ALLOWLIST.has(rel)) continue;
     const text = readFileSync(file, "utf8");
-    for (const host of EXTERNAL_PROVIDER_HOSTS) {
-      assert.ok(!text.includes(host), `${rel} hardcodes provider host ${host}`);
-    }
     assert.equal(dispatch.test(text), false, `${rel} dispatches directly on a provider name`);
   }
   const policy = readFileSync(join(SRC, "shared", "security-headers.ts"), "utf8");
@@ -524,4 +565,21 @@ test("provider hosts, URLs and board dispatch stay in provider modules and descr
   }
   const concurrency = readFileSync(join(SRC, "engine/concurrency.ts"), "utf8");
   assert.ok(!concurrency.includes("myworkdayjobs") && !concurrency.includes("workday"));
+});
+
+test("provider host guard rejects duplicated hosts and comments are ignored", () => {
+  assert.ok(
+    providerHostViolations("engine/example.ts", 'const base = "https://api.adzuna.com/v1";').length > 0,
+  );
+  assert.ok(
+    providerHostViolations("worker/example.ts", "new URL(`https://${tenant}.careers.hibob.com/api`)").length > 0,
+  );
+  assert.ok(
+    providerHostViolations("shared/example.ts", 'const url = "https://www.israelhightech.com/directory/";').length > 0,
+  );
+  assert.deepEqual(
+    providerHostViolations("engine/example.ts", '// comment mentions https://api.adzuna.com\nconst x = 1;'),
+    [],
+    "comments are not code",
+  );
 });

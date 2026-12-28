@@ -8,6 +8,7 @@
  */
 import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
 import { anySignal, getRunSignal } from "../util.ts";
+import { PROVIDER_URLS } from "../../shared/provider-directory.ts";
 import type { BoardHit } from "../discover-list.ts";
 import { discoverFromList } from "../discover-list.ts";
 import type { SweepProvider } from "./sweep-provider.ts";
@@ -22,7 +23,7 @@ import {
 } from "./catalog.ts";
 
 const ENDPOINT =
-  "https://api.usaspending.gov/api/v2/search/spending_by_category/recipient/";
+  `${PROVIDER_URLS.usaspendingApi}/api/v2/search/spending_by_category/recipient/`;
 const AGENT = "JobJade/0.1 (+https://github.com/michaelavoyan/JobJade)";
 const CONTRACT_AWARD_TYPES = ["A", "B", "C", "D"];
 
@@ -199,7 +200,7 @@ export async function sweepUsaSpending(input: UsaSweepInput): Promise<UsaSweepRe
   recordDiscoverySource(db, {
     id: "US:usaspending",
     country: "US",
-    url: "https://www.usaspending.gov/",
+    url: `${PROVIDER_URLS.usaspendingWeb}/`,
     license: USASPENDING_LICENSE,
     attribution: USASPENDING_ATTRIBUTION,
     lastModified: null,

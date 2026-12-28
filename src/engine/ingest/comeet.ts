@@ -5,7 +5,7 @@ import { asArray, getJson, pick, readJsonResponse } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
 import { discoveryPageHtml } from "./discovery-probe.ts";
-import { PROVIDER_URLS } from "../../shared/provider-directory.ts";
+import { isComeetHost, PROVIDER_URLS } from "../../shared/provider-directory.ts";
 import type { Detection } from "./detect.ts";
 import type { SeedHealthCheckContext, SeedHealthCheckResult, SeedValidationInput } from "./provider-registry.ts";
 
@@ -33,7 +33,7 @@ async function findComeetToken(pageUrl: string): Promise<string | undefined> {
 
 export async function detectComeet(url: URL, name?: string): Promise<Detection | null> {
   const host = url.hostname.replace(/^www\./, "");
-  if (host !== "comeet.com" && !host.endsWith(".comeet.com")) return null;
+  if (!isComeetHost(host)) return null;
   if (url.protocol !== "https:") throw new Error("Comeet detection requires an https URL");
   const uid = (url.pathname.match(/\/([A-Z0-9]{1,4}\.[A-Z0-9]{3})\b/i) ?? [])[1];
   if (!uid) throw new Error("could not find a Comeet company UID in that URL");

@@ -1,6 +1,5 @@
 /** Provider-owned hooks consumed by generic engine orchestration. */
 import type { Company } from "../config.ts";
-import type { CatalogBoardInput } from "../aggregation/catalog.ts";
 import { comeetPositionsUrl, checkComeetSeedHealth, validateComeetSeed } from "./comeet.ts";
 import { greenhouseJobsUrl } from "./greenhouse.ts";
 import { leverPostingsUrl } from "./lever.ts";
@@ -20,6 +19,13 @@ import {
   checkWorkdaySeedHealth,
   validateWorkdaySeed,
 } from "./workday.ts";
+
+export interface SeedBoard {
+  ats?: string;
+  ident: string;
+  token?: string;
+  name?: string;
+}
 
 export interface SeedValidationInput {
   ident: string;
@@ -41,7 +47,7 @@ export interface SeedHealthCheckResult {
 }
 
 export type SeedHealthChecker = (
-  board: CatalogBoardInput,
+  board: SeedBoard,
   ctx: SeedHealthCheckContext,
 ) => Promise<SeedHealthCheckResult>;
 

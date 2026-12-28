@@ -1,6 +1,9 @@
 import type { Job } from "../types.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, pick, readJsonResponse } from "./types.ts";
+import { hibobProviderUrl, normalizeHibobTenant } from "../../shared/provider-directory.ts";
+
+export { normalizeHibobTenant };
 import { atsJson } from "./ats-fetch.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
@@ -14,19 +17,12 @@ import {
 import type { SeedHealthCheckContext, SeedHealthCheckResult, SeedValidationInput } from "./provider-registry.ts";
 
 /** Provider-owned URLs and identity verification for HiBob discovery/ingest. */
-export function normalizeHibobTenant(value: string): string | null {
-  const tenant = value.trim().toLowerCase();
-  if (tenant.length > 63) return null;
-  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(tenant)) return null;
-  return tenant;
-}
-
 export function hibobJobAdUrl(tenant: string): string {
-  return `https://${tenant}.careers.hibob.com/api/job-ad`;
+  return hibobProviderUrl(tenant, "/api/job-ad");
 }
 
 export function hibobCareersUrl(tenant: string): string {
-  return `https://${tenant}.careers.hibob.com/`;
+  return hibobProviderUrl(tenant, "/");
 }
 
 /** HiBob has no company name in its job-ad payload; verify the tenant directly or by page title. */
@@ -88,7 +84,7 @@ export const hibob: Source = {
                 source: "hibob",
                 company: company.name,
                 title,
-                url: `https://${tenant}.careers.hibob.com/jobs/${id}`,
+                url: hibobProviderUrl(tenant, `/jobs/${id}`),
                 locations: locations.length
                   ? locations
                   : [site, countryName].filter(Boolean),

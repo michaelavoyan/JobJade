@@ -7,6 +7,7 @@ import { numEnv } from "../util.ts";
 import { scheduler } from "../concurrency.ts";
 import { locationsInMarket } from "../filter/location.ts";
 import { parseWorkdaySlug, type WorkdayBoard } from "./workday-board.ts";
+import { isWorkdayDomainHost, parseWorkdayHost } from "../../shared/provider-directory.ts";
 import type { Detection } from "./detect.ts";
 import type { SeedHealthCheckContext, SeedHealthCheckResult, SeedValidationInput } from "./provider-registry.ts";
 
@@ -31,9 +32,10 @@ export function workdayListUrl(board: WorkdayBoard): string {
 
 export function detectWorkday(url: URL, name?: string): Detection | null {
   const host = url.hostname.replace(/^www\./, "");
-  if (!host.endsWith(".myworkdayjobs.com")) return null;
-  const workdayHost = host.match(/^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com$/)?.[0];
-  if (!workdayHost) throw new Error("not a Workday career-site host");
+  if (!isWorkdayDomainHost(host)) return null;
+  const parsedHost = parseWorkdayHost(host);
+  if (!parsedHost) throw new Error("not a Workday career-site host");
+  const workdayHost = parsedHost.host;
   const segments = url.pathname.split("/").filter(Boolean);
   const site = /^[a-z]{2}-[A-Z]{2}$/.test(segments[0] ?? "") ? segments[1] : segments[0];
   if (!site) throw new Error("could not find a Workday career site in that URL");

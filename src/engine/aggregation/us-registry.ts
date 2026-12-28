@@ -8,6 +8,7 @@
  */
 import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
 import { anySignal, getRunSignal } from "../util.ts";
+import { PROVIDER_URLS } from "../../shared/provider-directory.ts";
 import type { BoardHit } from "../discover-list.ts";
 import { discoverFromList } from "../discover-list.ts";
 import type { SweepProvider } from "./sweep-provider.ts";
@@ -41,8 +42,8 @@ export const US_REGISTRY_SOURCES: readonly UsRegistrySource[] = [
     key: "ny_corporations",
     state: "NY",
     label: "New York active corporations",
-    endpoint: "https://data.ny.gov/resource/n9v6-gdp6.json",
-    webUrl: "https://data.ny.gov/Economic-Development/Active-Corporations-Beginning-1800/n9v6-gdp6",
+    endpoint: `${PROVIDER_URLS.nyRegistry}/resource/n9v6-gdp6.json`,
+    webUrl: `${PROVIDER_URLS.nyRegistry}/Economic-Development/Active-Corporations-Beginning-1800/n9v6-gdp6`,
     idField: "dos_id",
     nameField: "current_entity_name",
     license: "New York State open data (data.ny.gov OPEN-NY Terms of Use)",
@@ -52,8 +53,8 @@ export const US_REGISTRY_SOURCES: readonly UsRegistrySource[] = [
     key: "tx_franchise",
     state: "TX",
     label: "Texas active franchise taxpayers",
-    endpoint: "https://data.texas.gov/resource/9cir-efmm.json",
-    webUrl: "https://data.texas.gov/dataset/Active-Franchise-Taxpayers/9cir-efmm",
+    endpoint: `${PROVIDER_URLS.txRegistry}/resource/9cir-efmm.json`,
+    webUrl: `${PROVIDER_URLS.txRegistry}/dataset/Active-Franchise-Taxpayers/9cir-efmm`,
     idField: "taxpayer_number",
     nameField: "taxpayer_name",
     license: "Public Domain",

@@ -1,5 +1,5 @@
 import { numEnv } from "./util.ts";
-import { PROVIDER_SCHEDULERS } from "./provider-limits.ts";
+import { PROVIDER_SCHEDULERS, type ProviderSchedulerDescriptor } from "./provider-limits.ts";
 
 /**
  * One queue for every outbound call, with a limit per destination.
@@ -46,21 +46,42 @@ export interface SchedulerOptions {
   limits?: Record<string, KeyLimit>;
 }
 
-const BASE_DEFAULTS: Record<string, KeyLimit> = {
-  search: { start: 4, min: 1, max: 8 },
-  ats: { start: 10, min: 1, max: 16 },
-  // No key-specific ceiling: the global cap is the real limit.
-  llm: { start: 4, min: 1, max: Number.POSITIVE_INFINITY },
-  company: { start: 20, min: 1, max: 40 },
-  directory: { start: 2, min: 1, max: 4 },
-  socrata: { start: 2, min: 1, max: 4 },
-  notify: { start: 1, min: 1, max: 1 },
-};
+const BASE_SCHEDULERS: readonly ProviderSchedulerDescriptor[] = [
+  {
+    key: "search",
+    defaults: { start: 4, min: 1, max: 8 },
+    env: { name: "SEARCH_CONCURRENCY", min: 1, max: 8 },
+  },
+  {
+    key: "ats",
+    defaults: { start: 10, min: 1, max: 16 },
+    env: { name: "ATS_CONCURRENCY", min: 1, max: 16 },
+  },
+  {
+    key: "llm",
+    // No key-specific ceiling: the global cap is the real limit.
+    defaults: { start: 4, min: 1, max: Number.POSITIVE_INFINITY },
+    env: { name: "LLM_CONCURRENCY", min: 1, max: Number.POSITIVE_INFINITY, startMax: 32 },
+  },
+  {
+    key: "company",
+    defaults: { start: 20, min: 1, max: 40 },
+    env: { name: "COMPANY_CONCURRENCY", min: 1, max: 40 },
+  },
+  { key: "directory", defaults: { start: 2, min: 1, max: 4 } },
+  { key: "socrata", defaults: { start: 2, min: 1, max: 4 } },
+  { key: "notify", defaults: { start: 1, min: 1, max: 1 } },
+];
+
+const ALL_SCHEDULERS: readonly ProviderSchedulerDescriptor[] = [
+  ...BASE_SCHEDULERS,
+  ...PROVIDER_SCHEDULERS,
+];
 
 function initialLimits(): Record<string, KeyLimit> {
-  const limits: Record<string, KeyLimit> = { ...BASE_DEFAULTS };
-  for (const provider of PROVIDER_SCHEDULERS) {
-    limits[provider.key] = { ...provider.defaults };
+  const limits: Record<string, KeyLimit> = {};
+  for (const descriptor of ALL_SCHEDULERS) {
+    limits[descriptor.key] = { ...descriptor.defaults };
   }
   return limits;
 }
@@ -342,21 +363,15 @@ export function configureScheduler(): void {
 
   scheduler.reset();
   const global = numEnv("GLOBAL_CONCURRENCY", 0);
-  const limits: Record<string, KeyLimit> = {
-    search: { start: clamp("SEARCH_CONCURRENCY", 4, 1, 8), min: 1, max: 8 },
-    ats: { start: clamp("ATS_CONCURRENCY", 10, 1, 16), min: 1, max: 16 },
-    llm: { start: clamp("LLM_CONCURRENCY", 4, 1, 32), min: 1, max: Number.POSITIVE_INFINITY },
-    company: { start: clamp("COMPANY_CONCURRENCY", 20, 1, 40), min: 1, max: 40 },
-    directory: { start: 2, min: 1, max: 4 },
-    notify: { start: 1, min: 1, max: 1 },
+  const formats = (descriptor: ProviderSchedulerDescriptor): KeyLimit => {
+    if (!descriptor.env) return { ...descriptor.defaults };
+    const { name, min, max, startMax } = descriptor.env;
+    const start = clamp(name, descriptor.defaults.start, min, startMax ?? max);
+    return { start, min, max };
   };
-  for (const provider of PROVIDER_SCHEDULERS) {
-    if (provider.env) {
-      const { name, fallback, min, max } = provider.env;
-      limits[provider.key] = { start: clamp(name, fallback, min, max), min, max };
-    } else {
-      limits[provider.key] = { ...provider.defaults };
-    }
+  const limits: Record<string, KeyLimit> = {};
+  for (const descriptor of ALL_SCHEDULERS) {
+    limits[descriptor.key] = formats(descriptor);
   }
   scheduler.configure({
     // 0 or unset means no fuse; a positive value is the cap.

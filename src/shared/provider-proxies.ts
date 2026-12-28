@@ -34,7 +34,7 @@ export function adzunaUpstreamUrl(
   credentials: { appId: string; appKey: string },
 ): string {
   const url = new URL(
-    `${PROVIDER_URLS.adzunaApi}/v1/api/jobs/${request.country}/search/${request.page}`,
+    `${PROVIDER_URLS.adzunaApi}/v1/api/jobs/${encodeURIComponent(request.country)}/search/${encodeURIComponent(String(request.page))}`,
   );
   url.searchParams.set("app_id", credentials.appId);
   url.searchParams.set("app_key", credentials.appKey);
@@ -86,8 +86,4 @@ export function joobleUpstreamHeaders(): Record<string, string> {
     "content-type": "application/json",
     "user-agent": "jobjade/0.1",
   };
-}
-
-export function joobleRequestPayload(request: JoobleFeedRequest): JoobleFeedRequest {
-  return { keywords: request.keywords, location: request.location, page: request.page };
 }

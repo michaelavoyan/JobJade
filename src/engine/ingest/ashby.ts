@@ -1,5 +1,5 @@
 import type { Comp, Job } from "../types.ts";
-import { PROVIDER_URLS } from "../../shared/provider-directory.ts";
+import { PROVIDER_URLS, urlHost } from "../../shared/provider-directory.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
@@ -41,7 +41,7 @@ function ashbyComp(raw: unknown): Comp | undefined {
 
 export function detectAshby(url: URL, name?: string): Detection | null {
   const host = url.hostname.replace(/^www\./, "");
-  if (host !== "jobs.ashbyhq.com") return null;
+  if (host !== urlHost(PROVIDER_URLS.ashbyJobs)) return null;
   const segment = url.pathname.split("/").filter(Boolean)[0];
   if (!segment) throw new Error("could not find an Ashby board in that URL");
   return { company: { name: name ?? segment, source: "ashby", slug: segment } };

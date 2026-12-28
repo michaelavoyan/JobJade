@@ -18,9 +18,11 @@ import { PROVIDER_SCHEDULERS } from "../src/engine/provider-limits.ts";
 import { KeyedScheduler } from "../src/engine/concurrency.ts";
 import {
   BOARD_COMPANY_MAPPERS,
+  PROVIDER_API_URLS,
   SEED_HEALTH_CHECKERS,
   SEED_VALIDATORS,
 } from "../src/engine/ingest/provider-registry.ts";
+import { configureScheduler, scheduler } from "../src/engine/concurrency.ts";
 import { apiUrl } from "../src/engine/ingest/endpoints.ts";
 
 const ALLOWED_ATS: {
@@ -102,6 +104,7 @@ test("ATS descriptors drive allowlist matching and headers for every provider", 
     ["https://www.comeet.com/careers-api/2.0/company/x/positions", "GET"],
     ["https://evilcomeet.com/careers/72.006", "GET"],
     ["https://example-name.careers.hibob.com/admin", "GET"],
+    ["https://-example.wd5.myworkdayjobs.com/wday/cxs/example/Site/jobs", "POST"],
     ["https://example.wd5.myworkdayjobs.com/other", "GET"],
     ["https://example.wd5.myworkdayjobs.com/wday/cxs/example/Site/jobs", "GET"],
     ["https://example.wd5.myworkdayjobs.com:444/wday/cxs/example/Site/jobs", "POST"],
@@ -229,6 +232,14 @@ test("feed proxy descriptors own URLs, parameters and validation", () => {
   assert.equal(upstream.origin + upstream.pathname, "https://api.adzuna.com/v1/api/jobs/us/search/2");
   assert.equal(upstream.searchParams.get("app_id"), "app-id");
   assert.equal(upstream.searchParams.get("results_per_page"), "50");
+  const encoded = new URL(
+    adzunaUpstreamUrl({ country: "us/x", page: 2 }, { appId: "app-id", appKey: "secret" }),
+  );
+  assert.equal(
+    encoded.pathname,
+    "/v1/api/jobs/us%2Fx/search/2",
+    "Adzuna path segments stay encoded for untrusted config values",
+  );
 
   assert.deepEqual(parseJoobleFeedBody({ keywords: " eng ", location: " US ", page: 2 }), {
     ok: true,
@@ -287,4 +298,54 @@ test("seed validators, health checks and board mappers are registered by provide
     apiUrl({ name: "Example", source: "workday", slug: "example.wd1.myworkdayjobs.com/Site" }),
     "https://example.wd1.myworkdayjobs.com/wday/cxs/example/Site/jobs",
   );
+});
+
+test("all provider API URL builders are registered and consume shared roots", () => {
+  const company = (
+    source: string,
+    fields: Record<string, string> = {},
+  ) => ({ name: "Example", source, ...fields });
+  const cases: [Parameters<typeof apiUrl>[0], string][] = [
+    [company("comeet", { uid: "38.00A", token: "tok" }), "https://www.comeet.co/careers-api/2.0/company/38.00A/positions?token=tok&details=true"],
+    [company("greenhouse", { slug: "example" }), "https://boards-api.greenhouse.io/v1/boards/example/jobs?content=true"],
+    [company("lever", { slug: "example" }), "https://api.lever.co/v0/postings/example?mode=json"],
+    [company("ashby", { slug: "example" }), "https://api.ashbyhq.com/posting-api/job-board/example?includeCompensation=true"],
+    [company("workable", { slug: "example" }), "https://apply.workable.com/api/v1/widget/accounts/example?details=true"],
+    [company("hibob", { slug: "example" }), "https://example.careers.hibob.com/api/job-ad"],
+    [company("remoteok"), "https://remoteok.com/api"],
+    [company("smartrecruiters", { slug: "example" }), "https://api.smartrecruiters.com/v1/companies/example/postings?limit=100"],
+    [company("workday", { slug: "example.wd1.myworkdayjobs.com/Site" }), "https://example.wd1.myworkdayjobs.com/wday/cxs/example/Site/jobs"],
+  ];
+  assert.deepEqual(
+    Object.keys(PROVIDER_API_URLS).sort(),
+    cases.map(([entry]) => entry.source).sort(),
+  );
+  for (const [entry, expected] of cases) {
+    assert.equal(apiUrl(entry), expected, entry.source);
+  }
+});
+
+test("configureScheduler applies provider env overrides from descriptors", () => {
+  const saved = {
+    workday: process.env.WORKDAY_CONCURRENCY,
+    search: process.env.SEARCH_CONCURRENCY,
+  };
+  process.env.WORKDAY_CONCURRENCY = "1";
+  process.env.SEARCH_CONCURRENCY = "2";
+  try {
+    configureScheduler();
+    scheduler.report("ats:tenant.wd5.myworkdayjobs.com", "ok");
+    scheduler.report("search", "ok");
+    scheduler.report("llm", "ok");
+    const stats = scheduler.stats();
+    assert.equal(stats.find((entry) => entry.key === "ats:tenant.wd5.myworkdayjobs.com")?.limit, 1);
+    assert.equal(stats.find((entry) => entry.key === "search")?.limit, 2);
+    assert.equal(stats.find((entry) => entry.key === "llm")?.limit, 4);
+  } finally {
+    if (saved.workday === undefined) delete process.env.WORKDAY_CONCURRENCY;
+    else process.env.WORKDAY_CONCURRENCY = saved.workday;
+    if (saved.search === undefined) delete process.env.SEARCH_CONCURRENCY;
+    else process.env.SEARCH_CONCURRENCY = saved.search;
+    configureScheduler();
+  }
 });

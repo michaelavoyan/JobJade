@@ -1,28 +1,117 @@
 /**
  * Browser-safe provider metadata shared by the Worker, CSP builder and engine.
  *
- * A provider added here gets its origins, ATS proxy route rules and CSP
- * allowance without editing generic Worker or security-header code.
+ * Canonical roots, domains, host/tenant rules and CSP origins live here; a
+ * provider added here gets its origins, ATS proxy routes and identity rules
+ * without editing generic Worker, engine or security-header code.
  */
 import { LLM_PROVIDER_IDS, LLM_PROVIDERS } from "./providers.ts";
+
+/** Provider registrable domains/suffixes shared by adapters and routes. */
+export const PROVIDER_DOMAINS = {
+  workable: "workable.com",
+  comeet: "comeet.com",
+  hibobCareers: "careers.hibob.com",
+  workday: "myworkdayjobs.com",
+  supabase: "supabase.co",
+} as const;
 
 /** Fixed upstream roots used by provider adapters and CSP metadata. */
 export const PROVIDER_URLS = {
   adzunaApi: "https://api.adzuna.com",
   joobleApi: "https://jooble.org",
-  workableJobs: "https://jobs.workable.com",
-  workableApply: "https://apply.workable.com",
+  workableJobs: `https://jobs.${PROVIDER_DOMAINS.workable}`,
+  workableApply: `https://apply.${PROVIDER_DOMAINS.workable}`,
   smartRecruitersApi: "https://api.smartrecruiters.com",
   smartRecruitersJobs: "https://jobs.smartrecruiters.com",
   comeetApi: "https://www.comeet.co",
-  comeetWeb: "https://www.comeet.com",
+  comeetWeb: `https://www.${PROVIDER_DOMAINS.comeet}`,
   greenhouseApi: "https://boards-api.greenhouse.io",
+  greenhouseWeb: "https://boards.greenhouse.io",
+  greenhouseJobBoards: "https://job-boards.greenhouse.io",
   leverApi: "https://api.lever.co",
   leverJobs: "https://jobs.lever.co",
   ashbyApi: "https://api.ashbyhq.com",
   ashbyJobs: "https://jobs.ashbyhq.com",
   remoteokApi: "https://remoteok.com",
+  usaspendingApi: "https://api.usaspending.gov",
+  usaspendingWeb: "https://www.usaspending.gov",
+  israelRegistry: "https://data.gov.il",
+  nyRegistry: "https://data.ny.gov",
+  txRegistry: "https://data.texas.gov",
+  israelHighTech: "https://www.israelhightech.com",
+  wikipedia: "https://en.wikipedia.org",
 } as const;
+
+/** Hostname of a canonical URL constant. */
+export function urlHost(url: string): string {
+  return new URL(url).hostname;
+}
+
+/** Canonical HiBob tenant rule; empty or malformed values are rejected. */
+export function normalizeHibobTenant(value: string): string | null {
+  const tenant = value.trim().toLowerCase();
+  if (tenant.length > 63) return null;
+  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(tenant)) return null;
+  return tenant;
+}
+
+export function hibobProviderUrl(tenant: string, path = "/"): string {
+  const safe = normalizeHibobTenant(tenant);
+  if (!safe) return "";
+  return `https://${safe}.${PROVIDER_DOMAINS.hibobCareers}${path}`;
+}
+
+/** The tenant owned by a HiBob careers hostname, or null when not HiBob. */
+export function parseHibobCareersHost(host: string): string | null {
+  const suffix = `.${PROVIDER_DOMAINS.hibobCareers}`;
+  const normalized = host.toLowerCase();
+  if (!normalized.endsWith(suffix)) return null;
+  return normalizeHibobTenant(normalized.slice(0, -suffix.length));
+}
+
+/** Comeet hosts include the apex and company/content subdomains, never lookalikes. */
+export function isComeetHost(host: string): boolean {
+  const normalized = host.toLowerCase();
+  return (
+    normalized === PROVIDER_DOMAINS.comeet ||
+    normalized.endsWith(`.${PROVIDER_DOMAINS.comeet}`)
+  );
+}
+
+export interface WorkdayHostParts {
+  host: string;
+  tenant: string;
+  pod: string;
+}
+
+const WORKDAY_HOST = new RegExp(
+  `^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\\.(wd\\d+)\\.${PROVIDER_DOMAINS.workday.replaceAll(".", "\\.")}$`,
+);
+
+/** Canonical Workday host rule shared by the board parser and Worker route match. */
+export function parseWorkdayHost(host: string): WorkdayHostParts | null {
+  const normalized = host.toLowerCase();
+  const match = normalized.match(WORKDAY_HOST);
+  if (!match) return null;
+  return { host: normalized, tenant: match[1], pod: match[2] };
+}
+
+export function isWorkdayHost(host: string): boolean {
+  return parseWorkdayHost(host) !== null;
+}
+
+export function isWorkdayDomainHost(host: string): boolean {
+  const normalized = host.toLowerCase();
+  return (
+    normalized === PROVIDER_DOMAINS.workday ||
+    normalized.endsWith(`.${PROVIDER_DOMAINS.workday}`)
+  );
+}
+
+export function supabaseProjectOrigin(ref: string): string {
+  return `https://${ref}.${PROVIDER_DOMAINS.supabase}`;
+}
 
 export interface ProviderOriginDescriptor {
   id: string;
@@ -39,15 +128,18 @@ export const PROVIDER_CONNECT_DESCRIPTORS: readonly ProviderOriginDescriptor[] =
   { id: "jooble", connectOrigins: [PROVIDER_URLS.joobleApi] },
   {
     id: "israel_high_tech",
-    connectOrigins: ["https://*.supabase.co", "https://www.israelhightech.com"],
+    connectOrigins: [
+      `https://*.${PROVIDER_DOMAINS.supabase}`,
+      PROVIDER_URLS.israelHighTech,
+    ],
   },
   {
     id: "usaspending",
-    connectOrigins: ["https://api.usaspending.gov", "https://www.usaspending.gov"],
+    connectOrigins: [PROVIDER_URLS.usaspendingApi, PROVIDER_URLS.usaspendingWeb],
   },
-  { id: "israel_registry", connectOrigins: ["https://data.gov.il"] },
-  { id: "us_registry", connectOrigins: ["https://data.ny.gov", "https://data.texas.gov"] },
-  { id: "wikipedia", connectOrigins: ["https://en.wikipedia.org"] },
+  { id: "israel_registry", connectOrigins: [PROVIDER_URLS.israelRegistry] },
+  { id: "us_registry", connectOrigins: [PROVIDER_URLS.nyRegistry, PROVIDER_URLS.txRegistry] },
+  { id: "wikipedia", connectOrigins: [PROVIDER_URLS.wikipedia] },
 ];
 
 export interface AtsRouteMatch {
@@ -67,6 +159,10 @@ function safePathSegment(segment: string): boolean {
   return /^[A-Za-z0-9._-]+$/.test(segment) && segment !== "." && segment !== "..";
 }
 
+const WORKABLE_JOBS_HOST = urlHost(PROVIDER_URLS.workableJobs);
+const WORKABLE_APPLY_HOST = urlHost(PROVIDER_URLS.workableApply);
+const SMART_RECRUITERS_API_HOST = urlHost(PROVIDER_URLS.smartRecruitersApi);
+
 /** Provider-owned ATS allowlist, headers and discovered-page rules. */
 export const ATS_PROVIDER_DESCRIPTORS: readonly AtsProviderDescriptor[] = [
   {
@@ -74,10 +170,10 @@ export const ATS_PROVIDER_DESCRIPTORS: readonly AtsProviderDescriptor[] = [
     connectOrigins: [PROVIDER_URLS.workableJobs, PROVIDER_URLS.workableApply],
     match(url, method) {
       if (method !== "GET") return null;
-      if (url.hostname === "jobs.workable.com" && url.pathname === "/api/v1/jobs") {
+      if (url.hostname === WORKABLE_JOBS_HOST && url.pathname === "/api/v1/jobs") {
         return { provider: "workable", kind: "json" };
       }
-      if (url.hostname === "apply.workable.com") {
+      if (url.hostname === WORKABLE_APPLY_HOST) {
         const match = /^\/api\/v1\/widget\/accounts\/([^/]+)$/.exec(url.pathname);
         if (match && safePathSegment(match[1])) {
           return { provider: "workable", kind: "json" };
@@ -90,7 +186,7 @@ export const ATS_PROVIDER_DESCRIPTORS: readonly AtsProviderDescriptor[] = [
     id: "smartrecruiters",
     connectOrigins: [PROVIDER_URLS.smartRecruitersApi, PROVIDER_URLS.smartRecruitersJobs],
     match(url, method) {
-      if (method !== "GET" || url.hostname !== "api.smartrecruiters.com") return null;
+      if (method !== "GET" || url.hostname !== SMART_RECRUITERS_API_HOST) return null;
       const match = /^\/v1\/companies\/([^/]+)\/postings(?:\/([^/]+))?$/.exec(url.pathname);
       if (!match || !safePathSegment(match[1])) return null;
       if (match[2] !== undefined && !safePathSegment(match[2])) return null;
@@ -99,11 +195,10 @@ export const ATS_PROVIDER_DESCRIPTORS: readonly AtsProviderDescriptor[] = [
   },
   {
     id: "comeet",
-    connectOrigins: [PROVIDER_URLS.comeetApi, PROVIDER_URLS.comeetWeb, "https://*.comeet.com"],
+    connectOrigins: [PROVIDER_URLS.comeetApi, PROVIDER_URLS.comeetWeb, `https://*.${PROVIDER_DOMAINS.comeet}`],
     match(url, method) {
       if (method !== "GET") return null;
-      const host = url.hostname;
-      if (host !== "comeet.com" && !host.endsWith(".comeet.com")) return null;
+      if (!isComeetHost(url.hostname)) return null;
       if (url.pathname.startsWith("/careers-api/")) return null;
       return { provider: "comeet", kind: "html" };
     },
@@ -114,9 +209,9 @@ export const ATS_PROVIDER_DESCRIPTORS: readonly AtsProviderDescriptor[] = [
     connectOrigins: [],
     match(url, method) {
       if (method !== "GET") return null;
-      const match = /^([a-z0-9-]+)\.careers\.hibob\.com$/.exec(url.hostname);
-      if (!match) return null;
-      const headers = { companyidentifier: match[1] };
+      const tenant = parseHibobCareersHost(url.hostname);
+      if (!tenant) return null;
+      const headers = { companyidentifier: tenant };
       if (url.pathname === "/") return { provider: "hibob", kind: "html", headers };
       if (url.pathname === "/api/job-ad") return { provider: "hibob", kind: "json", headers };
       return null;
@@ -127,7 +222,7 @@ export const ATS_PROVIDER_DESCRIPTORS: readonly AtsProviderDescriptor[] = [
     // Proxied by /api/ats; the browser never connects to Workday hosts directly.
     connectOrigins: [],
     match(url, method) {
-      if (!/^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com$/.test(url.hostname)) return null;
+      if (!parseWorkdayHost(url.hostname)) return null;
       const parts = url.pathname.split("/");
       if (parts[1] !== "wday" || parts[2] !== "cxs") return null;
       if (!safePathSegment(parts[3] ?? "") || !safePathSegment(parts[4] ?? "")) return null;

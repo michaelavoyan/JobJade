@@ -5,7 +5,7 @@ import { WORKDAY_SCHEDULER } from "./ingest/workday-board.ts";
 export interface ProviderSchedulerDescriptor {
   key: string;
   defaults: KeyLimit;
-  env?: { name: string; fallback: number; min: number; max: number };
+  env?: { name: string; min: number; max: number; startMax?: number };
   matchesHost?: (host: string) => boolean;
 }
 

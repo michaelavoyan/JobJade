@@ -1,7 +1,7 @@
 /**
  * A public company list, used as discovery input.
  *
- * The directory at https://www.israelhightech.com/directory/ is a public,
+ * The public company directory is a public,
  * crawlable index of Israeli tech companies. Its page is a single-page app, so
  * the names come from the same public endpoint its own frontend calls. Nothing
  * is scraped from a job board and no employer data is stored in the repository:
@@ -13,9 +13,10 @@
  * skipped and the run continues without it.
  */
 import { HttpError, retryAfterMs, scheduler } from "./concurrency.ts";
+import { PROVIDER_URLS, supabaseProjectOrigin } from "../shared/provider-directory.ts";
 import { getRunSignal } from "./util.ts";
 
-export const ISRAEL_HIGH_TECH_DIRECTORY = "https://www.israelhightech.com/directory/";
+export const ISRAEL_HIGH_TECH_DIRECTORY = `${PROVIDER_URLS.israelHighTech}/directory/`;
 
 const AGENT = "JobJade/0.1 (+https://github.com/michaelavoyan/JobJade)";
 
@@ -85,7 +86,7 @@ export async function israelHighTechCompanies(
   fetchFn: typeof fetch = fetch,
 ): Promise<ListedCompany[]> {
   const { key, ref } = await anonKey(fetchFn);
-  const base = `https://${ref}.supabase.co/rest/v1/companies?select=name,domain&status=eq.active&order=name.asc`;
+  const base = `${supabaseProjectOrigin(ref)}/rest/v1/companies?select=name,domain&status=eq.active&order=name.asc`;
   const rows: { name?: unknown; domain?: unknown }[] = [];
 
   for (let page = 0; page < 10; page++) {
@@ -144,7 +145,7 @@ async function wikipediaCategoryCompanies(
   for (const category of categories) {
     let continuation: string | undefined;
     for (let page = 0; page < US_CATEGORY_PAGE_CAP; page++) {
-      const base = "https://en.wikipedia.org/w/api.php";
+      const base = `${PROVIDER_URLS.wikipedia}/w/api.php`;
       const params = new URLSearchParams({
         action: "query",
         list: "categorymembers",
@@ -222,13 +223,13 @@ export async function wikipediaCategoryNames(
 export const ISRAEL_REGISTRY = {
   dataset: "ica_companies",
   resourceId: "f004176c-b85f-4542-8901-7b3176f9a054",
-  url: "https://data.gov.il/dataset/ica_companies",
+  url: `${PROVIDER_URLS.israelRegistry}/dataset/ica_companies`,
   license: "Other (Open)",
   attribution:
     "Contains information from the Israel Corporations Authority — the companies database (מאגר חברות), published on data.gov.il.",
 } as const;
 
-const CKAN = "https://data.gov.il/api/3/action";
+const CKAN = `${PROVIDER_URLS.israelRegistry}/api/3/action`;
 const REGISTRY_FIELDS = ["מספר חברה", "שם חברה", "שם באנגלית", "סטטוס חברה"];
 const REGISTRY_MAX_PAGE = 32_000;
 
