@@ -65,18 +65,19 @@ export function buildMarketManifest(templatesDir: string): MarketManifestEntry[]
       };
     }
     const launchRaw = parsed?.launch_state;
-    if (launchRaw !== undefined && launchRaw !== "public" && launchRaw !== "debug") {
+    if (launchRaw !== "public" && launchRaw !== "debug") {
       throw new Error(`${file}: launch_state must be "public" or "debug"`);
+    }
+    if (typeof parsed?.market_label !== "string" || !parsed.market_label.trim()) {
+      throw new Error(`${file}: market_label is required`);
     }
     entries.push({
       code,
       slug,
       file,
       template,
-      ...(typeof parsed?.market_label === "string" && parsed.market_label.trim()
-        ? { label: parsed.market_label.trim() }
-        : {}),
-      ...(launchRaw === "public" || launchRaw === "debug" ? { launch: launchRaw } : {}),
+      label: parsed.market_label.trim(),
+      launch: launchRaw,
       ...(typeof parsed?.adzuna_country === "string"
         ? { adzunaCountry: parsed.adzuna_country }
         : {}),

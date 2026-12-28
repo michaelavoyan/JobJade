@@ -65,6 +65,11 @@ test("every market template declares the required fields", () => {
     assert.equal(m.country, code.toUpperCase(), `${file}: country must match its name`);
     assert.ok(m.currency, `${file}: currency is required`);
     assert.ok(m.comp_period, `${file}: comp_period is required`);
+    assert.equal(typeof m.market_label, "string", `${file}: market_label is required`);
+    assert.ok(
+      m.launch_state === "public" || m.launch_state === "debug",
+      `${file}: launch_state must be public or debug`,
+    );
     assert.ok(
       Object.keys(m.currency_markers as object).length > 0,
       `${file}: currency_markers is required`,
