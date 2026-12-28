@@ -442,6 +442,8 @@ export function upsertJobs(
   db: Db,
   jobs: Job[],
   onChanged?: (id: string, kind: "insert" | "rescore") => void,
+  /** Runs in the same SQLite transaction as the job writes. */
+  beforeCommit?: () => void,
 ): { inserted: number; updated: number; rescored: number } {
   const hashes = new Map<string, string>();
   for (const row of db.prepare("SELECT job_id, content_hash FROM job_hashes").all() as Row[]) {
@@ -580,6 +582,7 @@ export function upsertJobs(
         onChanged?.(j.id, "rescore");
       }
     }
+    beforeCommit?.();
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");

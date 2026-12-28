@@ -82,7 +82,7 @@ RUN(db):
       if PROMPT_KEY unchanged or incremental (follow) run:
           keep stored scores; pending = prefilter survivors without a score
       else:
-          DELETE scores, rejects
+          DELETE scores, rejects, reject_stats
           pending = all prefilter survivors of every active posting
 
       # A deterministic prefilter drops wrong-country postings, plan-excluded
@@ -144,12 +144,17 @@ Knobs: `ATS_CONCURRENCY` (per host, 1–16; starts at 10), `WORKDAY_CONCURRENCY`
 no fuse), `COMPANY_LIST_TTL_DAYS`, `DISCOVER_ON_RUN`, `DISCOVER_LIMIT`,
 `WORKDAY_PAGES`, `WORKDAY_DETAILS`, `SMART_RECRUITERS_MAX_PAGES`,
 `SMART_RECRUITERS_DETAILS`, `WORKABLE_MAX_PAGES`, `BATCH_SIZE`,
-`SCORE_SAMPLES`, `MIN_SCORE`, `REPLAN`; the CLI flag
+`SCORE_SAMPLES`, `MIN_SCORE`, `REPLAN`, `COLLECTION_BATCH_BOARDS` (default 25),
+`COLLECTION_MAX_BOARDS` (200), `COLLECTION_TIME_BUDGET_MS` (180s),
+`COLLECTION_STALE_MS` (30 min) and `COLLECTION_RETRY_MS` (1 h); the CLI flag
 `--no-company-list` skips the company-list sweep for one run. `DISCOVER_ON_RUN`
-probes up to `DISCOVER_LIMIT` unseen names from the market's
-`company_list_categories` before collection. The early search runs `follow`:
-it waits for the plan, collects and scores stored boards, then runs the sweep,
-collector and scorer concurrently; only new or changed postings are scored.
+probes up to `DISCOVER_LIMIT` unseen names from an explicit category feed; a
+provider that covers categories directly (US Wikipedia) supplies its own
+category names without that per-run cap. For `run` it happens before
+collection; for `follow` the sweep runs after the initial stored-board
+collection/scoring. The early search runs `follow`: it waits for the plan,
+collects and scores stored boards, then runs the sweep, collector and scorer
+concurrently; only new or changed postings are scored.
 
 Every outbound call goes through one keyed scheduler. A 429 halves that key's
 limit and pauses only that key; successes raise it again. The scheduler never

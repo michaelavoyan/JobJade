@@ -79,15 +79,17 @@ Snapshots live in `config/backups/` (Node/CLI only; browser runs skip snapshots 
 │      board_sync      │  │      feed_sync       │  │         meta         │
 │ ats + ident PK       │  │ source PK            │  │ key PK · value       │
 │ last_attempt_at      │  │ last_attempt_at      │  │ score.prompt_key     │
-│ last_success_at      │  │ last_success_at      │  │ backup.at            │
-│ status · fetched     │  │ status · fetched     │  │ backup.data          │
-└──────────────────────┘  └──────────────────────┘  │ read_model.job_best  │
- collection checkpoints    feed freshness state      └──────────────────────┘
- for resumable catch-up
+│ last_success_at      │  │ last_success_at      │  │ score.pending        │
+│ status · fetched     │  │ status · fetched     │  │ index.<MARKET>.at    │
+└──────────────────────┘  └──────────────────────┘  │ backup.at            │
+ collection checkpoints    feed freshness state      │ backup.data          │
+ for resumable catch-up                             │ read_model.job_best  │
+                                                     └──────────────────────┘
 ```
 
-`runs` records every session; `meta` holds the score prompt fingerprint and
-backup state beside the indexed tables.
+`runs` records every session; `meta` holds the score prompt fingerprint, the
+pending-scoring marker, signed-index snapshot freshness, backup state and read
+model version beside the indexed tables.
 
 ---
 
@@ -272,8 +274,8 @@ kept current by triggers on `jobs` and `scores`.
 `jobs.id`, `boards (ats, ident)`, `scores (job_id, track)`, `job_best.job_id`,
 `shadow_scores (job_id, track)`, `rejects (job_id, track)`,
 `decisions.job_id`, `discovery_attempts.name`, `job_hashes.job_id`,
-`reject_stats.reason`, `meta.key` and the learning/policy ids are primary keys,
-so they are indexed by definition.
+`reject_stats.reason`, `board_sync (ats, ident)`, `feed_sync.source`, `meta.key`
+and the learning/policy ids are primary keys, so they are indexed by definition.
 
 ---
 

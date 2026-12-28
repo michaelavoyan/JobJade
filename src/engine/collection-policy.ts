@@ -58,11 +58,18 @@ function syncIsDue(
   retryAfterMs: number,
 ): boolean {
   const lastAttempt = parseStamp(state.lastAttemptAt);
-  if (state.status === "error" && lastAttempt && now - lastAttempt < retryAfterMs) {
+  const sinceAttempt = now - lastAttempt;
+  if (
+    state.status === "error" &&
+    lastAttempt &&
+    sinceAttempt >= 0 &&
+    sinceAttempt < retryAfterMs
+  ) {
     return false;
   }
   if (!state.lastSuccessAt) return true;
-  return now - parseStamp(state.lastSuccessAt) >= staleAfterMs;
+  const sinceSuccess = now - parseStamp(state.lastSuccessAt);
+  return sinceSuccess < 0 || sinceSuccess >= staleAfterMs;
 }
 
 function isBoardDue(
@@ -184,7 +191,8 @@ export function collectionFreshness(
   for (const board of boards) {
     if (board.syncStatus === "error") failed++;
     if (board.lastSuccessAt) {
-      const old = now - parseStamp(board.lastSuccessAt) >= staleAfterMs;
+      const sinceSuccess = now - parseStamp(board.lastSuccessAt);
+      const old = sinceSuccess < 0 || sinceSuccess >= staleAfterMs;
       if (old) stale++;
       else fresh++;
       if (!lastSuccessAt || parseStamp(board.lastSuccessAt) > parseStamp(lastSuccessAt)) {

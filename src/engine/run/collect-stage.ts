@@ -175,11 +175,17 @@ function emptyTotals(): CollectionTotals {
 function applyCollectResult(db: Db, totals: CollectionTotals, result: CollectResult): void {
   const batchChanged: string[] = [];
   const upsertStarted = Date.now();
-  const counts = upsertJobs(db, result.jobs, (id) => batchChanged.push(id));
+  const counts = upsertJobs(
+    db,
+    result.jobs,
+    (id) => batchChanged.push(id),
+    () => {
+      // Persisted postings are unscored until the scorer saves them. Mark in
+      // the same transaction so a crash cannot commit jobs without the marker.
+      if (batchChanged.length) markScorePending(db);
+    },
+  );
   const upsertMs = Date.now() - upsertStarted;
-  // Persisted postings are unscored until the scorer saves them. Marking the
-  // pass here survives a closed tab between a committed batch and scoring.
-  if (batchChanged.length) markScorePending(db);
   totals.fetched += result.jobs.length;
   totals.inserted += counts.inserted;
   totals.updated += counts.updated;

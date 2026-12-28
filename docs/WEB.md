@@ -346,7 +346,8 @@ English, Hebrew, Russian and Georgian. Hebrew switches `<html>` to
 raw postings, company names and model reasons stay in their source language.
 All four languages were reviewed and approved (owner confirmation, 2026-12-18;
 the expanded 2026-12-19 strings were confirmed by the owner on 2026-12-20;
-reviewer names are not recorded in this repository). The 2026-12-27
+reviewer names are not recorded in this repository). The 2026-12-20
+Hosting privacy paragraph update for first-run market detection, the 2026-12-27
 browser-storage privacy sentence update, the 2026-12-28 generic
 `{label} (coming soon)` market option, the 25 user-facing toast/run/env/aria
 and Settings/Support label strings added for localization cleanup, and the

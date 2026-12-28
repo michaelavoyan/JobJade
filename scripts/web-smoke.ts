@@ -733,12 +733,14 @@ try {
   });
   let resumedFetches: string[] = [];
   let recordingResume = false;
+  let heldResume26 = false;
   await context.route(
     /https:\/\/api\.lever\.co\/v0\/postings\/resume-/,
     async (route) => {
       const slug = new URL(route.request().url()).pathname.split("/").pop() ?? "";
       if (recordingResume) resumedFetches.push(slug);
-      if (slug === "resume-26") {
+      if (slug === "resume-26" && !heldResume26) {
+        heldResume26 = true;
         resume26Entered();
         await lastResumeBoardGate;
       }
@@ -781,7 +783,20 @@ try {
     null,
     { timeout: 90_000 },
   );
-  await resume26Started;
+  let resumeWait: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      resume26Started,
+      new Promise<never>((_, reject) => {
+        resumeWait = setTimeout(
+          () => reject(new Error("the held resume-26 board request never started")),
+          30_000,
+        );
+      }),
+    ]);
+  } finally {
+    if (resumeWait) clearTimeout(resumeWait);
+  }
   const midState = await page.evaluate(async () =>
     (await fetch("/api/state")).json() as Promise<{
       staleBoards: number;
@@ -832,6 +847,7 @@ try {
     { timeout: 90_000 },
   );
   assert.deepEqual(resumedFetches, ["resume-26"], "the resumed search fetched only the remaining board");
+  releaseLastResumeBoard();
 
   // A scan started from Settings closes the dialog, but not the run: progress
   // and Stop are page-level, and the status must report the result.
