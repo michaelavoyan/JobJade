@@ -488,3 +488,59 @@ test("a valid zero-role seed stays in a verified build", async () => {
   ]);
   assert.doesNotMatch(warnings.join(" "), /seed skipped/);
 });
+
+test("the default remote index fetch uses the published origin and a 20s timeout", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-build-fetch-test-"));
+  try {
+    const previous: CompanyIndex = {
+      version: 2,
+      builtAt: "2026-12-20T08:00:00.000Z",
+      market: "US",
+      boards: [
+        {
+          ats: "lever",
+          ident: "existing",
+          name: "Existing Co",
+          segments: ["food"],
+          roles: 2,
+        },
+      ],
+    };
+    let seenUrl = "";
+    let seenTimeout: number | undefined;
+    const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+    t.mock.method(AbortSignal, "timeout", (ms: number) => {
+      seenTimeout = ms;
+      return realTimeout(ms);
+    });
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        seenUrl = String(input);
+        assert.ok(init?.signal instanceof AbortSignal);
+        return new Response(
+          JSON.stringify({
+            payload: canonicalIndex(previous),
+            signature: signIndex(previous, pem),
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      },
+    );
+    const result = await buildMarketIndex({
+      market: { code: "US", file: "market.us.yaml" },
+      privateKey: pem,
+      seedBoards: [],
+      runScan: async () => ({ added: 0, matchedRoles: 0, seconds: 0 }),
+      sweeps: aggregationSweeps({ usAspending: emptyUsSweep }),
+      classify: async () => new Map(),
+      now: () => new Date("2026-12-21T08:00:00.000Z"),
+    });
+    assert.equal(seenUrl, "https://jobjade.com/api/companies?market=US");
+    assert.equal(seenTimeout, 20_000);
+    assert.ok(result.index.boards.some((board) => board.ident === "existing"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

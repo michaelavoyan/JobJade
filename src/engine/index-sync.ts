@@ -1,4 +1,4 @@
-/** Shared signed-index sync used by the web worker API and remote adapters. */
+/** Shared signed-index sync used by the web worker API and local CLI/server. */
 import { MAX_INDEX_AGE_MS, type IndexBoard } from "../index/schema.ts";
 import { verifyIndex } from "../index/verify.ts";
 import {
@@ -9,8 +9,13 @@ import {
   type BoardInput,
   type Db,
 } from "../storage/db.ts";
+import { CANONICAL_ORIGIN } from "../shared/seo-routes.ts";
 import { INDEX_FETCH_TIMEOUT_MS } from "../shared/index-sync.ts";
 import type { SyncResponse } from "../shared/api.ts";
+import { env, numEnv } from "./util.ts";
+import { loadMarket } from "./config.ts";
+
+export const DEFAULT_PUBLISHED_INDEX_ORIGIN = CANONICAL_ORIGIN;
 
 export interface PublishedIndex {
   payload: string;
@@ -27,6 +32,30 @@ export interface FetchPublishedIndexOptions {
   origin?: string;
   fetchFn?: typeof fetch;
   timeoutMs?: number;
+}
+
+/** Local env defaults for the published Node/CLI fetch (the page stays relative). */
+function publishedIndexFetchDefaults(): { origin: string; timeoutMs: number } {
+  const configuredTimeout = numEnv("INDEX_SYNC_TIMEOUT_MS", INDEX_FETCH_TIMEOUT_MS);
+  return {
+    origin: env("PUBLISHED_INDEX_ORIGIN") ?? DEFAULT_PUBLISHED_INDEX_ORIGIN,
+    timeoutMs:
+      Number.isFinite(configuredTimeout) && configuredTimeout > 0
+        ? Math.floor(configuredTimeout)
+        : INDEX_FETCH_TIMEOUT_MS,
+  };
+}
+
+/** Resolve explicit overrides over local env defaults for Node/CLI fetches. */
+export function publishedIndexFetchOptions(
+  options: FetchPublishedIndexOptions = {},
+): FetchPublishedIndexOptions {
+  const defaults = publishedIndexFetchDefaults();
+  return {
+    origin: options.origin ?? defaults.origin,
+    timeoutMs: options.timeoutMs ?? defaults.timeoutMs,
+    ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
+  };
 }
 
 /** Fetch the published signed index for one market; null when unavailable. */
@@ -73,6 +102,34 @@ export interface SyncSignedIndexOptions {
   now?: number;
 }
 
+export interface SyncPublishedIndexOptions {
+  market?: string;
+  publicKey?: string;
+  origin?: string;
+  fetchFn?: typeof fetch;
+  timeoutMs?: number;
+  now?: number;
+}
+
+/** Fetch, verify and merge the published index using local config and env defaults. */
+export async function syncPublishedIndex(
+  db: Db,
+  options: SyncPublishedIndexOptions = {},
+): Promise<SyncResponse> {
+  const market = options.market ?? loadMarket().country;
+  const fetchOptions = publishedIndexFetchOptions({
+    ...(options.origin !== undefined ? { origin: options.origin } : {}),
+    ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+    ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
+  });
+  return syncSignedIndex(db, {
+    market,
+    publicKey: options.publicKey ?? env("INDEX_PUBLIC_KEY") ?? "",
+    ...(options.now !== undefined ? { now: options.now } : {}),
+    fetchIndex: () => fetchPublishedIndex(market, fetchOptions),
+  });
+}
+
 /** The index and local boards name the role count differently; map once here. */
 function indexBoardInput(board: IndexBoard): BoardInput {
   return {
@@ -95,11 +152,15 @@ export async function syncSignedIndex(
 ): Promise<SyncResponse> {
   const publicKey = options.publicKey.trim();
   if (!publicKey) {
-    return { boards: listBoards(db).length, reason: "no index public key in this build" };
+    return {
+      boards: listBoards(db).length,
+      reason: "no index public key in this build",
+      code: "no-public-key",
+    };
   }
   const body = (await options.fetchIndex()) ?? {};
   if (typeof body.payload !== "string" || typeof body.signature !== "string") {
-    return { boards: listBoards(db).length, reason: "no index" };
+    return { boards: listBoards(db).length, reason: "no index", code: "no-index" };
   }
   const index = await verifyIndex(body.payload, body.signature, publicKey, {
     market: options.market,

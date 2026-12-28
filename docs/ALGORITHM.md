@@ -8,7 +8,9 @@ On the site, each **Find jobs** / **Start setup and search** first merges a
 newer signed weekly index when available; if none arrives an existing directory
 is used, and only an empty directory runs the separate **SCAN** action.
 `FIND JOBS` disables directory growth during collection, so a search itself
-never scans. Web-search discovery was removed.
+never scans. Web-search discovery was removed. The CLI syncs the same signed
+index before `run` and `collect`; the local server syncs when the page calls
+`POST /api/companies/sync`.
 
 ```text
 RUN(db):

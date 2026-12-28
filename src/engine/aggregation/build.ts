@@ -22,6 +22,8 @@ import {
 } from "../../index/schema.ts";
 import { publicKeyFrom, signIndex } from "../../index/sign.ts";
 import { verifyIndex } from "../../index/verify.ts";
+import { fetchPublishedIndex } from "../index-sync.ts";
+import { CANONICAL_ORIGIN } from "../../shared/seo-routes.ts";
 import { attemptedNames } from "../../storage/db.ts";
 import {
   catalogBoards,
@@ -101,25 +103,7 @@ export interface BuildMarketResult {
 }
 
 const keyOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, "");
-
-export async function fetchPublishedIndex(
-  market: string,
-): Promise<{ payload: string; signature: string } | null> {
-  try {
-    const res = await fetch(
-      `https://jobjade.com/api/companies?market=${encodeURIComponent(market)}`,
-      { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20_000) },
-    );
-    if (!res.ok) return null;
-    const body = (await res.json()) as { payload?: unknown; signature?: unknown };
-    if (typeof body.payload !== "string" || typeof body.signature !== "string") return null;
-    if (!body.payload || !body.signature) return null;
-    return { payload: body.payload, signature: body.signature };
-  } catch {
-    return null;
-  }
-}
-
+const BUILD_INDEX_FETCH_TIMEOUT_MS = 20_000;
 
 export async function buildMarketIndex(options: BuildMarketOptions): Promise<BuildMarketResult> {
   const code = options.market.code.toUpperCase();
@@ -174,7 +158,13 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
 
     const existing = catalogBoards(catalog, code);
     if (!existing.length) {
-      const fetchIndex = options.fetchIndex ?? fetchPublishedIndex;
+      const fetchIndex =
+        options.fetchIndex ??
+        ((market: string) =>
+          fetchPublishedIndex(market, {
+            origin: CANONICAL_ORIGIN,
+            timeoutMs: BUILD_INDEX_FETCH_TIMEOUT_MS,
+          }));
       try {
         const previous = await fetchIndex(code);
         if (previous) {

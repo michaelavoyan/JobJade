@@ -49,6 +49,9 @@ import { renderProfileYaml, writeProfile } from "./engine/profile/write.ts";
 import { provider } from "./engine/score/llm.ts";
 import { LLM_PROVIDER_IDS, LLM_PROVIDERS } from "./shared/providers.ts";
 import { writeRunReport } from "./engine/audit.ts";
+import { syncPublishedIndex } from "./engine/index-sync.ts";
+import type { Db } from "./storage/db.ts";
+import type { SyncResponse } from "./shared/api.ts";
 import { buildLearning } from "./engine/learn.ts";
 import { classifyNote, describeConstraint } from "./engine/notes.ts";
 import type { ConstraintKind } from "./engine/notes.ts";
@@ -80,6 +83,7 @@ const HELP = `JobJade — personal job-search agent
   npm run discover -- <url>        add one company from its careers page
                                    --bands "1-20,21-100" [--max 200]
   npm run sources                  health-check every enabled source
+  npm run sync-index               import the published signed company index
   npm run collect                  fetch, clean, dedupe, store
   npm run score                    filter and score pending postings
                                    every run re-evaluates every posting
@@ -102,8 +106,50 @@ const HELP = `JobJade — personal job-search agent
   npm run ui                       start the web UI (or ./start.sh)
 
   Every command accepts --config <dir> (or JOBCONFIG_DIR).
+  run and collect sync the published company index first; add --no-index-sync
+  (or SYNC_PUBLISHED_INDEX=0) to stay offline.
   Labels are the eval set. Thirty is the minimum to trust a ranking.
 `.trim();
+
+async function attemptIndexSync(
+  db: Db,
+  explicit = false,
+): Promise<SyncResponse> {
+  if (
+    !explicit &&
+    (process.argv.includes("--no-index-sync") || env("SYNC_PUBLISHED_INDEX") === "0")
+  ) {
+    return { boards: listBoards(db).length, reason: "sync disabled", code: "disabled" };
+  }
+  try {
+    const result = await syncPublishedIndex(db);
+    if (explicit) {
+      if (result.code === "no-public-key") {
+        fail("INDEX_PUBLIC_KEY is not set; add the public index key to .env to sync the signed index");
+      }
+      if (result.reason) fail(`company index unavailable: ${result.reason}`);
+      if (result.updated) {
+        log(
+          `company index: imported ${result.boards} boards from ${result.builtAt} · +${result.added ?? 0} new`,
+        );
+      } else {
+        log(`company index: already current (${result.boards} boards, built ${result.builtAt})`);
+      }
+    } else if (result.updated) {
+      log(
+        `company index: imported ${result.boards} boards from ${result.builtAt} · +${result.added ?? 0} new`,
+      );
+    } else if (result.reason) {
+      warn(`company index skipped: ${result.reason}`);
+    }
+    return result;
+  } catch (error) {
+    const message = (error as Error).message;
+    if (explicit) fail(`company index failed: ${message}`);
+    warn(`company index skipped: ${message}`);
+    return { boards: listBoards(db).length, reason: message, code: "error" };
+  }
+}
 
 async function main(): Promise<void> {
   loadEnv();
@@ -151,7 +197,7 @@ async function main(): Promise<void> {
       }
       const boards = listBoards(db, false);
       if (!boards.length) {
-        log("the directory is empty. Refresh the company list from Settings.");
+        log("the directory is empty. Run `npm run sync-index` or refresh the company list from Settings.");
         return;
       }
       for (const b of boards) {
@@ -234,8 +280,15 @@ async function main(): Promise<void> {
       return;
     }
 
+    case "sync-index": {
+      const db = open();
+      await attemptIndexSync(db, true);
+      return;
+    }
+
     case "collect": {
       const db = open();
+      await attemptIndexSync(db);
       const summary = await runCollect(db);
       log(`report: ${writeRunReport(db, "collect", { ...summary })}`);
       return;
@@ -357,6 +410,7 @@ async function main(): Promise<void> {
 
     case "run": {
       const db = open();
+      await attemptIndexSync(db);
       // Any supported provider counts. Naming two of the four made every
       // OpenCode and DeepSeek install log a false warning, every day.
       if (!provider()) {

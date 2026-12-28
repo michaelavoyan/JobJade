@@ -325,7 +325,11 @@ export class ApiBackend {
       await this.capture(error, "sync-companies", undefined, getActiveMarket());
       return {
         status: 200,
-        body: { boards: listBoards(this.db).length, reason: (error as Error).message },
+        body: {
+          boards: listBoards(this.db).length,
+          reason: (error as Error).message,
+          code: "error",
+        },
       };
     }
   }

@@ -21,6 +21,7 @@ import { ATS_NAMES } from "../src/index/schema.ts";
 import type { CompanyIndex } from "../src/index/schema.ts";
 import { parseIndex } from "../src/index/schema.ts";
 import { verifyIndex } from "../src/index/verify.ts";
+import { fetchPublishedIndex as fetchIndexFromOrigin } from "../src/engine/index-sync.ts";
 import type { Db } from "../src/storage/db.ts";
 
 type Row = Record<string, unknown>;
@@ -593,16 +594,9 @@ export async function fetchPublishedIndex(
   market: string,
   baseUrl: string,
 ): Promise<{ payload: string; signature: string }> {
-  const res = await fetch(
-    `${baseUrl.replace(/\/+$/, "")}/api/companies?market=${encodeURIComponent(market)}`,
-    { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20_000) },
-  );
-  if (!res.ok) throw new Error(`GET /api/companies failed: HTTP ${res.status}`);
-  const body = (await res.json()) as { payload?: unknown; signature?: unknown };
-  if (typeof body.payload !== "string" || typeof body.signature !== "string" || !body.payload || !body.signature) {
-    throw new Error("company index response has no payload and signature");
-  }
-  return { payload: body.payload, signature: body.signature };
+  const body = await fetchIndexFromOrigin(market, { origin: baseUrl, timeoutMs: 20_000 });
+  if (!body) throw new Error("company index response has no payload and signature");
+  return body;
 }
 
 export async function loadAuditIndex(

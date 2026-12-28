@@ -1,16 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { canonicalIndex, type CompanyIndex } from "../src/index/schema.ts";
 import { publicKeyFrom, signIndex } from "../src/index/sign.ts";
-import { syncSignedIndex } from "../src/engine/index-sync.ts";
+import { fetchPublishedIndex, syncSignedIndex } from "../src/engine/index-sync.ts";
 import { ApiBackend } from "../src/engine/api.ts";
 import { nodeApiAdapter } from "../src/server/api-adapter.ts";
 import { configDir, setConfigDir } from "../src/engine/util.ts";
+import { initConfig } from "../src/engine/setup.ts";
 import { recordBoardMiss } from "../src/engine/boards.ts";
+import { LLM_PROVIDER_IDS, LLM_PROVIDERS } from "../src/shared/providers.ts";
 import { getMeta, listBoards, open, upsertBoards } from "../src/storage/db.ts";
 
 const { privateKey } = generateKeyPairSync("ed25519");
@@ -163,7 +168,7 @@ test("signed index sync fails closed on bad signatures and reports missing index
         return body;
       },
     }),
-    { boards: 1, reason: "no index public key in this build" },
+    { boards: 1, reason: "no index public key in this build", code: "no-public-key" },
   );
   assert.equal(fetchedWithoutKey, false, "missing key fails closed before fetching");
   await assert.rejects(
@@ -181,7 +186,46 @@ test("signed index sync fails closed on bad signatures and reports missing index
       publicKey,
       fetchIndex: async () => null,
     }),
-    { boards: 1, reason: "no index" },
+    { boards: 1, reason: "no index", code: "no-index" },
+  );
+});
+
+test("published index fetch uses the configured origin, timeout and fallback", async () => {
+  let seenUrl = "";
+  let seenInit: RequestInit | undefined;
+  const body = { payload: "p", signature: "s" };
+  const result = await fetchPublishedIndex("IL", {
+    origin: "https://index.example/",
+    timeoutMs: 500,
+    fetchFn: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      seenUrl = String(input);
+      seenInit = init;
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch,
+  });
+  assert.deepEqual(result, body);
+  assert.equal(seenUrl, "https://index.example/api/companies?market=IL");
+  assert.equal(new Headers(seenInit?.headers).get("accept"), "application/json");
+  assert.ok(seenInit?.signal instanceof AbortSignal);
+
+  assert.equal(
+    await fetchPublishedIndex("IL", {
+      origin: "https://index.example",
+      fetchFn: (async () => new Response("down", { status: 503 })) as typeof fetch,
+    }),
+    null,
+  );
+  assert.equal(
+    await fetchPublishedIndex("IL", {
+      origin: "https://index.example",
+      fetchFn: (async () => {
+        throw new Error("offline");
+      }) as typeof fetch,
+    }),
+    null,
   );
 });
 
@@ -253,6 +297,251 @@ test("API sync route falls back to the relative published endpoint with a timeou
   } finally {
     globalThis.fetch = realFetch;
     setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("node adapter fetchIndex uses the configured published origin", async () => {
+  const body = { payload: "p", signature: "s" };
+  let seen = "";
+  const adapter = nodeApiAdapter({
+    indexOrigin: "https://index.example",
+    fetchFn: (async (input: RequestInfo | URL) => {
+      seen = String(input);
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch,
+  });
+  assert.deepEqual(await adapter.fetchIndex!("IL"), body);
+  assert.equal(seen, "https://index.example/api/companies?market=IL");
+});
+
+async function withIndexBody(
+  body: unknown,
+  run: (origin: string) => Promise<void> | void,
+): Promise<void> {
+  const server = createServer((req, res) => {
+    if ((req.url ?? "").startsWith("/api/companies?market=IL")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const address = server.address();
+  const port = typeof address === "object" && address ? address.port : 0;
+  try {
+    await run(`http://127.0.0.1:${port}`);
+  } finally {
+    await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+  }
+}
+
+async function withPublishedIndex(
+  run: (origin: string) => Promise<void> | void,
+): Promise<void> {
+  const builtAt = new Date(Date.now() - 60_000).toISOString();
+  const body = signed(
+    index(builtAt, [
+      { ats: "smartrecruiters", ident: "cli-new", name: "CLI Co", roles: 2 },
+      { ats: "workday", ident: "cli.wd1.myworkdayjobs.com/Site", name: "CLI Workday" },
+    ]),
+  );
+  return withIndexBody(body, run);
+}
+
+function disableMarketSources(dir: string): void {
+  const marketFile = join(dir, "market.yaml");
+  writeFileSync(
+    marketFile,
+    readFileSync(marketFile, "utf8").replaceAll("enabled: true", "enabled: false"),
+    "utf8",
+  );
+}
+
+interface CliResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+function runCliWithEnv(
+  args: string[],
+  dir: string,
+  env: Record<string, string | undefined>,
+): Promise<CliResult> {
+  return new Promise((resolveRun) => {
+    const childEnv: Record<string, string> = {};
+    for (const [key, value] of Object.entries({ ...process.env, ...env })) {
+      if (value !== undefined) childEnv[key] = value;
+    }
+    const child = spawn(process.execPath, ["src/cli.ts", ...args, "--config", dir], {
+      cwd: resolve(import.meta.dirname, ".."),
+      env: childEnv,
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
+    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+    child.on("close", (status) => resolveRun({ status, stdout, stderr }));
+  });
+}
+
+function runCli(args: string[], dir: string, origin: string): Promise<CliResult> {
+  return runCliWithEnv(args, dir, {
+    INDEX_PUBLIC_KEY: publicKey,
+    PUBLISHED_INDEX_ORIGIN: origin,
+    SYNC_PUBLISHED_INDEX: "1",
+  });
+}
+
+function boardsIn(dir: string): string[] {
+  const db = new DatabaseSync(join(dir, "jobs.db"), { readOnly: true });
+  try {
+    const rows = db.prepare("SELECT ats FROM boards ORDER BY ats").all() as { ats: string }[];
+    return rows.map((row) => String(row.ats));
+  } finally {
+    db.close();
+  }
+}
+
+test("CLI sync-index imports the published signed index and reports current on repeat", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-cli-sync-"));
+  try {
+    initConfig(dir, "il");
+    await withPublishedIndex(async (origin) => {
+      const first = await runCli(["sync-index"], dir, origin);
+      assert.equal(first.status, 0, String(first.stderr));
+      assert.match(String(first.stdout), /company index: imported 2 boards/);
+      assert.deepEqual(boardsIn(dir), ["smartrecruiters", "workday"]);
+
+      const second = await runCli(["sync-index"], dir, origin);
+      assert.equal(second.status, 0, String(second.stderr));
+      assert.match(String(second.stdout), /company index: already current/);
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI collect syncs the published index before collecting", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-cli-collect-sync-"));
+  try {
+    initConfig(dir, "il");
+    disableMarketSources(dir);
+    await withPublishedIndex(async (origin) => {
+      const result = await runCli(["collect"], dir, origin);
+      assert.equal(result.status, 0, String(result.stderr));
+      assert.match(String(result.stdout), /company index: imported 2 boards/);
+      assert.deepEqual(boardsIn(dir), ["smartrecruiters", "workday"]);
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI collect skips the published index when disabled by flag or env", async () => {
+  for (const [args, env] of [
+    [["collect", "--no-index-sync"], {}],
+    [["collect"], { SYNC_PUBLISHED_INDEX: "0" }],
+  ] as const) {
+    const dir = mkdtempSync(join(tmpdir(), "jobjade-cli-nosync-"));
+    try {
+      initConfig(dir, "il");
+      disableMarketSources(dir);
+      await withPublishedIndex(async (origin) => {
+        const result = await runCliWithEnv(args, dir, {
+          INDEX_PUBLIC_KEY: publicKey,
+          PUBLISHED_INDEX_ORIGIN: origin,
+          ...env,
+        });
+        assert.equal(result.status, 0, String(result.stderr));
+        assert.equal(
+          result.stdout.includes("company index"),
+          false,
+          `sync must not run for ${args.join(" ")} ${JSON.stringify(env)}`,
+        );
+        assert.deepEqual(boardsIn(dir), []);
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("CLI sync-index fails clearly without INDEX_PUBLIC_KEY", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-cli-nokey-"));
+  try {
+    initConfig(dir, "il");
+    const result = await runCliWithEnv(["sync-index"], dir, { INDEX_PUBLIC_KEY: "" });
+    assert.notEqual(result.status, 0);
+    assert.match(String(result.stderr), /INDEX_PUBLIC_KEY is not set/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI sync-index fails clearly when the published index is unavailable", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-cli-noindex-"));
+  try {
+    initConfig(dir, "il");
+    const result = await runCliWithEnv(["sync-index"], dir, {
+      INDEX_PUBLIC_KEY: publicKey,
+      PUBLISHED_INDEX_ORIGIN: "http://127.0.0.1:1",
+      INDEX_SYNC_TIMEOUT_MS: "1000",
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(String(result.stderr), /company index unavailable: no index/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI run syncs the published index before starting a run", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-cli-run-sync-"));
+  try {
+    initConfig(dir, "il");
+    disableMarketSources(dir);
+    await withPublishedIndex(async (origin) => {
+      const result = await runCliWithEnv(["run", "--no-company-list"], dir, {
+        INDEX_PUBLIC_KEY: publicKey,
+        PUBLISHED_INDEX_ORIGIN: origin,
+        LLM_PROXY: undefined,
+        LLM_MODEL: undefined,
+        OPENCODE_API_KEY: undefined,
+        ...Object.fromEntries(LLM_PROVIDER_IDS.map((id) => [LLM_PROVIDERS[id].envKey, undefined])),
+      });
+      assert.match(result.stdout, /company index: imported 2 boards/);
+      assert.deepEqual(boardsIn(dir), ["smartrecruiters", "workday"]);
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI sync-index fails clearly on a bad signature without writing boards", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-cli-badsig-"));
+  try {
+    initConfig(dir, "il");
+    const builtAt = new Date(Date.now() - 60_000).toISOString();
+    const body = {
+      payload: canonicalIndex(index(builtAt, [{ ats: "greenhouse", ident: "bad", name: "Bad Co" }])),
+      signature: Buffer.from("wrong-signature-bytes").toString("base64"),
+    };
+    await withIndexBody(body, async (origin) => {
+      const result = await runCliWithEnv(["sync-index"], dir, {
+        INDEX_PUBLIC_KEY: publicKey,
+        PUBLISHED_INDEX_ORIGIN: origin,
+      });
+      assert.notEqual(result.status, 0);
+      assert.match(String(result.stderr), /company index failed: the index signature does not match/);
+      assert.deepEqual(boardsIn(dir), []);
+    });
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

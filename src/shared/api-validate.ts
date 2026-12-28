@@ -27,6 +27,7 @@ import {
   type SettingsView,
   type ShadowView,
   type StateResponse,
+  type SyncFailureCode,
   type SyncResponse,
   type TrackCalibration,
 } from "./api.ts";
@@ -393,12 +394,22 @@ export function parseOkResponse(value: unknown): OkResponse {
   return { ok: true };
 }
 
+const SYNC_FAILURE_CODES: readonly SyncFailureCode[] = [
+  "no-public-key",
+  "no-index",
+  "disabled",
+  "error",
+];
+const isSyncFailureCode = (value: unknown): value is SyncFailureCode =>
+  SYNC_FAILURE_CODES.includes(value as SyncFailureCode);
+
 export function parseSyncResponse(value: unknown): SyncResponse {
   if (
     !isRec(value) ||
     !isNum(value.boards) ||
     (value.builtAt !== undefined && !isStr(value.builtAt)) ||
     (value.reason !== undefined && !isStr(value.reason)) ||
+    (value.code !== undefined && !isSyncFailureCode(value.code)) ||
     (value.updated !== undefined && !isBool(value.updated)) ||
     (value.added !== undefined && !isNum(value.added))
   ) {
@@ -408,6 +419,7 @@ export function parseSyncResponse(value: unknown): SyncResponse {
     boards: value.boards,
     ...(value.builtAt !== undefined ? { builtAt: value.builtAt } : {}),
     ...(value.reason !== undefined ? { reason: value.reason } : {}),
+    ...(value.code !== undefined ? { code: value.code } : {}),
     ...(value.updated !== undefined ? { updated: value.updated } : {}),
     ...(value.added !== undefined ? { added: value.added } : {}),
   };
