@@ -2,6 +2,8 @@ import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import type { StateResponse } from "../../src/shared/api.ts";
+import { marketOptions } from "../../src/shared/market-detect.ts";
+import { MARKET_MANIFEST } from "../../src/shared/market-manifest.ts";
 import { useDebugStore } from "../../src/ui/state/debug.ts";
 import { useResultsStore } from "../../src/ui/state/results.ts";
 
@@ -75,6 +77,6 @@ export const stateFixture: StateResponse = {
     { name: "smartrecruiters", label: "SmartRecruiters" },
     { name: "workday", label: "Workday" },
   ],
-  markets: ["il", "us"],
+  markets: marketOptions(MARKET_MANIFEST),
   running: false,
 };

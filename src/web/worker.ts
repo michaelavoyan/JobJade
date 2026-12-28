@@ -8,7 +8,7 @@ import { getActiveMarket } from "../shared/market.ts";
 import { captureSentryError, installSentryErrorHandlers } from "../shared/sentry.ts";
 import { envObject } from "../engine/util.ts";
 import { applyOwnerMode, applySettings, loadSettings } from "../engine/settings.ts";
-import { availableMarkets } from "../engine/setup.ts";
+import { availableMarketOptions, availableMarkets } from "../engine/setup.ts";
 import { configDir } from "../engine/util.ts";
 import { existsSync } from "./shims/fs.ts";
 import {
@@ -46,6 +46,7 @@ let ready: Promise<Backend> | null = null;
  */
 async function detectInitialMarket(): Promise<string> {
   const available = availableMarkets();
+  const options = availableMarketOptions();
   const marketFile = `${configDir()}/market.yaml`;
   if (existsSync(marketFile)) return pickAvailableMarket(null, available);
   let country: string | null = null;
@@ -82,7 +83,7 @@ async function detectInitialMarket(): Promise<string> {
           : [];
     country = countryFromLanguage(languages) ?? countryFromTimezone(timeZone);
   }
-  return pickLaunchedMarket(country, available);
+  return pickLaunchedMarket(country, options);
 }
 
 function backend(): Promise<Backend> {

@@ -66,18 +66,41 @@ export function countryFromTimezone(timeZone: string | undefined): string | null
   return TIMEZONE_COUNTRIES[timeZone] ?? null;
 }
 
-/** Markets open to the public; US stays owner-debug/coming soon for now. */
-export const LAUNCHED_MARKETS = ["il"] as const;
+export type MarketLaunch = "public" | "debug";
 
-/** Pick the detected market only when its template and launch gate allow it. */
+export interface MarketOption {
+  code: string;
+  label: string;
+  launched: boolean;
+  debugOnly: boolean;
+}
+
+export interface MarketOptionSource {
+  code: string;
+  label?: string;
+  launch?: MarketLaunch;
+}
+
+/** Derive display labels and launch gates from one manifest/config source. */
+export function marketOptions(sources: readonly MarketOptionSource[]): MarketOption[] {
+  return sources.map((source) => {
+    const launch = source.launch ?? "debug";
+    return {
+      code: source.code.trim().toLowerCase(),
+      label: source.label?.trim() || source.code.trim().toUpperCase(),
+      launched: launch === "public",
+      debugOnly: launch === "debug",
+    };
+  });
+}
+
+/** Pick the detected market only when its option and launch gate allow it. */
 export function pickLaunchedMarket(
   country: string | null,
-  available: readonly string[],
+  options: readonly MarketOption[],
   fallback = "il",
 ): string {
-  const launched = available.filter((code) =>
-    (LAUNCHED_MARKETS as readonly string[]).includes(code.trim().toLowerCase()),
-  );
+  const launched = options.filter((option) => option.launched).map((option) => option.code);
   return pickAvailableMarket(country, launched, fallback);
 }
 

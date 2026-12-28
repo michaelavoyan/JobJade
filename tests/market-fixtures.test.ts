@@ -23,6 +23,8 @@ import { defaultOptions } from "../src/engine/run/types.ts";
 import { runCompanyListDiscovery } from "../src/engine/discover-run.ts";
 
 const FIXTURE_MARKET = `country: ZZ
+market_label: Exampleland
+launch_state: public
 currency: ZZZ
 comp_period: month
 company_list: israel_high_tech
@@ -77,6 +79,8 @@ test("a fixture market appears in manifest consumers without code switches", () 
     assert.equal(fixture.code, "ZZ");
     assert.equal(fixture.slug, "zz");
     assert.equal(fixture.file, "market.zz.yaml");
+    assert.equal(fixture.label, "Exampleland");
+    assert.equal(fixture.launch, "public");
     assert.equal(fixture.companyList, "israel_high_tech");
     assert.deepEqual(fixture.companyListCategories, ["Category:Example companies"]);
     assert.equal(fixture.seedSearchText, "Exampleland");

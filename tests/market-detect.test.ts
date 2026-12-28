@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   countryFromLanguage,
   countryFromTimezone,
+  marketOptions,
   pickAvailableMarket,
   pickLaunchedMarket,
 } from "../src/shared/market-detect.ts";
@@ -33,8 +34,23 @@ test("detected markets are used only when a matching template is available", () 
   assert.equal(pickAvailableMarket("DE", []), "il");
 });
 
-test("the coming-soon US market is not auto-selected for visitors", () => {
-  assert.equal(pickLaunchedMarket("US", ["il", "us"]), "il");
-  assert.equal(pickLaunchedMarket("IL", ["il", "us"]), "il");
-  assert.equal(pickLaunchedMarket(null, ["il", "us"]), "il");
+test("market launch state comes from the shared option contract", () => {
+  const options = marketOptions([
+    { code: "IL", label: "Israel", launch: "public" },
+    { code: "US", label: "United States", launch: "debug" },
+    { code: "ZZ", label: "Exampleland" },
+  ]);
+  assert.deepEqual(options, [
+    { code: "il", label: "Israel", launched: true, debugOnly: false },
+    { code: "us", label: "United States", launched: false, debugOnly: true },
+    { code: "zz", label: "Exampleland", launched: false, debugOnly: true },
+  ]);
+  assert.equal(pickLaunchedMarket("US", options), "il");
+  assert.equal(pickLaunchedMarket("IL", options), "il");
+  assert.equal(pickLaunchedMarket(null, options), "il");
+  const withFixture = marketOptions([
+    { code: "IL", label: "Israel", launch: "public" },
+    { code: "ZZ", label: "Exampleland", launch: "public" },
+  ]);
+  assert.equal(pickLaunchedMarket("ZZ", withFixture), "zz");
 });

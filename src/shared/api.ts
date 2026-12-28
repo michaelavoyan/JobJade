@@ -7,6 +7,7 @@
  */
 
 import type { LlmProvider } from "./providers.ts";
+import type { MarketOption } from "./market-detect.ts";
 
 export const STAGES = [
   "shortlisted",
@@ -151,7 +152,7 @@ export interface StateResponse {
   platforms: number;
   /** Platforms this market reads, as the engine defines them. */
   sources: { name: string; label: string }[];
-  markets: string[];
+  markets: MarketOption[];
   running: boolean;
 }
 

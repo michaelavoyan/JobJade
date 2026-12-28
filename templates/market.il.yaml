@@ -8,6 +8,8 @@
 # another file like this one, not a code change.
 
 country: IL
+market_label: Israel
+launch_state: public
 currency: ILS
 comp_period: month          # Israeli salaries are quoted monthly gross
 company_list: israel_high_tech

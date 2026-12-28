@@ -45,7 +45,7 @@ import {
   selectedRegionKeys,
   selectedRegions,
 } from "./filter/location.ts";
-import { availableMarkets, initConfig } from "./setup.ts";
+import { availableMarketOptions, availableMarkets, initConfig } from "./setup.ts";
 import { loadPlan, plannedProfile } from "./plan.ts";
 import { getActiveMarket, setActiveMarket } from "../shared/market.ts";
 import { captureSentryError } from "../shared/sentry.ts";
@@ -741,7 +741,7 @@ export class ApiBackend {
           return [];
         }
       })(),
-      markets: availableMarkets(),
+      markets: availableMarketOptions(),
       running: this.running,
     } satisfies StateResponse;
     return { status: 200, body: payload };

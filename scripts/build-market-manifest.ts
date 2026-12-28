@@ -16,6 +16,8 @@ export interface MarketManifestEntry {
   slug: string;
   file: string;
   template: string;
+  label?: string;
+  launch?: "public" | "debug";
   adzunaCountry?: string;
   companyList?: string;
   companyListCategories?: string[];
@@ -62,11 +64,19 @@ export function buildMarketManifest(templatesDir: string): MarketManifestEntry[]
           : {}),
       };
     }
+    const launchRaw = parsed?.launch_state;
+    if (launchRaw !== undefined && launchRaw !== "public" && launchRaw !== "debug") {
+      throw new Error(`${file}: launch_state must be "public" or "debug"`);
+    }
     entries.push({
       code,
       slug,
       file,
       template,
+      ...(typeof parsed?.market_label === "string" && parsed.market_label.trim()
+        ? { label: parsed.market_label.trim() }
+        : {}),
+      ...(launchRaw === "public" || launchRaw === "debug" ? { launch: launchRaw } : {}),
       ...(typeof parsed?.adzuna_country === "string"
         ? { adzunaCountry: parsed.adzuna_country }
         : {}),
@@ -95,6 +105,8 @@ export interface MarketManifestEntry {
   slug: string;
   file: string;
   template: string;
+  label?: string;
+  launch?: "public" | "debug";
   adzunaCountry?: string;
   companyList?: string;
   companyListCategories?: string[];

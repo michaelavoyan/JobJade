@@ -142,6 +142,29 @@ test("the US market is disabled and marked coming soon unless owner diagnostics 
   expect((options[1] as HTMLButtonElement).disabled).toBe(true);
 });
 
+test("market labels and launch gates come from the state contract", async () => {
+  fakeServer({
+    state: {
+      markets: [
+        { code: "il", label: "Israel", launched: true, debugOnly: false },
+        { code: "zz", label: "Exampleland", launched: true, debugOnly: false },
+        { code: "xx", label: "Hiddenland", launched: false, debugOnly: true },
+      ],
+    },
+  });
+  renderWithClient(<App />, { debug: false });
+  const button = await screen.findByLabelText("Country");
+  fireEvent.click(button);
+  const options = within(screen.getByRole("listbox", { name: "Country" })).getAllByRole("option");
+  expect(options.map((option) => option.textContent?.replace("✓", "").trim())).toEqual([
+    "Israel",
+    "Exampleland",
+    "Hiddenland (coming soon)",
+  ]);
+  expect((options[1] as HTMLButtonElement).disabled).toBe(false);
+  expect((options[2] as HTMLButtonElement).disabled).toBe(true);
+});
+
 test("a debug user can switch to the US market", async () => {
   const server = fakeServer();
   renderWithClient(<App />);

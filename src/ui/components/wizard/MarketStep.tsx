@@ -13,12 +13,6 @@ import { useI18n } from "../../i18n/index.ts";
 import { useDebugStore } from "../../state/debug.ts";
 import { trackEvent } from "../../analytics.ts";
 
-function label(code: string): string {
-  if (code === "il") return "Israel";
-  if (code === "us") return "United States";
-  return code.toUpperCase();
-}
-
 export function MarketStep() {
   const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
   const change = useMarketChange();
@@ -205,14 +199,16 @@ export function MarketStep() {
       : market
         ? t("{currency} · salaries per {period}", { currency: market.currency, period: t(market.period) })
         : "";
-  const marketLabel = (code: string) =>
-    code === "il" ? t("Israel") : code === "us" ? t("United States") : label(code);
   const markets = state.data?.markets ?? [];
-  const enabled = markets.filter((code) => code !== "us" || debug);
-  const optionLabel = (code: string) =>
-    code === "us" && !debug ? t("United States (coming soon)") : marketLabel(code);
-  const selected = markets.includes(value) ? value : current;
-  const selectedLabel = selected ? marketLabel(selected) : t("Country");
+  const enabled = markets.filter((option) => option.launched || (option.debugOnly && debug));
+  const optionLabel = (option: (typeof markets)[number]) =>
+    option.launched || debug
+      ? t(option.label)
+      : t("{label} (coming soon)", { label: t(option.label) });
+  const selected =
+    markets.find((option) => option.code === value) ??
+    markets.find((option) => option.code === current);
+  const selectedLabel = selected ? optionLabel(selected) : t("Country");
 
   const choose = (next: string) => {
     setOpen(false);
@@ -225,21 +221,21 @@ export function MarketStep() {
   const focusAt = (index: number) => {
     if (!enabled.length) return;
     const bounded = (index + enabled.length) % enabled.length;
-    options.current[enabled[bounded]]?.focus();
+    options.current[enabled[bounded].code]?.focus();
   };
 
   const onTriggerKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
     setOpen(true);
-    const start = enabled.indexOf(selected);
+    const start = enabled.findIndex((option) => option.code === selected?.code);
     const index = start === -1 ? 0 : start + (event.key === "ArrowDown" ? 1 : -1);
     requestAnimationFrame(() => focusAt(index));
   };
 
   const onListKey = (event: KeyboardEvent<HTMLUListElement>) => {
-    const active = (event.target as HTMLElement).dataset.market ?? selected;
-    const index = enabled.indexOf(active);
+    const activeCode = (event.target as HTMLElement).dataset.market ?? selected?.code;
+    const index = enabled.findIndex((option) => option.code === activeCode);
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       focusAt(index + (event.key === "ArrowDown" ? 1 : -1));
@@ -287,9 +283,10 @@ export function MarketStep() {
             aria-label={t("Country")}
             onKeyDown={onListKey}
           >
-            {markets.map((code) => {
-              const disabled = code === "us" && !debug;
-              const active = code === selected;
+            {markets.map((option) => {
+              const code = option.code;
+              const disabled = !option.launched && !(option.debugOnly && debug);
+              const active = code === selected?.code;
               return (
                 <li key={code} role="none">
                   <button
@@ -304,7 +301,7 @@ export function MarketStep() {
                     className={"market-option" + (active ? " active" : "")}
                     onClick={() => choose(code)}
                   >
-                    <span>{optionLabel(code)}</span>
+                    <span>{optionLabel(option)}</span>
                     {active ? (
                       <span className="market-check" aria-hidden="true">
                         ✓

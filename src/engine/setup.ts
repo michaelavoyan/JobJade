@@ -2,6 +2,8 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { templatesDir } from "./util.ts";
 import type { MarketManifestEntry } from "../shared/market-manifest.ts";
+import { MARKET_MANIFEST } from "../shared/market-manifest.ts";
+import { marketOptions, type MarketOption } from "../shared/market-detect.ts";
 
 /** Countries that ship a template (or seeded virtual files in the browser). */
 export function availableMarkets(dir = templatesDir()): string[] {
@@ -9,6 +11,20 @@ export function availableMarkets(dir = templatesDir()): string[] {
     .filter((file) => /^market\..+\.yaml$/.test(file))
     .map((file) => file.slice("market.".length, -".yaml".length))
     .sort();
+}
+
+/** Market labels and launch gates for the state contract. */
+export function availableMarketOptions(dir = templatesDir()): MarketOption[] {
+  const known = new Map(marketOptions(MARKET_MANIFEST).map((option) => [option.code, option]));
+  return availableMarkets(dir).map(
+    (code) =>
+      known.get(code) ?? {
+        code,
+        label: code.toUpperCase(),
+        launched: false,
+        debugOnly: true,
+      },
+  );
 }
 
 /** Browser template seeding entries: profile plus every generated market template. */
