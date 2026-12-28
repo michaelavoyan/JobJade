@@ -306,11 +306,11 @@ test("state exposes market labels and launch gates from the shared contract", as
   const res = await fetch(`${base}/api/state`);
   assert.equal(res.status, 200);
   const state = (await res.json()) as {
-    markets: { code: string; label: string; launched: boolean; debugOnly: boolean }[];
+    markets: { code: string; label: string; launch: "public" | "debug" }[];
   };
   assert.deepEqual(state.markets, [
-    { code: "il", label: "Israel", launched: true, debugOnly: false },
-    { code: "us", label: "United States", launched: false, debugOnly: true },
+    { code: "il", label: "Israel", launch: "public" },
+    { code: "us", label: "United States", launch: "debug" },
   ]);
 });
 

@@ -180,6 +180,10 @@ build and the index CI matrix all read that single manifest. `npm run
 check:markets` verifies the committed manifest is current without modifying it
 and CI runs it before `npm run build:web`.
 
+Templates also declare `market_label` and `launch_state` (`public` or
+`debug`); the shared `market-options` contract derives option labels and UI
+availability from those fields, and the US template uses `launch_state: debug`.
+
 `templates/market.us.yaml` defines the US market with USD/year salaries, US
 clearance/citizenship filters, full US state names, expanded major-city aliases
 the prefilter enforces those patterns when the profile requires authorization,

@@ -66,53 +66,16 @@ export function countryFromTimezone(timeZone: string | undefined): string | null
   return TIMEZONE_COUNTRIES[timeZone] ?? null;
 }
 
-export type MarketLaunch = "public" | "debug";
-
-export interface MarketOption {
-  code: string;
-  label: string;
-  launched: boolean;
-  debugOnly: boolean;
-}
-
-export interface MarketOptionSource {
-  code: string;
-  label?: string;
-  launch?: MarketLaunch;
-}
-
-/** Derive display labels and launch gates from one manifest/config source. */
-export function marketOptions(sources: readonly MarketOptionSource[]): MarketOption[] {
-  return sources.map((source) => {
-    const launch = source.launch ?? "debug";
-    return {
-      code: source.code.trim().toLowerCase(),
-      label: source.label?.trim() || source.code.trim().toUpperCase(),
-      launched: launch === "public",
-      debugOnly: launch === "debug",
-    };
-  });
-}
-
-/** Pick the detected market only when its option and launch gate allow it. */
-export function pickLaunchedMarket(
-  country: string | null,
-  options: readonly MarketOption[],
-  fallback = "il",
-): string {
-  const launched = options.filter((option) => option.launched).map((option) => option.code);
-  return pickAvailableMarket(country, launched, fallback);
-}
-
-/** Pick the detected market only when its template exists; otherwise fallback. */
+/** Pick the detected market only when its template exists; otherwise the caller's fallback. */
 export function pickAvailableMarket(
   country: string | null,
   available: readonly string[],
-  fallback = "il",
+  fallback = "",
 ): string {
   const codes = available.map((code) => code.trim().toLowerCase()).filter(Boolean);
   const detected = country?.trim().toLowerCase();
+  const preferred = fallback.trim().toLowerCase();
   if (detected && codes.includes(detected)) return detected;
-  if (codes.includes(fallback)) return fallback;
-  return codes[0] ?? fallback;
+  if (preferred && codes.includes(preferred)) return preferred;
+  return codes[0] ?? preferred;
 }

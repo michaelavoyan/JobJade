@@ -7,7 +7,7 @@
  */
 
 import type { LlmProvider } from "./providers.ts";
-import type { MarketOption } from "./market-detect.ts";
+import type { MarketOption } from "./market-options.ts";
 
 export const STAGES = [
   "shortlisted",

@@ -15,8 +15,8 @@ import {
   countryFromLanguage,
   countryFromTimezone,
   pickAvailableMarket,
-  pickLaunchedMarket,
 } from "../shared/market-detect.ts";
+import { pickLaunchedMarket } from "../shared/market-options.ts";
 import { Backend } from "./api.ts";
 
 type Incoming =
@@ -48,7 +48,7 @@ async function detectInitialMarket(): Promise<string> {
   const available = availableMarkets();
   const options = availableMarketOptions();
   const marketFile = `${configDir()}/market.yaml`;
-  if (existsSync(marketFile)) return pickAvailableMarket(null, available);
+  if (existsSync(marketFile)) return pickAvailableMarket(null, available, available[0] ?? "");
   let country: string | null = null;
   try {
     const response = await fetch("/api/geo", {
@@ -83,7 +83,7 @@ async function detectInitialMarket(): Promise<string> {
           : [];
     country = countryFromLanguage(languages) ?? countryFromTimezone(timeZone);
   }
-  return pickLaunchedMarket(country, options);
+  return pickLaunchedMarket(country, options) ?? available[0] ?? "";
 }
 
 function backend(): Promise<Backend> {

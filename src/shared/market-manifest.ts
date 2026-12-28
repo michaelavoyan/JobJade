@@ -8,8 +8,8 @@ export interface MarketManifestEntry {
   slug: string;
   file: string;
   template: string;
-  label?: string;
-  launch?: "public" | "debug";
+  label: string;
+  launch: "public" | "debug";
   adzunaCountry?: string;
   companyList?: string;
   companyListCategories?: string[];

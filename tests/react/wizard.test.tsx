@@ -146,9 +146,9 @@ test("market labels and launch gates come from the state contract", async () => 
   fakeServer({
     state: {
       markets: [
-        { code: "il", label: "Israel", launched: true, debugOnly: false },
-        { code: "zz", label: "Exampleland", launched: true, debugOnly: false },
-        { code: "xx", label: "Hiddenland", launched: false, debugOnly: true },
+        { code: "il", label: "Israel", launch: "public" },
+        { code: "zz", label: "Exampleland", launch: "public" },
+        { code: "xx", label: "Hiddenland", launch: "debug" },
       ],
     },
   });

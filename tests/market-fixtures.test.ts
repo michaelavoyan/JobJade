@@ -11,7 +11,7 @@ import {
 import { selectedMarkets } from "../scripts/build-index.ts";
 import { buildIndexMatrix } from "../scripts/market-matrix.ts";
 import { LEGACY_ROOT_INDEX_MARKET, MARKET_MANIFEST, isIndexMarket } from "../src/shared/market-manifest.ts";
-import { availableMarkets, templateSeedFiles } from "../src/engine/setup.ts";
+import { availableMarketOptions, availableMarkets, templateSeedFiles } from "../src/engine/setup.ts";
 import { configDir, setConfigDir, templatesDir } from "../src/engine/util.ts";
 import { listBoards, open, upsertBoards } from "../src/storage/db.ts";
 import { buildMarketIndex } from "../src/engine/aggregation/build.ts";
@@ -70,6 +70,19 @@ test("the manifest rejects a template whose filename slug differs from its count
   }
 });
 
+test("the manifest requires valid market label and launch metadata", () => {
+  const dir = fixtureTemplates();
+  try {
+    const file = join(dir, "market.zz.yaml");
+    writeFileSync(file, FIXTURE_MARKET.replace("launch_state: public", "launch_state: beta"), "utf8");
+    assert.throws(() => buildMarketManifest(dir), /launch_state must be/);
+    writeFileSync(file, FIXTURE_MARKET.replace("market_label: Exampleland\n", ""), "utf8");
+    assert.throws(() => buildMarketManifest(dir), /market_label is required/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a fixture market appears in manifest consumers without code switches", () => {
   const dir = fixtureTemplates();
   try {
@@ -81,6 +94,9 @@ test("a fixture market appears in manifest consumers without code switches", () 
     assert.equal(fixture.file, "market.zz.yaml");
     assert.equal(fixture.label, "Exampleland");
     assert.equal(fixture.launch, "public");
+    assert.deepEqual(availableMarketOptions(dir), [
+      { code: "zz", label: "Exampleland", launch: "public" },
+    ]);
     assert.equal(fixture.companyList, "israel_high_tech");
     assert.deepEqual(fixture.companyListCategories, ["Category:Example companies"]);
     assert.equal(fixture.seedSearchText, "Exampleland");

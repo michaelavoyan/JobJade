@@ -12,6 +12,7 @@ import { useRunStore } from "../../state/run.ts";
 import { useI18n } from "../../i18n/index.ts";
 import { useDebugStore } from "../../state/debug.ts";
 import { trackEvent } from "../../analytics.ts";
+import { visibleMarketOptions } from "../../../shared/market-options.ts";
 
 export function MarketStep() {
   const state = useQuery({ queryKey: keys.state, queryFn: api.getState });
@@ -199,10 +200,10 @@ export function MarketStep() {
       : market
         ? t("{currency} · salaries per {period}", { currency: market.currency, period: t(market.period) })
         : "";
-  const markets = state.data?.markets ?? [];
-  const enabled = markets.filter((option) => option.launched || (option.debugOnly && debug));
+  const markets = visibleMarketOptions(state.data?.markets ?? [], debug);
+  const enabled = markets.filter((option) => option.availability === "available");
   const optionLabel = (option: (typeof markets)[number]) =>
-    option.launched || debug
+    option.availability === "available"
       ? t(option.label)
       : t("{label} (coming soon)", { label: t(option.label) });
   const selected =
@@ -285,7 +286,7 @@ export function MarketStep() {
           >
             {markets.map((option) => {
               const code = option.code;
-              const disabled = !option.launched && !(option.debugOnly && debug);
+              const disabled = option.availability !== "available";
               const active = code === selected?.code;
               return (
                 <li key={code} role="none">
