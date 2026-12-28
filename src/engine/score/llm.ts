@@ -3,6 +3,13 @@ import { anySignal, env, getRunSignal, numEnv, sleep, warn } from "../util.ts";
 import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
 import { marketHeader } from "../config.ts";
 import {
+  LLM_WIRE_ADAPTERS,
+  WIRE_SESSION_HEADER,
+  type ChatResult,
+} from "../../shared/llm-wire.ts";
+
+export type { ChatResult } from "../../shared/llm-wire.ts";
+import {
   LLM_PROVIDER_IDS,
   LLM_PROVIDERS,
   type LlmProvider,
@@ -10,21 +17,8 @@ import {
 
 export type Provider = LlmProvider | "proxy";
 
-export interface ChatResult {
-  text: string;
-  model: string;
-  tokensIn: number;
-  tokensOut: number;
-  /** "stop", "length", "max_tokens" — "length" means the reply was cut off. */
-  finishReason?: string;
-  /** Real charge when the provider reports one. */
-  costUsd?: number;
-  /** Subscription allowance consumed, when the provider reports it. */
-  allowanceUsd?: number;
-}
-
-/** OpenCode Go requires a stable session header to route efficiently. */
-const OPENCODE_SESSION = randomUUID();
+/** Stable routing session for providers that advertise a session header. */
+const WIRE_SESSION = randomUUID();
 
 /**
  * Provider selection is by which key is present. OpenCode Go sits just below
@@ -112,13 +106,12 @@ function llmFetch(input: string, init: RequestInit): Promise<Response> {
   );
 }
 
-/** OpenCode Go reasoning models can spend an entire JSON budget on hidden
- * reasoning and return empty content. Disable thinking by default; set
- * LLM_THINKING=enabled to keep the provider default. */
-function openCodeThinking(): Record<string, unknown> {
+/** Reasoning models can spend an entire JSON budget on hidden reasoning and
+ * return empty content. Disable thinking by default; set LLM_THINKING=enabled
+ * to keep the provider default. */
+function allowProviderThinking(): boolean {
   const value = (env("LLM_THINKING") ?? "disabled").trim().toLowerCase();
-  if (value === "enabled" || value === "on" || value === "default") return {};
-  return { thinking: { type: "disabled" } };
+  return value === "enabled" || value === "on" || value === "default";
 }
 
 async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
@@ -161,7 +154,7 @@ export async function chat(
           // The owner proxy forwards this to OpenCode Go, which routes on it.
           headers: {
             "content-type": "application/json",
-            "x-opencode-session": OPENCODE_SESSION,
+            [WIRE_SESSION_HEADER]: WIRE_SESSION,
             ...marketHeader(),
           },
           body: JSON.stringify({ system, user, maxTokens: budget }),
@@ -196,46 +189,7 @@ export async function chat(
   const model = requireModel();
 
   const call = (budget: number): Promise<ChatResult> =>
-    p === "anthropic"
-      ? anthropic(system, user, model, budget, opts.signal)
-      : p === "opencode"
-        ? openAiCompatible({
-            label: "opencode",
-            baseUrl: baseUrl("opencode"),
-            apiKey: env(LLM_PROVIDERS.opencode.envKey)!,
-            model,
-            system,
-            user,
-            maxTokens: budget,
-            signal: opts.signal,
-            extraHeaders: {
-              "user-agent": "jobjade/0.1",
-              "x-opencode-session": OPENCODE_SESSION,
-            },
-            extraBody: openCodeThinking(),
-            reportsCost: true,
-          })
-        : p === "deepseek"
-          ? openAiCompatible({
-              label: "deepseek",
-              baseUrl: baseUrl("deepseek"),
-              apiKey: env(LLM_PROVIDERS.deepseek.envKey)!,
-              model,
-              system,
-              user,
-              maxTokens: budget,
-              signal: opts.signal,
-            })
-          : openAiCompatible({
-              label: "openai",
-              baseUrl: baseUrl("openai"),
-              apiKey: env(LLM_PROVIDERS.openai.envKey)!,
-              model,
-              system,
-              user,
-              maxTokens: budget,
-              signal: opts.signal,
-            });
+    callProvider(p, model, system, user, budget, opts.signal);
 
   // Reasoning models can spend the whole budget thinking and answer with
   // nothing. Escalating the budget is cheaper and more reliable than failing,
@@ -260,120 +214,30 @@ export async function chat(
   throw new Error(`${model} returned no content after three attempts`);
 }
 
-async function anthropic(
+async function callProvider(
+  provider: LlmProvider,
+  model: string,
   system: string,
   user: string,
-  model: string,
   maxTokens: number,
-  extraSignal?: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<ChatResult> {
-  const res = await withRetry(() =>
-    llmFetch(LLM_PROVIDERS.anthropic.baseUrl, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": env(LLM_PROVIDERS.anthropic.envKey)!,
-        "anthropic-version": "2023-06-01",
-        // Anthropic blocks browser-origin calls unless the client opts in. The
-        // key belongs to the person using the page and never touches a server.
-        "anthropic-dangerous-direct-browser-access": "true",
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: maxTokens,
-        temperature: temperature(),
-        system,
-        messages: [{ role: "user", content: user }],
-      }),
-      signal: extraSignal,
-    }),
-  );
-  if (!res.ok) {
-    throw new HttpError(
-      res.status,
-      `anthropic HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`,
-      retryAfterMs(res.headers.get("retry-after")),
-    );
-  }
-  const data = (await res.json()) as {
-    content?: { type: string; text?: string }[];
-    stop_reason?: string;
-    usage?: { input_tokens?: number; output_tokens?: number };
-  };
-  const text = (data.content ?? [])
-    .filter((c) => c.type === "text")
-    .map((c) => c.text ?? "")
-    .join("");
-  return {
-    text,
+  const adapter = LLM_WIRE_ADAPTERS[provider];
+  const request = adapter.build({
+    apiKey: env(LLM_PROVIDERS[provider].envKey)!,
+    baseUrl: baseUrl(provider),
     model,
-    tokensIn: data.usage?.input_tokens ?? 0,
-    tokensOut: data.usage?.output_tokens ?? 0,
-    finishReason: data.stop_reason,
-  };
-}
-
-/** Shared by DeepSeek, OpenAI and OpenCode Go: same request and response shape. */
-async function openAiCompatible(opts: {
-  label: string;
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-  system: string;
-  user: string;
-  maxTokens: number;
-  signal?: AbortSignal;
-  extraHeaders?: Record<string, string>;
-  extraBody?: Record<string, unknown>;
-  reportsCost?: boolean;
-}): Promise<ChatResult> {
-  const url = opts.baseUrl.replace(/\/+$/, "") + "/chat/completions";
+    system,
+    user,
+    maxTokens,
+    temperature: temperature(),
+    session: WIRE_SESSION,
+    allowThinking: allowProviderThinking(),
+  });
   const res = await withRetry(() =>
-    llmFetch(url, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${opts.apiKey}`,
-        ...(opts.extraHeaders ?? {}),
-      },
-      signal: opts.signal,
-      body: JSON.stringify({
-        model: opts.model,
-        max_tokens: opts.maxTokens,
-        temperature: temperature(),
-        ...(opts.extraBody ?? {}),
-        messages: [
-          { role: "system", content: opts.system },
-          { role: "user", content: opts.user },
-        ],
-      }),
-    }),
+    llmFetch(request.url, { ...request.init, signal }),
   );
-  if (!res.ok) {
-    throw new HttpError(
-      res.status,
-      `${opts.label} HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`,
-      retryAfterMs(res.headers.get("retry-after")),
-    );
-  }
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string }; finish_reason?: string }[];
-    usage?: {
-      prompt_tokens?: number;
-      completion_tokens?: number;
-      cost?: number;
-      opencode?: { allowance?: number };
-    };
-  };
-  return {
-    text: data.choices?.[0]?.message?.content ?? "",
-    model: opts.model,
-    tokensIn: data.usage?.prompt_tokens ?? 0,
-    tokensOut: data.usage?.completion_tokens ?? 0,
-    finishReason: data.choices?.[0]?.finish_reason,
-    costUsd: opts.reportsCost ? data.usage?.cost : undefined,
-    allowanceUsd: data.usage?.opencode?.allowance,
-  };
+  return adapter.parse(await res.json(), { model });
 }
 
 /**
@@ -384,13 +248,9 @@ async function openAiCompatible(opts: {
 export function estimateCost(tokensIn: number, tokensOut: number): number {
   const p = provider();
   const defaults =
-    p === "openai"
-      ? { in: 0.5, out: 1.5 }
-      : p === "deepseek"
-        ? { in: 0.3, out: 1.2 }
-        : { in: 3, out: 15 };
-  const inPrice = Number(env("LLM_PRICE_IN") ?? defaults.in);
-  const outPrice = Number(env("LLM_PRICE_OUT") ?? defaults.out);
+    p !== null && p !== "proxy" ? LLM_PROVIDERS[p].pricing : { input: 3, output: 15 };
+  const inPrice = Number(env("LLM_PRICE_IN") ?? defaults.input);
+  const outPrice = Number(env("LLM_PRICE_OUT") ?? defaults.output);
   const cost = (tokensIn / 1e6) * inPrice + (tokensOut / 1e6) * outPrice;
   if (cost > 5) warn(`unusually high estimated scoring cost: $${cost.toFixed(2)}`);
   return cost;

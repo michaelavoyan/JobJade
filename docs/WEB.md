@@ -403,7 +403,10 @@ Cloudflare Worker, which adds the owner key; see
   HiBob's tenant header and forwards Workday's POST body
 - Anthropic, OpenCode Go, DeepSeek and OpenAI: CORS allowed; Anthropic needs
   its direct-browser header, which the client sends, and OpenCode Go sends its
-  session header (the Worker forwards or generates it)
+  session header (the Worker forwards or generates it). Provider request and
+  response wire adapters live in `shared/llm-wire.ts` and are shared by the
+  engine and the Worker; the Worker adds secret injection, timeouts and daily
+  limits around the same adapter
 
 Adzuna and Jooble need keys that Settings does not collect. Adzuna is enabled
 for the US only (no Israeli coverage); Jooble is enabled for the US with a key
