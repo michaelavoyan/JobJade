@@ -5,7 +5,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { setConfigDir } from "../src/engine/util.ts";
-import { decisionHistory, listDecisions, open, saveScores, upsertJobs } from "../src/storage/db.ts";
+import {
+  decisionHistory,
+  listDecisions,
+  open,
+  recordBoardSync,
+  saveScores,
+  upsertBoards,
+  upsertJobs,
+} from "../src/storage/db.ts";
 import type { Job } from "../src/engine/types.ts";
 import { startServer } from "../src/server/server.ts";
 import { CONTENT_SECURITY_POLICY } from "../src/shared/security-headers.ts";
@@ -535,4 +543,29 @@ test("restore all clears every decision and keeps the log", async () => {
 
   const cleared = decisionHistory(db).filter((h) => h.action === "cleared");
   assert.ok(cleared.length >= 2, "the history survives the bulk clear");
+});
+
+test("state reports board collection freshness", async () => {
+  const old = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
+  upsertBoards(db, [
+    { ats: "workday", ident: "fresh", name: "Fresh Co" },
+    { ats: "workday", ident: "old", name: "Old Co" },
+    { ats: "workday", ident: "never", name: "Never Co" },
+    { ats: "workday", ident: "bad", name: "Bad Co" },
+  ]);
+  recordBoardSync(db, [
+    { ats: "workday", ident: "fresh", ok: true, fetched: 2 },
+    { ats: "workday", ident: "old", ok: true, fetched: 1, at: old },
+    { ats: "workday", ident: "bad", ok: false, fetched: 0 },
+  ]);
+  const state = (await (await fetch(`${base}/api/state`)).json()) as {
+    staleBoards: number;
+    neverCollected: number;
+    failedBoards: number;
+    lastCollectionAt: string | null;
+  };
+  assert.equal(state.staleBoards, 1);
+  assert.equal(state.neverCollected, 2, "never and failed-without-success both lack a success");
+  assert.equal(state.failedBoards, 1);
+  assert.ok(state.lastCollectionAt && state.lastCollectionAt > old);
 });

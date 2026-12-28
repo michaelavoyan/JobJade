@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { RunDone } from "../../shared/api.ts";
+import type { RunDone, RunSummary } from "../../shared/api.ts";
 import { api } from "../api/client.ts";
 import { useRunStream } from "../hooks/useRunStream.ts";
 import { useSyncCompanies } from "../hooks/useSyncCompanies.ts";
@@ -25,6 +25,12 @@ export function describeDiscovery(done: RunDone): string {
   const roles = summary?.matchedRoles ?? 0;
   const companies = tGlobal("{count} new companies", { count: added.toLocaleString() });
   return roles ? `${companies} · ${tGlobal("{count} roles in your field", { count: roles.toLocaleString() })}` : companies;
+}
+
+function remainingNote(summary: RunSummary | null | undefined): string {
+  const remaining = summary?.remainingBoards ?? 0;
+  if (!summary?.partial || remaining <= 0) return "";
+  return ` ${tGlobal("{count} to check on the next search.", { count: remaining.toLocaleString() })}`;
 }
 
 /** Runs are minutes long; say how many. */
@@ -52,6 +58,7 @@ export function describeRun(done: RunDone, debug: boolean): string {
       const scored = summary.scored ?? 0;
       return (
         tGlobal("Found {added} more companies · {collected} postings · {scored} scored.", { added: added.toLocaleString(), collected: collected.toLocaleString(), scored: scored.toLocaleString() }) +
+        remainingNote(summary) +
         (seconds ? ` ${tGlobal("Took {seconds}.", { seconds })}` : "")
       );
     }
@@ -61,7 +68,7 @@ export function describeRun(done: RunDone, debug: boolean): string {
             ? tGlobal("{count} postings read from {sources} sources.", { count: summary.collected.toLocaleString(), sources: summary.sources })
             : tGlobal("{count} postings read.", { count: summary.collected.toLocaleString() })}`
         : "";
-    return `${tGlobal("Done.")}${read || ` ${tGlobal("Your matches are on the right.")}`}${seconds ? ` ${tGlobal("Took {seconds}.", { seconds })}` : ""}`;
+    return `${tGlobal("Done.")}${read || ` ${tGlobal("Your matches are on the right.")}`}${remainingNote(summary)}${seconds ? ` ${tGlobal("Took {seconds}.", { seconds })}` : ""}`;
   }
   if (!summary) return tGlobal("Done. Your matches are on the right.");
   const parts: string[] = [];
@@ -146,6 +153,8 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
   const hasBoards = boards > 0;
   const postings = state.data?.stats.jobs ?? 0;
   const lastScan = state.data?.lastScan ?? null;
+  const lastChecked = state.data?.lastCollectionAt ?? lastScan;
+  const dueBoards = (state.data?.staleBoards ?? 0) + (state.data?.neverCollected ?? 0);
   // A search has already run if postings exist, even when the directory was
   // lost: that is not a first run and must not be explained as one.
   const showSetup = hasProfile && !hasBoards && postings === 0;
@@ -272,7 +281,8 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
             )}
           </button>
           <p className="note">
-            {t("Keep this tab open; the run stops when it closes.")}
+            {t("Keep this tab open; the run stops when it closes.")}{" "}
+            {t("Completed batches are saved; the next search continues from there.")}
             {ownerMode
               ? ` ${t("The owner pays for these calls, so the first run uses a large share of the daily limit.")}`
               : ""}
@@ -300,7 +310,8 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
           {hasBoards && !running && !chaining ? (
             <p className="note">
               {t(boards === 1 ? "{count} company in the directory" : "{count} companies in the directory", { count: boards.toLocaleString() })}
-              {lastScan ? ` · ${t("last checked {date}", { date: new Date(lastScan).toLocaleDateString() })}` : ""}
+              {lastChecked ? ` · ${t("last checked {date}", { date: new Date(lastChecked).toLocaleDateString() })}` : ""}
+              {dueBoards > 0 ? ` · ${t("{count} to check on the next search", { count: dueBoards.toLocaleString() })}` : ""}
             </p>
           ) : postings > 0 && !running && !chaining ? (
             <p className="note">

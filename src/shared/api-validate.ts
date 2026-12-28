@@ -148,6 +148,10 @@ export function parseStateResponse(value: unknown): StateResponse {
     !Array.isArray(value.fields) ||
     !value.fields.every((field) => isRec(field) && isStr(field.id) && isStr(field.label)) ||
     !isNum(value.boards) ||
+    !isNum(value.staleBoards) ||
+    !isNum(value.neverCollected) ||
+    !isNum(value.failedBoards) ||
+    !(value.lastCollectionAt === null || isStr(value.lastCollectionAt)) ||
     !(value.lastScan === null || isStr(value.lastScan)) ||
     !isNum(value.platforms) ||
     !Array.isArray(value.sources) ||

@@ -146,6 +146,14 @@ export interface StateResponse {
   tracksDebug: TracksDebugInfo | null;
   fields: FieldInfo[];
   boards: number;
+  /** Enabled boards whose last successful collection is older than the freshness window. */
+  staleBoards: number;
+  /** Enabled boards never collected successfully. */
+  neverCollected: number;
+  /** Enabled boards whose last collection attempt failed. */
+  failedBoards: number;
+  /** Last successful board collection, ISO, or null. */
+  lastCollectionAt: string | null;
   /** Last successful company-list scan, ISO, or null. */
   lastScan: string | null;
   /** Platforms those companies' boards live on, e.g. 3 for six companies. */

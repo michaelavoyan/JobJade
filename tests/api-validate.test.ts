@@ -72,6 +72,10 @@ const state = {
   tracksDebug: { version: 1, tracks: [{ key: "b", includes: 2, enabled: true }] },
   fields: [{ id: "it", label: "Hi-Tech" }],
   boards: 0,
+  staleBoards: 0,
+  neverCollected: 0,
+  failedBoards: 0,
+  lastCollectionAt: null,
   lastScan: null,
   platforms: 0,
   sources: [{ name: "greenhouse", label: "Greenhouse" }],
@@ -274,6 +278,10 @@ test("invalid state, jobs and profile payloads are rejected", () => {
   rejects(parseStateResponse, { ...state, stats: { ...state.stats, jobs: "1" } }, /invalid state response/, "state stats");
   rejects(parseStateResponse, { ...state, markets: [{ code: "il", label: "IL", launch: "beta" }] }, /invalid market option response/, "state market option");
   rejects(parseStateResponse, { ...state, markets: undefined }, /invalid state response/, "state missing markets");
+  rejects(parseStateResponse, { ...state, staleBoards: "1" }, /invalid state response/, "state staleBoards");
+  rejects(parseStateResponse, { ...state, neverCollected: "1" }, /invalid state response/, "state neverCollected");
+  rejects(parseStateResponse, { ...state, failedBoards: "1" }, /invalid state response/, "state failedBoards");
+  rejects(parseStateResponse, { ...state, lastCollectionAt: 3 }, /invalid state response/, "state lastCollectionAt");
   rejects(parseStateResponse, { ...state, market: undefined }, /invalid market response/, "state market");
   rejects(parseJobsResponse, { jobs: [job], total: "1", postings: 1 }, /invalid jobs response/, "jobs total");
   rejects(parseJobsResponse, { jobs: [{ ...job, lang: "fr" }], total: 1, postings: 1 }, /invalid jobs response/, "job lang");

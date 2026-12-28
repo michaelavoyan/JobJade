@@ -80,7 +80,7 @@ export function RunPanel() {
       detail={detail}
       activeStep={stage ? (STAGE_INDEX[phaseKey][stage] ?? 0) : 0}
       note={note}
-      foot={t("Keep this tab open; the run stops when it closes.")}
+      foot={`${t("Keep this tab open; the run stops when it closes.")} ${t("Completed batches are saved; the next search continues from there.")}`}
       onStop={cancel}
       progress={bar}
       companies={foundCompanies}
