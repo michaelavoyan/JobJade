@@ -33,23 +33,24 @@ RUN(db):
        VACUUM INTO one snapshot; keep only the newest
 
   ── 3. GROW THE DIRECTORY (scan/follow; CLI run unless --no-company-list) ──
-  if DISCOVER_ON_RUN or the discover-list action:
-      categories = market.company_list_categories
-      names = bounded unseen names from those public Wikipedia categories
-      probe unseen names; add verified boards; remember attempts
-
   if companyList is enabled and market.company_list names a provider:
       companies = provider.fetch()   # IL: israelhightech.com directory;
                                      # US: Wikipedia categories from market config
-      probe names as below
       (lists are public; names are fetched at runtime and never committed)
-  for each name not already in boards and not probed in the last 7 days:
-      probe Greenhouse, Ashby, Lever, SmartRecruiters, HiBob
-      store each board as it is found (batches of 10), so a sweep stopped
-      early still leaves a usable directory
-      using slug candidates from the name and its domain
-      add boards that report at least one open role
-      remember the attempt
+
+  if DISCOVER_ON_RUN or the discover-list action:
+      categories = market.company_list_categories
+      add a bounded set of unseen names from those public categories
+
+  Run ONE directory sweep over the merged candidates
+  (provider names when enabled + bounded category names when enabled):
+      for each name not already in boards and not probed in the last 7 days:
+          probe Greenhouse, Ashby, Lever, SmartRecruiters, HiBob
+          using slug candidates from the name and its domain
+          store each board as it is found (batches of 10), so a sweep stopped
+          early still leaves a usable directory
+          add boards that report at least one open role
+          remember the attempt
 
   # Curated Comeet/Workday seeds arrive through the signed weekly index.
   # The weekly build also advances the ICA register window (IL) and the

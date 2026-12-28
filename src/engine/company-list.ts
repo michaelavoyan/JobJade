@@ -136,9 +136,9 @@ export async function israelHighTechCompanies(
 export const US_COMPANY_LIST = "Wikipedia US technology company categories";
 const US_CATEGORY_PAGE_CAP = 4;
 
-export async function usTechCompanies(
+async function wikipediaCategoryCompanies(
+  categories: readonly string[],
   fetchFn: typeof fetch = fetch,
-  categories: readonly string[] = [],
 ): Promise<ListedCompany[]> {
   const titles: string[] = [];
   for (const category of categories) {
@@ -191,6 +191,21 @@ export async function usTechCompanies(
     companies.push({ name });
   }
   return companies;
+}
+
+export async function usTechCompanies(
+  fetchFn: typeof fetch = fetch,
+  categories: readonly string[] = [],
+): Promise<ListedCompany[]> {
+  return wikipediaCategoryCompanies(categories, fetchFn);
+}
+
+/** Shared Wikipedia category reader used by generic category discovery. */
+export async function wikipediaCategoryNames(
+  category: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<string[]> {
+  return (await wikipediaCategoryCompanies([category], fetchFn)).map((company) => company.name);
 }
 
 /**
@@ -336,4 +351,46 @@ export async function israelRegistryMeta(
     license: typeof result.license_title === "string" ? result.license_title : ISRAEL_REGISTRY.license,
     lastModified,
   };
+}
+
+
+/** Injection points for provider tests and the pipeline seam. */
+export interface CompanyListLoaders {
+  israelHighTech: typeof israelHighTechCompanies;
+  usWikipedia: typeof usTechCompanies;
+}
+
+export const DEFAULT_COMPANY_LIST_LOADERS: CompanyListLoaders = {
+  israelHighTech: israelHighTechCompanies,
+  usWikipedia: usTechCompanies,
+};
+
+/** Explicit company-list providers selectable by market config. */
+export interface CompanyListProvider {
+  label: string;
+  /** True when the provider already reads the market's category list. */
+  coversCategories: boolean;
+  load: () => Promise<ListedCompany[]>;
+}
+
+export function resolveCompanyListProvider(
+  key: string,
+  categories: readonly string[],
+  loaders: CompanyListLoaders = DEFAULT_COMPANY_LIST_LOADERS,
+): CompanyListProvider | null {
+  if (key === "israel_high_tech") {
+    return {
+      label: ISRAEL_HIGH_TECH_DIRECTORY,
+      coversCategories: false,
+      load: () => loaders.israelHighTech(),
+    };
+  }
+  if (key === "us_wikipedia") {
+    return {
+      label: US_COMPANY_LIST,
+      coversCategories: true,
+      load: () => loaders.usWikipedia(undefined, categories),
+    };
+  }
+  return null;
 }

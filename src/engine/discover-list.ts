@@ -11,10 +11,7 @@
 import { scheduler } from "./concurrency.ts";
 import { normCompanyName as norm, slugCandidates } from "./company-name.ts";
 import { DISCOVERY_PROBES } from "./ingest/discovery.ts";
-import {
-  discoveryGet,
-  type DiscoveryHit,
-} from "./ingest/discovery-probe.ts";
+import type { DiscoveryHit } from "./ingest/discovery-probe.ts";
 
 export type BoardHit = DiscoveryHit;
 
@@ -29,20 +26,6 @@ export interface ListDiscovery {
 
 type Fetcher = typeof fetch;
 
-/** Company names from a Wikipedia category, through the public API. */
-async function categoryNames(category: string, fetchFn: Fetcher): Promise<string[]> {
-  const url =
-    "https://en.wikipedia.org/w/api.php?action=query&list=categorymembers" +
-    `&cmtitle=${encodeURIComponent(category)}&cmlimit=500&format=json`;
-  const res = await discoveryGet(fetchFn, url);
-  if (!res) throw new Error(`${category}: could not reach the list`);
-  // A silent zero here looked exactly like "this list is empty".
-  if (!res.ok) throw new Error(`${category}: HTTP ${res.status}`);
-  const data = (await res.json()) as { query?: { categorymembers?: { title?: string }[] } };
-  return (data.query?.categorymembers ?? [])
-    .map((m) => m.title ?? "")
-    .filter((t) => t && !/^Category:/.test(t));
-}
 
 async function probe(
   name: string,
@@ -59,7 +42,7 @@ async function probe(
 }
 
 export interface ListOptions {
-  /** Explicit names to probe. When set, the Wikipedia categories are not read. */
+  /** Explicit names to probe; categories are also read when supplied. */
   names?: string[];
   /** Website domains by normalized name, used as an extra slug candidate. */
   domains?: Map<string, string>;
@@ -68,8 +51,12 @@ export interface ListOptions {
   /** Names probed on an earlier run and found to have no board. */
   skip?: Set<string>;
   limit?: number;
+  /** Cap names derived from categories when explicit names are also present. */
+  categoryLimit?: number;
   fetchFn?: Fetcher;
   categories?: readonly string[];
+  /** Provider-owned category reader; required when categories are supplied. */
+  loadCategoryNames?: (category: string, fetchFn: Fetcher) => Promise<string[]>;
   /** Called after each name is probed, for a long first sweep. */
   onProgress?: (done: number, total: number) => void;
   /** Called for each board the moment its probe returns, so it can be stored
@@ -83,53 +70,103 @@ export interface ListOptions {
 export async function discoverFromList(options: ListOptions = {}): Promise<ListDiscovery> {
   const fetchFn = options.fetchFn ?? fetch;
   const categories = options.categories ?? [];
+  const explicit = options.names ?? [];
 
   const errors: { name: string; message: string }[] = [];
   const seen = new Set<string>();
-  const names: string[] = [];
-  const sources = options.names?.length
-    ? [options.names]
-    : await Promise.all(
-        categories.map(async (category) => {
-          try {
-            return await categoryNames(category, fetchFn);
-          } catch (err) {
-            errors.push({ name: category, message: (err as Error).message });
-            return [];
-          }
-        }),
-      );
-  for (const found of sources) {
-    for (const name of found) {
-      const key = norm(name);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      names.push(name);
+  const explicitUnique: string[] = [];
+  const categoryNamesFound: string[] = [];
+  const add = (name: string, fromCategory: boolean) => {
+    const key = norm(name);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    if (fromCategory) categoryNamesFound.push(name);
+    else explicitUnique.push(name);
+  };
+  for (const name of explicit) add(name, false);
+  const readCategories =
+    categories.length > 0 && !(explicitUnique.length > 0 && options.categoryLimit === 0);
+  if (readCategories) {
+    if (!options.loadCategoryNames) {
+      throw new Error("loadCategoryNames is required to read discovery categories");
     }
+    const loader = options.loadCategoryNames;
+    const groups = await Promise.all(
+      categories.map(async (category) => {
+        try {
+          return await loader(category, fetchFn);
+        } catch (err) {
+          errors.push({ name: category, message: (err as Error).message });
+          return [];
+        }
+      }),
+    );
+    for (const found of groups) for (const name of found) add(name, true);
   }
 
-  const limit = Math.max(1, options.limit ?? (options.names?.length ? options.names.length : 120));
-  const targets = names
-    .filter((name) => !options.known?.has(norm(name)) && !options.skip?.has(norm(name)))
-    .slice(0, limit);
+  const eligible = (name: string) =>
+    !options.known?.has(norm(name)) && !options.skip?.has(norm(name));
+  let targets: string[];
+  if (explicitUnique.length) {
+    const explicitLimit = Math.max(1, options.limit ?? explicitUnique.length);
+    const categoryLimit = Math.max(0, options.categoryLimit ?? explicitLimit);
+    targets = [
+      ...explicitUnique.filter(eligible).slice(0, explicitLimit),
+      ...categoryNamesFound.filter(eligible).slice(0, categoryLimit),
+    ];
+  } else {
+    const limit = Math.max(1, options.limit ?? 120);
+    targets = categoryNamesFound.filter(eligible).slice(0, limit);
+  }
   const hits: BoardHit[] = [];
-
   let done = 0;
-  const results = await scheduler.map(targets, () => "company", async (name) => {
-    try {
-      const hit = await probe(name, fetchFn, options.domains?.get(norm(name)));
-      if (hit) options.onHit?.(hit);
-      return hit;
-    } catch (err) {
-      errors.push({ name, message: (err as Error).message });
-      return null;
-    } finally {
-      done++;
-      options.onChecked?.(name);
-      options.onProgress?.(done, targets.length);
+  let failed = false;
+  let failure: unknown;
+  const stop = new AbortController();
+  const fail = (error: unknown) => {
+    if (!failed) {
+      failed = true;
+      failure = error;
+      stop.abort();
     }
-  });
-  for (const hit of results) if (hit) hits.push(hit);
+  };
+  const tasks = targets.map((name) =>
+    scheduler.run(
+      "company",
+      async () => {
+        if (failed) return null;
+        let hit: BoardHit | null = null;
+        try {
+          hit = await probe(name, fetchFn, options.domains?.get(norm(name)));
+        } catch (err) {
+          if (!failed) errors.push({ name, message: (err as Error).message });
+        }
+        if (failed) return null;
+        try {
+          if (hit) options.onHit?.(hit);
+          done++;
+          options.onChecked?.(name);
+          options.onProgress?.(done, targets.length);
+        } catch (err) {
+          fail(err);
+          throw err;
+        }
+        return hit;
+      },
+      stop.signal,
+    ),
+  );
+  const settled = await Promise.allSettled(tasks);
+  if (failed) throw failure;
+  for (const outcome of settled) {
+    if (outcome.status === "fulfilled" && outcome.value) hits.push(outcome.value);
+  }
 
-  return { names: names.length, probed: targets.length, hits, checked: targets, errors };
+  return {
+    names: explicitUnique.length + categoryNamesFound.length,
+    probed: targets.length,
+    hits,
+    checked: targets,
+    errors,
+  };
 }

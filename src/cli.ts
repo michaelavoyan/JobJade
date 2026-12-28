@@ -33,6 +33,7 @@ import { runEval, printStats, funnelLines } from "./engine/report.ts";
 import { detect } from "./engine/discover.ts";
 import { addCompanyFromUrl } from "./engine/discover-add.ts";
 import { runCompanyListDiscovery } from "./engine/discover-run.ts";
+import { wikipediaCategoryNames } from "./engine/company-list.ts";
 import { executePlan } from "./engine/agent/execute.ts";
 import { planDay } from "./engine/agent/plan.ts";
 import { agentContext, agentStatus } from "./engine/agent/status.ts";
@@ -448,6 +449,7 @@ async function main(): Promise<void> {
         limit,
         categories,
         ttlDays: Math.max(0, numEnv("COMPANY_LIST_TTL_DAYS", 7)),
+        loadCategoryNames: wikipediaCategoryNames,
       });
       const { fresh } = result;
       log(

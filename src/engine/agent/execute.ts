@@ -6,6 +6,7 @@ import {
 } from "../../storage/db.ts";
 import { discoverFromList } from "../discover-list.ts";
 import { runCompanyListDiscovery } from "../discover-run.ts";
+import { wikipediaCategoryNames } from "../company-list.ts";
 import { loadMarket } from "../config.ts";
 import { runCollect, runDigest, runScore } from "../pipeline.ts";
 import { join } from "node:path";
@@ -80,6 +81,7 @@ export async function executePlan(
           categories,
           ttlDays: Math.max(0, numEnv("COMPANY_LIST_TTL_DAYS", 7)),
           discover: d.discoverFromList,
+          loadCategoryNames: wikipediaCategoryNames,
         });
         result.boardsAdded = found.fresh.length;
       } else if (action.kind === "collect") {

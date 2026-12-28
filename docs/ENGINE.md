@@ -114,8 +114,11 @@ provider or credential is involved.
   slug guesses are verified against the board's own identity (Greenhouse,
   Ashby, Lever, SmartRecruiters, and HiBob by direct tenant match or its
   public careers-page title, proxied through `/api/ats` in the browser).
-  `DISCOVER_ON_RUN` runs the market's configured category list during `scan`
-  and `run` before collection. Provider slug probes and URL detection live in
+  `DISCOVER_ON_RUN` adds the market's configured category list to the same
+  directory sweep during `scan`, `follow` and `run` before collection (merged
+  with any provider names, never a second sweep; a provider that already reads
+  those categories, like US Wikipedia, is not fetched twice). Provider slug
+  probes and URL detection live in
   each `engine/ingest/<source>.ts` module behind `ingest/discovery.ts` and
   `ingest/detect.ts`; `endpoints.ts` builds per-provider API URLs, leaving
   `discover-list.ts` and `discover.ts` as generic orchestration.
