@@ -89,8 +89,12 @@ RUN(db):
       # titles, duplicates, clearance/citizenship requirements and below-floor
       # pay before the model, recording each reason in `rejects` and
       # `reject_stats`. Survivors are ordered best-signal first.
-      # New/changed ids are the candidates on an incremental run, unless an
-      # unfinished previous pass (score.pending) forces retrying all pending.
+      # New/changed ids are the candidates on an incremental run. A
+      # score.pending marker present before this run's collection (an
+      # unfinished previous pass or committed batch) forces retrying the
+      # backlog; a mark made by this run's own batches keeps same-run scoring
+      # scoped. A scoring pass clears only the marker generation it started,
+      # so a concurrent collection batch stays pending.
 
       for batches of up to 40 pending jobs (capped by tracks and reply budget),
       four starting calls in flight:

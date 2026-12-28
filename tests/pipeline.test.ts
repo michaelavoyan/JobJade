@@ -23,6 +23,7 @@ import {
 import { isRunAbort, runAll, runCollect, runDigest, runFollow, runScan, runScore } from "../src/engine/pipeline.ts";
 import { defaultOptions } from "../src/engine/run/types.ts";
 import { withEnvTuning } from "../src/engine/run/tuning.ts";
+import { isScorePending, markScorePending } from "../src/engine/run/score-pending.ts";
 import { loadMarket, loadProfile } from "../src/engine/config.ts";
 import { planInputKey, savePlan } from "../src/engine/plan.ts";
 import { enabledSourceNames } from "../src/engine/ingest/index.ts";
@@ -1054,6 +1055,383 @@ test("a follow batch retries an unfinished scoring backlog and only then clears 
       });
       assert.equal(settled.scored, 0);
       assert.equal(calls, 0);
+    }),
+  );
+});
+
+test("resuming after an interrupted collection scores postings from the committed batch", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "one", name: "One Co", openRoles: 2 },
+    { ats: "greenhouse", ident: "two", name: "Two Co", openRoles: 1 },
+  ]);
+  const options = {
+    ...defaultOptions("search"),
+    collectionBatchSize: 1,
+    companyList: false,
+    backup: false,
+  };
+  const asked: string[] = [];
+  const scoreStub = async (requests: { job: Job }[]) => {
+    asked.push(...requests.map((r) => r.job.company));
+    return outcome(requests.map((r) => ({ jobId: r.job.id, score: 79 })));
+  };
+  const collectFor = (title: string, failSecond: boolean) => {
+    let calls = 0;
+    return async (companies: { name: string; source: string; ident?: string }[]) => {
+      calls++;
+      if (failSecond && calls > 1) throw new Error("tab closed");
+      const jobs = companies.map((company, index) => ({
+        ...job(`${company.ident}-${index}`, title),
+        source: company.source,
+        company: company.name,
+      }));
+      return {
+        jobs,
+        errors: [],
+        perSource: { greenhouse: jobs.length },
+        boards: companies.map((company) => ({
+          ats: company.source,
+          ident: company.ident ?? company.name,
+          ok: true,
+          fetched: jobs.length,
+        })),
+      };
+    };
+  };
+  await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () => {
+      await assert.rejects(
+        () =>
+          runAll(db, {
+            options,
+            plan: async () => samplePlan,
+            provider: () => "opencode",
+            collect: collectFor("Engineering Manager", true) as never,
+            scoreJobs: scoreStub,
+            writeDigest: () => "out/digest.md",
+            pushTelegram: async () => false,
+          }),
+        /tab closed/,
+      );
+      assert.equal(getMeta(db, "score.pending"), "1");
+      assert.equal(
+        (db.prepare("SELECT COUNT(*) AS n FROM scores").get() as { n: number }).n,
+        0,
+        "the interrupted collection scored nothing",
+      );
+
+      const resumed = await runAll(db, {
+        options,
+        plan: async () => samplePlan,
+        provider: () => "opencode",
+        collect: collectFor("Engineering Manager", false) as never,
+        scoreJobs: scoreStub,
+        writeDigest: () => "out/digest.md",
+        pushTelegram: async () => false,
+      });
+      assert.deepEqual(asked.sort(), ["One Co", "Two Co"]);
+      assert.equal(resumed.scored, 2);
+      assert.equal(getMeta(db, "score.pending"), "0");
+    }),
+  );
+});
+
+test("a sweep batch committed during scoring stays pending when the budget stops follow", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  let startedScoring!: () => void;
+  const scoringStarted = new Promise<void>((resolve) => {
+    startedScoring = resolve;
+  });
+  let releaseScoring!: () => void;
+  const scoringGate = new Promise<void>((resolve) => {
+    releaseScoring = resolve;
+  });
+  let batchBCollected!: () => void;
+  const batchBGate = new Promise<void>((resolve) => {
+    batchBCollected = resolve;
+  });
+  let scoreCalls = 0;
+  const summary = await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () =>
+      runFollow(db, {
+        options: {
+          ...defaultOptions("follow"),
+          companyList: false,
+          discoverOnRun: 1,
+          discoverLimit: 20,
+          budget: { maxCostUsd: 0.01 },
+        },
+        plan: async () => samplePlan,
+        provider: () => "opencode",
+        discoverFromList: async (options) => {
+          for (let i = 0; i < 10; i++) {
+            options?.onHit?.({
+              name: `A${i}`,
+              source: "greenhouse",
+              ident: `a${i}`,
+              openRoles: 1,
+            });
+          }
+          await scoringStarted;
+          for (let i = 0; i < 10; i++) {
+            options?.onHit?.({
+              name: `B${i}`,
+              source: "greenhouse",
+              ident: `b${i}`,
+              openRoles: 1,
+            });
+          }
+          await batchBGate;
+          releaseScoring();
+          return { names: 20, probed: 20, hits: [], checked: [], errors: [] };
+        },
+        collect: async (companies, _market, _db, _keywords, _onSource, scope) => {
+          if (scope !== "boards") return { jobs: [], errors: [], perSource: {} };
+          const jobs = companies.map((company, index) => ({
+            ...job(`${company.ident}-${index}`, "Engineering Manager"),
+            source: company.source,
+            company: company.name,
+          }));
+          if (companies.some((company) => company.name === "B0")) batchBCollected();
+          return {
+            jobs,
+            errors: [],
+            perSource: { greenhouse: jobs.length },
+            boards: companies.map((company) => ({
+              ats: company.source,
+              ident: company.ident ?? company.name,
+              ok: true,
+              fetched: 1,
+            })),
+          };
+        },
+        scoreJobs: async (requests) => {
+          scoreCalls++;
+          if (scoreCalls === 1) {
+            startedScoring();
+            await scoringGate;
+          }
+          return { ...outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 }))), costUsd: 1 };
+        },
+      }),
+    ),
+  );
+  assert.equal(scoreCalls, 1);
+  assert.equal(summary.partial, true, "the budget stopped the run before the second batch scored");
+  assert.equal(isScorePending(db), true, "the concurrent batch's marker survived the finished pass");
+
+  const asked: string[] = [];
+  const resumed = await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () =>
+      runScore(db, {
+        provider: () => "opencode",
+        changedIds: [],
+        scoreJobs: async (requests) => {
+          asked.push(...requests.map((r) => r.job.id));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 78 })));
+        },
+      }),
+    ),
+  );
+  assert.equal(asked.length, 10);
+  assert.ok(asked.every((id) => id.startsWith("b")), "only the unscored second batch is retried");
+  assert.equal(resumed.scored, 10);
+  assert.equal(isScorePending(db), false);
+});
+
+test("same-run collection marking does not broaden a normal search's scoring scope", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [{ ats: "greenhouse", ident: "board", name: "New Co" }]);
+  upsertJobs(db, [job("legacy", "Legacy Lead")]);
+  const asked: string[] = [];
+  const summary = await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () =>
+      runAll(db, {
+        options: { ...defaultOptions("search"), companyList: false, backup: false },
+        plan: async () => samplePlan,
+        provider: () => "opencode",
+        collect: async (companies) => {
+          const fresh = {
+            ...job("fresh", "Engineering Manager"),
+            source: "greenhouse",
+            company: "New Co",
+          };
+          return {
+            jobs: [fresh],
+            errors: [],
+            perSource: { greenhouse: 1 },
+            boards: companies.map((company) => ({
+              ats: company.source,
+              ident: company.ident ?? company.name,
+              ok: true,
+              fetched: 1,
+            })),
+          };
+        },
+        scoreJobs: async (requests) => {
+          asked.push(...requests.map((r) => r.job.id));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 })));
+        },
+        writeDigest: () => "out/digest.md",
+        pushTelegram: async () => false,
+      }),
+    ),
+  );
+  assert.deepEqual(asked, ["fresh"], "the unrelated unscored posting stays out of this run");
+  assert.equal(summary.scored, 1);
+  assert.equal(isScorePending(db), false);
+});
+
+test("same-run follow collection marking does not broaden a batch's scoring scope", async () => {
+  const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  const db = open(":memory:");
+  upsertBoards(db, [{ ats: "greenhouse", ident: "board", name: "New Co" }]);
+  upsertJobs(db, [job("legacy", "Legacy Lead")]);
+  const asked: string[] = [];
+  const summary = await withConfig(dir, async () =>
+    runFollow(db, {
+      options: {
+        ...defaultOptions("follow"),
+        collectionBatchSize: 1,
+        companyList: false,
+      },
+      plan: async () => samplePlan,
+      provider: () => "opencode",
+      collect: async (companies) => {
+        const fresh = {
+          ...job("fresh", "Engineering Manager"),
+          source: "greenhouse",
+          company: "New Co",
+        };
+        return {
+          jobs: [fresh],
+          errors: [],
+          perSource: { greenhouse: 1 },
+          boards: companies.map((company) => ({
+            ats: company.source,
+            ident: company.ident ?? company.name,
+            ok: true,
+            fetched: 1,
+          })),
+        };
+      },
+      scoreJobs: async (requests) => {
+        asked.push(...requests.map((r) => r.job.id));
+        return outcome(requests.map((r) => ({ jobId: r.job.id, score: 81 })));
+      },
+    }),
+  );
+  assert.deepEqual(asked, ["fresh"]);
+  assert.equal(summary.scored, 1);
+  assert.equal(isScorePending(db), false);
+});
+
+test("follow scores a pre-existing pending backlog even when collection has no changes", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertJobs(db, [job("backlog", "Engineering Manager")]);
+  markScorePending(db);
+  const asked: string[] = [];
+  let collected = false;
+  const summary = await withConfig(dir, async () =>
+    runFollow(db, {
+      options: { ...defaultOptions("follow"), companyList: false },
+      plan: async () => samplePlan,
+      provider: () => "opencode",
+      collect: async () => {
+        collected = true;
+        return { jobs: [], errors: [], perSource: {} };
+      },
+      scoreJobs: async (requests) => {
+        asked.push(...requests.map((r) => r.job.id));
+        return outcome(requests.map((r) => ({ jobId: r.job.id, score: 77 })));
+      },
+    }),
+  );
+  assert.equal(collected, false, "no due boards were fetched");
+  assert.deepEqual(asked, ["backlog"]);
+  assert.equal(summary.scored, 1);
+  assert.equal(isScorePending(db), false);
+});
+
+test("a scoring pass cannot clear a pending marker committed while it runs", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertJobs(db, [job("a", "Engineering Manager")]);
+  await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () => {
+      // Establish the prompt key and score the first posting.
+      await runScore(db, {
+        provider: () => "opencode",
+        scoreJobs: async (requests) =>
+          outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 }))),
+      });
+      upsertJobs(db, [job("b", "Platform Lead")]);
+      let marked = false;
+      const first = await runScore(db, {
+        provider: () => "opencode",
+        changedIds: ["b"],
+        scoreJobs: async (requests) => {
+          if (!marked) {
+            marked = true;
+            upsertJobs(db, [job("c", "Backend Team Lead")]);
+            markScorePending(db);
+          }
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 80 })));
+        },
+      });
+      assert.equal(first.scored, 1);
+      assert.equal(first.pending, false, "this pass itself finished");
+      assert.equal(isScorePending(db), true, "the concurrent collection batch stays pending");
+
+      const asked: string[] = [];
+      const next = await runScore(db, {
+        provider: () => "opencode",
+        changedIds: [],
+        scoreJobs: async (requests) => {
+          asked.push(...requests.map((r) => r.job.id));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 79 })));
+        },
+      });
+      assert.deepEqual(asked, ["c"]);
+      assert.equal(next.scored, 1);
+      assert.equal(isScorePending(db), false);
     }),
   );
 });

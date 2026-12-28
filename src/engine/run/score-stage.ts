@@ -66,6 +66,12 @@ import { LLM_PROVIDER_IDS, LLM_PROVIDERS } from "../../shared/providers.ts";
  */
 /** Thrown when the caller aborts a run; not a failure of the engine. */
 import { optionsOf, withDeps, type PipelineDeps } from "./deps.ts";
+import {
+  clearScorePending,
+  isScorePending,
+  markScorePending,
+  scorePendingToken,
+} from "./score-pending.ts";
 
 export interface ScoreSummary {
   evaluated: number;
@@ -77,6 +83,8 @@ export interface ScoreSummary {
   tokensOut: number;
   costUsd: number;
   rejectReasons: Record<string, number>;
+  /** True when this pass left postings unscored for the next pass/run. */
+  pending: boolean;
 }
 
 /**
@@ -94,6 +102,12 @@ export async function runScore(
     candidates?: readonly Job[];
     /** New or description-changed posting ids for an incremental pass. */
     changedIds?: readonly string[];
+    /**
+     * Whether unfinished posting backlog existed before this run collected.
+     * Collection sets the pending marker for its own committed batches too, so
+     * a same-run scoring pass needs the pre-collection value to stay scoped.
+     */
+    pendingBacklog?: boolean;
   } = {},
 ): Promise<ScoreSummary> {
   const d = withDeps(deps);
@@ -132,13 +146,11 @@ export async function runScore(
     .digest("hex");
   const incremental = call.newOnly ?? options.scoreNew;
   const storedPromptKey = getMeta(db, "score.prompt_key");
-  // A stopped or failed pass leaves unfinished postings behind. The marker
-  // makes the next run retry them even when collection had no changes.
-  const hasPending = getMeta(db, "score.pending") === "1";
-  const setPending = (value: boolean) => {
-    const next = value ? "1" : "0";
-    if (getMeta(db, "score.pending") !== next) setMeta(db, "score.pending", next);
-  };
+  // A stopped or failed pass, or a committed collection batch, leaves
+  // unscored postings behind. The shared pending marker makes the next run
+  // retry them even when collection had no changes.
+  const startToken = scorePendingToken(db);
+  const hasPending = call.pendingBacklog ?? isScorePending(db);
   const reuseScores = incremental || storedPromptKey === promptKey;
   const invalidated = !reuseScores;
   if (!reuseScores && providerNow) {
@@ -224,6 +236,7 @@ export async function runScore(
     tokensIn: 0,
     tokensOut: 0,
     costUsd: 0,
+    pending: false,
     rejectReasons: rejected.reduce<Record<string, number>>((counts, entry) => {
       counts[entry.reason] = (counts[entry.reason] ?? 0) + 1;
       return counts;
@@ -231,9 +244,9 @@ export async function runScore(
   };
 
   if (!jobs.length) {
-    if (providerNow && !options.signal?.aborted) {
-      setMeta(db, "score.prompt_key", promptKey);
-      setPending(false);
+    if (!options.signal?.aborted) {
+      if (providerNow) setMeta(db, "score.prompt_key", promptKey);
+      clearScorePending(db, startToken);
     }
     log("nothing new to score");
     return summary;
@@ -247,6 +260,7 @@ export async function runScore(
   }));
 
   if (!providerNow && requests.length) {
+    summary.pending = true;
     warn("no LLM key configured — filtering only, nothing scored.");
     warn(
       `set ${LLM_PROVIDER_IDS.map((id) => LLM_PROVIDERS[id].envKey).join(", ")} in .env`,
@@ -255,16 +269,16 @@ export async function runScore(
   }
 
   if (!requests.length) {
-    if (providerNow && !options.signal?.aborted) {
-      setMeta(db, "score.prompt_key", promptKey);
-      setPending(false);
+    if (!options.signal?.aborted) {
+      if (providerNow) setMeta(db, "score.prompt_key", promptKey);
+      clearScorePending(db, startToken);
     }
     log("nothing new to score");
     return summary;
   }
 
   log(`evaluated ${summary.evaluated} posting(s) · every one is scored`);
-  setPending(true);
+  const passToken = markScorePending(db);
 
   if (usingLearning) {
     const parts: string[] = [];
@@ -404,7 +418,8 @@ export async function runScore(
   const unfinished = requests.some((r) => !scoredIds.has(r.job.id) && !failedIds.has(r.job.id));
   const complete =
     !options.signal?.aborted && outcome.failed.length === 0 && !unfinished;
-  setPending(!complete);
+  summary.pending = !complete;
+  if (complete) clearScorePending(db, passToken);
 
   if (samples > 1 && "spread" in outcome) {
     log(

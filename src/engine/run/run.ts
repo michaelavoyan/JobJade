@@ -70,6 +70,7 @@ import {
   runCollect,
 } from "./collect-stage.ts";
 import { runScore } from "./score-stage.ts";
+import { isScorePending } from "./score-pending.ts";
 
 /** Requests and throttling by host, the usual cause of a slow sweep. */
 function logSchedulerStats(): void {
@@ -216,6 +217,7 @@ export async function runFollow(
   let boardsSucceeded = 0;
   let boardsFailed = 0;
   let remainingBoards = 0;
+  let backlogPending = isScorePending(db);
 
   const overBudget = (): boolean => {
     if (options.budget.maxTokens !== undefined && tokens >= options.budget.maxTokens) return true;
@@ -274,8 +276,10 @@ export async function runFollow(
     }
     const s = await runScore(db, d, {
       newOnly: true,
+      pendingBacklog: backlogPending,
       ...(ids ? { onlyIds: ids } : {}),
     });
+    backlogPending = Boolean(s.pending);
     scored += s.scored;
     failed += s.failed;
     if (s.failure && !failure) failure = s.failure;
@@ -320,7 +324,7 @@ export async function runFollow(
     inserted += existing.inserted;
     errors.push(...existing.errors);
     for (const id of existing.changedIds ?? []) pendingIds.add(id);
-    if (existing.changedIds?.length) {
+    if (existing.changedIds?.length || backlogPending) {
       const firstIds = new Set(pendingIds);
       pendingIds.clear();
       pendingScore = false;
@@ -570,6 +574,7 @@ export async function runAll(
 
     stopIfCancelled(options.signal);
     lap("board");
+    const pendingBacklog = isScorePending(db);
     const c = await runCollect(db, d);
     lap("collect");
     collected = c.fetched;
@@ -584,6 +589,7 @@ export async function runAll(
 
     stopIfCancelled(options.signal);
     const s = await runScore(db, d, {
+      pendingBacklog,
       ...(c.candidatesComplete ? { candidates: c.jobs } : {}),
       ...(c.changedIds ? { changedIds: c.changedIds } : {}),
     });
