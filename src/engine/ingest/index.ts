@@ -1,6 +1,6 @@
 import type { Company, Market } from "../config.ts";
 import type { Job, SourceError } from "../types.ts";
-import type { IngestCtx, Source } from "./types.ts";
+import { companyBoardKey, type BoardOutcome, type IngestCtx, type Source } from "./types.ts";
 import { comeet } from "./comeet.ts";
 import { greenhouse } from "./greenhouse.ts";
 import { lever } from "./lever.ts";
@@ -31,6 +31,13 @@ export const SOURCES: Source[] = [
 
 export type CollectScope = "all" | "boards" | "feeds";
 
+export interface BoardCollectionOutcome {
+  ats: string;
+  ident: string;
+  ok: boolean;
+  fetched: number;
+}
+
 export interface CollectResult {
   jobs: Job[];
   errors: SourceError[];
@@ -39,6 +46,8 @@ export interface CollectResult {
   perSourceMs?: Record<string, number>;
   /** Fetch and deactivation wall times, for bottleneck diagnostics. */
   timings?: { fetchMs: number; deactivateMs: number };
+  /** Explicit per-board attempts from sources that actually ran. */
+  boards: BoardCollectionOutcome[];
 }
 
 /** The adapters a run uses: every platform the market enables, plus the ones
@@ -73,8 +82,11 @@ export async function collect(
   /** Called as each platform finishes, for a live collection count. */
   onSource?: (name: string, postings: number) => void,
   scope: CollectScope = "all",
+  onlySources?: readonly string[],
 ): Promise<CollectResult> {
-  const names = enabledSourceNames(market, scope);
+  const names = enabledSourceNames(market, scope).filter(
+    (name) => !onlySources || onlySources.includes(name),
+  );
   const enabledSources = SOURCES.filter((source) => names.includes(source.name));
 
   const ctx: IngestCtx = {
@@ -90,21 +102,28 @@ export async function collect(
   const jobs: Job[] = [];
   const perSource: Record<string, number> = {};
   const perSourceMs: Record<string, number> = {};
+  const boards: BoardCollectionOutcome[] = [];
 
   // Sources are independent: one dying must not take the run down.
   const fetchStarted = Date.now();
   const results = await Promise.all(
     enabledSources.map(async (source) => {
       const started = Date.now();
+      const outcomes: BoardOutcome[] = [];
+      const sourceCtx: IngestCtx = {
+        ...ctx,
+        onBoardOutcome: (outcome) => outcomes.push(outcome),
+      };
       try {
-        const result = await source.fetch(ctx);
+        const result = await source.fetch(sourceCtx);
         onSource?.(source.name, result.jobs.length);
-        return { source, result, ms: Date.now() - started };
+        return { source, result, outcomes, ms: Date.now() - started };
       } catch (err) {
         onSource?.(source.name, 0);
         return {
           source,
           result: { jobs: [], errors: [{ source: source.name, message: (err as Error).message }] },
+          outcomes,
           ms: Date.now() - started,
         };
       }
@@ -113,11 +132,25 @@ export async function collect(
 
   const fetchMs = Date.now() - fetchStarted;
   const deactivateStarted = Date.now();
-  for (const { source, result, ms } of results) {
+  for (const { source, result, outcomes, ms } of results) {
     jobs.push(...result.jobs);
     errors.push(...result.errors);
     perSource[source.name] = result.jobs.length;
     perSourceMs[source.name] = ms;
+
+    for (const outcome of outcomes) {
+      boards.push({ ats: source.name, ...outcome });
+    }
+    // A source that died before its per-target task reported still marks the
+    // targets it was given as attempted and failed.
+    const reported = new Set(outcomes.map((outcome) => outcome.ident));
+    for (const company of companies) {
+      if (company.source !== source.name) continue;
+      const ident = companyBoardKey(company);
+      if (!reported.has(ident)) {
+        boards.push({ ats: source.name, ident, ok: false, fetched: 0 });
+      }
+    }
 
     // Only company-scoped sources can infer removal from absence. A feed
     // returns a slice of the market, so an unseen posting is not a closed one.
@@ -135,5 +168,5 @@ export async function collect(
   }
   const deactivateMs = Date.now() - deactivateStarted;
 
-  return { jobs, errors, perSource, perSourceMs, timings: { fetchMs, deactivateMs } };
+  return { jobs, errors, perSource, perSourceMs, timings: { fetchMs, deactivateMs }, boards };
 }

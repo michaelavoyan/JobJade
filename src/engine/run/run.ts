@@ -276,13 +276,11 @@ export async function runFollow(
     await ensurePlan(db, d, options);
     stopIfCancelled(options.signal);
     const feedSummary = await collectFeeds(db, d);
-    if (feedSummary.fetched || feedSummary.changedIds?.length) {
-      collected += feedSummary.fetched;
-      inserted += feedSummary.inserted;
-      errors.push(...feedSummary.errors);
-      for (const id of feedSummary.changedIds ?? []) pendingIds.add(id);
-      pendingScore = true;
-    }
+    collected += feedSummary.fetched;
+    inserted += feedSummary.inserted;
+    errors.push(...feedSummary.errors);
+    for (const id of feedSummary.changedIds ?? []) pendingIds.add(id);
+    if (feedSummary.changedIds?.length) pendingScore = true;
     stopIfCancelled(options.signal);
     const plan = loadPlan();
     const existing = listBoardsForSegments(db, plan?.segments ?? [], false);

@@ -1,7 +1,7 @@
 import type { Company, Market } from "../config.ts";
 import type { Job } from "../types.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
-import { asArray, pick } from "./types.ts";
+import { asArray, companyBoardKey, pick } from "./types.ts";
 import { atsJson } from "./ats-fetch.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
@@ -165,15 +165,17 @@ export const workable: Source = {
         : ctx.companies.filter((c) => c.source === "workable" && c.slug);
     const widgetResults = await scheduler.map(targets, () => "company", async (company) => {
       const slug = company.slug!;
+      let ok = true;
+      let entries: { job: Job; providerId?: string }[] = [];
       try {
         const data = (await atsJson(workableWidgetUrl(slug))) as {
           jobs?: unknown[];
         } | null;
         if (!data || typeof data !== "object" || !Array.isArray(data.jobs)) {
+          ok = false;
           errors.push({ source: "workable", message: `${company.name}: invalid workable widget response` });
-          return [] as { job: Job; providerId?: string }[];
+          return entries;
         }
-        const entries: { job: Job; providerId?: string }[] = [];
         for (const raw of asArray<Record<string, unknown>>(data.jobs)) {
           const job = widgetJob(raw, company, slug, ctx.market);
           if (!job) continue;
@@ -182,8 +184,11 @@ export const workable: Source = {
         }
         return entries;
       } catch (err) {
+        ok = false;
         errors.push({ source: "workable", message: `${company.name}: ${(err as Error).message}` });
-        return [] as { job: Job; providerId?: string }[];
+        return entries;
+      } finally {
+        ctx.onBoardOutcome?.({ ident: companyBoardKey(company), ok, fetched: entries.length });
       }
     });
     for (const batch of widgetResults) {

@@ -79,6 +79,7 @@ export const BOARD_COMPANY_MAPPERS: Readonly<
   comeet: (board) => ({
     name: board.name,
     source: "comeet",
+    ident: board.ident,
     uid: board.ident,
     token: board.token,
   }),

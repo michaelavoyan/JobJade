@@ -1,7 +1,7 @@
 import type { Job } from "../types.ts";
 import { PROVIDER_URLS, urlHost } from "../../shared/provider-directory.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
-import { asArray, getJson, pick } from "./types.ts";
+import { asArray, companyBoardKey, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { scheduler } from "../concurrency.ts";
 import { sameCompany } from "../company-name.ts";
@@ -44,11 +44,13 @@ export const greenhouse: Source = {
 
     const results = await scheduler.map(targets, () => "company", async (co) => {
       const out: Job[] = [];
+      let ok = true;
       const url = greenhouseJobsUrl(co.slug!);
       try {
         const data = await getJson(url);
         const raw = pick<unknown>(data, ["jobs"]);
         if (!Array.isArray(raw)) {
+          ok = false;
           errors.push({ source: "greenhouse", message: `${co.name}: invalid greenhouse response` });
           return out;
         }
@@ -83,10 +85,13 @@ export const greenhouse: Source = {
           );
         }
       } catch (err) {
+        ok = false;
         errors.push({
           source: "greenhouse",
           message: `${co.name}: ${(err as Error).message}`,
         });
+      } finally {
+        ctx.onBoardOutcome?.({ ident: companyBoardKey(co), ok, fetched: out.length });
       }
       return out;
     });

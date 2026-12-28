@@ -9,6 +9,7 @@ import {
   listBoards,
   recordAttempts,
   open,
+  recordFeedSync,
   saveScores,
   saveShadowScores,
   setMeta,
@@ -1646,4 +1647,143 @@ test("follow fetches market feeds once, not once per board batch", async () => {
   assert.deepEqual(calls.map((call) => call.scope), ["feeds", "boards"]);
   assert.deepEqual(calls[0].companies, [], "feed pass sends no company list");
   assert.ok(calls[1].companies.includes("Known Co"));
+});
+
+function feedConfigDir(feeds: string[]): string {
+  const dir = quietConfigDir();
+  const marketPath = join(dir, "market.yaml");
+  let text = readFileSync(marketPath, "utf8");
+  for (const name of ["adzuna", "remoteok"]) {
+    text = text.replace(`  ${name}: { enabled: false }\n`, "");
+  }
+  text = text.replace(
+    "sources:\n",
+    `sources:\n${feeds.map((name) => `  ${name}: { enabled: true }\n`).join("")}`,
+  );
+  writeFileSync(marketPath, text, "utf8");
+  return dir;
+}
+
+test("runCollect records per-board checkpoints and never records unattempted disabled boards", async (t) => {
+  const dir = quietConfigDir();
+  const marketPath = join(dir, "market.yaml");
+  writeFileSync(
+    marketPath,
+    readFileSync(marketPath, "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/boards/good/")) {
+      return new Response(
+        JSON.stringify({
+          jobs: [
+            {
+              title: "Engineering Manager",
+              location: { name: "Tel Aviv" },
+              absolute_url: "https://example.com/1",
+              content: "Lead the team.",
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    return new Response("down", { status: 503, statusText: "Service Unavailable" });
+  });
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "greenhouse", ident: "good", name: "Good Co" },
+    { ats: "greenhouse", ident: "bad", name: "Bad Co" },
+  ]);
+  await withConfig(dir, async () => {
+    await runCollect(db);
+  });
+  const rows = db
+    .prepare("SELECT ident, status, fetched FROM board_sync ORDER BY ident")
+    .all() as { ident: string; status: string; fetched: number }[];
+  assert.deepEqual(
+    rows.map((row) => [row.ident, row.status, row.fetched]),
+    [["bad", "error", 0], ["good", "ok", 1]],
+  );
+
+  const disabledDir = quietConfigDir();
+  const disabledDb = open(":memory:");
+  upsertBoards(disabledDb, [{ ats: "greenhouse", ident: "off", name: "Off Co" }]);
+  await withConfig(disabledDir, async () => {
+    await runCollect(disabledDb);
+  });
+  const count = disabledDb.prepare("SELECT COUNT(*) AS n FROM board_sync").get() as { n: number };
+  assert.equal(Number(count.n), 0, "a board whose source is disabled was not attempted");
+});
+
+test("follow merges feed errors and errors when a feed fails without postings", async () => {
+  const dir = feedConfigDir(["remoteok"]);
+  const db = open(":memory:");
+  const summary = await withConfig(dir, async () =>
+    runFollow(db, {
+      options: { ...defaultOptions("follow"), companyList: false },
+      plan: async () => samplePlan,
+      provider: () => null,
+      collect: async (_companies, _market, _db, _keywords, _onSource, scope) =>
+        scope === "feeds"
+          ? { jobs: [], errors: [{ source: "remoteok", message: "feed down" }], perSource: { remoteok: 0 } }
+          : { jobs: [], errors: [], perSource: {} },
+      scoreJobs: async () => outcome([]),
+    }),
+  );
+  assert.deepEqual(summary.errors, [{ source: "remoteok", message: "feed down" }]);
+});
+
+test("follow only runs the due feed sources and does not score an unchanged feed", async () => {
+  const dir = feedConfigDir(["remoteok", "workable", "adzuna", "jooble"]);
+  const db = open(":memory:");
+  const now = new Date().toISOString();
+  recordFeedSync(db, "remoteok", true, 0, now);
+  recordFeedSync(db, "workable", true, 0, now);
+  recordFeedSync(db, "adzuna", false, 0, now);
+  const calls: { scope?: string; onlySources?: readonly string[] }[] = [];
+  let scoreCalls = 0;
+  await withConfig(dir, async () =>
+    runFollow(db, {
+      options: { ...defaultOptions("follow"), companyList: false },
+      plan: async () => samplePlan,
+      provider: () => "opencode",
+      collect: async (_companies, _market, _db, _keywords, _onSource, scope, onlySources) => {
+        calls.push({ scope, onlySources });
+        return { jobs: [], errors: [], perSource: {} };
+      },
+      scoreJobs: async () => {
+        scoreCalls++;
+        return outcome([]);
+      },
+    }),
+  );
+  assert.deepEqual(calls, [{ scope: "feeds", onlySources: ["jooble"] }]);
+  assert.equal(scoreCalls, 0, "unchanged feed postings do not trigger a scoring pass");
+
+  const unchangedDir = feedConfigDir(["remoteok"]);
+  const unchangedDb = open(":memory:");
+  const existing = { ...job("feed-1", "Engineering Manager"), source: "remoteok", company: "Feed Co" };
+  upsertJobs(unchangedDb, [existing]);
+  let unchangedScores = 0;
+  await withConfig(unchangedDir, async () =>
+    runFollow(unchangedDb, {
+      options: { ...defaultOptions("follow"), companyList: false },
+      plan: async () => samplePlan,
+      provider: () => "opencode",
+      collect: async (_companies, _market, _db, _keywords, _onSource, scope) =>
+        scope === "feeds"
+          ? { jobs: [existing], errors: [], perSource: { remoteok: 1 } }
+          : { jobs: [], errors: [], perSource: {} },
+      scoreJobs: async () => {
+        unchangedScores++;
+        return outcome([]);
+      },
+    }),
+  );
+  assert.equal(unchangedScores, 0);
 });

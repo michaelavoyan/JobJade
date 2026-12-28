@@ -145,3 +145,46 @@ test("a source error skips deactivation for the fetched batch", async (t) => {
   const row = db.prepare("SELECT active FROM jobs WHERE id = 'a'").get() as { active: number };
   assert.equal(row.active, 1, "an errored source must not disable cached postings");
 });
+
+test("collect reports explicit per-board outcomes when one board fails", async (t) => {
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/boards/good/")) {
+      return new Response(
+        JSON.stringify({
+          jobs: [
+            {
+              title: "Engineering Manager",
+              location: { name: "Tel Aviv" },
+              absolute_url: "https://example.com/1",
+              content: "Lead the team.",
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    return new Response("down", { status: 503, statusText: "Service Unavailable" });
+  });
+  const db = open(":memory:");
+  const market = marketWith({ greenhouse: true });
+  const result = await collect(
+    [
+      { name: "Good Co", source: "greenhouse", ident: "good", slug: "good" },
+      { name: "Bad Co", source: "greenhouse", ident: "bad", slug: "bad" },
+    ],
+    market,
+    db,
+    [],
+    undefined,
+    "boards",
+  );
+  assert.ok(result.errors.some((error) => error.source === "greenhouse"));
+  assert.deepEqual(
+    result.boards.sort((a, b) => a.ident.localeCompare(b.ident)),
+    [
+      { ats: "greenhouse", ident: "bad", ok: false, fetched: 0 },
+      { ats: "greenhouse", ident: "good", ok: true, fetched: 1 },
+    ],
+  );
+});

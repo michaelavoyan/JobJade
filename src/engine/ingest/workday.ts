@@ -1,6 +1,6 @@
 import type { Job } from "../types.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
-import { asArray, pick, readJsonResponse } from "./types.ts";
+import { asArray, companyBoardKey, pick, readJsonResponse } from "./types.ts";
 import { atsJson, atsPost } from "./ats-fetch.ts";
 import { buildJob } from "../enrich/index.ts";
 import { numEnv } from "../util.ts";
@@ -133,9 +133,11 @@ export const workday: Source = {
 
     const results = await scheduler.map(targets, () => "company", async (company) => {
       const out: Job[] = [];
+      let ok = true;
       const board = parseWorkdaySlug(company.slug!);
       if (!board) {
         errors.push({ source: "workday", message: `${company.name}: bad board "${company.slug}"` });
+        ctx.onBoardOutcome?.({ ident: companyBoardKey(company), ok: false, fetched: 0 });
         return out;
       }
 
@@ -199,7 +201,10 @@ export const workday: Source = {
           if (seen >= total) break;
         }
       } catch (err) {
+        ok = false;
         errors.push({ source: "workday", message: `${company.name}: ${(err as Error).message}` });
+      } finally {
+        ctx.onBoardOutcome?.({ ident: companyBoardKey(company), ok, fetched: out.length });
       }
       return out;
     });

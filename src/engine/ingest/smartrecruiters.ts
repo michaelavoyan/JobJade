@@ -1,6 +1,6 @@
 import type { Job } from "../types.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
-import { asArray, getJson, pick } from "./types.ts";
+import { asArray, companyBoardKey, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { canonicalLocation } from "../enrich/location.ts";
 import { locationsInMarket } from "../filter/location.ts";
@@ -73,8 +73,12 @@ export const smartrecruiters: Source = {
 
     const results = await scheduler.map(targets, () => "company", async (co) => {
       const out: Job[] = [];
+      let ok = true;
       const slug = co.slug ?? co.uid;
-      if (!slug) return out;
+      if (!slug) {
+        ctx.onBoardOutcome?.({ ident: companyBoardKey(co), ok: false, fetched: 0 });
+        return out;
+      }
       try {
         const postings: Record<string, unknown>[] = [];
         let totalFound: number | null = null;
@@ -86,10 +90,12 @@ export const smartrecruiters: Source = {
             )) as { content?: unknown; totalFound?: unknown } | null;
           } catch (error) {
             if (page === 0) throw error;
+            ok = false;
             errors.push({ source: "smartrecruiters", message: `${co.name}: ${(error as Error).message}` });
             break;
           }
           if (!list || typeof list !== "object" || !Array.isArray(list.content)) {
+            ok = false;
             errors.push({ source: "smartrecruiters", message: `${co.name}: invalid smartrecruiters response` });
             if (page === 0) return out;
             break;
@@ -160,7 +166,10 @@ export const smartrecruiters: Source = {
           );
         }
       } catch (err) {
+        ok = false;
         errors.push({ source: "smartrecruiters", message: `${co.name}: ${(err as Error).message}` });
+      } finally {
+        ctx.onBoardOutcome?.({ ident: companyBoardKey(co), ok, fetched: out.length });
       }
       return out;
     });

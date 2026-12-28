@@ -3,6 +3,17 @@ import type { Job, SourceError } from "../types.ts";
 import { anySignal, getRunSignal } from "../util.ts";
 import { HttpError, keyForUrl, retryAfterMs, scheduler } from "../concurrency.ts";
 
+export interface BoardOutcome {
+  ident: string;
+  ok: boolean;
+  fetched: number;
+}
+
+/** Stable board key for per-board results, including manual/legacy firms. */
+export function companyBoardKey(company: Company): string {
+  return company.ident ?? company.slug ?? company.uid ?? company.name;
+}
+
 export interface IngestCtx {
   companies: Company[];
   market: Market;
@@ -12,6 +23,8 @@ export interface IngestCtx {
   includeMarketFeed?: boolean;
   /** Fetch per-company board widgets; false for a feed-only pass. */
   includeCompanyBoards?: boolean;
+  /** Called once for each attempted per-company target with its outcome. */
+  onBoardOutcome?: (outcome: BoardOutcome) => void;
   warn: (msg: string) => void;
 }
 

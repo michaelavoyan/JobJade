@@ -956,13 +956,55 @@ function parseStamp(value: string | undefined): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function isBoardDue(board: CollectionBoard, now: number, staleAfterMs: number, retryAfterMs: number): boolean {
-  const lastAttempt = parseStamp(board.lastAttemptAt);
-  if (board.syncStatus === "error" && lastAttempt && now - lastAttempt < retryAfterMs) {
+function syncIsDue(
+  state: { status?: SyncStatus; lastAttemptAt?: string; lastSuccessAt?: string },
+  now: number,
+  staleAfterMs: number,
+  retryAfterMs: number,
+): boolean {
+  const lastAttempt = parseStamp(state.lastAttemptAt);
+  if (state.status === "error" && lastAttempt && now - lastAttempt < retryAfterMs) {
     return false;
   }
-  if (!board.lastSuccessAt) return true;
-  return now - parseStamp(board.lastSuccessAt) >= staleAfterMs;
+  if (!state.lastSuccessAt) return true;
+  return now - parseStamp(state.lastSuccessAt) >= staleAfterMs;
+}
+
+function isBoardDue(board: CollectionBoard, now: number, staleAfterMs: number, retryAfterMs: number): boolean {
+  return syncIsDue(
+    {
+      status: board.syncStatus,
+      lastAttemptAt: board.lastAttemptAt,
+      lastSuccessAt: board.lastSuccessAt,
+    },
+    now,
+    staleAfterMs,
+    retryAfterMs,
+  );
+}
+
+/** Enabled feed sources whose checkpoint is due under the shared sync policy. */
+export function dueFeedSources(
+  db: Db,
+  sources: readonly string[],
+  options: CollectionBoardOptions = {},
+): string[] {
+  const now = options.now ?? Date.now();
+  const staleAfterMs = Math.max(0, options.staleAfterMs ?? DEFAULT_COLLECTION_STALE_MS);
+  const retryAfterMs = Math.max(0, options.retryAfterMs ?? DEFAULT_COLLECTION_RETRY_MS);
+  return sources.filter((source) => {
+    const sync = getFeedSync(db, source);
+    return syncIsDue(
+      {
+        status: sync?.status,
+        lastAttemptAt: sync?.lastAttemptAt,
+        lastSuccessAt: sync?.lastSuccessAt,
+      },
+      now,
+      staleAfterMs,
+      retryAfterMs,
+    );
+  });
 }
 
 /**
