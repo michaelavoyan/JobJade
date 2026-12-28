@@ -119,6 +119,12 @@ test("the transport applies the shared timeout policy to reads and analytics", a
   try {
     await api.getState();
     expect(timeout).toHaveBeenLastCalledWith(API_TIMEOUTS.request);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => respond({ boards: 2, updated: true, added: 2 })),
+    );
+    await api.syncCompanies();
+    expect(timeout).toHaveBeenLastCalledWith(API_TIMEOUTS.sync);
     vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
     await api.sendAnalytics({ event: "app_open", locale: "en", mode: "byok" });
     expect(timeout).toHaveBeenLastCalledWith(API_TIMEOUTS.analytics);

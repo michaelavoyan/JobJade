@@ -185,7 +185,7 @@ class FakeStream {
 }
 
 test("refreshing companies starts a scan and closes the panel", async () => {
-  fakeServer();
+  const server = fakeServer({ syncBoards: 1730 });
   vi.stubGlobal("EventSource", FakeStream);
   FakeStream.last = null;
   renderWithClient(<App />);
@@ -199,10 +199,12 @@ test("refreshing companies starts a scan and closes the panel", async () => {
   expect(dialog.getByText(/Look again for companies hiring in your field/)).toBeTruthy();
   expect(dialog.queryByText(/15 minutes/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Refresh company list" }));
+  await waitFor(() => expect(FakeStream.last?.url).toContain("action=scan"));
 
   const stream = FakeStream.last as unknown as FakeStream;
   expect(stream.url).toContain("action=scan");
-  expect(screen.queryByRole("heading", { name: "Settings" })).toBeNull();
+  expect(server.calls.some((call) => call.url.includes("/api/companies/sync"))).toBe(true);
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Settings" })).toBeNull());
 });
 
 test("a sweep reports companies, not postings", () => {
@@ -253,4 +255,46 @@ test("imported .env warnings follow the active locale", async () => {
   } finally {
     useLocaleStore.getState().setLocale(previous);
   }
+});
+
+test("refreshing companies still scans when the signed index is unavailable", async () => {
+  const server = fakeServer({ failSync: true });
+  vi.stubGlobal("EventSource", FakeStream);
+  FakeStream.last = null;
+  renderWithClient(<App />);
+  await screen.findByText(/Mobile Team Lead/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh company list" }));
+
+  await waitFor(() => expect(FakeStream.last?.url).toContain("action=scan"));
+  expect(server.calls.some((call) => call.url.includes("/api/companies/sync"))).toBe(true);
+});
+
+test("refreshing companies waits for the signed index before scanning", async () => {
+  const server = fakeServer({ syncBoards: 1730 });
+  let release!: () => void;
+  server.syncGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.stubGlobal("EventSource", FakeStream);
+  FakeStream.last = null;
+  renderWithClient(<App />);
+  await screen.findByText(/Mobile Team Lead/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh company list" }));
+  await waitFor(() =>
+    expect(server.calls.some((call) => call.url.includes("/api/companies/sync"))).toBe(true),
+  );
+  const pending = screen.getByRole("button", {
+    name: "Refreshing the company list…",
+  }) as HTMLButtonElement;
+  expect(pending.disabled).toBe(true);
+  expect(FakeStream.last).toBeNull();
+
+  release();
+  await waitFor(() => expect(FakeStream.last?.url).toContain("action=scan"));
+  expect(server.calls.filter((call) => call.url.includes("/api/companies/sync"))).toHaveLength(1);
+  expect(screen.queryByRole("heading", { name: "Settings" })).toBeNull();
 });

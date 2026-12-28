@@ -142,9 +142,9 @@ On a fresh install with a CV and no directory the page shows a compact
 **first-run screen** with the **Start setup and search** button and the
 keep-tab-open/owner-cost note. The explanatory paragraph is not repeated there;
 the pre-CV guide already explained the weekly directory and automatic fallback.
-**Start setup and search** runs the scan, then the search.
+**Start setup and search** refreshes the signed company directory, then searches.
 
-The action first checks the signed company index (`GET /api/companies?market=<market code from the template manifest>`), verifies its Ed25519 signature and age, and imports it when present, so a later visitor can skip the scan; importing it also replaces the first-run screen with the normal search. Otherwise it finds companies that hire for the candidate's kind
+Before every **Find jobs** / **Start setup and search** the page posts `/api/companies/sync`; the backend fetches the signed company index (`GET /api/companies?market=<market code from the template manifest>`), verifies its Ed25519 signature and age, and merges it when it is newer than the last snapshot imported for that market. This also runs when the browser already has companies, so an older directory catches up instead of staying frozen; missing boards enter enabled, existing boards keep their local retired/miss state and refresh their metadata and segments. Importing on a fresh browser replaces the first-run screen with the normal search. When no newer index is available, an existing directory is still searched. Only when the directory is empty does it find companies that hire for the candidate's kind
 of role — reading the CV, checking the public directory against the platforms
 the market enables, no postings and no scoring — then searches their open
 positions and scores them. In owner mode the note on the first-run screen adds that
@@ -164,7 +164,8 @@ exist, the progress panel offers **Search the 37 companies found so far**.
 That action runs `action=follow`. It first waits for the CV plan (the status says `Preparing scoring for the companies found…` while the plan is generated), selects stored boards by the plan's segments, collects them and scores their new postings. Then three workers run at once — the sweep probes the market's public company list, one collector fetches each batch of ten boards it finds, and one scoring worker consumes postings as they arrive. Only new or changed postings are scored (the follow run sets `newOnly` for scoring). The market sweep continues inside the same run rather than waiting for **Refresh company list**. Stopping stops all workers.
 
 There is no separate step strip; the first-run screen and the live status carry the sequence. The directory line reads `221 companies in the directory · last checked 13 Dec` and is hidden while a run refreshes it. **Settings →
-Your data → Refresh company list** runs the same scan on demand. A non-empty directory from
+Your data → Refresh company list** attempts the same signed-index sync first, then
+runs the market scan on demand. A non-empty directory from
 an import also enables search; the list is not required to be built by this
 page. If a run's tab is hidden, the page says a suspended tab can pause it.
 
@@ -209,9 +210,9 @@ weekly index supplies the directory when available; otherwise **a scan builds
 it**: it probes the market's public company list against the ATS platforms that
 accept a slug and keeps boards that report open roles. Curated Comeet and
 Workday seeds are carried in the weekly signed index; web-search discovery was
-removed. `Find jobs` then
-collects from the stored boards and skips discovery; the first-run setup
-imports the signed index and scans only when no boards exist. There is no
+removed. **Find jobs** / **Start setup and search** first merge a newer signed
+index when available, then collect from the stored boards and skip discovery;
+only an empty directory falls back to a scan. There is no
 separate scan button: the prerequisite is part of the first search.
 
 A run is owned by the page, not by the component that starts it. The progress
@@ -219,7 +220,7 @@ panel and **Stop** live above the wizard, so a scan started from Settings keeps
 running after that dialog closes, and a scan started before a CV still shows its
 progress. **Stop** aborts the request in flight, not only the next stage.
 
-**Settings → Your data** holds **Refresh company list**, which runs the same market sweep on demand. The directory count and platform list are no longer shown in Settings; one plain note says "Look again for companies hiring in your field and update the list." It reports the companies added, and the run panel shows progress.
+**Settings → Your data** holds **Refresh company list**, which tries the signed-index sync first (showing a pending label while it waits) and then runs the same market sweep on demand. The directory count and platform list are no longer shown in Settings; one plain note says "Look again for companies hiring in your field and update the list." It reports the companies added, and the run panel shows progress.
 
 For Israel a scan reads a public company directory
 ([israelhightech.com/directory](https://www.israelhightech.com/directory/));
@@ -384,7 +385,7 @@ One panel, opened from the header, with four sections:
 - Fixed title and footer around a scrolling body; Close and the save status are always visible. Escape closes Settings; from Clear data it closes only the reset dialog; focus returns to the opener.
 - **Model and search** — visible label, Saved badge and Show/Hide toggle for the key; text fields save on blur, selects on change; the footer says **Saving…** then **Saved**. The label is legacy: the section has a provider select, model field and model key, with no web-search fields. Owner mode has no fields.
 - **Appearance** — System, Light or Dark (the only theme control in the app).
-- **Your data** — export, import (with its own confirmation and clean navigation), red-tinted clear, and **Refresh company list** for a later market sweep.
+- **Your data** — export, import (with its own confirmation and clean navigation), red-tinted clear, and **Refresh company list** to sync the index and run a later market sweep.
 - **About** — **How it works**, privacy notice, terms, support.
 
 ## Providers

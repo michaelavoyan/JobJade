@@ -198,6 +198,10 @@ test("valid response payloads parse and minimal optional fields pass", () => {
     builtAt: "now",
     reason: "no index",
   });
+  assert.deepEqual(
+    parseSyncResponse({ boards: 3, builtAt: "now", updated: true, added: 2 }),
+    { boards: 3, builtAt: "now", updated: true, added: 2 },
+  );
   assert.deepEqual(parseRunLog({ text: "line" }), { text: "line" });
   assert.deepEqual(parseRunProgress({ stage: "collect", done: 2, total: 4 }), {
     stage: "collect",
@@ -281,6 +285,8 @@ test("invalid mutation and run payloads are rejected", () => {
   rejects(parseOkResponse, { ok: false }, /invalid operation response/, "ok false");
   rejects(parseSyncResponse, { boards: "3" }, /invalid company sync response/, "sync boards");
   rejects(parseSyncResponse, { boards: 1, reason: 2 }, /invalid company sync response/, "sync reason");
+  rejects(parseSyncResponse, { boards: 1, updated: "yes" }, /invalid company sync response/, "sync updated");
+  rejects(parseSyncResponse, { boards: 1, added: "2" }, /invalid company sync response/, "sync added");
   rejects(parseRunLog, { text: 1 }, /invalid run log response/, "run log");
   rejects(parseRunProgress, { stage: "other", done: 1, total: 2 }, /invalid run progress response/, "progress stage");
   rejects(parseRunProgress, { stage: "collect", done: 1 }, /invalid run progress response/, "progress total");

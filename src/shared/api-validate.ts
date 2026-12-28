@@ -398,7 +398,9 @@ export function parseSyncResponse(value: unknown): SyncResponse {
     !isRec(value) ||
     !isNum(value.boards) ||
     (value.builtAt !== undefined && !isStr(value.builtAt)) ||
-    (value.reason !== undefined && !isStr(value.reason))
+    (value.reason !== undefined && !isStr(value.reason)) ||
+    (value.updated !== undefined && !isBool(value.updated)) ||
+    (value.added !== undefined && !isNum(value.added))
   ) {
     invalid("company sync");
   }
@@ -406,6 +408,8 @@ export function parseSyncResponse(value: unknown): SyncResponse {
     boards: value.boards,
     ...(value.builtAt !== undefined ? { builtAt: value.builtAt } : {}),
     ...(value.reason !== undefined ? { reason: value.reason } : {}),
+    ...(value.updated !== undefined ? { updated: value.updated } : {}),
+    ...(value.added !== undefined ? { added: value.added } : {}),
   };
 }
 

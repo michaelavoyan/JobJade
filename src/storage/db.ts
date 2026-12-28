@@ -705,38 +705,30 @@ export interface Board {
   segmentsMask: number;
 }
 
-/**
- * The tenant directory. ATS platforms have no index of their customers, so
- * discovery finds them and this table remembers them; collect reads it instead
- * of requiring a hand-maintained list.
- */
-export function upsertBoards(
-  db: Db,
-  boards: {
-    ats: string;
-    ident: string;
-    token?: string;
-    name: string;
-    openRoles?: number;
-    segments?: string[];
-  }[],
-): number {
-  if (!boards.length) return 0;
-  const stmt = db.prepare(`
-    INSERT INTO boards (ats, ident, token, name, open_roles, verified_at, misses, enabled, segments, segments_mask)
-    VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?, ?)
-    ON CONFLICT(ats, ident) DO UPDATE SET
-      token = COALESCE(excluded.token, boards.token),
-      name = excluded.name,
-      open_roles = excluded.open_roles,
-      verified_at = excluded.verified_at,
-      misses = 0,
-      enabled = 1,
-      segments = CASE WHEN excluded.segments <> '[]' THEN excluded.segments ELSE boards.segments END,
-      segments_mask = CASE WHEN excluded.segments_mask <> 0 THEN excluded.segments_mask ELSE boards.segments_mask END
+export type BoardInput = {
+  ats: string;
+  ident: string;
+  token?: string;
+  name: string;
+  openRoles?: number;
+  segments?: string[];
+};
+
+/** Index boards use `roles`; callers must map it explicitly to `openRoles`. */
+type MergeBoardInput = BoardInput & { roles?: never };
+
+const BOARD_INSERT = `
+  INSERT INTO boards (ats, ident, token, name, open_roles, verified_at, misses, enabled, segments, segments_mask)
+  VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?, ?)
+`;
+
+function writeBoardRows(db: Db, boards: BoardInput[], conflictUpdate: string): void {
+  if (!boards.length) return;
+  const stmt = db.prepare(`${BOARD_INSERT}
+  ON CONFLICT(ats, ident) DO UPDATE SET
+    ${conflictUpdate}
   `);
   const at = nowIso();
-  let n = 0;
   db.exec("BEGIN");
   try {
     for (const b of boards) {
@@ -751,14 +743,71 @@ export function upsertBoards(
         JSON.stringify(segments),
         segmentMaskFromIds(segments),
       );
-      n++;
     }
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
     throw err;
   }
-  return n;
+}
+
+/**
+ * The tenant directory. ATS platforms have no index of their customers, so
+ * discovery finds them and this table remembers them; collect reads it instead
+ * of requiring a hand-maintained list.
+ */
+export function upsertBoards(db: Db, boards: BoardInput[]): number {
+  if (!boards.length) return 0;
+  writeBoardRows(
+    db,
+    boards,
+    `token = COALESCE(excluded.token, boards.token),
+    name = excluded.name,
+    open_roles = excluded.open_roles,
+    verified_at = excluded.verified_at,
+    misses = 0,
+    enabled = 1,
+    segments = CASE WHEN excluded.segments <> '[]' THEN excluded.segments ELSE boards.segments END,
+    segments_mask = CASE WHEN excluded.segments_mask <> 0 THEN excluded.segments_mask ELSE boards.segments_mask END`,
+  );
+  return boards.length;
+}
+
+/**
+ * Merge a verified signed-index snapshot into the local directory.
+ *
+ * New boards enter enabled; existing boards keep their local enabled/misses
+ * state (a retired dead feed is not revived by a directory refresh) while
+ * locator metadata and segments stay current.
+ */
+export function mergeIndexBoards(
+  db: Db,
+  boards: MergeBoardInput[],
+): { added: number; total: number } {
+  if (!boards.length) return { added: 0, total: listBoards(db, false).length };
+  const existing = new Set(
+    (db.prepare("SELECT ats, ident FROM boards").all() as Row[]).map(
+      (row) => `${String(row.ats)}:${String(row.ident)}`,
+    ),
+  );
+  let added = 0;
+  for (const board of boards) {
+    const key = `${board.ats}:${board.ident}`;
+    if (!existing.has(key)) {
+      added++;
+      existing.add(key);
+    }
+  }
+  writeBoardRows(
+    db,
+    boards,
+    `token = COALESCE(excluded.token, boards.token),
+    name = excluded.name,
+    open_roles = COALESCE(excluded.open_roles, boards.open_roles),
+    segments = CASE WHEN excluded.segments <> '[]' THEN excluded.segments ELSE boards.segments END,
+    segments_mask = CASE WHEN excluded.segments_mask <> 0 THEN excluded.segments_mask ELSE boards.segments_mask END`,
+  );
+  return { added, total: listBoards(db, false).length };
 }
 
 /** Small persisted facts that belong to neither config nor a run. */

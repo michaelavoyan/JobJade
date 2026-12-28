@@ -4,9 +4,11 @@
 This is the whole algorithm, in order, with no framework detail. The code is the
 authority; this page is for reading.
 
-On the site, the first search imports the signed weekly index when available
-and otherwise runs a separate **SCAN** action; `FIND JOBS` disables directory
-growth, so a search itself never scans. Web-search discovery was removed.
+On the site, each **Find jobs** / **Start setup and search** first merges a
+newer signed weekly index when available; if none arrives an existing directory
+is used, and only an empty directory runs the separate **SCAN** action.
+`FIND JOBS` disables directory growth during collection, so a search itself
+never scans. Web-search discovery was removed.
 
 ```text
 RUN(db):

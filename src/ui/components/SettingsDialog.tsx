@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client.ts";
 import { useRunStream } from "../hooks/useRunStream.ts";
+import { useSyncCompanies } from "../hooks/useSyncCompanies.ts";
 import { keys } from "../state/queries.ts";
 import { describeDiscovery } from "./RunControls.tsx";
 import { usePrivacyStore } from "../state/privacy.ts";
@@ -83,7 +84,9 @@ export function SettingsDialog({
   const [saveStatus, setSaveStatus] = useState("");
   const state = useQuery({ queryKey: keys.state, queryFn: ({ signal }) => api.getState(signal) });
   const { run, status } = useRunStream();
+  const { sync: syncCompanies, syncing: syncingIndex } = useSyncCompanies();
   const searching = status === "running";
+  const refreshingCompanies = searching || syncingIndex;
   const theme = useThemeStore((store) => store.theme);
   const setTheme = useThemeStore((store) => store.set);
 
@@ -202,17 +205,29 @@ export function SettingsDialog({
             <button
               type="button"
               className="ghost"
-              disabled={searching}
+              disabled={refreshingCompanies}
               onClick={() => {
-                onClose();
-                run(
-                  "/api/run?action=scan",
-                  t("Refreshing the company list…"),
-                  describeDiscovery,
-                );
+                if (refreshingCompanies) return;
+                void (async () => {
+                  try {
+                    await syncCompanies();
+                  } catch {
+                    /* fall back to the existing directory scan */
+                  }
+                  onClose();
+                  run(
+                    "/api/run?action=scan",
+                    t("Refreshing the company list…"),
+                    describeDiscovery,
+                  );
+                })();
               }}
             >
-              {searching ? t("Searching…") : t("Refresh company list")}
+              {syncingIndex
+                ? t("Refreshing the company list…")
+                : searching
+                  ? t("Searching…")
+                  : t("Refresh company list")}
             </button>
           </div>
           <p className="note">

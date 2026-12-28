@@ -18,6 +18,7 @@ import {
   rejectSummary,
   replaceRejects,
   listBoards,
+  mergeIndexBoards,
   upsertBoards,
   funnelCounts,
   topScored,
@@ -517,4 +518,48 @@ test("clearScores removes scores, rejects and reject stats but keeps jobs", () =
   assert.equal(after.scored, 0);
   assert.equal(after.rejects, 0);
   assert.equal(after.jobs, before.jobs, "jobs survive score invalidation");
+});
+
+test("signed index merge adds boards while preserving retirement and updates metadata", () => {
+  const db = open(":memory:");
+  upsertBoards(db, [
+    { ats: "lever", ident: "retired", name: "Old Name", openRoles: 2 },
+    { ats: "greenhouse", ident: "existing", name: "Existing", openRoles: 3 },
+  ]);
+  for (let i = 0; i < 14; i++) recordBoardMiss(db, "lever", "retired");
+  const result = mergeIndexBoards(db, [
+    { ats: "lever", ident: "retired", name: "Retired Corp", openRoles: 9, segments: ["tech"] },
+    {
+      ats: "greenhouse",
+      ident: "existing",
+      name: "Existing Corp",
+      openRoles: 10,
+      segments: ["finance"],
+    },
+    { ats: "smartrecruiters", ident: "new", name: "New Co", openRoles: 4 },
+    { ats: "workday", ident: "new.wd1.myworkdayjobs.com/Site", name: "New Workday", openRoles: 1 },
+  ]);
+  assert.deepEqual(result, { added: 2, total: 4 });
+  const all = listBoards(db, false);
+  assert.equal(all.length, 4);
+  const retired = all.find((board) => board.ident === "retired")!;
+  assert.equal(retired.enabled, false, "a retired board is not revived by index sync");
+  assert.equal(retired.misses, 14, "merge preserves the retirement miss count");
+  assert.equal(retired.name, "Retired Corp");
+  assert.equal(retired.openRoles, 9);
+  assert.deepEqual(retired.segments, ["tech"]);
+  const existing = all.find((board) => board.ident === "existing")!;
+  assert.equal(existing.enabled, true);
+  assert.equal(existing.name, "Existing Corp");
+  assert.equal(existing.openRoles, 10);
+  assert.deepEqual(existing.segments, ["finance"]);
+
+  const again = mergeIndexBoards(db, [
+    { ats: "smartrecruiters", ident: "new", name: "New Co Renamed", openRoles: 5 },
+  ]);
+  assert.deepEqual(again, { added: 0, total: 4 });
+  assert.equal(
+    listBoards(db, false).find((board) => board.ident === "new")?.name,
+    "New Co Renamed",
+  );
 });

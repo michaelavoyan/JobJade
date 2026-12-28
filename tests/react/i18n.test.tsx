@@ -262,7 +262,9 @@ test("the company-list refresh run label follows the active locale", async () =>
     await screen.findByText(/Michael Avoyan/);
     fireEvent.click(screen.getByRole("button", { name: translate("ru", "Settings") }));
     fireEvent.click(screen.getByRole("button", { name: translate("ru", "Refresh company list") }));
-    expect(useRunStore.getState().label).toBe(translate("ru", "Refreshing the company list…"));
+    await waitFor(() =>
+      expect(useRunStore.getState().label).toBe(translate("ru", "Refreshing the company list…")),
+    );
   } finally {
     useRunStore.setState({ status: "idle" });
     useLocaleStore.getState().setLocale(previous);

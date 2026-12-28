@@ -73,17 +73,24 @@ design.
 - **Serve:** the Worker reads the market object from the `COMPANIES` R2 binding
   and returns it (falling back to the legacy root key for IL). There is no write
   route: `POST /api/companies` answers 405.
-- **Verify:** the page fetches the index, checks the signature over the
-  canonical bytes, validates the schema (version, market, platform names,
-  segment ids, size), requires the index market to match the browser's selected
-  market, and rejects an index older than 30 days. A bad signature, an old
-  version, a wrong market, a stale snapshot or an unknown platform fails closed
-  and the page scans as before.
+- **Verify and merge:** every **Find jobs** / **Start setup and search**
+  attempts a sync before running, not only a fresh browser. The page posts
+  `/api/companies/sync`; the backend fetches the index, checks the signature
+  over the canonical bytes, validates the schema (version, market, platform
+  names, segment ids, size), requires the index market to match the browser's
+  selected market, and rejects an index older than 30 days. A newer snapshot is
+  merged (missing boards enter enabled; existing boards keep local
+  enabled/misses state while metadata, role counts and segments update) and
+  recorded under the market-scoped `index.<MARKET>.at` meta key; the same or an
+  older snapshot is a read-only no-op. A bad signature, an old version, a wrong
+  market, a stale snapshot or an unknown platform fails closed: the existing
+  directory still searches, or the page scans if the directory is empty.
 - **Segment filtering:** the CV plan may return 0–3 employer segment ids; the
   engine collects matching boards plus unclassified boards, falling back to the
   whole directory when the plan names none or nothing matches.
-- **Local-first:** the local site has no shared index and no public key, so it
-  scans; `GET /api/companies` answers `{payload:null,signature:null}`.
+- **Local-first:** a local site build without an index public key has no shared
+  index, so it scans and `GET /api/companies` answers
+  `{payload:null,signature:null}`.
 - **Workflow safety:** `company-index` runs only on its schedule or manual
   dispatch, has read-only permissions, and skips build/publish with a warning
   when `INDEX_SIGNING_KEY` is unset. `npm run build:index` verifies its own

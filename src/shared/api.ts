@@ -314,9 +314,15 @@ export interface OkResponse {
 }
 
 export interface SyncResponse {
+  /** Active boards in the directory after the attempt, even when sync was unavailable. */
   boards: number;
   builtAt?: string;
+  /** Why the signed index could not be used; absent on a verified snapshot. */
   reason?: string;
+  /** True when a newer signed snapshot was merged (false for the same/older snapshot). */
+  updated?: boolean;
+  /** New boards added by the index merge. */
+  added?: number;
 }
 
 /* ---------- local settings ---------- */

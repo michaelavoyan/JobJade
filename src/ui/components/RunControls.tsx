@@ -3,6 +3,7 @@ import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RunDone } from "../../shared/api.ts";
 import { api } from "../api/client.ts";
 import { useRunStream } from "../hooks/useRunStream.ts";
+import { useSyncCompanies } from "../hooks/useSyncCompanies.ts";
 import { keys } from "../state/queries.ts";
 import { useDebugStore } from "../state/debug.ts";
 import { setCancelHook, setEarlySearchHandler } from "../run/session.ts";
@@ -130,6 +131,7 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
   // Between the scan's result and the chained search the page is idle but must
   // not accept a second start.
   const [chaining, setChaining] = useState(false);
+  const { sync: syncCompanies, syncing } = useSyncCompanies();
   const chainTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The scan was stopped on purpose so the search can start on what it found.
   const stopForSearch = useRef(false);
@@ -204,20 +206,20 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
   }, [canSearchEarly, cancel]);
 
   const start = async () => {
-    if (hasBoards) {
-      startSearch();
-      return;
-    }
+    if (syncing) return;
     try {
-      // The signed index is verified before anything from it is imported.
-      const synced = await api.syncCompanies();
-      if (synced.boards > 0) {
-        await queryClient.invalidateQueries({ queryKey: keys.state });
+      const synced = await syncCompanies();
+      if (synced === null) return;
+      if (!synced.reason) {
         startSearch();
         return;
       }
     } catch {
-      /* no verified index: scan as before */
+      /* no verified index: keep the existing directory or scan as before */
+    }
+    if (hasBoards) {
+      startSearch();
+      return;
     }
     setScanning(true);
     trackEvent("first_scan_started");
@@ -256,14 +258,14 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
             id="search"
             type="button"
             className={"primary big" + (running ? " busy" : "")}
-            disabled={!llmReady || running || chaining || uploading}
+            disabled={!llmReady || running || chaining || uploading || syncing}
             onClick={start}
           >
             {running && scanning ? (
               <>
                 <span className="spinner" /> {t("Building…")}
               </>
-            ) : chaining ? (
+            ) : chaining || syncing ? (
               t("Starting the search…")
             ) : (
               t("Start setup and search")
@@ -282,14 +284,14 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
             id="search"
             type="button"
             className={"primary big" + (running ? " busy" : "")}
-            disabled={!hasProfile || !llmReady || running || chaining || uploading}
+            disabled={!hasProfile || !llmReady || running || chaining || uploading || syncing}
             onClick={start}
           >
             {running && !scanning ? (
               <>
                 <span className="spinner" /> {t("Searching…")}
               </>
-            ) : chaining ? (
+            ) : chaining || syncing ? (
               t("Starting the search…")
             ) : (
               t("Find jobs")

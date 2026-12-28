@@ -68,10 +68,10 @@ them; Workable reads both a global posting feed and per-company boards for
 stored companies, and RemoteOK is a global posting feed.
 
 A company-list scan probes the public name lists and ATS slugs (no search key
-is needed). **Start setup and search** imports the signed weekly index when
-available and only scans if none is ready; **Settings → Your data → Refresh
-company list** runs a fresh scan, and an early search continues the sweep it
-started. LinkedIn and Indeed are out of scope by design: neither offers a
+is needed). **Start setup and search** refreshes the signed weekly index when
+available before each search and only scans if no directory exists;
+**Settings → Your data → Refresh company list** tries the index first and then
+runs a fresh scan, and an early search continues the sweep it started. LinkedIn and Indeed are out of scope by design: neither offers a
 public search API, and scraping breaches their terms. Aggregated reach comes
 from licensed feeds (Adzuna, Jooble), not a scraper.
 
@@ -123,7 +123,7 @@ Then, on the page:
 2. Add your model key in **Settings** (owner-mode deployments supply it).
 3. Drop your CV — PDF, Word or Markdown.
 4. Choose your country.
-5. Press **Start setup and search** — it uses the weekly company directory when available and otherwise finds companies that hire for your kind of role first; once companies are found, **Search the N companies found so far** starts the search and keeps the sweep going. Results stream in while the run is still working.
+5. Press **Start setup and search** — it refreshes the signed weekly company directory before searching; if no directory exists it finds companies that hire for your kind of role first. Once companies are found, **Search the N companies found so far** starts the search and keeps the sweep going. Results stream in while the run is still working.
 
 Support is voluntary and changes nothing: the full product stays free. See
 [Support](#support); the site shows the Support entries when `SUPPORT_URL` or
