@@ -42,6 +42,7 @@ import {
 import { loadPlan, planInputKey, planRun, savePlan } from "../plan.ts";
 import { prefilterJobs } from "../filter/prefilter.ts";
 import { boardToCompany } from "../discovery.ts";
+import { markScorePending } from "./score-pending.ts";
 import { combineScoreOutcomes } from "../score/merge.ts";
 import { scoreJobs } from "../score/rerank.ts";
 import type { ScoreRequest } from "../score/rerank.ts";
@@ -176,7 +177,7 @@ function applyCollectResult(db: Db, totals: CollectionTotals, result: CollectRes
   const upsertMs = Date.now() - upsertStarted;
   // Persisted postings are unscored until the scorer saves them. Marking the
   // pass here survives a closed tab between a committed batch and scoring.
-  if (batchChanged.length) setMeta(db, "score.pending", "1");
+  if (batchChanged.length) markScorePending(db);
   totals.fetched += result.jobs.length;
   totals.inserted += counts.inserted;
   totals.updated += counts.updated;
