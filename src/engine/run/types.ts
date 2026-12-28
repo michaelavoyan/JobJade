@@ -2,7 +2,7 @@ import type { RunBatch, RunCompanies, RunProgress } from "../../shared/api.ts";
 import {
   DEFAULT_COLLECTION_RETRY_MS,
   DEFAULT_COLLECTION_STALE_MS,
-} from "../../storage/db.ts";
+} from "../types.ts";
 
 /**
  * What a run is allowed to do, passed in by the caller.

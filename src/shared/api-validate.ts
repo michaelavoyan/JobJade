@@ -501,7 +501,20 @@ function parseRunSummary(value: unknown): RunSummary {
   ]) {
     count(key);
   }
-  for (const key of ["failed", "seconds", "sources"]) count(key, true);
+  for (const key of [
+    "failed",
+    "seconds",
+    "sources",
+    "boardsAttempted",
+    "boardsSucceeded",
+    "boardsFailed",
+    "remainingBoards",
+  ]) {
+    count(key, true);
+  }
+  if (value.partial !== undefined && !(value.partial === null || isBool(value.partial))) {
+    invalid("run summary");
+  }
   if (
     !(
       value.failure === null ||

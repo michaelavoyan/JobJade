@@ -1,5 +1,6 @@
 import type { Db } from "../../storage/db.ts";
 import {
+  collectionFreshness,
   dueFeedSources,
   listBoards,
   listBoardsForCollection,
@@ -37,6 +38,7 @@ import {
   enabledSourceNames,
   SOURCES,
   type BoardCollectionOutcome,
+  type CollectResult,
 } from "../ingest/index.ts";
 import { loadPlan, planInputKey, planRun, savePlan } from "../plan.ts";
 import { prefilterJobs } from "../filter/prefilter.ts";
@@ -96,6 +98,8 @@ export interface CollectSummary {
   boardsFailed?: number;
   remainingBoards?: number;
   partial?: boolean;
+  /** True only when every enabled eligible board was fetched successfully. */
+  candidatesComplete?: boolean;
 }
 
 function recordBoardBatch(
@@ -134,6 +138,127 @@ function recordFeedBatch(
   }
 }
 
+interface CollectionTotals {
+  fetched: number;
+  inserted: number;
+  updated: number;
+  rescored: number;
+  errors: SourceError[];
+  perSource: Record<string, number>;
+  perSourceMs: Record<string, number>;
+  changedIds: string[];
+  jobs: Job[];
+  fetchedBoards: Record<string, number>;
+  outcomes: BoardCollectionOutcome[];
+  timings: { fetchMs?: number; deactivateMs?: number; upsertMs?: number };
+}
+
+function emptyTotals(): CollectionTotals {
+  return {
+    fetched: 0,
+    inserted: 0,
+    updated: 0,
+    rescored: 0,
+    errors: [],
+    perSource: {},
+    perSourceMs: {},
+    changedIds: [],
+    jobs: [],
+    fetchedBoards: {},
+    outcomes: [],
+    timings: {},
+  };
+}
+
+function applyCollectResult(db: Db, totals: CollectionTotals, result: CollectResult): void {
+  const batchChanged: string[] = [];
+  const upsertStarted = Date.now();
+  const counts = upsertJobs(db, result.jobs, (id) => batchChanged.push(id));
+  const upsertMs = Date.now() - upsertStarted;
+  totals.fetched += result.jobs.length;
+  totals.inserted += counts.inserted;
+  totals.updated += counts.updated;
+  totals.rescored += counts.rescored;
+  totals.changedIds.push(...batchChanged);
+  totals.jobs.push(...result.jobs);
+  for (const job of result.jobs) {
+    const key = `${job.source}\u0000${job.company.trim().toLowerCase()}`;
+    totals.fetchedBoards[key] = (totals.fetchedBoards[key] ?? 0) + 1;
+  }
+  totals.errors.push(...result.errors);
+  for (const [name, count] of Object.entries(result.perSource)) {
+    totals.perSource[name] = (totals.perSource[name] ?? 0) + count;
+  }
+  for (const [name, ms] of Object.entries(result.perSourceMs ?? {})) {
+    totals.perSourceMs[name] = (totals.perSourceMs[name] ?? 0) + ms;
+  }
+  recordBoardBatch(db, result.boards ?? []);
+  totals.outcomes.push(...(result.boards ?? []));
+  totals.timings.upsertMs = (totals.timings.upsertMs ?? 0) + upsertMs;
+  if (result.timings?.fetchMs !== undefined) {
+    totals.timings.fetchMs = (totals.timings.fetchMs ?? 0) + result.timings.fetchMs;
+  }
+  if (result.timings?.deactivateMs !== undefined) {
+    totals.timings.deactivateMs = (totals.timings.deactivateMs ?? 0) + result.timings.deactivateMs;
+  }
+}
+
+function summaryFromTotals(
+  totals: CollectionTotals,
+  extra: Partial<CollectSummary> = {},
+): CollectSummary {
+  return {
+    fetched: totals.fetched,
+    inserted: totals.inserted,
+    updated: totals.updated,
+    rescored: totals.rescored,
+    errors: totals.errors,
+    perSource: totals.perSource,
+    perSourceMs: totals.perSourceMs,
+    changedIds: totals.changedIds,
+    jobs: totals.jobs,
+    fetchedBoards: totals.fetchedBoards,
+    timings: totals.timings,
+    ...extra,
+  };
+}
+
+async function collectFeedsInto(
+  db: Db,
+  d: PipelineDeps,
+  totals: CollectionTotals,
+  sync: CollectionSyncOptions,
+): Promise<void> {
+  const market = d.loadMarket();
+  const feedNames = enabledSourceNames(market, "feeds");
+  if (!feedNames.length) return;
+  const dueFeeds = dueFeedSources(db, feedNames, sync);
+  if (!dueFeeds.length) return;
+  const plan = loadPlan();
+  const keywords = plan ? [plan.field.label, ...plan.tracks.map((track) => track.label)] : [];
+  let done = 0;
+  let postings = 0;
+  log(`feed collection: ${dueFeeds.join(", ")}`);
+  const collected = await d.collect(
+    [],
+    market,
+    db,
+    keywords,
+    (_name, count) => {
+      done++;
+      postings += count;
+      d.events?.progress?.({ stage: "collect", done, total: dueFeeds.length, postings });
+    },
+    "feeds",
+    dueFeeds,
+  );
+  applyCollectResult(db, totals, collected);
+  recordFeedBatch(db, market, collected);
+  if (collected.jobs.length) {
+    d.events?.batch?.({ companies: 0, postings: collected.jobs.length, scored: 0 });
+  }
+}
+
 export async function runCollect(
   db: Db,
   deps: Partial<PipelineDeps> = {},
@@ -144,87 +269,37 @@ export async function runCollect(
   const plan = loadPlan();
   const segments = plan?.segments ?? [];
   const keywords = plan ? [plan.field.label, ...plan.tracks.map((track) => track.label)] : [];
-
-  d.events?.stage?.("collect");
-  // A board retired by the old rule has postings but was disabled; re-enable it
-  // before reading the directory, so this run collects it.
-  reviveProductiveBoards(db);
-
-  const collectStarted = Date.now();
-  const feedSummary = await collectFeeds(db, d, {
-    staleAfterMs: options.collectionStaleMs,
-    retryAfterMs: options.collectionRetryMs,
-  });
-
-  let fetched = feedSummary.fetched;
-  let inserted = feedSummary.inserted;
-  let updated = feedSummary.updated;
-  let rescored = feedSummary.rescored;
-  const errors: SourceError[] = [...feedSummary.errors];
-  const perSource: Record<string, number> = { ...feedSummary.perSource };
-  const perSourceMs: Record<string, number> = { ...(feedSummary.perSourceMs ?? {}) };
-  const changedIds: string[] = [...(feedSummary.changedIds ?? [])];
-  const jobs: Job[] = [...(feedSummary.jobs ?? [])];
-  const fetchedBoards: Record<string, number> = { ...(feedSummary.fetchedBoards ?? {}) };
-  const outcomes: BoardCollectionOutcome[] = [];
-  let processed = 0;
-
+  const totals = emptyTotals();
   const onSourceProgress = (_name: string, _count: number): void => {};
 
-  const mergeBoardResult = async (
-    boards: { ats: string; ident: string; name: string; token?: string }[],
-    result: Awaited<ReturnType<typeof d.collect>>,
-  ): Promise<void> => {
-    const batchChanged: string[] = [];
-    const counts = upsertJobs(db, result.jobs, (id) => batchChanged.push(id));
-    recordBoardBatch(db, result.boards ?? []);
-    outcomes.push(...(result.boards ?? []));
-    fetched += result.jobs.length;
-    inserted += counts.inserted;
-    updated += counts.updated;
-    rescored += counts.rescored;
-    changedIds.push(...batchChanged);
-    jobs.push(...result.jobs);
-    for (const job of result.jobs) {
-      const key = `${job.source}\u0000${job.company.trim().toLowerCase()}`;
-      fetchedBoards[key] = (fetchedBoards[key] ?? 0) + 1;
-    }
-    for (const error of result.errors) errors.push(error);
-    for (const [name, count] of Object.entries(result.perSource)) {
-      perSource[name] = (perSource[name] ?? 0) + count;
-    }
-    for (const [name, ms] of Object.entries(result.perSourceMs ?? {})) {
-      perSourceMs[name] = (perSourceMs[name] ?? 0) + ms;
-    }
-    if (result.jobs.length || boards.length) {
-      d.events?.batch?.({ companies: boards.length, postings: result.jobs.length, scored: 0 });
-    }
-  };
-
-  const boardSources = enabledSourceNames(market, "boards");
-  const due = listBoardsForCollection(db, {
-    segments,
-    sources: boardSources,
+  d.events?.stage?.("collect");
+  reviveProductiveBoards(db);
+  await collectFeedsInto(db, d, totals, {
     staleAfterMs: options.collectionStaleMs,
     retryAfterMs: options.collectionRetryMs,
   });
-  const selected = due.slice(0, Math.max(1, options.collectionMaxBoards));
-  const batchSize = Math.max(1, options.collectionBatchSize);
-  const deadline = Date.now() + Math.max(0, options.collectionTimeBudgetMs);
+
+  const boardSources = enabledSourceNames(market, "boards");
   const collectionPolicy = {
     segments,
     sources: boardSources,
     staleAfterMs: options.collectionStaleMs,
     retryAfterMs: options.collectionRetryMs,
   };
+  const due = listBoardsForCollection(db, collectionPolicy);
+  const selected = due.slice(0, Math.max(1, options.collectionMaxBoards));
+  const batchSize = Math.max(1, options.collectionBatchSize);
+  const deadline = Date.now() + Math.max(0, options.collectionTimeBudgetMs);
+  let processed = 0;
 
   if (!selected.length) {
     const directoryEmpty = listBoardsForSegments(db, segments).length === 0;
-    if (directoryEmpty && feedSummary.fetched === 0 && feedSummary.errors.length === 0) {
+    if (directoryEmpty && totals.fetched === 0 && totals.errors.length === 0) {
       const result = await d.collect([], market, db, keywords, onSourceProgress, "boards");
-      await mergeBoardResult([], result);
-    } else if (!directoryEmpty && !feedSummary.fetched) {
-      log("all enabled boards are fresh — skipping board collection");
+      applyCollectResult(db, totals, result);
+      if (result.jobs.length) {
+        d.events?.batch?.({ companies: 0, postings: result.jobs.length, scored: 0 });
+      }
     }
   }
 
@@ -241,52 +316,54 @@ export async function runCollect(
       onSourceProgress,
       "boards",
     );
-    await mergeBoardResult(batchBoards, result);
+    applyCollectResult(db, totals, result);
     processed += batchBoards.length;
     d.events?.progress?.({
       stage: "collect",
       done: processed,
       total: selected.length,
-      postings: jobs.length,
+      postings: totals.jobs.length,
     });
+    if (result.jobs.length || batchBoards.length) {
+      d.events?.batch?.({ companies: batchBoards.length, postings: result.jobs.length, scored: 0 });
+    }
     log(
       `collect batch: ${batchBoards.length} board(s) · ${result.jobs.length} posting(s) · ` +
         `${((Date.now() - batchStarted) / 1000).toFixed(1)}s`,
     );
   }
 
+  const coverage = collectionFreshness(db, {
+    segments,
+    sources: boardSources,
+  });
   const remainingBoards = listBoardsForCollection(db, collectionPolicy).length;
   const partial = remainingBoards > 0;
-  const boardsSucceeded = outcomes.filter((outcome) => outcome.ok).length;
-  const boardsFailed = outcomes.length - boardsSucceeded;
+  const boardsSucceeded = totals.outcomes.filter((outcome) => outcome.ok).length;
+  const boardsFailed = totals.outcomes.length - boardsSucceeded;
+  const candidatesComplete =
+    remainingBoards === 0 &&
+    due.length === coverage.total &&
+    selected.length === due.length &&
+    processed === due.length &&
+    boardsFailed === 0;
   log(
-    `collected ${fetched} postings · ${processed} board(s) attempted this run · ` +
+    `collected ${totals.fetched} postings · ${processed} board(s) attempted this run · ` +
       `${remainingBoards} board(s) remain`,
   );
-  log(`  new ${inserted} · updated ${updated} · needs re-score ${rescored}`);
-  if (errors.length) {
-    warn(`${errors.length} source error(s):`);
-    for (const error of errors.slice(0, 10)) warn(`  ${error.source}: ${error.message}`);
+  log(`  new ${totals.inserted} · updated ${totals.updated} · needs re-score ${totals.rescored}`);
+  if (totals.errors.length) {
+    warn(`${totals.errors.length} source error(s):`);
+    for (const error of totals.errors.slice(0, 10)) warn(`  ${error.source}: ${error.message}`);
   }
-
-  return {
-    fetched,
-    inserted,
-    updated,
-    rescored,
-    errors,
-    perSource,
-    perSourceMs,
-    changedIds,
-    jobs,
-    fetchedBoards,
-    timings: { upsertMs: 0, fetchMs: Date.now() - collectStarted },
+  return summaryFromTotals(totals, {
     boardsAttempted: processed,
     boardsSucceeded,
     boardsFailed,
     remainingBoards,
     partial,
-  };
+    candidatesComplete,
+  });
 }
 
 /** Collect from a known set of boards; the sweep uses it batch by batch. */
@@ -314,22 +391,9 @@ export async function collectBoards(
     },
     "boards",
   );
-  const { jobs, errors, perSource, perSourceMs = {} } = result;
-  const changedIds: string[] = [];
-  const { inserted, updated, rescored } = upsertJobs(db, jobs, (id) => {
-    changedIds.push(id);
-  });
-  recordBoardBatch(db, result.boards ?? []);
-  return {
-    fetched: jobs.length,
-    inserted,
-    updated,
-    rescored,
-    errors,
-    perSource,
-    perSourceMs,
-    changedIds,
-  };
+  const totals = emptyTotals();
+  applyCollectResult(db, totals, result);
+  return summaryFromTotals(totals);
 }
 
 /** Fetch due market feeds once, separately from board batches. */
@@ -338,67 +402,9 @@ export async function collectFeeds(
   d: PipelineDeps,
   sync: CollectionSyncOptions = {},
 ): Promise<CollectSummary> {
-  const empty: CollectSummary = {
-    fetched: 0,
-    inserted: 0,
-    updated: 0,
-    rescored: 0,
-    errors: [],
-    perSource: {},
-    changedIds: [],
-    jobs: [],
-    fetchedBoards: {},
-  };
-  const market = d.loadMarket();
-  const feedNames = enabledSourceNames(market, "feeds");
-  if (!feedNames.length) return empty;
-  const dueFeeds = dueFeedSources(db, feedNames, sync);
-  if (!dueFeeds.length) return empty;
-  const plan = loadPlan();
-  const keywords = plan ? [plan.field.label, ...plan.tracks.map((track) => track.label)] : [];
-  const sources = dueFeeds.length;
-  let done = 0;
-  let postings = 0;
-  log(`feed collection: ${dueFeeds.join(", ")}`);
-  const collected = await d.collect(
-    [],
-    market,
-    db,
-    keywords,
-    (_name, count) => {
-      done++;
-      postings += count;
-      d.events?.progress?.({ stage: "collect", done, total: sources, postings });
-    },
-    "feeds",
-    dueFeeds,
-  );
-  const { jobs, errors, perSource, perSourceMs = {} } = collected;
-  const changedIds: string[] = [];
-  const { inserted, updated, rescored } = upsertJobs(db, jobs, (id) => {
-    changedIds.push(id);
-  });
-  const fetchedBoards: Record<string, number> = {};
-  for (const job of jobs) {
-    const key = `${job.source}\u0000${job.company.trim().toLowerCase()}`;
-    fetchedBoards[key] = (fetchedBoards[key] ?? 0) + 1;
-  }
-  recordFeedBatch(db, market, collected);
-  if (jobs.length) {
-    d.events?.batch?.({ companies: 0, postings: jobs.length, scored: 0 });
-  }
-  return {
-    fetched: jobs.length,
-    inserted,
-    updated,
-    rescored,
-    errors,
-    perSource,
-    perSourceMs,
-    changedIds,
-    jobs,
-    fetchedBoards,
-  };
+  const totals = emptyTotals();
+  await collectFeedsInto(db, d, totals, sync);
+  return summaryFromTotals(totals);
 }
 
 export async function growCompanyDirectory(

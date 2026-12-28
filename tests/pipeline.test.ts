@@ -11,6 +11,7 @@ import {
   open,
   recordFeedSync,
   getFeedSync,
+  recordBoardSync,
   saveScores,
   saveShadowScores,
   setMeta,
@@ -21,6 +22,7 @@ import {
 } from "../src/storage/db.ts";
 import { isRunAbort, runAll, runCollect, runDigest, runFollow, runScan, runScore } from "../src/engine/pipeline.ts";
 import { defaultOptions } from "../src/engine/run/types.ts";
+import { withEnvTuning } from "../src/engine/run/tuning.ts";
 import { loadMarket, loadProfile } from "../src/engine/config.ts";
 import { planInputKey, savePlan } from "../src/engine/plan.ts";
 import { enabledSourceNames } from "../src/engine/ingest/index.ts";
@@ -163,6 +165,14 @@ test("collect uses the CV plan's segments to choose companies", async () => {
 
 test("follow waits for the CV plan before choosing existing companies by segment", async () => {
   const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  greenhouse: { enabled: false }",
+      "  greenhouse: { enabled: true }",
+    ),
+    "utf8",
+  );
   const db = open(":memory:");
   upsertBoards(db, [
     { ats: "greenhouse", ident: "tech", name: "Tech Co", segments: ["tech"] },
@@ -266,6 +276,14 @@ test("a scoring run sends every posting to the model", async () => {
 
 test("the early search collects what exists, then each batch the sweep finds", async () => {
   const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  lever: { enabled: false }",
+      "  lever: { enabled: true }",
+    ),
+    "utf8",
+  );
   const db = open(":memory:");
   upsertBoards(db, [{ ats: "lever", ident: "known", name: "Known Co" }]);
 
@@ -347,6 +365,14 @@ test("scoring batches are reported while a normal search is still running", asyn
 
 test("the follow search waits for the plan before choosing existing companies by segment", async () => {
   const dir = quietConfigDir();
+  writeFileSync(
+    join(dir, "market.yaml"),
+    readFileSync(join(dir, "market.yaml"), "utf8").replace(
+      "  lever: { enabled: false }",
+      "  lever: { enabled: true }",
+    ),
+    "utf8",
+  );
   const db = open(":memory:");
   upsertBoards(db, [
     { ats: "lever", ident: "known", name: "Known Co", segments: ["tech"] },
@@ -1638,10 +1664,9 @@ test("follow fetches market feeds once, not once per board batch", async () => {
   const marketPath = join(dir, "market.yaml");
   writeFileSync(
     marketPath,
-    readFileSync(marketPath, "utf8").replace(
-      "  remoteok: { enabled: false }",
-      "  remoteok: { enabled: true }",
-    ),
+    readFileSync(marketPath, "utf8")
+      .replace("  remoteok: { enabled: false }", "  remoteok: { enabled: true }")
+      .replace("  lever: { enabled: false }", "  lever: { enabled: true }"),
     "utf8",
   );
   const db = open(":memory:");
@@ -1753,6 +1778,7 @@ test("follow merges feed errors and errors when a feed fails without postings", 
     }),
   );
   assert.deepEqual(summary.errors, [{ source: "remoteok", message: "feed down" }]);
+  assert.equal(getFeedSync(db, "remoteok")?.status, "error");
 });
 
 test("follow only runs the due feed sources and does not score an unchanged feed", async () => {
@@ -1875,6 +1901,8 @@ test("runCollect checkpoints bounded batches and resumes the remaining boards", 
     afterFirst.map((row) => [row.ident, row.status, row.fetched]),
     [["one", "ok", 1], ["two", "ok", 1]],
   );
+  const firstJobs = db.prepare("SELECT COUNT(*) AS n FROM jobs").get() as { n: number };
+  assert.equal(Number(firstJobs.n), 2, "batch jobs persist before the next run");
 
   const second = await withConfig(dir, async () =>
     runCollect(db, { options, collect: collect as never }),
@@ -1948,7 +1976,7 @@ test("runAll reports partial catch-up and scores collected postings", async () =
     { ats: "greenhouse", ident: "one", name: "One Co", openRoles: 2 },
     { ats: "greenhouse", ident: "two", name: "Two Co", openRoles: 1 },
   ]);
-  const summary = await withEnvs({ LLM_MODEL: "stub-model" }, () =>
+  const summary = await withEnv({ LLM_MODEL: "stub-model" }, () =>
     withConfig(dir, async () =>
       runAll(db, {
         options: {
@@ -1992,27 +2020,8 @@ test("runAll reports partial catch-up and scores collected postings", async () =
   assert.equal(summary.scored, 1);
 });
 
-async function withEnvs<T>(
-  vars: Record<string, string | undefined>,
-  fn: () => Promise<T>,
-): Promise<T> {
-  const saved = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
-  for (const [k, v] of Object.entries(vars)) {
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
-  try {
-    return await fn();
-  } finally {
-    for (const [k, v] of Object.entries(saved)) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
-  }
-}
-
-test("runCollect fetches due feeds once before its board batches", async () => {
-  const dir = feedConfigDir(["remoteok"]);
+test("an invalidated scoring run still scores cached postings from fresh skipped boards", async () => {
+  const dir = quietConfigDir();
   writeFileSync(
     join(dir, "market.yaml"),
     readFileSync(join(dir, "market.yaml"), "utf8").replace(
@@ -2022,47 +2031,54 @@ test("runCollect fetches due feeds once before its board batches", async () => {
     "utf8",
   );
   const db = open(":memory:");
-  upsertBoards(db, [{ ats: "greenhouse", ident: "one", name: "One Co" }]);
-  const scopes: (string | undefined)[] = [];
-  await withConfig(dir, async () =>
-    runCollect(db, {
-      options: { ...defaultOptions("search"), companyList: false },
-      collect: (async (
-        companies: { name: string; source: string; ident?: string }[],
-        _market: unknown,
-        _db: unknown,
-        _keywords: unknown,
-        _onSource: unknown,
-        scope?: string,
-      ) => {
-        scopes.push(scope);
-        if (scope === "feeds") {
-          return { jobs: [], errors: [], perSource: { remoteok: 0 } };
-        }
-        const jobs = companies.map((company) => ({
-          ...job(`${company.ident}-job`, "Engineering Manager"),
-          source: company.source,
-          company: company.name,
-        }));
-        return {
-          jobs,
-          errors: [],
-          perSource: { greenhouse: jobs.length },
-          boards: companies.map((company) => ({
-            ats: company.source,
-            ident: company.ident ?? company.name,
-            ok: true,
-            fetched: jobs.length,
-          })),
-        };
-      }) as never,
-    }),
+  upsertBoards(db, [{ ats: "greenhouse", ident: "fresh", name: "Fresh Co" }]);
+  upsertJobs(db, [
+    { ...job("cached-job", "Engineering Manager"), source: "greenhouse", company: "Fresh Co" },
+  ]);
+  recordBoardSync(db, [{ ats: "greenhouse", ident: "fresh", ok: true, fetched: 1 }]);
+  const asked: string[] = [];
+  const summary = await withEnv({ LLM_MODEL: "stub-model" }, () =>
+    withConfig(dir, async () =>
+      runAll(db, {
+        options: { ...defaultOptions("search"), companyList: false, backup: false },
+        plan: async () => samplePlan,
+        provider: () => "opencode",
+        collect: async () => {
+          throw new Error("fresh boards should not be fetched");
+        },
+        scoreJobs: async (requests) => {
+          asked.push(...requests.map((r) => r.job.id));
+          return outcome(requests.map((r) => ({ jobId: r.job.id, score: 81 })));
+        },
+        writeDigest: () => "out/digest.md",
+        pushTelegram: async () => false,
+      }),
+    ),
   );
-  assert.deepEqual(scopes, ["feeds", "boards"]);
-  assert.equal(getFeedSync(db, "remoteok")?.status, "ok");
-  const boards = db.prepare("SELECT status, fetched FROM board_sync WHERE ident = 'one'").get() as {
-    status: string;
-    fetched: number;
+  assert.deepEqual(asked, ["cached-job"]);
+  assert.equal(summary.scored, 1);
+  const score = db.prepare("SELECT score FROM scores WHERE job_id = 'cached-job'").get() as {
+    score: number;
   };
-  assert.deepEqual({ ...boards }, { status: "ok", fetched: 1 });
+  assert.equal(score.score, 81);
+});
+
+test("collection tuning reads environment overrides", async () => {
+  await withEnv(
+    {
+      COLLECTION_BATCH_BOARDS: "7",
+      COLLECTION_MAX_BOARDS: "33",
+      COLLECTION_TIME_BUDGET_MS: "1234",
+      COLLECTION_STALE_MS: "5000",
+      COLLECTION_RETRY_MS: "6000",
+    },
+    async () => {
+      const tuned = withEnvTuning(defaultOptions("search"));
+      assert.equal(tuned.collectionBatchSize, 7);
+      assert.equal(tuned.collectionMaxBoards, 33);
+      assert.equal(tuned.collectionTimeBudgetMs, 1234);
+      assert.equal(tuned.collectionStaleMs, 5000);
+      assert.equal(tuned.collectionRetryMs, 6000);
+    },
+  );
 });

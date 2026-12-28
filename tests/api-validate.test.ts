@@ -242,6 +242,27 @@ test("valid response payloads parse and minimal optional fields pass", () => {
       transcript: "log",
     },
   );
+  assert.deepEqual(
+    parseRunDone({
+      code: 0,
+      summary: {
+        ...fullSummary,
+        boardsAttempted: 2,
+        boardsSucceeded: 2,
+        boardsFailed: 0,
+        remainingBoards: 5,
+        partial: true,
+      },
+    }).summary,
+    {
+      ...fullSummary,
+      boardsAttempted: 2,
+      boardsSucceeded: 2,
+      boardsFailed: 0,
+      remainingBoards: 5,
+      partial: true,
+    },
+  );
   assert.deepEqual(parseJsonEvent('{"ok":true}'), { ok: true });
   assert.equal(parseJsonEvent("{bad"), null);
 });
@@ -303,4 +324,6 @@ test("invalid mutation and run payloads are rejected", () => {
   rejects(parseRunDone, { code: 0, summary: { ...fullSummary, failure: "bad" } }, /invalid run summary response/, "done failure");
   rejects(parseRunDone, { code: 0, summary: { ...fullSummary, collected: undefined } }, /invalid run summary response/, "done required count");
   rejects(parseRunDone, { code: 0, summary: { ...fullSummary, seconds: "3" } }, /invalid run summary response/, "done optional count");
+  rejects(parseRunDone, { code: 0, summary: { ...fullSummary, boardsAttempted: "2" } }, /invalid run summary response/, "done boards count");
+  rejects(parseRunDone, { code: 0, summary: { ...fullSummary, partial: "yes" } }, /invalid run summary response/, "done partial");
 });

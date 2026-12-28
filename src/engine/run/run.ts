@@ -1,6 +1,7 @@
 import type { Db } from "../../storage/db.ts";
 import {
   listBoards,
+  listBoardsForCollection,
   listBoardsForSegments,
   finishRun,
   markEvaluated,
@@ -189,6 +190,7 @@ export async function runFollow(
   deps: Partial<PipelineDeps> = {},
 ): Promise<FollowSummary> {
   const d = withDeps(deps);
+  const market = d.loadMarket();
   const options = optionsOf(d, "follow");
   configureScheduler();
   setRunSignal(options.signal ?? null);
@@ -286,7 +288,13 @@ export async function runFollow(
     if (feedSummary.changedIds?.length) pendingScore = true;
     stopIfCancelled(options.signal);
     const plan = loadPlan();
-    const existing = listBoardsForSegments(db, plan?.segments ?? [], false);
+    const existing = listBoardsForCollection(db, {
+      segments: plan?.segments ?? [],
+      sources: enabledSourceNames(market, "boards"),
+      staleAfterMs: options.collectionStaleMs,
+      retryAfterMs: options.collectionRetryMs,
+      limit: options.collectionMaxBoards,
+    });
     if (existing.length) {
       d.events?.stage?.("existing");
       log(
@@ -553,7 +561,7 @@ export async function runAll(
 
     stopIfCancelled(options.signal);
     const s = await runScore(db, d, {
-      ...(c.partial ? {} : { candidates: c.jobs }),
+      ...(c.candidatesComplete ? { candidates: c.jobs } : {}),
       ...(c.changedIds ? { changedIds: c.changedIds } : {}),
     });
     lap("score");

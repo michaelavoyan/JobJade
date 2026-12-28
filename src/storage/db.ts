@@ -10,6 +10,8 @@ import {
   type Job,
   type Lang,
   type ScoredJob,
+  DEFAULT_COLLECTION_RETRY_MS,
+  DEFAULT_COLLECTION_STALE_MS,
   type Score,
   type SourceError,
   type Stage,
@@ -953,9 +955,6 @@ export interface CollectionBoardOptions extends CollectionSyncOptions {
   retryAfterMs?: number;
   limit?: number;
 }
-
-export const DEFAULT_COLLECTION_STALE_MS = 30 * 60_000;
-export const DEFAULT_COLLECTION_RETRY_MS = 60 * 60_000;
 
 function parseStamp(value: string | undefined): number {
   if (!value) return 0;
