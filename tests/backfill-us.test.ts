@@ -74,8 +74,8 @@ test("an incomplete US backfill builds a us-only index and writes the signed art
     assert.equal(result.complete, false);
     assert.equal(result.advanced, false, "no catalog cursor movement means the loop must not continue");
     assert.equal(result.cursor, "ny_corporations=,tx_franchise=");
-    assert.equal(seen?.usBackfillOnly, true);
-    assert.equal(seen?.usRegistryWindowRows, 16000);
+    assert.equal(seen?.backfill, "us");
+    assert.equal(seen?.windowRows, 16000);
     assert.deepEqual(seen?.market, { code: "US", file: "market.us.yaml" });
     assert.deepEqual(JSON.parse(readFileSync(targetPath, "utf8")), {
       payload: "payload",

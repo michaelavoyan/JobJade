@@ -74,8 +74,8 @@ test("an incomplete ICA backfill builds an ica-only index and writes the signed 
     assert.equal(result.complete, false);
     assert.equal(result.advanced, false, "no catalog cursor movement means the loop must not continue");
     assert.equal(result.cursor, 0);
-    assert.equal(seen?.icaOnly, true);
-    assert.equal(seen?.icaWindowRows, 16000);
+    assert.equal(seen?.backfill, "ica");
+    assert.equal(seen?.windowRows, 16000);
     assert.deepEqual(seen?.market, { code: "IL", file: "market.il.yaml" });
     assert.deepEqual(JSON.parse(readFileSync(targetPath, "utf8")), {
       payload: "payload",

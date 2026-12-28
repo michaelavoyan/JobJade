@@ -9,6 +9,8 @@
 import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
 import { anySignal, getRunSignal } from "../util.ts";
 import type { BoardHit } from "../discover-list.ts";
+import { discoverFromList } from "../discover-list.ts";
+import type { SweepProvider } from "./sweep-provider.ts";
 import {
   addCompanySegments,
   companyIdFor,
@@ -268,5 +270,35 @@ export async function sweepUsaSpending(input: UsaSweepInput): Promise<UsaSweepRe
     hits: hitsCount,
     errors,
     next,
+  };
+}
+
+
+export function usaspendingProvider(
+  sweepFn: typeof sweepUsaSpending = sweepUsaSpending,
+): SweepProvider {
+  return {
+    summaryKey: "usSweep",
+    label: "US free seeds",
+    run: async ({ catalog, skip, now }) => {
+      const result = await sweepFn({
+        db: catalog,
+        skip,
+        discover: async (request) =>
+          discoverFromList({ names: request.names, limit: request.limit }),
+        now: () => now().toISOString(),
+      });
+      return {
+        summary: {
+          segments: result.segments,
+          fetched: result.fetched,
+          names: result.names,
+          probed: result.probed,
+          hits: result.hits,
+          errors: result.errors.length,
+        },
+        message: `US free seeds: ${result.segments} segment(s) · ${result.names} name(s) checked · ${result.hits} hit(s)`,
+      };
+    },
   };
 }

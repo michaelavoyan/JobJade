@@ -167,7 +167,7 @@ as the current one finishes. Each run:
 1. restores `aggregation/il/state.sqlite` from R2;
 2. exits as a fast no-op once `catalog_meta.ica_backfill_completed_at` is set;
 3. otherwise runs `npm run backfill:ica` (`scripts/backfill-ica.ts`) which runs
-   one bounded 16,000-row ICA window with `icaOnly` (timeout 120 minutes;
+   one bounded 16,000-row ICA window via `backfill: "ica"` (timeout 120 minutes;
    override with `ICA_BACKFILL_WINDOW`), skips the high-tech
    directory scan, classifies new hits and signs the IL index;
 4. publishes `companies/il/current.json`, the legacy root key, and the updated
@@ -190,7 +190,7 @@ registries and has no cron. It is dispatched manually, shares the
 
 1. exits as a fast no-op once `catalog_meta.us_backfill_completed_at` is set;
 2. otherwise runs `npm run backfill:us` (`scripts/backfill-us.ts`) with
-   `usBackfillOnly` and one bounded 16,000-row registry window (timeout 120
+   `backfill: "us"` and one bounded 16,000-row registry window (timeout 120
    minutes; override with `US_BACKFILL_WINDOW`), skipping the Wikipedia scan and
    the weekly USAspending page;
 3. classifies new hits, signs the US index and publishes

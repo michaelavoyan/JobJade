@@ -6,6 +6,8 @@
  * over several weeks without downloading all 400k rows every time.
  */
 import type { Db } from "../../storage/db.ts";
+import { discoverFromList } from "../discover-list.ts";
+import type { SweepProvider } from "./sweep-provider.ts";
 import type { BoardHit } from "../discover-list.ts";
 import {
   ISRAEL_REGISTRY,
@@ -132,5 +134,47 @@ export async function sweepIsraelRegistry(input: SweepInput): Promise<SweepResul
     nextCursor,
     cycleComplete,
     ...(meta?.lastModified ? { updatedAt: meta.lastModified } : {}),
+  };
+}
+
+
+export function israelRegistryProvider(
+  sweepFn: typeof sweepIsraelRegistry = sweepIsraelRegistry,
+): SweepProvider {
+  return {
+    summaryKey: "sweep",
+    label: "IL registry",
+    backfill: {
+      id: "ica",
+      market: { code: "IL", file: "market.il.yaml" },
+      completionMetaKey: "ica_backfill_completed_at",
+      envWindow: "ICA_BACKFILL_WINDOW",
+      defaultWindow: 16_000,
+      targetPath: "dist/index-il.json",
+      readCursor: (catalog) => getSweepState(catalog, "IL", SOURCE)?.cursor ?? 0,
+    },
+    run: async ({ catalog, skip, now, windowRows }) => {
+      const result = await sweepFn({
+        db: catalog,
+        skip,
+        ...(windowRows ? { limit: windowRows } : {}),
+        discover: async (request) =>
+          discoverFromList({ names: request.names, limit: request.limit }),
+        now: () => now().toISOString(),
+      });
+      return {
+        summary: {
+          total: result.total,
+          offset: result.offset,
+          names: result.names,
+          probed: result.probed,
+          hits: result.hits.length,
+          errors: result.errors.length,
+          nextCursor: result.nextCursor,
+        },
+        message: `IL registry: ${result.names} name(s) checked · ${result.hits.length} hit(s) · next cursor ${result.nextCursor}`,
+        complete: result.cycleComplete,
+      };
+    },
   };
 }
