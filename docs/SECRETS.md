@@ -19,8 +19,8 @@ classification.
    never `pull_request`, never `pull_request_target`.
 3. **Least privilege per job.** Workflows declare `permissions`; only `release`
    publish and `github-agent` publish get scoped `contents: write`;
-   detection, model and validation jobs stay read-only, and backfill workflows
-   get `actions: write` only for self-dispatch.
+   detection, model and validation jobs stay read-only, and the backfill
+   `queue-next` jobs get `actions: write` only for self-dispatch.
 4. **Automation gets its own keys.** A CI key is separate from the one in a
    developer's `.env`, with its own budget, so one can be revoked without
    breaking the other.

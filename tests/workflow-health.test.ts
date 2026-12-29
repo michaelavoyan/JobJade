@@ -143,6 +143,7 @@ test("workflow health skips cancelled runs and reports missing workflows", async
 });
 
 test("a latest cancelled run cannot hide an older completed failure", async () => {
+  seenUrls.length = 0;
   const fetchFn = fakeFetch(
     [{ id: 1, name: "company-index", path: "index.yml" }],
     {
@@ -157,6 +158,11 @@ test("a latest cancelled run cannot hide an older completed failure", async () =
     workflows: ["company-index"],
     fetchFn,
   });
+  const runsUrl = seenUrls.find((url) => /\/actions\/workflows\/\d+\/runs\?/.test(url));
+  assert.ok(runsUrl, "queries workflow runs");
+  const params = new URL(runsUrl, "https://api.github.com").searchParams;
+  assert.equal(params.get("status"), "completed");
+  assert.equal(params.get("per_page"), "10", "reads the documented ten-run window");
   assert.equal(result.checked, 1);
   assert.deepEqual(
     result.failures.map((failure) => [failure.workflow, failure.runId, failure.conclusion]),
