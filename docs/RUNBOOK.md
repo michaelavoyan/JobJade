@@ -122,10 +122,13 @@ runs a bounded real plan → collect → prefilter → model score → digest an
 
 - `.github/workflows/github-agent.yml` runs on GitHub-hosted runners every 15
   minutes, independent of any developer machine. It detects a failed
-  operational workflow, runs `github-agent` against the failed run log on a
-  fresh `agent/fix-<workflow>-<run>` branch, validates with `npm test` and
-  `npm run test:ui`, and opens a draft PR, or a diagnosis issue when no code
-  change is possible.
+  operational workflow, runs `github-agent` on a fresh
+  `agent/fix-<workflow>-<run>` branch with no GitHub token and no repository
+  code execution, then a separate secret-free job applies the patch and runs
+  `npm test && npm run test:ui`. A fresh publish job pushes the branch and
+  opens a draft PR, or opens a diagnosis issue when the agent produced no
+  repository changes. If validation fails, the workflow fails before opening a
+  PR or issue.
 - Trigger it manually with `gh workflow run github-agent.yml --ref main`.
   Inspect the workflow run, the draft PR or the `GithubAgent could not fix ...`
   issue. It never merges or deploys; complete the normal review and release

@@ -18,8 +18,9 @@ classification.
    `workflow_dispatch`, a schedule on the default branch, or a `v*` tag deploy —
    never `pull_request`, never `pull_request_target`.
 3. **Least privilege per job.** Workflows declare `permissions`; only `release`
-   and `github-agent`'s agent job get scoped `contents: write`; detection and
-   monitoring jobs stay read-only.
+   publish and `github-agent` publish get scoped `contents: write`;
+   detection, model and validation jobs stay read-only, and backfill workflows
+   get `actions: write` only for self-dispatch.
 4. **Automation gets its own keys.** A CI key is separate from the one in a
    developer's `.env`, with its own budget, so one can be revoked without
    breaking the other.
@@ -32,7 +33,7 @@ classification.
 
 | Name | Purpose | Where it runs today | Repository secret? |
 |---|---|---|---|
-| `OPENCODE_API_KEY` | model scoring, weekly board segment classification and GithubAgent workflow fixes | local `.env`, `integration`, `company-index`, `validate-market`, `deploy`, `ica-backfill`, `us-backfill`, `github-agent` workflows | **yes** |
+| `OPENCODE_API_KEY` | model scoring, weekly board segment classification and GithubAgent workflow fixes | local `.env`, `integration`, `company-index`, `validate-market`, `deploy`, `ica-backfill`, `us-backfill` workflows, and `github-agent`'s model step only | **yes** |
 | `ANTHROPIC_API_KEY` | alternative provider | local `.env` | no |
 | `OPENAI_API_KEY` | alternative provider | local `.env` | no |
 | `DEEPSEEK_API_KEY` | alternative provider | local `.env` | no |
@@ -83,9 +84,11 @@ to read them.
   **`validate-market`** (model and optional source keys, weekly/manual),
   **`deploy`** (Cloudflare token and the owner-key sync, tags/manual),
   **`ica-backfill` / `us-backfill`** (Cloudflare/R2, model and signing keys,
-  dispatch/self-chained), and **`github-agent`** (model key on schedule/manual
-  only, plus a write-scoped built-in `github.token` to push an `agent/fix-*`
-  branch and open draft PRs or diagnosis issues; never merges, tags or deploys).
+  dispatch/self-chained), and **`github-agent`** (model key only in its
+  secret-bearing model step on schedule/manual; detection, model and validation
+  jobs are read-only, while the clean publish job uses a write-scoped built-in
+  `github.token` to push an `agent/fix-*` branch and open draft PRs or
+  diagnosis issues; never merges, tags or deploys).
   **`seed-health`** is read-only and secret-free; **`monitor`** is read-only and
   secret-free apart from the built-in `github.token` used for `actions: read`
   workflow-health checks (not a stored repository secret).

@@ -72,22 +72,26 @@ A note that only lists features is incomplete.
 | `audit` | no | `npm audit --omit=dev --audit-level=high` |
 | `size` | no | PR diff size warning (excludes tests, docs and lockfiles) |
 
-The workflows run with read-only token permissions; only `release` and the
-`agent` job in `github-agent` get scoped `contents: write` (the agent job also
-gets `pull-requests: write` and `issues: write` to open a draft PR or diagnosis
-issue, and `github-agent`'s detection job stays read-only). `test`, `release`
-and `github-agent` can also be started by hand with `workflow_dispatch`.
+Most workflow jobs run with read-only token permissions. The exceptions are
+`release`'s publish job (`contents: write`), the `github-agent` publish job
+(`contents: write`, `pull-requests: write`, `issues: write` to push an
+`agent/fix-*` branch and open a draft PR or diagnosis issue; its detection,
+agent and validation jobs stay read-only), and `ica-backfill` / `us-backfill`
+(`actions: write` to dispatch the next backfill window). `test`, `release` and
+`github-agent` can also be started by hand with `workflow_dispatch`.
 
 ### Secrets
 
-Neither CI nor the release workflow needs a repository secret. Tests are
-offline, and publishing uses the built-in `GITHUB_TOKEN` with `contents: write`.
+Neither the CI jobs nor the release workflow needs a repository secret. Tests
+are offline, and publishing uses the built-in `GITHUB_TOKEN` with `contents:
+write`.
 
-The live `integration` workflow (weekly model smoke) and `validate-market`
-(weekly bounded end-to-end check) read provider keys from **repository
-secrets** and run only on schedule or `workflow_dispatch` — never on
-`pull_request`, where a fork could read them. The full inventory and policy are
-in [`SECRETS.md`](./SECRETS.md).
+The live `integration` workflow (weekly model smoke), `validate-market`
+(weekly bounded end-to-end check), `company-index`, the backfill workflows,
+`deploy` and `github-agent` (only its secret-bearing model step) read provider
+keys from **repository secrets** and run only on schedule, `workflow_dispatch`
+or a `v*` tag deploy — never on `pull_request`, where a fork could read them.
+The full inventory and policy are in [`SECRETS.md`](./SECRETS.md).
 
 ### Rules
 

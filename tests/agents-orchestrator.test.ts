@@ -18,6 +18,7 @@ import {
   COMMON_GIT_SHELL_ALLOWS,
   DEVELOPER_EDIT_ALLOWS,
   DEVELOPER_SHELL_ALLOWS,
+  GITHUB_AGENT_SHELL_ALLOWS,
   PRODUCTION_SHELL_ALLOWS,
   RELEASE_TAG_SHELL_ALLOWS,
   SECRET_RESOURCES,
@@ -688,7 +689,7 @@ test("all agent permission files match the canonical policy", () => {
   });
 });
 
-test("the github agent edits workflows but cannot commit, push, use gh or read secrets", () => {
+test("the github agent edits workflows but cannot run repo code, commit, push, use gh or read secrets", () => {
   const text = readFileSync(".opencode/agents/github-agent.md", "utf8");
   const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
   assert.ok(match, "github-agent: frontmatter");
@@ -718,10 +719,14 @@ test("the github agent edits workflows but cannot commit, push, use gh or read s
     .map((p) => p.resource);
   const forbidden = /^(git (add|commit|push|merge|rebase|tag|checkout|switch)( |$)|gh( |$))/;
   assert.ok(shellAllows.length > 0);
+  assert.deepEqual([...shellAllows].sort(), [...GITHUB_AGENT_SHELL_ALLOWS].sort());
   assert.ok(shellAllows.every((command) => !forbidden.test(command)));
+  assert.ok(shellAllows.every((command) => !/^npm /.test(command)), "no repo-code execution while the model key is present");
   assert.ok(!shellAllows.some((command) => /\s(--output|--no-index|--exec)/.test(command)));
   assert.match(text, /Leave all changes uncommitted/);
   assert.match(text, /Never commit, push/);
+  assert.match(text, /separate secret-free workflow job validates/);
+  assert.match(text, /Do not run tests, builds or npm commands/);
   assert.match(text, /operational/);
 });
 

@@ -106,6 +106,18 @@ permissions:
     resource: "**/Library/Keychains/**"
     effect: deny
   - action: read
+    resource: "/proc/**"
+    effect: deny
+  - action: read
+    resource: "**/proc/**"
+    effect: deny
+  - action: read
+    resource: "/sys/**"
+    effect: deny
+  - action: read
+    resource: "**/sys/**"
+    effect: deny
+  - action: read
     resource: ".git/config"
     effect: deny
   - action: read
@@ -208,6 +220,18 @@ permissions:
     resource: "**/Library/Keychains/**"
     effect: deny
   - action: grep
+    resource: "/proc/**"
+    effect: deny
+  - action: grep
+    resource: "**/proc/**"
+    effect: deny
+  - action: grep
+    resource: "/sys/**"
+    effect: deny
+  - action: grep
+    resource: "**/sys/**"
+    effect: deny
+  - action: grep
     resource: ".git/config"
     effect: deny
   - action: grep
@@ -308,6 +332,18 @@ permissions:
     effect: deny
   - action: glob
     resource: "**/Library/Keychains/**"
+    effect: deny
+  - action: glob
+    resource: "/proc/**"
+    effect: deny
+  - action: glob
+    resource: "**/proc/**"
+    effect: deny
+  - action: glob
+    resource: "/sys/**"
+    effect: deny
+  - action: glob
+    resource: "**/sys/**"
     effect: deny
   - action: glob
     resource: ".git/config"

@@ -18,7 +18,7 @@ and code reviewer, mission specialists, and a human merge gate.
 |---|---|---|---|
 | `build` (implementer) | Primary session | Team lead: clarifies tasks, implements/integrates, tests, commits, pushes, calls orchestrator tools, fixes review blockers | Yes |
 | `developer` (scoped helper) | `.opencode/agents/developer.md` | Implements a delegated task from a handoff brief in an isolated worktree, runs allowlisted tests/typecheck/build and read-only git checks, reports files/commands/results | Scoped edits only; leaves changes uncommitted; no commits, pushes, merges, tags, network or secrets |
-| `github-agent` (GitHub-hosted failure responder) | `.opencode/agents/github-agent.md` | Runs in `.github/workflows/github-agent.yml` every 15 minutes on a GitHub runner, investigates the latest failed operational workflow, fixes it, runs tests, and lets the workflow open a draft PR or diagnosis issue | Scoped edits only (including `.github/**`); workflow owns commit, branch push, draft PR and issue; never merges, tags, pushes to main or reads secrets |
+| `github-agent` (GitHub-hosted failure responder) | `.opencode/agents/github-agent.md` | Runs in `.github/workflows/github-agent.yml` every 15 minutes on a GitHub runner, investigates a failed operational workflow, and edits a fix; a separate secret-free job validates `npm test`/`npm run test:ui` and a clean publish job opens a draft PR or diagnosis issue | Scoped edits only (including `.github/**`); no repository-code execution while the model key is present; workflow owns patch transfer, commit, branch push, draft PR and issue; never merges, tags, pushes to main or reads secrets |
 | `agents-orchestrator` | `.opencode/plugins/agents-orchestrator/` | Stores run state, starts child sessions, routes follow-up rounds; `open_pr` creates PRs via `gh` | GitHub PR creation only; no repo edits, commits, pushes, merges or tags |
 | `code-reviewer` (project architect) | `.opencode/agents/code-reviewer.md` | Reviews correctness and owns architecture/design: SOLID, abstractions, separation of concerns, provider ownership, boundaries, dependency direction, placement, consolidation and consistency against the task and acceptance criteria | No — file reads plus allowlisted read-only git commands |
 | `security-reviewer` | `.opencode/agents/security-reviewer.md` | Reviews trust boundaries, secrets, permissions, CI and network safety | No |
@@ -196,7 +196,8 @@ Every specialist, the developer agent and GithubAgent deny:
   `.wrangler`, and `config`; home-local credentials and state under `.ssh`,
   `.config/gh`, `.config/opencode`, `.local/share/opencode`, `.aws`,
   `.git-credentials`, `.netrc`, `.npmrc`, `.config/gcloud`,
-  `Library/Keychains`, and `graphify-out`; and `.git/config`;
+  `Library/Keychains`, and `graphify-out`; `/proc` and `/sys`; and
+  `.git/config`;
 - shell access by default, followed by an exact allowlist with no wildcards.
 
 Specialists also deny `edit` everywhere. Reviewer shell allowlists contain only
@@ -206,13 +207,15 @@ with `--no-browser` allowed only for `production-smoke.ts`.
 
 The developer and GithubAgent are the narrow edit-capable exceptions. The
 developer may edit only `src/**`, `tests/**`, `docs/**`, `scripts/**`,
-`seeds/**`, `templates/**` and `README.md`; GithubAgent has the same paths plus
-`.github/**` so it can fix workflow failures. Both share the exact shell
-allowlist: read-only git inspection plus named npm test/build/check scripts
-(no npx, arbitrary node/node-test arguments, package.json edits, git mutations
-or `gh`). Tests assert the baseline denies, absence of web/subagent allows,
-exact shell allowlists, generated policy equality, forbidden-command guards and
-the standing implementation instructions.
+`seeds/**`, `templates/**` and `README.md`, with an exact shell allowlist of
+read-only git inspection plus named npm test/build/check scripts. GithubAgent
+has the same edit paths plus `.github/**` so it can fix workflow failures, but
+its shell allowlist is only read-only git inspection: validation runs in a
+separate secret-free job without the model key. Both deny npx, arbitrary
+node/node-test arguments, package.json edits, git mutations and `gh`. Tests
+assert the baseline denies, absence of web/subagent allows, exact shell
+allowlists, generated policy equality, forbidden-command guards and the
+standing implementation instructions.
 
 ## Example sequence
 
