@@ -122,48 +122,111 @@ test("workflow health watches every operational workflow name", () => {
   assert.ok(DEFAULT_WORKFLOWS.includes("github-agent"), "monitor also watches the agent workflow");
 });
 
-test("github agent runs on GitHub, guards secrets, validates and opens draft PRs or issues", () => {
+test("github agent isolates model credentials from validation and write-token publication", () => {
   const wf = read(".github/workflows/github-agent.yml");
   assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"]);
   const text = JSON.stringify(wf);
   assert.doesNotMatch(text, /pull_request/, "fork code must never reach the model key or write token");
-  assert.deepEqual(wf.permissions, { contents: "read" }, "the detection workflow is read-only by default");
-  for (const job of ["detect", "agent"] as const) {
-    const definition = wf.jobs[job];
-    assert.match(definition.if, /github\.repository == 'michaelavoyan\/JobJade'/, `${job} is repository-guarded`);
-    assert.match(definition.if, /github\.ref == 'refs\/heads\/main'/, `${job} runs only from main`);
-    const checkout = (definition.steps as { uses?: string; with?: Record<string, unknown> }[]).find(
-      (step) => step.uses?.startsWith("actions/checkout@"),
-    );
-    assert.ok(checkout, `${job} checks out the repository`);
-    assert.equal(checkout?.with?.["persist-credentials"], false, `${job} checkout persists no credentials`);
-  }
+  assert.deepEqual(wf.permissions, { contents: "read" }, "the workflow is read-only by default");
   assert.deepEqual(wf.jobs.detect.permissions, { contents: "read", actions: "read" });
-  assert.deepEqual(wf.jobs.agent.permissions, {
+  assert.deepEqual(wf.jobs.agent.permissions, { contents: "read", actions: "read", issues: "read" });
+  assert.deepEqual(wf.jobs.validate.permissions, { contents: "read" });
+  assert.deepEqual(wf.jobs.publish.permissions, {
     contents: "write",
     actions: "read",
     issues: "write",
     "pull-requests": "write",
   });
   assert.equal(wf.jobs.agent.needs, "detect");
-  assert.match(text, /opencode run --standalone --archived --auto/);
-  assert.match(text, /--agent github-agent/);
-  assert.match(text, /--model \\"opencode-go\/\$LLM_MODEL\\"/);
-  assert.match(text, /gh run view .*--log-failed/);
-  assert.match(text, /npm test && npm run test:ui/);
-  assert.match(text, /gh pr create --draft --base main/);
-  assert.match(text, /gh issue create/);
-  assert.match(text, /github-agent-run/);
-  const agentSteps = wf.jobs.agent.steps as { name?: string; env?: Record<string, string>; run?: string }[];
+  assert.deepEqual(wf.jobs.validate.needs, "agent");
+  assert.deepEqual(wf.jobs.publish.needs, ["agent", "validate"]);
+  assert.match(wf.jobs.publish.if, /!cancelled\(\)/, "publish overrides implicit skipped-needs propagation");
+  assert.match(wf.jobs.publish.if, /needs\.agent\.result == 'success'/, "publish requires a successful agent job");
+  assert.match(
+    wf.jobs.publish.if,
+    /needs\.agent\.outputs\.changed != 'true' \|\| needs\.validate\.result == 'success'/,
+    "publish accepts no-change runs and requires validation success for changes",
+  );
+  for (const job of ["detect", "agent", "validate", "publish"] as const) {
+    const definition = wf.jobs[job];
+    assert.match(definition.if, /github\.repository == 'michaelavoyan\/JobJade'/, `${job} is repository-guarded`);
+    assert.match(definition.if, /github\.ref == 'refs\/heads\/main'/, `${job} runs only from main`);
+    const steps = definition.steps as { uses?: string; with?: Record<string, unknown> }[];
+    const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout@"));
+    assert.ok(checkout, `${job} checks out the repository`);
+    assert.equal(checkout?.with?.["persist-credentials"], false, `${job} checkout persists no credentials`);
+    const setupNode = steps.find((step) => step.uses?.startsWith("actions/setup-node@"));
+    assert.ok(setupNode, `${job} sets up Node`);
+    assert.equal(setupNode?.with?.["node-version"], 24, `${job} pins Node 24`);
+  }
+
+  const stepList = (job: string) =>
+    wf.jobs[job].steps as { name?: string; uses?: string; env?: Record<string, string>; run?: string; with?: Record<string, unknown> }[];
+  const agentSteps = stepList("agent");
+  const install = agentSteps.find((step) => step.name === "Install OpenCode CLI");
+  assert.ok(install, "OpenCode installs in a secret-free step");
+  assert.match(install?.run ?? "", /npm install --global @opencode\/cli@2\.7\.0/);
+  assert.doesNotMatch(JSON.stringify(install?.env ?? {}), /OPENCODE_API_KEY|GITHUB_TOKEN|GH_TOKEN/);
+  const agentRuns = agentSteps.map((step) => step.run ?? "").join("\n");
+  assert.doesNotMatch(agentRuns, /\bnpm (ci|test|run)\b/, "agent job runs no repository dependency/build code");
+  assert.doesNotMatch(agentRuns, /\bnpm run\b|\bpnpm\b|\byarn\b/, "agent job runs no repository scripts");
+
   const agentRun = agentSteps.find((step) => step.name === "Run GithubAgent");
   assert.ok(agentRun, "Run GithubAgent step exists");
   assert.equal(agentRun?.env?.OPENCODE_API_KEY, "${{ secrets.OPENCODE_API_KEY }}");
   assert.equal(agentRun?.env?.LLM_MODEL, "${{ vars.LLM_MODEL }}");
-  assert.doesNotMatch(JSON.stringify(agentRun?.env ?? {}), /GITHUB_TOKEN|GH_TOKEN/, "model step never receives the write token");
-  for (const step of agentSteps) {
-    if (!step.run) continue;
-    assert.match(step.run, /github-agent|gh |npm |opencode |git /, `${step.name}: expected a testable command`);
+  assert.doesNotMatch(JSON.stringify(agentRun?.env ?? {}), /GITHUB_TOKEN|GH_TOKEN/, "model step never receives a GitHub token");
+  assert.match(agentRun?.run ?? "", /opencode run --standalone --archived --auto/);
+  assert.match(agentRun?.run ?? "", /--agent github-agent/);
+  assert.match(agentRun?.run ?? "", /--model "opencode-go\/\$LLM_MODEL"/);
+  assert.doesNotMatch(agentRun?.run ?? "", /npm install|npm test|npm run/, "secret-bearing model step runs no repository code");
+  assert.match(agentSteps.find((step) => step.name === "Collect failed run evidence")?.run ?? "", /tail -c 200000/);
+
+  for (const job of ["detect", "agent", "validate", "publish"] as const) {
+    for (const step of stepList(job)) {
+      const env = JSON.stringify(step.env ?? {});
+      if (step.name === "Run GithubAgent") continue;
+      assert.doesNotMatch(env, /OPENCODE_API_KEY/, `${job}/${step.name}: only the model step sees the model key`);
+    }
   }
+
+  const upload = agentSteps.find((step) => step.uses?.startsWith("actions/upload-artifact@"));
+  assert.ok(upload, "agent uploads the patch artifact");
+  assert.match(upload?.uses ?? "", /actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02/);
+  assert.equal(upload?.with?.name, "github-agent-result");
+  assert.equal(upload?.with?.["retention-days"], 1);
+  assert.match(
+    agentSteps.find((step) => step.name === "Prepare result artifact")?.run ?? "",
+    /git archive HEAD scripts[\s\S]*check-paths[\s\S]*git diff --cached --binary/,
+  );
+
+  for (const job of ["validate", "publish"] as const) {
+    const download = stepList(job).find((step) => step.uses?.startsWith("actions/download-artifact@"));
+    assert.ok(download, `${job} downloads the patch artifact`);
+    assert.match(download?.uses ?? "", /actions\/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093/);
+    assert.equal(download?.with?.name, "github-agent-result");
+  }
+  const validateRun = stepList("validate").map((step) => step.run ?? "").join("\n");
+  assert.match(validateRun, /git apply --binary --check/);
+  assert.match(validateRun, /--no-renames/);
+  assert.match(validateRun, /node \/tmp\/trusted-agent\/scripts\/github-agent\.ts check-paths/);
+  assert.match(validateRun, /npm test && npm run test:ui/);
+  for (const step of stepList("validate")) {
+    assert.doesNotMatch(JSON.stringify(step.env ?? {}), /OPENCODE_API_KEY|GITHUB_TOKEN|GH_TOKEN/);
+  }
+
+  const publishRun = stepList("publish").map((step) => step.run ?? "").join("\n");
+  assert.match(publishRun, /git apply --binary/);
+  assert.match(publishRun, /--no-renames/);
+  assert.match(publishRun, /git -c core\.hooksPath=\/dev\/null commit/);
+  assert.match(publishRun, /git -c core\.hooksPath=\/dev\/null push/);
+  assert.match(publishRun, /gh pr create --draft --base main/);
+  assert.match(publishRun, /gh issue create/);
+  assert.match(publishRun, /github-agent-run/);
+  assert.doesNotMatch(publishRun, /(^|\n)\s*(npm (test|run)|npm install|opencode run)/, "publish runs no model or repository code");
+  const issueStep = stepList("publish").find((step) => step.name === "Open diagnosis issue");
+  assert.match(issueStep?.run ?? "", /No raw agent log is published here/);
+  assert.doesNotMatch(issueStep?.run ?? "", /agent\.log|tail -c/, "diagnosis issues never publish raw agent output");
 });
 
 test("a large pull request is reported, never blocked", () => {

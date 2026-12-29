@@ -58,6 +58,10 @@ export const SECRET_RESOURCES = [
   "**/.config/gcloud/**",
   "~/Library/Keychains/**",
   "**/Library/Keychains/**",
+  "/proc/**",
+  "**/proc/**",
+  "/sys/**",
+  "**/sys/**",
   ".git/config",
   "**/.git/config",
 ] as const;
@@ -121,6 +125,14 @@ export const GITHUB_AGENT_EDIT_ALLOWS = [
   ".github/**",
 ] as const;
 
+/** Match a repo-relative path against the edit allowlist used by github-agent. */
+export function isGithubAgentEditPath(path: string): boolean {
+  if (!path || path.startsWith("/") || path.split(/[\\/]/).includes("..")) return false;
+  return GITHUB_AGENT_EDIT_ALLOWS.some((rule) =>
+    rule.endsWith("/**") ? path.startsWith(`${rule.slice(0, -3)}/`) : path === rule,
+  );
+}
+
 /** Exact test/build scripts; no npx, arbitrary node execution or shell wildcards. */
 export const DEVELOPER_SCRIPT_SHELL_ALLOWS = [
   "npm test",
@@ -140,7 +152,12 @@ export const DEVELOPER_SHELL_ALLOWS = [
   ...DEVELOPER_SCRIPT_SHELL_ALLOWS,
 ] as const;
 
-export const GITHUB_AGENT_SHELL_ALLOWS = DEVELOPER_SHELL_ALLOWS;
+/**
+ * GithubAgent only inspects git metadata while the model key is present; it
+ * must not run repository code (tests/builds) in the secret-bearing job.
+ * Validation runs in a separate secret-free job.
+ */
+export const GITHUB_AGENT_SHELL_ALLOWS = DEVELOPER_GIT_SHELL_ALLOWS;
 
 const SPECIALIST_COMMON_SHELL = COMMON_GIT_SHELL_ALLOWS;
 

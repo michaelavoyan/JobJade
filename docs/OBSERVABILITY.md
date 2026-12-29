@@ -120,14 +120,20 @@ history are intentionally not collected.
   minutes (and on manual dispatch), independent of any local machine. It checks
   the latest completed operational workflow runs (excluding itself), picks the
   first failure without an existing `agent/fix-*` branch or open diagnosis
-  issue, runs OpenCode with the `github-agent` agent on a fresh branch, runs
-  `npm test` and `npm run test:ui`, and opens a draft PR. If the agent makes no
-  changes it opens a diagnosis issue instead. The detection job is read-only;
-  the agent job uses `OPENCODE_API_KEY` (never passed to the write-token steps)
-  and a `github.token` scoped to reading workflow/issue data and opening that
-  draft PR or issue. It never merges, never tags or deploys, persists no
-  checkout credentials, runs only from `refs/heads/main`, and never runs on
-  pull requests.
+  issue, and runs OpenCode with the `github-agent` agent for that failure. The
+  detection and model jobs are read-only; the model step gets `OPENCODE_API_KEY`
+  and `LLM_MODEL` with no GitHub token and no shell access to repository code
+  (only read-only git inspection), writes a patch artifact, and never publishes
+  raw model output in PRs or issues. A separate secret-free validation job applies that patch in
+  a fresh checkout, verifies changed paths with the trusted `main` script, and
+  runs `npm test && npm run test:ui`. The publish job runs only after validation
+  succeeds, checks out a fresh `main` without persisted credentials, applies
+  the same patch, verifies changed paths, pushes an `agent/fix-*` branch with
+  hooks disabled, and opens a draft PR with `contents: write`,
+  `pull-requests: write`, `issues: write` and `actions: read`; when the agent
+  produced no changes it opens a diagnosis issue without raw agent log content.
+  It never merges, tags or deploys, runs only from `refs/heads/main`, and never
+  runs on pull requests.
 - The deploy workflow runs `scripts/health-check.ts` as a release canary after syncing
   `APP_VERSION`, `SENTRY_DSN` and `SENTRY_DSN_US`. When `EXPECTED_RELEASE` is
   set, `/api/health` release mismatches retry within a bounded budget

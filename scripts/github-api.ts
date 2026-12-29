@@ -34,7 +34,7 @@ export function createGitHubApi(options: GitHubApiOptions = {}): GitHubApi {
   if (!/^[^/]+\/[^/]+$/.test(repository)) {
     throw new Error("GITHUB_REPOSITORY is required (owner/repo)");
   }
-  const token = (options.token ?? process.env.GITHUB_TOKEN ?? "").trim();
+  const token = (options.token ?? process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? "").trim();
   const apiUrl = (options.apiUrl ?? process.env.GITHUB_API_URL ?? DEFAULT_GITHUB_API_URL).replace(
     /\/+$/,
     "",
@@ -46,8 +46,12 @@ export function createGitHubApi(options: GitHubApiOptions = {}): GitHubApi {
     "user-agent": options.userAgent ?? DEFAULT_USER_AGENT,
     ...(token ? { authorization: `Bearer ${token}` } : {}),
   };
-  const url = (path: string) =>
-    /^https?:\/\//i.test(path) ? path : `${apiUrl}${path.startsWith("/") ? "" : "/"}${path}`;
+  const url = (path: string) => {
+    if (/^https?:\/\//i.test(path)) {
+      throw new Error("GitHub API paths must be relative to the configured API URL");
+    }
+    return `${apiUrl}${path.startsWith("/") ? "" : "/"}${path}`;
+  };
 
   const get = async (path: string): Promise<Response> =>
     fetchFn(url(path), { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });

@@ -1,9 +1,10 @@
 name: github-agent
 
 # GitHub-hosted failure responder: runs on GitHub's schedule, independent of
-# any developer machine. It checks the latest completed operational workflow
-# runs, runs OpenCode on an unhandled failure, validates changes, and opens a
-# draft PR (or a diagnosis issue when no code change can fix the failure).
+# any developer machine. Read-only detection starts a model job that has no
+# write token and no ability to run repository code, then a secret-free
+# validation job tests the proposed patch, and a fresh clean publish job opens
+# a draft PR or a diagnosis issue.
 on:
   schedule:
     - cron: "*/15 * * * *"
@@ -47,12 +48,20 @@ jobs:
       github.ref == 'refs/heads/main' &&
       needs.detect.outputs.has_tasks == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
       actions: read
-      issues: write
-      pull-requests: write
+      issues: read
+    outputs:
+      has_task: ${{ steps.pick.outputs.has_task }}
+      changed: ${{ steps.changes.outputs.changed }}
+      branch: ${{ steps.pick.outputs.branch }}
+      run_id: ${{ steps.pick.outputs.run_id }}
+      workflow: ${{ steps.pick.outputs.workflow }}
+      conclusion: ${{ steps.pick.outputs.conclusion }}
+      created_at: ${{ steps.pick.outputs.created_at }}
+      url: ${{ steps.pick.outputs.url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -61,8 +70,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+      - name: Install OpenCode CLI
+        run: |
+          npm install --global @opencode/cli@2.7.0
+          opencode --version
 
       - name: Detect failed operational workflows
         id: detect
@@ -92,6 +103,8 @@ jobs:
           if [ ! -s /tmp/agent/failed-run.log ]; then
             echo "Failed run log unavailable from GitHub." > /tmp/agent/failed-run.log
           fi
+          tail -c 200000 /tmp/agent/failed-run.log > /tmp/agent/failed-run.tail
+          mv /tmp/agent/failed-run.tail /tmp/agent/failed-run.log
           node scripts/github-agent.ts prompt \
             --task /tmp/agent/task.json \
             --log /tmp/agent/failed-run.log \
@@ -120,13 +133,11 @@ jobs:
             echo '::error::secret OPENCODE_API_KEY is not set'
             exit 1
           fi
-          npm install --global @opencode/cli@2.7.0
-          opencode --version
           opencode run --standalone --archived --auto \
             --agent github-agent \
             --model "opencode-go/$LLM_MODEL" \
             --title "GithubAgent fix $TASK_WORKFLOW run $TASK_RUN_ID" \
-            "$(cat /tmp/agent/prompt.md)" 2>&1 | tee /tmp/agent/agent.log
+            "$(cat /tmp/agent/prompt.md)" 2>&1
 
       - name: Check for changes
         id: changes
@@ -138,26 +149,119 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Prepare result artifact
+        if: steps.pick.outputs.has_task == 'true'
+        run: |
+          mkdir -p /tmp/agent-result /tmp/trusted-agent
+          cp /tmp/agent/task.json /tmp/agent-result/task.json
+          git archive HEAD scripts | tar -x -C /tmp/trusted-agent
+          if [ "${{ steps.changes.outputs.changed }}" = "true" ]; then
+            git add -A
+            git diff --cached --name-only --no-renames | node /tmp/trusted-agent/scripts/github-agent.ts check-paths
+            git diff --cached --binary > /tmp/agent-result/change.patch
+            if [ ! -s /tmp/agent-result/change.patch ]; then
+              echo '::error::agent marked changed but produced no patch'
+              exit 1
+            fi
+          else
+            : > /tmp/agent-result/change.patch
+          fi
+
+      - name: Upload result artifact
+        if: steps.pick.outputs.has_task == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: github-agent-result
+          path: /tmp/agent-result
+          if-no-files-found: error
+          retention-days: 1
+
+  validate:
+    needs: agent
+    if: >-
+      github.repository == 'michaelavoyan/JobJade' &&
+      github.ref == 'refs/heads/main' &&
+      needs.agent.outputs.has_task == 'true' &&
+      needs.agent.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: github-agent-result
+          path: /tmp/agent-result
+      - name: Apply and verify the proposed patch
+        run: |
+          mkdir -p /tmp/trusted-agent
+          git archive HEAD scripts | tar -x -C /tmp/trusted-agent
+          git apply --binary --check /tmp/agent-result/change.patch
+          git apply --binary /tmp/agent-result/change.patch
+          { git diff --name-only --no-renames; git ls-files --others --exclude-standard; } |
+            node /tmp/trusted-agent/scripts/github-agent.ts check-paths
       - name: Validate changes
-        if: steps.changes.outputs.changed == 'true'
         run: npm test && npm run test:ui
 
+  publish:
+    needs: [agent, validate]
+    if: >-
+      !cancelled() &&
+      needs.agent.result == 'success' &&
+      github.repository == 'michaelavoyan/JobJade' &&
+      github.ref == 'refs/heads/main' &&
+      needs.agent.outputs.has_task == 'true' &&
+      (needs.agent.outputs.changed != 'true' || needs.validate.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: github-agent-result
+          path: /tmp/agent-result
+
       - name: Open draft pull request
-        if: steps.changes.outputs.changed == 'true'
+        if: needs.agent.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TASK_BRANCH: ${{ steps.pick.outputs.branch }}
-          TASK_WORKFLOW: ${{ steps.pick.outputs.workflow }}
-          TASK_CONCLUSION: ${{ steps.pick.outputs.conclusion }}
-          TASK_CREATED_AT: ${{ steps.pick.outputs.created_at }}
-          TASK_URL: ${{ steps.pick.outputs.url }}
+          TASK_BRANCH: ${{ needs.agent.outputs.branch }}
+          TASK_WORKFLOW: ${{ needs.agent.outputs.workflow }}
+          TASK_CONCLUSION: ${{ needs.agent.outputs.conclusion }}
+          TASK_CREATED_AT: ${{ needs.agent.outputs.created_at }}
+          TASK_URL: ${{ needs.agent.outputs.url }}
         run: |
+          mkdir -p /tmp/trusted-agent
+          git archive HEAD scripts | tar -x -C /tmp/trusted-agent
+          git apply --binary --check /tmp/agent-result/change.patch
+          git apply --binary /tmp/agent-result/change.patch
+          { git diff --name-only --no-renames; git ls-files --others --exclude-standard; } |
+            node /tmp/trusted-agent/scripts/github-agent.ts check-paths
           gh auth setup-git
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "fix: address failed $TASK_WORKFLOW workflow run"
-          git push origin "HEAD:refs/heads/$TASK_BRANCH"
+          git -c core.hooksPath=/dev/null commit -m "fix: address failed $TASK_WORKFLOW workflow run"
+          git -c core.hooksPath=/dev/null push origin "HEAD:refs/heads/$TASK_BRANCH"
           {
             echo "Automated draft fix from GithubAgent for a failed operational workflow."
             echo
@@ -165,21 +269,21 @@ jobs:
             echo "- Failed run: $TASK_URL"
             echo "- Conclusion: \`$TASK_CONCLUSION\` ($TASK_CREATED_AT)"
             echo
-            echo "The agent investigated the failure on a fresh branch from \`main\`. Review the diff, let CI run, and complete the normal delivery review before merging. This PR is a draft and is not merged automatically."
-          } > /tmp/agent/pr.md
+            echo "The agent investigated the failure on a fresh branch from \`main\`; a separate secret-free job applied the patch and passed \`npm test\` and \`npm run test:ui\`. Review the diff, let CI run, and complete the normal delivery review before merging. This PR is a draft and is not merged automatically."
+          } > /tmp/agent-pr.md
           gh pr create --draft --base main --head "$TASK_BRANCH" \
             --title "fix: address failed $TASK_WORKFLOW workflow run" \
-            --body-file /tmp/agent/pr.md
+            --body-file /tmp/agent-pr.md
 
       - name: Open diagnosis issue
-        if: steps.changes.outputs.changed == 'false'
+        if: needs.agent.outputs.changed == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-          TASK_WORKFLOW: ${{ steps.pick.outputs.workflow }}
-          TASK_RUN_ID: ${{ steps.pick.outputs.run_id }}
-          TASK_CONCLUSION: ${{ steps.pick.outputs.conclusion }}
-          TASK_CREATED_AT: ${{ steps.pick.outputs.created_at }}
-          TASK_URL: ${{ steps.pick.outputs.url }}
+          TASK_WORKFLOW: ${{ needs.agent.outputs.workflow }}
+          TASK_RUN_ID: ${{ needs.agent.outputs.run_id }}
+          TASK_CONCLUSION: ${{ needs.agent.outputs.conclusion }}
+          TASK_CREATED_AT: ${{ needs.agent.outputs.created_at }}
+          TASK_URL: ${{ needs.agent.outputs.url }}
         run: |
           {
             echo "<!-- github-agent-run:${TASK_RUN_ID} -->"
@@ -188,12 +292,10 @@ jobs:
             echo "- Workflow: \`$TASK_WORKFLOW\`"
             echo "- Failed run: $TASK_URL"
             echo "- Conclusion: \`$TASK_CONCLUSION\` ($TASK_CREATED_AT)"
+            echo "- Agent workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             echo
-            echo "Agent diagnosis (tail of output):"
-            echo '```text'
-            tail -c 4000 /tmp/agent/agent.log
-            echo '```'
-          } > /tmp/agent/issue.md
+            echo "No raw agent log is published here. Inspect the agent workflow run log for the diagnosis, then fix or re-run the failed workflow manually."
+          } > /tmp/agent-issue.md
           gh issue create \
             --title "GithubAgent could not fix $TASK_WORKFLOW run $TASK_RUN_ID" \
-            --body-file /tmp/agent/issue.md
+            --body-file /tmp/agent-issue.md
