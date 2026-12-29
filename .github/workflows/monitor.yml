@@ -1,7 +1,8 @@
 name: monitor
 
 # Synthetic production checks: public headers, health/release, signed company
-# index freshness and the analytics contract. Read-only and secret-free.
+# index freshness, the analytics contract and failed operational workflows.
+# Read-only and secret-free.
 on:
   schedule:
     - cron: "*/30 * * * *"
@@ -9,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: monitor
@@ -27,3 +29,8 @@ jobs:
         env:
           HEALTH_URL: https://jobjade.com
         run: node scripts/health-check.ts
+      - name: Check operational workflow health
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/workflow-health.ts

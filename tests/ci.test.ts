@@ -89,10 +89,12 @@ test("deployment is a version tag, not every merge", () => {
 test("production monitoring is scheduled, read-only and secret-free", () => {
   const wf = read(".github/workflows/monitor.yml");
   assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"]);
-  assert.deepEqual(wf.permissions, { contents: "read" });
+  assert.deepEqual(wf.permissions, { contents: "read", actions: "read" });
   const text = JSON.stringify(wf);
   assert.doesNotMatch(text, /secrets\./, "the monitor never reads a secret");
   assert.match(text, /health-check\.ts/);
+  assert.match(text, /workflow-health\.ts/, "operational workflow failures alert through the monitor");
+  assert.match(text, /github\.token/, "the read-only workflow token reaches the GitHub API");
 });
 
 test("a large pull request is reported, never blocked", () => {
