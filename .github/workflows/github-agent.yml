@@ -27,6 +27,7 @@ jobs:
       actions: read
     outputs:
       has_tasks: ${{ steps.detect.outputs.has_tasks }}
+      plan: ${{ steps.detect.outputs.plan }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -75,19 +76,16 @@ jobs:
           npm install --global @opencode/cli@2.7.0
           opencode --version
 
-      - name: Detect failed operational workflows
-        id: detect
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: node scripts/github-agent.ts detect --out /tmp/agent/plan.json
-
       - name: Pick unhandled failure
         id: pick
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: node scripts/github-agent.ts pick --plan /tmp/agent/plan.json --out /tmp/agent/task.json
+          DETECTED_PLAN: ${{ needs.detect.outputs.plan }}
+        run: |
+          mkdir -p /tmp/agent
+          printf '%s' "$DETECTED_PLAN" > /tmp/agent/plan.json
+          node scripts/github-agent.ts pick --plan /tmp/agent/plan.json --out /tmp/agent/task.json
 
       - name: Collect failed run evidence
         if: steps.pick.outputs.has_task == 'true'

@@ -17,7 +17,10 @@ test("the required check runs the declared floor and cannot write", () => {
   assert.ok(wf.jobs.audit, "dependency advisories are visible");
   assert.ok(wf.jobs.size, "PR size is reported on the summary");
   const runs = (wf.jobs.test.steps as { run?: string }[]).map((s) => s.run ?? "").join("\n");
-  assert.match(runs, /build:ui/, "the required job builds the page");
+  const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")) as { scripts: Record<string, string> };
+  assert.equal(pkg.scripts.pretest, "npm run build:ui", "npm test builds the UI through pretest");
+  assert.match(runs, /npm test/, "the required job runs tests and its pretest UI build");
+  assert.doesNotMatch(runs, /npm run build:ui/, "the test job does not build the UI twice");
   assert.match(runs, /test:ui/, "and runs its tests");
   assert.match(runs, /build:web/, "the required job builds the local-first site");
   assert.match(runs, /check:markets/, "the required job verifies the generated market manifest");
@@ -47,14 +50,19 @@ test("deployment is a version tag, not every merge", () => {
   assert.equal(wf.concurrency["cancel-in-progress"], false, "deploys never overlap");
   assert.equal(wf.jobs.deploy.needs, "verify");
 
-  const verifySteps = wf.jobs.verify.steps as { run?: string }[];
-  const verifyRuns = verifySteps.map((s) => s.run ?? "").join("\n");
-  assert.match(verifyRuns, /\^v\[0-9\]\+/, "tag must be vX.Y.Z");
-  assert.match(verifyRuns, /does not exist/, "tag must exist");
-  assert.match(verifyRuns, /merge-base --is-ancestor/, "tag must be on main");
-  assert.match(verifyRuns, /package\.json/, "tag must match package version");
+  const verifySteps = wf.jobs.verify.steps as { run?: string; uses?: string; with?: Record<string, string> }[];
+  const verifyAction = verifySteps.find((step) => step.uses === "./.github/actions/validate-release-tag");
+  assert.ok(verifyAction, "verify uses the shared release-tag action");
+  assert.equal(verifyAction?.with?.tag, "${{ env.TAG }}");
   assert.doesNotMatch(JSON.stringify(verifySteps), /npm ci|npm test/, "verify runs no branch code");
   assert.match(JSON.stringify(verifySteps), /persist-credentials.*false/);
+  const tagAction = read(".github/actions/validate-release-tag/action.yml");
+  const tagRuns = (tagAction.runs.steps as { run?: string }[]).map((s) => s.run ?? "").join("\n");
+  assert.match(tagRuns, /\^v\[0-9\]\+/, "tag must be vX.Y.Z");
+  assert.match(tagRuns, /does not exist/, "tag must exist");
+  assert.match(tagRuns, /merge-base --is-ancestor/, "tag must be on main");
+  assert.match(tagRuns, /package\.json/, "tag must match package version");
+  assert.doesNotMatch(JSON.stringify(tagAction), /npm ci|npm test/, "tag validation runs no branch code");
 
   const steps = wf.jobs.deploy.steps as { run?: string; env?: Record<string, string>; uses?: string }[];
   const runs = steps.map((s) => s.run ?? "").join("\n");
@@ -162,7 +170,20 @@ test("github agent isolates model credentials from validation and write-token pu
 
   const stepList = (job: string) =>
     wf.jobs[job].steps as { name?: string; uses?: string; env?: Record<string, string>; run?: string; with?: Record<string, unknown> }[];
+  assert.equal(wf.jobs.detect.outputs.plan, "${{ steps.detect.outputs.plan }}");
+  assert.equal(
+    stepList("detect").filter((step) => step.name === "Detect failed operational workflows").length,
+    1,
+    "detection runs once in the detect job",
+  );
   const agentSteps = stepList("agent");
+  assert.equal(
+    agentSteps.some((step) => step.name === "Detect failed operational workflows"),
+    false,
+    "the agent job consumes the detect job plan instead of rescanning",
+  );
+  const pickStep = agentSteps.find((step) => step.name === "Pick unhandled failure");
+  assert.equal(pickStep?.env?.DETECTED_PLAN, "${{ needs.detect.outputs.plan }}");
   const install = agentSteps.find((step) => step.name === "Install OpenCode CLI");
   assert.ok(install, "OpenCode installs in a secret-free step");
   assert.match(install?.run ?? "", /npm install --global @opencode\/cli@2\.7\.0/);
@@ -253,13 +274,11 @@ test("a release validates the tag before branch code and splits write permission
   assert.deepEqual(wf.on.push.tags, ["v*"]);
   assert.equal(wf.on.workflow_dispatch.inputs.tag.required, true, "a failed release can be retried");
 
-  const verifySteps = wf.jobs.verify.steps as { run?: string }[];
-  const verifyRuns = verifySteps.map((s) => s.run ?? "").join("\n");
+  const verifySteps = wf.jobs.verify.steps as { run?: string; uses?: string; with?: Record<string, string> }[];
+  const verifyAction = verifySteps.find((step) => step.uses === "./.github/actions/validate-release-tag");
+  assert.ok(verifyAction, "release uses the shared release-tag action");
+  assert.equal(verifyAction?.with?.tag, "${{ env.TAG }}");
   assert.doesNotMatch(JSON.stringify(verifySteps), /npm ci|npm test/, "validation runs no branch code");
-  assert.match(verifyRuns, /\^v\[0-9\]\+/, "the tag must be vX.Y.Z");
-  assert.match(verifyRuns, /does not exist/, "the tag must exist");
-  assert.match(verifyRuns, /merge-base --is-ancestor/, "the tag must be on main");
-  assert.match(verifyRuns, /package\.json/, "the tag must match the package version");
   assert.match(JSON.stringify(verifySteps), /persist-credentials.*false/);
 
   const testSteps = wf.jobs.test.steps as { run?: string }[];

@@ -1,0 +1,34 @@
+name: Validate release tag
+description: Validate tag format, existence, main ancestry and package version before branch or tag code runs
+inputs:
+  tag:
+    description: Existing release tag, vX.Y.Z
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Validate release tag
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+      run: |
+        if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+          echo "::error::$TAG is not vX.Y.Z"
+          exit 1
+        fi
+        git fetch --no-tags origin main
+        git fetch --tags origin
+        if ! git rev-parse -q --verify "refs/tags/${TAG}^{commit}" >/dev/null; then
+          echo "::error::tag $TAG does not exist"
+          exit 1
+        fi
+        if ! git merge-base --is-ancestor "${TAG}^{commit}" origin/main; then
+          echo "::error::$TAG is not on main"
+          exit 1
+        fi
+        tag="${TAG#v}"
+        pkg="$(git show "${TAG}:package.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).version))')"
+        if [ "$tag" != "$pkg" ]; then
+          echo "::error::tag $TAG does not match package.json $pkg"
+          exit 1
+        fi
