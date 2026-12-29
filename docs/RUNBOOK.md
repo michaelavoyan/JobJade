@@ -106,11 +106,15 @@ runs a bounded real plan → collect → prefilter → model score → digest an
   manually from Actions or locally:
   ```bash
   HEALTH_URL=https://jobjade.com node scripts/health-check.ts
-  node scripts/workflow-health.ts
+  GITHUB_REPOSITORY=michaelavoyan/JobJade node scripts/workflow-health.ts
   ```
-- It also checks the latest run of every operational workflow. A failed run
-  prints the workflow, conclusion, time and run URL; open that run, fix the
-  cause, and re-dispatch or push the fix so the next monitor check clears.
+  Set `GITHUB_TOKEN` when running locally if the anonymous GitHub API rate limit
+  is low.
+- It also checks the latest completed run of every operational workflow. A
+  failed, timed-out, startup-failed or action-required run (or a missing watched
+  workflow) prints the workflow, conclusion, time and run URL; open that run,
+  fix the cause, and re-dispatch or push the fix so the next monitor check
+  clears.
 - A failed scheduled run is the alert; use the checks above.
 
 ## Production smoke test

@@ -10,17 +10,25 @@ type FakeRun = {
   created_at: string;
 };
 
+const seenUrls: string[] = [];
+
 function fakeFetch(
   workflows: { id: number; name: string; path: string }[],
   runs: Record<number, FakeRun[]>,
 ): typeof fetch {
   return (async (input: RequestInfo | URL) => {
     const url = String(input);
+    seenUrls.push(url);
     const body = url.includes("/actions/workflows?")
       ? { workflows }
       : (() => {
           const match = url.match(/workflows\/(\d+)\/runs/);
-          return { workflow_runs: runs[Number(match?.[1])] ?? [] };
+          const all = runs[Number(match?.[1])] ?? [];
+          return {
+            workflow_runs: url.includes("status=completed")
+              ? all.filter((run) => run.status === "completed")
+              : all,
+          };
         })();
     return new Response(JSON.stringify(body), {
       status: 200,
@@ -81,14 +89,40 @@ test("workflow health reports failed, timed out and startup-failed latest runs",
   );
 });
 
-test("workflow health ignores in-progress, queued, cancelled and missing workflows", async () => {
+test("workflow health reports the latest completed failure even while a newer run is in progress", async () => {
+  seenUrls.length = 0;
+  const fetchFn = fakeFetch(
+    [
+      { id: 1, name: "monitor", path: "monitor.yml" },
+    ],
+    {
+      1: [
+        { id: 50, status: "in_progress", conclusion: null, html_url: "https://example/50", created_at: "2026-12-29T02:00:00Z" },
+        { id: 49, status: "completed", conclusion: "failure", html_url: "https://example/49", created_at: "2026-12-29T01:30:00Z" },
+      ],
+    },
+  );
+  const result = await checkWorkflowHealth({
+    repository: "owner/repo",
+    workflows: ["monitor"],
+    fetchFn,
+  });
+  assert.ok(seenUrls.some((url) => url.includes("status=completed")), "queries completed runs");
+  assert.equal(result.checked, 1);
+  assert.deepEqual(
+    result.failures.map((failure) => [failure.workflow, failure.runId]),
+    [["monitor", 49]],
+  );
+});
+
+test("workflow health ignores cancelled runs and reports missing workflows", async () => {
   const fetchFn = fakeFetch(
     [
       { id: 1, name: "company-index", path: "index.yml" },
       { id: 2, name: "us-backfill", path: "us-backfill.yml" },
     ],
     {
-      1: [{ id: 12, status: "in_progress", conclusion: null, html_url: "https://example/12", created_at: "2026-12-29T01:00:00Z" }],
+      1: [{ id: 12, status: "completed", conclusion: "cancelled", html_url: "https://example/12", created_at: "2026-12-29T01:00:00Z" }],
       2: [{ id: 23, status: "completed", conclusion: "cancelled", html_url: "https://example/23", created_at: "2026-12-29T01:00:00Z" }],
     },
   );
@@ -114,4 +148,43 @@ test("workflow health fails closed on an API error", async () => {
       }),
     /GitHub API 403/,
   );
+});
+
+test("workflow health rejects malformed API responses and runs-list errors", async () => {
+  const malformed = (async () =>
+    new Response(JSON.stringify({ workflows: "not-a-list" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    })) as typeof fetch;
+  await assert.rejects(
+    () =>
+      checkWorkflowHealth({
+        repository: "owner/repo",
+        workflows: ["monitor"],
+        fetchFn: malformed,
+      }),
+    /invalid GitHub workflows response/,
+  );
+
+  let calls = 0;
+  const runsFail = (async (input: RequestInfo | URL) => {
+    calls++;
+    if (String(input).includes("/runs")) {
+      return new Response("down", { status: 503 });
+    }
+    return new Response(JSON.stringify({ workflows: [{ id: 1, name: "monitor", path: "monitor.yml" }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  await assert.rejects(
+    () =>
+      checkWorkflowHealth({
+        repository: "owner/repo",
+        workflows: ["monitor"],
+        fetchFn: runsFail,
+      }),
+    /GitHub API 503/,
+  );
+  assert.equal(calls, 2);
 });

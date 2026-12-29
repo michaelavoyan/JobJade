@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "yaml";
+import { DEFAULT_WORKFLOWS } from "../scripts/workflow-health.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const read = (path: string) => parse(readFileSync(resolve(root, path), "utf8")) as Record<string, any>;

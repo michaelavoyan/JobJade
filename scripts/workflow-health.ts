@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const DEFAULT_API_URL = "https://api.github.com";
-const DEFAULT_WORKFLOWS = [
+export const DEFAULT_WORKFLOWS = [
   "company-index",
   "ica-backfill",
   "us-backfill",
@@ -66,14 +66,15 @@ export interface WorkflowHealthOptions {
   fetchFn?: typeof fetch;
 }
 
-async function getJson<T>(
+async function getJson(
   url: string,
   token: string,
   fetchFn: typeof fetch,
-): Promise<T> {
+): Promise<unknown> {
   const response = await fetchFn(url, {
     headers: {
       accept: "application/vnd.github+json",
+      "x-github-api-version": "2022-11-28",
       "user-agent": "jobjade-workflow-health/1.0",
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
@@ -82,7 +83,49 @@ async function getJson<T>(
   if (!response.ok) {
     throw new Error(`GitHub API ${response.status} for ${url.replace(/^https?:\/\/[^/]+/, "")}`);
   }
-  return (await response.json()) as T;
+  return await response.json();
+}
+
+function parseWorkflows(value: unknown): ApiWorkflow[] {
+  if (!value || typeof value !== "object" || !Array.isArray((value as { workflows?: unknown }).workflows)) {
+    throw new Error("invalid GitHub workflows response");
+  }
+  const workflows = (value as { workflows: unknown[] }).workflows;
+  if (
+    !workflows.every(
+      (entry) =>
+        entry &&
+        typeof entry === "object" &&
+        typeof (entry as { id?: unknown }).id === "number" &&
+        typeof (entry as { name?: unknown }).name === "string",
+    )
+  ) {
+    throw new Error("invalid GitHub workflows response");
+  }
+  return workflows as ApiWorkflow[];
+}
+
+function parseRuns(value: unknown): ApiRun[] {
+  if (!value || typeof value !== "object" || !Array.isArray((value as { workflow_runs?: unknown }).workflow_runs)) {
+    throw new Error("invalid GitHub workflow runs response");
+  }
+  const runs = (value as { workflow_runs: unknown[] }).workflow_runs;
+  if (
+    !runs.every(
+      (entry) =>
+        entry &&
+        typeof entry === "object" &&
+        typeof (entry as { id?: unknown }).id === "number" &&
+        typeof (entry as { status?: unknown }).status === "string" &&
+        ((entry as { conclusion?: unknown }).conclusion === null ||
+          typeof (entry as { conclusion?: unknown }).conclusion === "string") &&
+        typeof (entry as { html_url?: unknown }).html_url === "string" &&
+        typeof (entry as { created_at?: unknown }).created_at === "string",
+    )
+  ) {
+    throw new Error("invalid GitHub workflow runs response");
+  }
+  return runs as ApiRun[];
 }
 
 export async function checkWorkflowHealth(
@@ -96,12 +139,14 @@ export async function checkWorkflowHealth(
   const apiUrl = (options.apiUrl ?? process.env.GITHUB_API_URL ?? DEFAULT_API_URL).replace(/\/+$/, "");
   const watched = options.workflows ?? DEFAULT_WORKFLOWS;
   const fetchFn = options.fetchFn ?? fetch;
-  const workflowResponse = await getJson<{ workflows: ApiWorkflow[] }>(
-    `${apiUrl}/repos/${repository}/actions/workflows?per_page=100`,
-    token,
-    fetchFn,
+  const workflows = parseWorkflows(
+    await getJson(
+      `${apiUrl}/repos/${repository}/actions/workflows?per_page=100`,
+      token,
+      fetchFn,
+    ),
   );
-  const byName = new Map(workflowResponse.workflows.map((workflow) => [workflow.name, workflow]));
+  const byName = new Map(workflows.map((workflow) => [workflow.name, workflow]));
   const missing: string[] = [];
   const failures: WorkflowFailure[] = [];
   let checked = 0;
@@ -111,12 +156,13 @@ export async function checkWorkflowHealth(
       missing.push(name);
       continue;
     }
-    const runs = await getJson<{ workflow_runs: ApiRun[] }>(
-      `${apiUrl}/repos/${repository}/actions/workflows/${workflow.id}/runs?per_page=1`,
-      token,
-      fetchFn,
-    );
-    const run = runs.workflow_runs[0];
+    const run = parseRuns(
+      await getJson(
+        `${apiUrl}/repos/${repository}/actions/workflows/${workflow.id}/runs?status=completed&per_page=1`,
+        token,
+        fetchFn,
+      ),
+    )[0];
     if (!run) continue;
     checked++;
     if (run.status !== "completed") continue;
@@ -136,21 +182,27 @@ export async function checkWorkflowHealth(
 async function main(): Promise<void> {
   const result = await checkWorkflowHealth();
   for (const name of result.missing) {
-    console.log(`skip ${name}: workflow not found in this repository`);
+    console.log(`MISSING ${name}: watched workflow is absent from this repository`);
   }
   for (const failure of result.failures) {
     console.log(
       `FAIL ${failure.workflow}: ${failure.conclusion} · ${failure.createdAt} · ${failure.url}`,
     );
   }
-  if (result.failures.length) {
+  if (result.failures.length || result.missing.length || result.checked === 0) {
+    const problems = [
+      ...result.failures.map((failure) => failure.workflow),
+      ...result.missing.map((name) => `${name} (missing)`),
+    ];
     console.error(
-      `workflow health failed (${result.failures.length}/${result.checked} latest runs): ` +
-        result.failures.map((failure) => failure.workflow).join(", "),
+      `workflow health failed (${result.failures.length} failed/${result.checked} checked` +
+        (result.missing.length ? `, ${result.missing.length} missing` : "") +
+        (result.checked === 0 ? ", 0 runs checked" : "") +
+        `): ${problems.join(", ") || "nothing checked"}`,
     );
     process.exit(1);
   }
-  console.log(`workflow health green (${result.checked} latest runs ok)`);
+  console.log(`workflow health green (${result.checked} latest completed runs ok)`);
 }
 
 const isMain =
