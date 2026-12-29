@@ -9,6 +9,7 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { createGitHubApi, type GitHubApi, type GitHubApiOptions } from "./github-api.ts";
 import {
   checkWorkflowHealth,
   DEFAULT_WORKFLOWS,
@@ -18,7 +19,7 @@ import {
 /** The agent must not watch its own workflow or it would loop on self-failures. */
 export const AGENT_WORKFLOWS = DEFAULT_WORKFLOWS.filter((name) => name !== "github-agent");
 
-const DEFAULT_API_URL = "https://api.github.com";
+const USER_AGENT = "jobjade-github-agent/1.0";
 
 export interface AgentTask {
   workflow: string;
@@ -29,12 +30,7 @@ export interface AgentTask {
   branch: string;
 }
 
-export interface GitHubAgentApiOptions {
-  repository: string;
-  token: string;
-  apiUrl?: string;
-  fetchFn?: typeof fetch;
-}
+export type GitHubAgentApiOptions = GitHubApiOptions & { repository: string };
 
 export interface AgentPlan {
   checked: number;
@@ -65,53 +61,30 @@ export function issueMarker(runId: number): string {
   return `<!-- github-agent-run:${runId} -->`;
 }
 
-function apiBase(options: GitHubAgentApiOptions): string {
-  return (options.apiUrl ?? DEFAULT_API_URL).replace(/\/+$/, "");
+function agentApi(options: GitHubAgentApiOptions): GitHubApi {
+  return createGitHubApi({ ...options, userAgent: USER_AGENT });
 }
 
-function headers(token: string): Record<string, string> {
-  return {
-    accept: "application/vnd.github+json",
-    "x-github-api-version": "2022-11-28",
-    "user-agent": "jobjade-github-agent/1.0",
-    ...(token ? { authorization: `Bearer ${token}` } : {}),
-  };
-}
-
-async function getJson(url: string, token: string, fetchFn: typeof fetch): Promise<unknown> {
-  const response = await fetchFn(url, {
-    headers: headers(token),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) {
-    throw new Error(`GitHub API ${response.status} for ${url.replace(/^https?:\/\/[^/]+/, "")}`);
-  }
-  return await response.json();
+async function branchExistsIn(api: GitHubApi, branch: string): Promise<boolean> {
+  const path = `/repos/${api.repository}/git/ref/heads/${branch
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/")}`;
+  const response = await api.get(path);
+  if (response.status === 404) return false;
+  if (!response.ok) throw api.error(response, path);
+  return true;
 }
 
 export async function branchExists(
   options: GitHubAgentApiOptions,
   branch: string,
 ): Promise<boolean> {
-  const path = branch.split("/").map(encodeURIComponent).join("/");
-  const url = `${apiBase(options)}/repos/${options.repository}/git/ref/heads/${path}`;
-  const response = await (options.fetchFn ?? fetch)(url, {
-    headers: headers(options.token),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (response.status === 404) return false;
-  if (!response.ok) {
-    throw new Error(`GitHub API ${response.status} for ${url.replace(/^https?:\/\/[^/]+/, "")}`);
-  }
-  return true;
+  return await branchExistsIn(agentApi(options), branch);
 }
 
-async function openIssueBodies(options: GitHubAgentApiOptions): Promise<string[]> {
-  const body = await getJson(
-    `${apiBase(options)}/repos/${options.repository}/issues?state=open&per_page=100`,
-    options.token,
-    options.fetchFn ?? fetch,
-  );
+async function openIssueBodies(api: GitHubApi): Promise<string[]> {
+  const body = await api.getJson(`/repos/${api.repository}/issues?state=open&per_page=100`);
   if (!Array.isArray(body)) throw new Error("invalid GitHub issues response");
   return body.map((entry) => {
     if (!entry || typeof entry !== "object") throw new Error("invalid GitHub issues response");
@@ -130,9 +103,10 @@ export async function pickTask(
   options: GitHubAgentApiOptions,
 ): Promise<AgentTask | null> {
   if (tasks.length === 0) return null;
-  const issues = await openIssueBodies(options);
+  const api = agentApi(options);
+  const issues = await openIssueBodies(api);
   for (const task of tasks) {
-    if (await branchExists(options, task.branch)) continue;
+    if (await branchExistsIn(api, task.branch)) continue;
     const marker = issueMarker(task.runId);
     if (issues.some((body) => body.includes(marker))) continue;
     return task;
@@ -145,29 +119,21 @@ export function buildAgentPrompt(
   logPath = "/tmp/agent/failed-run.log",
   runJsonPath = "/tmp/agent/run.json",
 ): string {
-  return `You are GithubAgent running on GitHub Actions to fix a failed JobJade workflow.
+  return `A JobJade operational workflow failed. Follow your github-agent instructions and \`AGENTS.md\` to investigate and fix it.
 
-Failure:
+Failure evidence:
 - Workflow: ${task.workflow}
 - Run ID: ${task.runId}
 - Conclusion: ${task.conclusion}
 - Created: ${task.createdAt}
 - Run URL: ${task.url}
-- Branch (already checked out from main): ${task.branch}
+- Branch already checked out from main: ${task.branch}
 
-Read these files first:
+Evidence files to read first:
 - ${logPath}: failed-step log (may be empty or truncated when GitHub log retention is unavailable)
 - ${runJsonPath}: workflow run and job/step metadata
-- AGENTS.md and the relevant docs, source and tests for the failing workflow
 
-Then:
-1. Identify the root cause from the run metadata, logs, and current repository code. Do not guess; if evidence is missing, say so.
-2. Implement the smallest complete fix following AGENTS.md and existing architecture boundaries. Fix causes, not symptoms.
-3. Add or update regression tests that would have caught the failure. Keep tests offline.
-4. Run the relevant verification within your allowed shell commands, at minimum \`npm test\` when code or tests change; run \`npm run test:ui\` for UI changes and \`npm run check:agents\` if agent permissions changed.
-5. Leave all changes uncommitted in the working tree. Never commit, push, create branches, tag, merge, or call gh; the workflow will validate and open a draft PR.
-
-If the failure is operational (missing secret or permission, external outage, transient GitHub infrastructure) and no repository change can fix it, make no edits and explain the root cause and required manual action clearly in your final response. Never put real employer or customer names or secrets in public content.`;
+The relevant docs, source and tests are in this repository.`;
 }
 
 function setOutput(name: string, value: string): void {

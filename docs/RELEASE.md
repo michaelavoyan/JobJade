@@ -72,9 +72,11 @@ A note that only lists features is incomplete.
 | `audit` | no | `npm audit --omit=dev --audit-level=high` |
 | `size` | no | PR diff size warning (excludes tests, docs and lockfiles) |
 
-The workflows run with read-only token permissions; only `release` gets
-`contents: write`. `test` and `release` can also be started by hand with
-`workflow_dispatch`.
+The workflows run with read-only token permissions; only `release` and the
+`agent` job in `github-agent` get scoped `contents: write` (the agent job also
+gets `pull-requests: write` and `issues: write` to open a draft PR or diagnosis
+issue, and `github-agent`'s detection job stays read-only). `test`, `release`
+and `github-agent` can also be started by hand with `workflow_dispatch`.
 
 ### Secrets
 

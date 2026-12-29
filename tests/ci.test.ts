@@ -127,8 +127,17 @@ test("github agent runs on GitHub, guards secrets, validates and opens draft PRs
   assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"]);
   const text = JSON.stringify(wf);
   assert.doesNotMatch(text, /pull_request/, "fork code must never reach the model key or write token");
-  assert.match(text, /michaelavoyan\/JobJade/, "only the real repository runs the secret-using job");
   assert.deepEqual(wf.permissions, { contents: "read" }, "the detection workflow is read-only by default");
+  for (const job of ["detect", "agent"] as const) {
+    const definition = wf.jobs[job];
+    assert.match(definition.if, /github\.repository == 'michaelavoyan\/JobJade'/, `${job} is repository-guarded`);
+    assert.match(definition.if, /github\.ref == 'refs\/heads\/main'/, `${job} runs only from main`);
+    const checkout = (definition.steps as { uses?: string; with?: Record<string, unknown> }[]).find(
+      (step) => step.uses?.startsWith("actions/checkout@"),
+    );
+    assert.ok(checkout, `${job} checks out the repository`);
+    assert.equal(checkout?.with?.["persist-credentials"], false, `${job} checkout persists no credentials`);
+  }
   assert.deepEqual(wf.jobs.detect.permissions, { contents: "read", actions: "read" });
   assert.deepEqual(wf.jobs.agent.permissions, {
     contents: "write",
@@ -137,7 +146,6 @@ test("github agent runs on GitHub, guards secrets, validates and opens draft PRs
     "pull-requests": "write",
   });
   assert.equal(wf.jobs.agent.needs, "detect");
-  assert.match(text, /persist-credentials":false/);
   assert.match(text, /opencode run --standalone --archived --auto/);
   assert.match(text, /--agent github-agent/);
   assert.match(text, /--model \\"opencode-go\/\$LLM_MODEL\\"/);

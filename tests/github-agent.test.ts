@@ -103,7 +103,7 @@ test("pickTask skips runs with an existing branch or open diagnosis issue", asyn
   const selected = await pickTask(tasks, { ...api, fetchFn });
   assert.equal(selected?.branch, second[1].branch, "first has a branch, second an issue, third is free");
   assert.ok(seen.some((url) => url.includes("/issues?state=open")));
-  assert.ok(seen.some((url) => url.includes(encodeURIComponent("agent"))));
+  assert.ok(seen.some((url) => url.endsWith("/git/ref/heads/agent/fix-ica-backfill-100")));
 });
 
 test("pickTask returns null when every failure is already handled", async () => {
@@ -133,7 +133,7 @@ test("pickTask fails closed on GitHub API errors and malformed issue data", asyn
   );
 });
 
-test("the agent prompt carries failure evidence, safety and verification rules", () => {
+test("the agent prompt carries only failure evidence and file pointers", () => {
   const prompt = buildAgentPrompt(
     task,
     "/tmp/agent/failed-run.log",
@@ -144,13 +144,22 @@ test("the agent prompt carries failure evidence, safety and verification rules",
   assert.match(prompt, /https:\/\/github\.com\/example\/repo\/actions\/runs\/4242/);
   assert.match(prompt, /\/tmp\/agent\/failed-run\.log/);
   assert.match(prompt, /\/tmp\/agent\/run\.json/);
+  assert.match(prompt, /github-agent instructions/);
   assert.match(prompt, /AGENTS\.md/);
-  assert.match(prompt, /Add or update regression tests/);
-  assert.match(prompt, /npm test/);
-  assert.match(prompt, /Leave all changes uncommitted/);
-  assert.match(prompt, /Never commit, push/);
-  assert.match(prompt, /operational \(missing secret or permission/);
-  assert.match(prompt, /Never put real employer or customer names/);
+  assert.doesNotMatch(prompt, /Add or update regression tests|npm test|Never commit|operational \(missing secret/);
+});
+
+test("the standing policy lives once in the github-agent markdown", () => {
+  const policy = readFileSync(".opencode/agents/github-agent.md", "utf8");
+  assert.match(policy, /AGENTS\.md/);
+  assert.match(policy, /Add or update regression tests/);
+  assert.match(policy, /npm test/);
+  assert.match(policy, /Leave all changes uncommitted/);
+  assert.match(policy, /Never commit, push/);
+  assert.match(policy, /operational \(a missing secret\/permission/);
+  assert.match(policy, /Never read or write `\.env\*`/);
+  assert.match(policy, /Do not use subagents, network access/);
+  assert.match(policy, /never add real employer or customer names or secrets/i);
 });
 
 test("the prompt CLI writes the prompt from the selected task file", () => {

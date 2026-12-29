@@ -204,14 +204,15 @@ named read-only git commands. The production tester shell allowlist contains
 only the two Node scripts, both the `scripts/...` and `./scripts/...` forms,
 with `--no-browser` allowed only for `production-smoke.ts`.
 
-The developer is the one narrow exception: it may edit only `src/**`,
-`tests/**`, `docs/**`, `scripts/**`, `seeds/**`, `templates/**` and
-`README.md`, and its exact shell allowlist is read-only git inspection plus
-named npm test/build/check scripts (no npx, arbitrary node/node-test
-arguments, package.json edits, git mutations or `gh`). Tests assert the
-baseline denies, absence of web/subagent allows, exact shell allowlists,
-generated policy equality, forbidden-command guards and the handoff prompt
-requirements.
+The developer and GithubAgent are the narrow edit-capable exceptions. The
+developer may edit only `src/**`, `tests/**`, `docs/**`, `scripts/**`,
+`seeds/**`, `templates/**` and `README.md`; GithubAgent has the same paths plus
+`.github/**` so it can fix workflow failures. Both share the exact shell
+allowlist: read-only git inspection plus named npm test/build/check scripts
+(no npx, arbitrary node/node-test arguments, package.json edits, git mutations
+or `gh`). Tests assert the baseline denies, absence of web/subagent allows,
+exact shell allowlists, generated policy equality, forbidden-command guards and
+the standing implementation instructions.
 
 ## Example sequence
 

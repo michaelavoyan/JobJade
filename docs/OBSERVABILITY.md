@@ -123,9 +123,11 @@ history are intentionally not collected.
   issue, runs OpenCode with the `github-agent` agent on a fresh branch, runs
   `npm test` and `npm run test:ui`, and opens a draft PR. If the agent makes no
   changes it opens a diagnosis issue instead. The detection job is read-only;
-  the agent job uses `OPENCODE_API_KEY`, `LLM_MODEL` and a write-scoped
-  `github.token` for that draft PR or issue only, never merge, and never runs
-  on pull requests.
+  the agent job uses `OPENCODE_API_KEY` (never passed to the write-token steps)
+  and a `github.token` scoped to reading workflow/issue data and opening that
+  draft PR or issue. It never merges, never tags or deploys, persists no
+  checkout credentials, runs only from `refs/heads/main`, and never runs on
+  pull requests.
 - The deploy workflow runs `scripts/health-check.ts` as a release canary after syncing
   `APP_VERSION`, `SENTRY_DSN` and `SENTRY_DSN_US`. When `EXPECTED_RELEASE` is
   set, `/api/health` release mismatches retry within a bounded budget

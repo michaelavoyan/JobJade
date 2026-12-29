@@ -18,7 +18,8 @@ classification.
    `workflow_dispatch`, a schedule on the default branch, or a `v*` tag deploy —
    never `pull_request`, never `pull_request_target`.
 3. **Least privilege per job.** Workflows declare `permissions`; only `release`
-   gets `contents: write`.
+   and `github-agent`'s agent job get scoped `contents: write`; detection and
+   monitoring jobs stay read-only.
 4. **Automation gets its own keys.** A CI key is separate from the one in a
    developer's `.env`, with its own budget, so one can be revoked without
    breaking the other.
@@ -110,8 +111,10 @@ A scheduled workflow cannot replace the local agent:
   is a worse, unbacked copy of what `config/backups/` already does locally.
 - The product's value is a stateful directory, scores, labels and calibration.
 
-So CD is **release publishing plus the static deploy**. The agent and the
-database stay local; a hosted agent is a different project.
+So CD is **release publishing plus the static deploy**. The stateful job-search
+agent and the database stay local; the separately scoped `github-agent`
+workflow only responds to failed operational workflows and opens draft PRs or
+diagnosis issues for human review.
 
 ---
 
