@@ -72,7 +72,7 @@ async function main(): Promise<void> {
     const target = `dist/index-${market.code.toLowerCase()}.json`;
     writeFileSync(target, `${JSON.stringify({ payload: result.payload, signature: result.signature })}\n`);
     console.log(
-      `index ${market.code}: ${result.boards} board(s), ${result.classified} classified, signed → ${target}`,
+      `index ${market.code}: ${result.boards} served board(s), ${result.catalogBoards ?? result.boards} catalog board(s), ${result.classified} classified, signed → ${target}`,
     );
     if (index === 0) console.log(`public key: ${result.publicKey}`);
   }

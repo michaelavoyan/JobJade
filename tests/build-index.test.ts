@@ -16,6 +16,7 @@ import {
   recordCatalogBoards,
 } from "../src/engine/aggregation/catalog.ts";
 import { buildMarketIndex } from "../src/engine/aggregation/build.ts";
+import { selectServingBoards } from "../src/engine/aggregation/serving.ts";
 import { aggregationSweeps } from "../src/engine/aggregation/sweeps.ts";
 
 const { privateKey } = generateKeyPairSync("ed25519");
@@ -76,6 +77,77 @@ test("a market build signs a v2 catalog, classifies new boards and persists stat
     const persisted = openCatalog(statePath);
     try {
       assert.deepEqual(catalogBoards(persisted, "US")[0].segments, ["tech"]);
+    } finally {
+      persisted.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("serving selection caps by open roles with code-unit tie breaks", () => {
+  const boards = [
+    { ats: "lever", ident: "low", name: "Low", roles: 1 },
+    { ats: "lever", ident: "high", name: "High", roles: 9 },
+    { ats: "lever", ident: "mid", name: "Mid", roles: 4 },
+    { ats: "lever", ident: "Zed", name: "Tie A", roles: 4 },
+    { ats: "lever", ident: "alpha", name: "Tie B", roles: 4 },
+  ];
+  assert.deepEqual(
+    selectServingBoards(boards, 3).map((board) => board.ident),
+    ["high", "Zed", "alpha"],
+    "ties use locale-independent code-unit order",
+  );
+  assert.deepEqual(
+    selectServingBoards(boards, 10).map((board) => board.ident),
+    ["low", "high", "mid", "Zed", "alpha"],
+    "under the cap the catalog order is preserved",
+  );
+});
+
+test("a build over the serving cap keeps the catalog and signs the highest-value boards", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-build-test-"));
+  const statePath = join(dir, "state.sqlite");
+  try {
+    const warnings: string[] = [];
+    const result = await buildMarketIndex({
+      market: { code: "US", file: "market.us.yaml" },
+      privateKey: pem,
+      statePath,
+      maxBoards: 2,
+      fetchIndex: async () => null,
+      sweeps: aggregationSweeps({ usAspending: emptyUsSweep }),
+      runScan: async (db: Db) => {
+        upsertBoards(db, [
+          { ats: "greenhouse", ident: "small", name: "Small Co", openRoles: 1 },
+          { ats: "greenhouse", ident: "big", name: "Big Co", openRoles: 9 },
+          { ats: "greenhouse", ident: "mid", name: "Mid Co", openRoles: 4 },
+        ]);
+        return { added: 3, matchedRoles: 0, seconds: 0.1 };
+      },
+      evidence: async (boards) =>
+        boards.map((board) => ({
+          key: `${board.ats}:${board.ident}`,
+          name: board.name,
+          titles: [],
+        })),
+      classify: async () => new Map(),
+      warn: (message) => warnings.push(message),
+      now: () => new Date("2026-12-21T08:00:00.000Z"),
+    });
+    assert.deepEqual(
+      result.index.boards.map((board) => board.ident),
+      ["big", "mid"],
+      "the signed snapshot contains the highest-role boards",
+    );
+    const verified = await verifyIndex(result.payload, result.signature, result.publicKey, {
+      market: "US",
+    });
+    assert.equal(verified.boards.length, 2);
+    assert.ok(warnings.some((message) => /capped at 2 of 3/.test(message)));
+    const persisted = openCatalog(statePath);
+    try {
+      assert.equal(catalogBoards(persisted, "US").length, 3, "the full catalog keeps every board");
     } finally {
       persisted.close();
     }
@@ -342,6 +414,72 @@ test("a US backfill-only build skips scan and USAspending and records registry c
       getCatalogMeta(openCatalog(statePath), "us_backfill_completed_at"),
       "2026-12-23T09:00:00.000Z",
     );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("US backfill over the serving cap still advances state and logs served and catalog counts", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-build-test-"));
+  const statePath = join(dir, "state.sqlite");
+  try {
+    const warnings: string[] = [];
+    const result = await buildMarketIndex({
+      market: { code: "US", file: "market.us.yaml" },
+      privateKey: pem,
+      statePath,
+      fetchIndex: async () => null,
+      backfill: "us",
+      maxBoards: 2,
+      runScan: async () => ({ added: 0, matchedRoles: 0, seconds: 0 }),
+      sweeps: aggregationSweeps({
+        usRegistries: async ({ db }) => {
+          recordCatalogBoards(db, "US", [
+            { ats: "greenhouse", ident: "small", name: "Small Co", openRoles: 1 },
+            { ats: "greenhouse", ident: "big", name: "Big Co", openRoles: 9 },
+            { ats: "greenhouse", ident: "mid", name: "Mid Co", openRoles: 4 },
+          ]);
+          return {
+            source: "ny_corporations",
+            fetched: 16000,
+            names: 3,
+            probed: 3,
+            hits: 3,
+            errors: [],
+            cycleComplete: true,
+            cursor: "ny_corporations=done,tx_franchise=done",
+          };
+        },
+      }),
+      classify: async () => new Map(),
+      warn: (message) => warnings.push(message),
+      now: () => new Date("2026-12-23T09:00:00.000Z"),
+    });
+    assert.deepEqual(result.index.boards.map((board) => board.ident), ["big", "mid"]);
+    assert.equal(result.boards, 2);
+    assert.equal(result.catalogBoards, 3);
+    const verified = await verifyIndex(result.payload, result.signature, result.publicKey, {
+      market: "US",
+    });
+    assert.equal(verified.boards.length, 2);
+    assert.ok(warnings.some((message) => /capped at 2 of 3/.test(message)));
+    const catalog = openCatalog(statePath);
+    try {
+      assert.equal(catalogBoards(catalog, "US").length, 3, "all discovered boards stay in the catalog");
+      assert.equal(
+        getCatalogMeta(catalog, "us_backfill_completed_at"),
+        "2026-12-23T09:00:00.000Z",
+        "backfill completion still advances",
+      );
+      const row = catalog
+        .prepare("SELECT summary FROM run_log WHERE country = 'US' ORDER BY rowid DESC LIMIT 1")
+        .get() as { summary: string };
+      const summary = JSON.parse(row.summary) as { boards: number; catalogBoards: number };
+      assert.equal(summary.boards, 2, "run log records served boards");
+      assert.equal(summary.catalogBoards, 3, "run log records full catalog count");
+    } finally {
+      catalog.close();
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

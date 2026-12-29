@@ -7,7 +7,7 @@
 import { SEGMENT_IDS, normalizeSegmentIds } from "../shared/segments.ts";
 
 export const INDEX_VERSION = 2;
-export const MAX_BOARDS = 5000;
+export const MAX_BOARDS = 20_000;
 export const ATS_NAMES = [
   "greenhouse",
   "lever",

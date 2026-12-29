@@ -17,9 +17,11 @@ import { loadMarket, type Market } from "../config.ts";
 import { provider } from "../score/llm.ts";
 import {
   canonicalIndex,
+  MAX_BOARDS,
   type CompanyIndex,
   type IndexBoard,
 } from "../../index/schema.ts";
+import { selectServingBoards } from "./serving.ts";
 import { publicKeyFrom, signIndex } from "../../index/sign.ts";
 import { verifyIndex } from "../../index/verify.ts";
 import { fetchPublishedIndex } from "../index-sync.ts";
@@ -74,6 +76,8 @@ export interface BuildMarketOptions {
   backfill?: string;
   /** Override the provider window size for bounded backfill runs (max 32,000). */
   windowRows?: number;
+  /** Override the signed serving snapshot cap (defaults to MAX_BOARDS). */
+  maxBoards?: number;
   /** Override or add sweep registry entries (defaults merge built-in providers). */
   sweeps?: Readonly<Record<string, SweepProvider>>;
   fetchIndex?: (market: string) => Promise<{ payload: string; signature: string } | null>;
@@ -99,6 +103,8 @@ export interface BuildMarketResult {
   signature: string;
   publicKey: string;
   boards: number;
+  /** Full catalog board count before the serving snapshot cap. */
+  catalogBoards?: number;
   classified: number;
 }
 
@@ -322,7 +328,8 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       warn(`${pending.length} board(s) left unclassified: no model configured`);
     }
 
-    const exportBoards = catalogBoards(catalog, code).map((board) => ({
+    const catalogBoardsForServing = catalogBoards(catalog, code);
+    const candidates = catalogBoardsForServing.map((board) => ({
       ats: board.ats,
       ident: board.ident,
       name: board.name,
@@ -331,8 +338,19 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       ...(board.segments.length ? { segments: board.segments } : {}),
       ...(board.roles ? { roles: board.roles } : {}),
     }));
-    if (!exportBoards.length) {
+    if (!candidates.length) {
       throw new Error(`${code} index has no boards; refusing to publish an empty index`);
+    }
+    const requestedLimit = options.maxBoards ?? MAX_BOARDS;
+    const maxBoards = Number.isFinite(requestedLimit)
+      ? Math.min(MAX_BOARDS, Math.max(1, Math.floor(requestedLimit)))
+      : MAX_BOARDS;
+    const exportBoards = selectServingBoards(candidates, maxBoards);
+    if (exportBoards.length < candidates.length) {
+      warn(
+        `${code} serving index capped at ${exportBoards.length} of ${candidates.length} board(s); ` +
+          "the full catalog remains in R2",
+      );
     }
     const index: CompanyIndex = {
       version: 2,
@@ -346,10 +364,19 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
     recordCatalogRun(catalog, code, {
       builtAt: at,
       boards: exportBoards.length,
+      catalogBoards: candidates.length,
       classified,
       ...summaries,
     }, at);
-    return { index, payload, signature, publicKey, boards: exportBoards.length, classified };
+    return {
+      index,
+      payload,
+      signature,
+      publicKey,
+      boards: exportBoards.length,
+      catalogBoards: candidates.length,
+      classified,
+    };
   } finally {
     db.close();
     catalog.close();
