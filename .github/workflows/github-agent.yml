@@ -70,8 +70,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
       - name: Install OpenCode CLI
         run: |
           npm install --global @opencode/cli@2.7.0
@@ -139,7 +137,7 @@ jobs:
             --agent github-agent \
             --model "opencode-go/$LLM_MODEL" \
             --title "GithubAgent fix $TASK_WORKFLOW run $TASK_RUN_ID" \
-            "$(cat /tmp/agent/prompt.md)" 2>&1 | tee /tmp/agent/agent.log
+            "$(cat /tmp/agent/prompt.md)" 2>&1
 
       - name: Check for changes
         id: changes
@@ -159,7 +157,7 @@ jobs:
           git archive HEAD scripts | tar -x -C /tmp/trusted-agent
           if [ "${{ steps.changes.outputs.changed }}" = "true" ]; then
             git add -A
-            git diff --cached --name-only | node /tmp/trusted-agent/scripts/github-agent.ts check-paths
+            git diff --cached --name-only --no-renames | node /tmp/trusted-agent/scripts/github-agent.ts check-paths
             git diff --cached --binary > /tmp/agent-result/change.patch
             if [ ! -s /tmp/agent-result/change.patch ]; then
               echo '::error::agent marked changed but produced no patch'
@@ -208,7 +206,7 @@ jobs:
           git archive HEAD scripts | tar -x -C /tmp/trusted-agent
           git apply --binary --check /tmp/agent-result/change.patch
           git apply --binary /tmp/agent-result/change.patch
-          { git diff --name-only; git ls-files --others --exclude-standard; } |
+          { git diff --name-only --no-renames; git ls-files --others --exclude-standard; } |
             node /tmp/trusted-agent/scripts/github-agent.ts check-paths
       - name: Validate changes
         run: npm test && npm run test:ui
@@ -216,6 +214,8 @@ jobs:
   publish:
     needs: [agent, validate]
     if: >-
+      !cancelled() &&
+      needs.agent.result == 'success' &&
       github.repository == 'michaelavoyan/JobJade' &&
       github.ref == 'refs/heads/main' &&
       needs.agent.outputs.has_task == 'true' &&
@@ -232,6 +232,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: github-agent-result
@@ -251,7 +254,7 @@ jobs:
           git archive HEAD scripts | tar -x -C /tmp/trusted-agent
           git apply --binary --check /tmp/agent-result/change.patch
           git apply --binary /tmp/agent-result/change.patch
-          { git diff --name-only; git ls-files --others --exclude-standard; } |
+          { git diff --name-only --no-renames; git ls-files --others --exclude-standard; } |
             node /tmp/trusted-agent/scripts/github-agent.ts check-paths
           gh auth setup-git
           git config user.name "github-actions[bot]"

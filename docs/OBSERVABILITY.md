@@ -124,7 +124,7 @@ history are intentionally not collected.
   detection and model jobs are read-only; the model step gets `OPENCODE_API_KEY`
   and `LLM_MODEL` with no GitHub token and no shell access to repository code
   (only read-only git inspection), writes a patch artifact, and never publishes
-  raw model output. A separate secret-free validation job applies that patch in
+  raw model output in PRs or issues. A separate secret-free validation job applies that patch in
   a fresh checkout, verifies changed paths with the trusted `main` script, and
   runs `npm test && npm run test:ui`. The publish job runs only after validation
   succeeds, checks out a fresh `main` without persisted credentials, applies

@@ -157,11 +157,7 @@ export const DEVELOPER_SHELL_ALLOWS = [
  * must not run repository code (tests/builds) in the secret-bearing job.
  * Validation runs in a separate secret-free job.
  */
-export const GITHUB_AGENT_SHELL_ALLOWS = [
-  ...COMMON_GIT_SHELL_ALLOWS,
-  "git diff",
-  "git diff --stat",
-] as const;
+export const GITHUB_AGENT_SHELL_ALLOWS = DEVELOPER_GIT_SHELL_ALLOWS;
 
 const SPECIALIST_COMMON_SHELL = COMMON_GIT_SHELL_ALLOWS;
 

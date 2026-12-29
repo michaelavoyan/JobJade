@@ -31,6 +31,33 @@ test("the shared GitHub client validates repository names and resolves env", () 
   }
 });
 
+test("GITHUB_TOKEN takes precedence over the GH_TOKEN fallback", async () => {
+  const previousRepository = process.env.GITHUB_REPOSITORY;
+  const previousToken = process.env.GITHUB_TOKEN;
+  const previousGhToken = process.env.GH_TOKEN;
+  let seenAuth: string | undefined;
+  try {
+    process.env.GITHUB_REPOSITORY = "example/repo";
+    process.env.GITHUB_TOKEN = "primary-token";
+    process.env.GH_TOKEN = "fallback-token";
+    const api = createGitHubApi({
+      fetchFn: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        seenAuth = (init?.headers as Record<string, string>).authorization;
+        return new Response("{}", { status: 200 });
+      }) as typeof fetch,
+    });
+    await api.getJson("/ok");
+    assert.equal(seenAuth, "Bearer primary-token");
+  } finally {
+    if (previousRepository === undefined) delete process.env.GITHUB_REPOSITORY;
+    else process.env.GITHUB_REPOSITORY = previousRepository;
+    if (previousToken === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = previousToken;
+    if (previousGhToken === undefined) delete process.env.GH_TOKEN;
+    else process.env.GH_TOKEN = previousGhToken;
+  }
+});
+
 test("the shared GitHub client sends headers, strips origins from errors and rejects absolute URLs", async () => {
   let seenHeaders: Record<string, string> | undefined;
   let seenUrl = "";
