@@ -18,6 +18,7 @@ and code reviewer, mission specialists, and a human merge gate.
 |---|---|---|---|
 | `build` (implementer) | Primary session | Team lead: clarifies tasks, implements/integrates, tests, commits, pushes, calls orchestrator tools, fixes review blockers | Yes |
 | `developer` (scoped helper) | `.opencode/agents/developer.md` | Implements a delegated task from a handoff brief in an isolated worktree, runs allowlisted tests/typecheck/build and read-only git checks, reports files/commands/results | Scoped edits only; leaves changes uncommitted; no commits, pushes, merges, tags, network or secrets |
+| `github-agent` (GitHub-hosted failure responder) | `.opencode/agents/github-agent.md` | Runs in `.github/workflows/github-agent.yml` every 15 minutes on a GitHub runner, investigates the latest failed operational workflow, fixes it, runs tests, and lets the workflow open a draft PR or diagnosis issue | Scoped edits only (including `.github/**`); workflow owns commit, branch push, draft PR and issue; never merges, tags, pushes to main or reads secrets |
 | `agents-orchestrator` | `.opencode/plugins/agents-orchestrator/` | Stores run state, starts child sessions, routes follow-up rounds; `open_pr` creates PRs via `gh` | GitHub PR creation only; no repo edits, commits, pushes, merges or tags |
 | `code-reviewer` (project architect) | `.opencode/agents/code-reviewer.md` | Reviews correctness and owns architecture/design: SOLID, abstractions, separation of concerns, provider ownership, boundaries, dependency direction, placement, consolidation and consistency against the task and acceptance criteria | No — file reads plus allowlisted read-only git commands |
 | `security-reviewer` | `.opencode/agents/security-reviewer.md` | Reviews trust boundaries, secrets, permissions, CI and network safety | No |
@@ -188,7 +189,7 @@ All agent frontmatter permissions are generated from `scripts/agent-policy.ts`
 by `scripts/sync-agent-permissions.ts`; `npm run check:agents` and the agent
 tests fail on drift (`npm run sync:agents` regenerates them).
 
-Every specialist and the developer agent deny:
+Every specialist, the developer agent and GithubAgent deny:
 
 - `subagent`, `webfetch` and `websearch` everywhere;
 - root `runs/**` and `out/**`; root and nested `.env*`, `.dev.vars*`,

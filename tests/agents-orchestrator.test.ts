@@ -688,6 +688,43 @@ test("all agent permission files match the canonical policy", () => {
   });
 });
 
+test("the github agent edits workflows but cannot commit, push, use gh or read secrets", () => {
+  const text = readFileSync(".opencode/agents/github-agent.md", "utf8");
+  const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  assert.ok(match, "github-agent: frontmatter");
+  const front = parseYaml(match[1]) as {
+    name: string;
+    mode: string;
+    permissions: AgentPermission[];
+  };
+  assert.equal(front.name, "github-agent");
+  assert.equal(front.mode, "primary");
+  const permissions = front.permissions;
+  const has = (action: string, resource: string, effect: string) =>
+    permissions.some(
+      (p) => p.action === action && p.resource === resource && p.effect === effect,
+    );
+  assert.ok(has("edit", "*", "deny"));
+  assert.ok(has("edit", ".github/**", "allow"));
+  assert.ok(has("edit", "src/**", "allow"));
+  assert.ok(!has("edit", "package.json", "allow"));
+  for (const secret of SECRET_RESOURCES) {
+    for (const action of ["read", "grep", "glob"]) {
+      assert.ok(has(action, secret, "deny"), `github-agent denies ${action} ${secret}`);
+    }
+  }
+  const shellAllows = permissions
+    .filter((p) => p.action === "shell" && p.effect === "allow")
+    .map((p) => p.resource);
+  const forbidden = /^(git (add|commit|push|merge|rebase|tag|checkout|switch)( |$)|gh( |$))/;
+  assert.ok(shellAllows.length > 0);
+  assert.ok(shellAllows.every((command) => !forbidden.test(command)));
+  assert.ok(!shellAllows.some((command) => /\s(--output|--no-index|--exec)/.test(command)));
+  assert.match(text, /Leave all changes uncommitted/);
+  assert.match(text, /Never commit, push/);
+  assert.match(text, /operational/);
+});
+
 test("the developer agent has scoped edit, shell and git-read permissions", () => {
   const text = readFileSync(".opencode/agents/developer.md", "utf8");
   const match = /^---\n([\s\S]*?)\n---\n/.exec(text);

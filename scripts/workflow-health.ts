@@ -20,6 +20,7 @@ export const DEFAULT_WORKFLOWS = [
   "integration",
   "deploy",
   "release",
+  "github-agent",
 ] as const;
 const FAILED_CONCLUSIONS = new Set([
   "failure",

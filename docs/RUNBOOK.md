@@ -118,6 +118,20 @@ runs a bounded real plan → collect → prefilter → model score → digest an
   list equal to `.github/workflows/*.yml` minus `.github/workflows/test.yml`.
 - A failed monitor run is the alert; use the checks above.
 
+## GithubAgent failure responder
+
+- `.github/workflows/github-agent.yml` runs on GitHub-hosted runners every 15
+  minutes, independent of any developer machine. It detects a failed
+  operational workflow, runs `github-agent` against the failed run log on a
+  fresh `agent/fix-<workflow>-<run>` branch, validates with `npm test` and
+  `npm run test:ui`, and opens a draft PR, or a diagnosis issue when no code
+  change is possible.
+- Trigger it manually with `gh workflow run github-agent.yml --ref main`.
+  Inspect the workflow run, the draft PR or the `GithubAgent could not fix ...`
+  issue. It never merges or deploys; complete the normal review and release
+  flow. Existing agent branches or open diagnosis issues prevent duplicate
+  attempts for the same failed run.
+
 ## Production smoke test
 
 Run the extended read-only production check:
