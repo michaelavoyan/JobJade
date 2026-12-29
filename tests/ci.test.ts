@@ -54,10 +54,25 @@ test("deployment is a version tag, not every merge", () => {
   const verifyAction = verifySteps.find((step) => step.uses === "./.github/actions/validate-release-tag");
   assert.ok(verifyAction, "verify uses the shared release-tag action");
   assert.equal(verifyAction?.with?.tag, "${{ env.TAG }}");
+  assert.equal(
+    verifySteps.some((step) => step.uses?.startsWith("actions/setup-node@")),
+    false,
+    "deploy delegates Node provisioning to the shared action",
+  );
+  assert.equal(verifySteps[0].uses?.startsWith("actions/checkout@"), true);
   assert.doesNotMatch(JSON.stringify(verifySteps), /npm ci|npm test/, "verify runs no branch code");
   assert.match(JSON.stringify(verifySteps), /persist-credentials.*false/);
   const tagAction = read(".github/actions/validate-release-tag/action.yml");
-  const tagRuns = (tagAction.runs.steps as { run?: string }[]).map((s) => s.run ?? "").join("\n");
+  const tagActionSteps = tagAction.runs.steps as { uses?: string; with?: Record<string, unknown>; run?: string }[];
+  const tagSetup = tagActionSteps.find((step) => step.uses?.startsWith("actions/setup-node@"));
+  assert.ok(tagSetup, "the shared tag action provisions Node");
+  assert.equal(tagSetup?.with?.["node-version"], 24, "the shared tag action pins Node 24");
+  assert.ok(
+    tagActionSteps.findIndex((step) => step.uses?.startsWith("actions/setup-node@")) <
+      tagActionSteps.findIndex((step) => step.name === "Validate release tag"),
+    "Node is provisioned before validation",
+  );
+  const tagRuns = tagActionSteps.map((s) => s.run ?? "").join("\n");
   assert.match(tagRuns, /\^v\[0-9\]\+/, "tag must be vX.Y.Z");
   assert.match(tagRuns, /does not exist/, "tag must exist");
   assert.match(tagRuns, /merge-base --is-ancestor/, "tag must be on main");
@@ -277,6 +292,12 @@ test("a release validates the tag before branch code and splits write permission
   const verifySteps = wf.jobs.verify.steps as { run?: string; uses?: string; with?: Record<string, string> }[];
   const verifyAction = verifySteps.find((step) => step.uses === "./.github/actions/validate-release-tag");
   assert.ok(verifyAction, "release uses the shared release-tag action");
+  assert.equal(
+    verifySteps.some((step) => step.uses?.startsWith("actions/setup-node@")),
+    false,
+    "release delegates Node provisioning to the shared action",
+  );
+  assert.equal(verifySteps[0].uses?.startsWith("actions/checkout@"), true);
   assert.equal(verifyAction?.with?.tag, "${{ env.TAG }}");
   assert.doesNotMatch(JSON.stringify(verifySteps), /npm ci|npm test/, "validation runs no branch code");
   assert.match(JSON.stringify(verifySteps), /persist-credentials.*false/);

@@ -19,8 +19,9 @@ version PR merged → tag vX.Y.Z on main → deploy workflow
 ```
 
 The tag must be on `main`, exist, and match `package.json`; both `release` and
-`deploy` repeat those checks in a read-only verify job before running tag code
-(release notes remain a `release`-only check). `npm run build:web`
+`deploy` call the shared `.github/actions/validate-release-tag` action in a
+read-only verify job before running tag code (it also provisions Node 24;
+release notes remain a `release`-only check). `npm run build:web`
 emits the app at `dist/web/index.html` plus the static public pages, sitemap,
 robots, manifest and 404 page under `dist/web`; see [`SEO.md`](./SEO.md). The
 app is `/`, and the static docs pages sit beside it in
