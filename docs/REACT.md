@@ -308,15 +308,17 @@ type-checks and runs the Node suite; `npm run test:ui` runs the page's tests.
 ## 9. Build and CI
 
 - `IS_SETTINGS_ON=true npm run build:web` → `dist/web`.
-- `npm test` builds the legacy page first (`pretest`) because the optional API
-  tests assert it; the site is built separately by CI and the deploy workflow.
+- `npm test` builds the standalone local-server UI (`dist/ui`) first via
+  `pretest` because the optional API tests assert it; the site is built
+  separately by CI and the deploy workflow.
 - Required CI job: `npm ci && npm run check:markets`, then
   `IS_SETTINGS_ON=true npm run build:web`, `npm test` (whose `pretest` builds
-  the legacy UI once) and `npm run test:ui`; the browser job builds `dist/ui`,
+  `dist/ui` once) and `npm run test:ui`; the browser job builds `dist/ui`,
   `dist/web` with `IS_SETTINGS_ON=true`, then runs `npm run test:web` and
   `npm run test:server`.
 - Releases are source releases; the install builds. `dist/` is not committed.
-- The `size` workflow measures the PR diff (excluding tests, docs and lockfiles), not bundle size.
+- The `size` job in the `test` workflow measures the PR diff (excluding tests,
+  docs and lockfiles), not bundle size.
 
 Bundle budget: **300 KB** uncompressed target. The current app bundle is over 500 KB uncompressed including the engine and UI (and the worker loads separately), so it exceeds the target; the budget remains a target rather than a hard gate.
 
