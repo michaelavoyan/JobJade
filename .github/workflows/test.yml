@@ -29,12 +29,11 @@ jobs:
 
       - run: npm ci
       - run: npm run check:markets
-      - run: npm run build:ui
       - run: npm run build:web
         env:
           IS_SETTINGS_ON: "true"
 
-      # Runs the compiler first, then the suite.
+      # Runs pretest (builds the UI), then the compiler and the suite.
       - run: npm test
       - run: npm run test:ui
 

@@ -164,6 +164,7 @@ async function main(): Promise<void> {
       console.log(`failed ${task.workflow}: ${task.conclusion} · ${task.createdAt} · ${task.url}`);
     }
     setOutput("has_tasks", String(plan.tasks.length > 0));
+    setOutput("plan", JSON.stringify(plan));
     if (plan.tasks.length === 0) console.log("no failed operational workflows");
     return;
   }

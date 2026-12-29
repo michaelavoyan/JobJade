@@ -33,32 +33,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: ./.github/actions/validate-release-tag
         with:
-          node-version: 24
-
-      - name: Validate release tag before branch code
-        run: |
-          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::$TAG is not vX.Y.Z"
-            exit 1
-          fi
-          git fetch --no-tags origin main
-          git fetch --tags origin
-          if ! git rev-parse -q --verify "refs/tags/${TAG}^{commit}" >/dev/null; then
-            echo "::error::tag $TAG does not exist"
-            exit 1
-          fi
-          if ! git merge-base --is-ancestor "${TAG}^{commit}" origin/main; then
-            echo "::error::$TAG is not on main"
-            exit 1
-          fi
-          tag="${TAG#v}"
-          pkg="$(git show "${TAG}:package.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).version))')"
-          if [ "$tag" != "$pkg" ]; then
-            echo "::error::tag $TAG does not match package.json $pkg"
-            exit 1
-          fi
+          tag: ${{ env.TAG }}
 
   deploy:
     needs: verify
