@@ -96,6 +96,29 @@ test("production monitoring is scheduled, read-only and secret-free", () => {
   assert.match(text, /health-check\.ts/);
   assert.match(text, /workflow-health\.ts/, "operational workflow failures alert through the monitor");
   assert.match(text, /github\.token/, "the read-only workflow token reaches the GitHub API");
+  const step = (wf.jobs.health.steps as { name?: string; if?: string; env?: Record<string, string> }[]).find(
+    (entry) => entry.name === "Check operational workflow health",
+  );
+  assert.ok(step, "the workflow-health step exists");
+  assert.equal(step?.if, "always()", "a failed production check still runs workflow health");
+  assert.equal(step?.env?.GITHUB_TOKEN, "${{ github.token }}");
+});
+
+test("workflow health watches every operational workflow name", () => {
+  const files = readdirSync(resolve(root, ".github/workflows")).filter((file) => file.endsWith(".yml"));
+  const names = files.map((file) => read(resolve(".github/workflows", file)).name as string);
+  for (const watched of DEFAULT_WORKFLOWS) {
+    assert.ok(names.includes(watched), `watched workflow "${watched}" exists in .github/workflows`);
+  }
+  const operational = files
+    .filter((file) => file !== "test.yml")
+    .map((file) => read(resolve(".github/workflows", file)).name as string)
+    .sort();
+  assert.deepEqual(
+    [...DEFAULT_WORKFLOWS].sort(),
+    operational,
+    "the watched list is exactly the operational workflow files",
+  );
 });
 
 test("a large pull request is reported, never blocked", () => {

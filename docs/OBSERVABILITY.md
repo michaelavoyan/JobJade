@@ -108,10 +108,13 @@ history are intentionally not collected.
   The `production-tester` agent (`/production-test`, `production_test` tool)
   wraps these checks.
 - `.github/workflows/monitor.yml` runs the synthetic production check and the
-  latest-run check for operational workflows (`company-index`, `ica-backfill`,
-  `us-backfill`, `seed-health`, `monitor`, `validate-market`, `integration`,
-  `deploy`, `release`) every 30 minutes and
-  on manual dispatch. It is read-only and secret-free.
+  latest completed-run check for operational workflows (`company-index`,
+  `ica-backfill`, `us-backfill`, `seed-health`, `monitor`, `validate-market`,
+  `integration`, `deploy`, `release`) every 30 minutes and on manual dispatch.
+  The workflow step fails on the latest completed `failure`, `timed_out`,
+  `startup_failure` or `action_required` run, printing the workflow, time and
+  run URL; in-progress, queued, cancelled and missing workflows are skipped and
+  API errors fail the job. It is read-only and secret-free.
 - The deploy workflow runs the same check as a release canary after syncing
   `APP_VERSION`, `SENTRY_DSN` and `SENTRY_DSN_US`. When `EXPECTED_RELEASE` is
   set, `/api/health` release mismatches retry within a bounded budget

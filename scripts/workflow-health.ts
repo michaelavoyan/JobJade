@@ -165,7 +165,6 @@ export async function checkWorkflowHealth(
     )[0];
     if (!run) continue;
     checked++;
-    if (run.status !== "completed") continue;
     const conclusion = run.conclusion ?? "";
     if (!FAILED_CONCLUSIONS.has(conclusion)) continue;
     failures.push({
@@ -179,30 +178,49 @@ export async function checkWorkflowHealth(
   return { checked, missing, failures };
 }
 
-async function main(): Promise<void> {
-  const result = await checkWorkflowHealth();
+export interface WorkflowHealthSummary {
+  lines: string[];
+  errors: string[];
+  failed: boolean;
+}
+
+/**
+ * Missing watched workflows are reported and skipped: the CI workflow-name
+ * drift guard keeps the watched list in sync with .github/workflows. Only a
+ * failed, timed-out, startup-failed or action-required latest completed run
+ * fails the check.
+ */
+export function summarizeWorkflowHealth(result: WorkflowHealthResult): WorkflowHealthSummary {
+  const lines: string[] = [];
+  const errors: string[] = [];
   for (const name of result.missing) {
-    console.log(`MISSING ${name}: watched workflow is absent from this repository`);
+    lines.push(`skip ${name}: workflow not found in this repository`);
   }
   for (const failure of result.failures) {
-    console.log(
+    lines.push(
       `FAIL ${failure.workflow}: ${failure.conclusion} · ${failure.createdAt} · ${failure.url}`,
     );
   }
-  if (result.failures.length || result.missing.length || result.checked === 0) {
-    const problems = [
-      ...result.failures.map((failure) => failure.workflow),
-      ...result.missing.map((name) => `${name} (missing)`),
-    ];
-    console.error(
-      `workflow health failed (${result.failures.length} failed/${result.checked} checked` +
-        (result.missing.length ? `, ${result.missing.length} missing` : "") +
-        (result.checked === 0 ? ", 0 runs checked" : "") +
-        `): ${problems.join(", ") || "nothing checked"}`,
+  if (result.failures.length) {
+    errors.push(
+      `workflow health failed (${result.failures.length}/${result.checked} latest completed runs): ` +
+        result.failures.map((failure) => failure.workflow).join(", "),
     );
-    process.exit(1);
+  } else {
+    lines.push(
+      `workflow health green (${result.checked} latest completed runs ok` +
+        (result.missing.length ? `; skipped ${result.missing.length} missing` : "") +
+        ")",
+    );
   }
-  console.log(`workflow health green (${result.checked} latest completed runs ok)`);
+  return { lines, errors, failed: result.failures.length > 0 };
+}
+
+async function main(): Promise<void> {
+  const summary = summarizeWorkflowHealth(await checkWorkflowHealth());
+  for (const line of summary.lines) console.log(line);
+  for (const error of summary.errors) console.error(error);
+  if (summary.failed) process.exit(1);
 }
 
 const isMain =

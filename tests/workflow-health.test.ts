@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkWorkflowHealth } from "../scripts/workflow-health.ts";
+import { checkWorkflowHealth, summarizeWorkflowHealth } from "../scripts/workflow-health.ts";
 
 type FakeRun = {
   id: number;
@@ -148,6 +148,35 @@ test("workflow health fails closed on an API error", async () => {
       }),
     /GitHub API 403/,
   );
+});
+
+test("workflow health CLI summary fails only on failed runs and skips missing workflows", () => {
+  const missingSummary = summarizeWorkflowHealth({
+    checked: 1,
+    missing: ["removed-workflow"],
+    failures: [],
+  });
+  assert.equal(missingSummary.failed, false);
+  assert.deepEqual(missingSummary.errors, []);
+  assert.ok(missingSummary.lines.some((line) => line.includes("skip removed-workflow")));
+  assert.ok(missingSummary.lines.some((line) => line.includes("skipped 1 missing")));
+
+  const failedSummary = summarizeWorkflowHealth({
+    checked: 2,
+    missing: [],
+    failures: [
+      {
+        workflow: "us-backfill",
+        runId: 22,
+        conclusion: "failure",
+        createdAt: "2026-12-27T09:03:01Z",
+        url: "https://example/22",
+      },
+    ],
+  });
+  assert.equal(failedSummary.failed, true);
+  assert.match(failedSummary.errors.join("\n"), /workflow health failed \(1\/2 latest completed runs\): us-backfill/);
+  assert.match(failedSummary.lines.join("\n"), /FAIL us-backfill: failure · 2026-12-27T09:03:01Z · https:\/\/example\/22/);
 });
 
 test("workflow health rejects malformed API responses and runs-list errors", async () => {
