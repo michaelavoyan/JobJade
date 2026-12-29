@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "yaml";
+import { DEFAULT_WORKFLOWS } from "../scripts/workflow-health.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const read = (path: string) => parse(readFileSync(resolve(root, path), "utf8")) as Record<string, any>;
@@ -89,10 +90,35 @@ test("deployment is a version tag, not every merge", () => {
 test("production monitoring is scheduled, read-only and secret-free", () => {
   const wf = read(".github/workflows/monitor.yml");
   assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"]);
-  assert.deepEqual(wf.permissions, { contents: "read" });
+  assert.deepEqual(wf.permissions, { contents: "read", actions: "read" });
   const text = JSON.stringify(wf);
   assert.doesNotMatch(text, /secrets\./, "the monitor never reads a secret");
   assert.match(text, /health-check\.ts/);
+  assert.match(text, /workflow-health\.ts/, "operational workflow failures alert through the monitor");
+  assert.match(text, /github\.token/, "the read-only workflow token reaches the GitHub API");
+  const step = (wf.jobs.health.steps as { name?: string; if?: string; env?: Record<string, string> }[]).find(
+    (entry) => entry.name === "Check operational workflow health",
+  );
+  assert.ok(step, "the workflow-health step exists");
+  assert.equal(step?.if, "always()", "a failed production check still runs workflow health");
+  assert.equal(step?.env?.GITHUB_TOKEN, "${{ github.token }}");
+});
+
+test("workflow health watches every operational workflow name", () => {
+  const files = readdirSync(resolve(root, ".github/workflows")).filter((file) => file.endsWith(".yml"));
+  const names = files.map((file) => read(resolve(".github/workflows", file)).name as string);
+  for (const watched of DEFAULT_WORKFLOWS) {
+    assert.ok(names.includes(watched), `watched workflow "${watched}" exists in .github/workflows`);
+  }
+  const operational = files
+    .filter((file) => file !== "test.yml")
+    .map((file) => read(resolve(".github/workflows", file)).name as string)
+    .sort();
+  assert.deepEqual(
+    [...DEFAULT_WORKFLOWS].sort(),
+    operational,
+    "the watched list is exactly the operational workflow files",
+  );
 });
 
 test("a large pull request is reported, never blocked", () => {

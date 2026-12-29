@@ -107,8 +107,14 @@ history are intentionally not collected.
   Run with `--no-browser` when Chromium is unavailable.
   The `production-tester` agent (`/production-test`, `production_test` tool)
   wraps these checks.
-- `.github/workflows/monitor.yml` runs the synthetic check every 30 minutes and
-  on manual dispatch. It is read-only and secret-free.
+- `.github/workflows/monitor.yml` runs the synthetic production check and the
+  latest completed-run check for operational workflows (`company-index`,
+  `ica-backfill`, `us-backfill`, `seed-health`, `monitor`, `validate-market`,
+  `integration`, `deploy`, `release`) every 30 minutes and on manual dispatch.
+  The workflow step fails on the latest completed `failure`, `timed_out`,
+  `startup_failure` or `action_required` run, printing the workflow, time and
+  run URL; in-progress, queued, cancelled and missing workflows are skipped and
+  API errors fail the job. It is read-only and secret-free.
 - The deploy workflow runs the same check as a release canary after syncing
   `APP_VERSION`, `SENTRY_DSN` and `SENTRY_DSN_US`. When `EXPECTED_RELEASE` is
   set, `/api/health` release mismatches retry within a bounded budget
@@ -129,7 +135,7 @@ Configure these in the alerting surfaces available to the owner:
 | Worker 5xx >5% over 5m | Cloudflare Worker metrics | Inspect Sentry/Worker logs; check providers and keys |
 | New Sentry issue or >3× error spike | Sentry alerts | Triage issue; fix or rollback |
 | Owner provider 401/403 | Worker `upstream_error` log | Rotate/re-sync owner key |
-| IL index missing/stale >8 days or weekly build failed | monitor / GitHub Actions | Run `company-index`; check R2/signing keys |
+| IL/US index missing/stale >8 days or scheduled workflow failed | monitor / GitHub Actions | Inspect the failed run linked by `scripts/workflow-health.ts`; fix the cause; re-dispatch the workflow |
 | Analytics/Sentry ingestion stops | Cloudflare/Sentry | Check DSN/analytics variables and endpoint |
 
 ### Warning / daily review
