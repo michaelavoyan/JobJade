@@ -22,6 +22,7 @@ export const DEFAULT_WORKFLOWS = [
   "release",
   "github-agent",
 ] as const;
+const RECENT_RUN_WINDOW = 10;
 const FAILED_CONCLUSIONS = new Set([
   "failure",
   "timed_out",
@@ -135,11 +136,11 @@ export async function checkWorkflowHealth(
     }
     const runs = parseRuns(
       await api.getJson(
-        `/repos/${api.repository}/actions/workflows/${workflow.id}/runs?status=completed&per_page=10`,
+        `/repos/${api.repository}/actions/workflows/${workflow.id}/runs?status=completed&per_page=${RECENT_RUN_WINDOW}`,
       ),
     );
     // A cancelled run is not a verdict: skip it so a concurrency cancellation
-    // cannot hide the latest success or failure before it.
+    // cannot hide the latest success or failure within the recent-run window.
     const run = runs.find((candidate) => candidate.conclusion !== "cancelled");
     if (!run) continue;
     checked++;
