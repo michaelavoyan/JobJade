@@ -115,7 +115,7 @@ history are intentionally not collected.
   `startup_failure` or `action_required` run, printing the workflow, time and
   run URL; in-progress, queued, cancelled and missing workflows are skipped and
   API errors fail the job. It is read-only and secret-free.
-- The deploy workflow runs the same check as a release canary after syncing
+- The deploy workflow runs `scripts/health-check.ts` as a release canary after syncing
   `APP_VERSION`, `SENTRY_DSN` and `SENTRY_DSN_US`. When `EXPECTED_RELEASE` is
   set, `/api/health` release mismatches retry within a bounded budget
   (`HEALTH_RELEASE_ATTEMPTS` default 15, `HEALTH_RELEASE_RETRY_MS` default
@@ -135,7 +135,7 @@ Configure these in the alerting surfaces available to the owner:
 | Worker 5xx >5% over 5m | Cloudflare Worker metrics | Inspect Sentry/Worker logs; check providers and keys |
 | New Sentry issue or >3× error spike | Sentry alerts | Triage issue; fix or rollback |
 | Owner provider 401/403 | Worker `upstream_error` log | Rotate/re-sync owner key |
-| IL/US index missing/stale >8 days or scheduled workflow failed | monitor / GitHub Actions | Inspect the failed run linked by `scripts/workflow-health.ts`; fix the cause; re-dispatch the workflow |
+| IL/US index missing/stale >8 days or watched operational workflow failed | monitor / GitHub Actions | Inspect the failed run linked by `scripts/workflow-health.ts`; fix the cause; re-dispatch the workflow |
 | Analytics/Sentry ingestion stops | Cloudflare/Sentry | Check DSN/analytics variables and endpoint |
 
 ### Warning / daily review

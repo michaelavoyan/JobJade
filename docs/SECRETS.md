@@ -50,7 +50,7 @@ classification.
 | `INDEX_SIGNING_KEY` | signs the weekly company index | `company-index`, `ica-backfill`, `us-backfill` workflows | **yes** |
 | `SENTRY_DSN`, `SENTRY_DSN_US` | HTTPS public client DSNs for error reporting (default/EU and US market; HTTP/malformed ignored) | build, Worker secrets | no (repository variables; public client keys) |
 | `APP_VERSION` | release string for `/api/health` | Worker secret, synced from `package.json` | no (derived) |
-| `GITHUB_TOKEN` | publish a release / self-dispatch backfill workflows | `release`, `ica-backfill`, `us-backfill` workflows | built in, not stored |
+| `GITHUB_TOKEN` | publish a release / self-dispatch backfill workflows / read the Actions API for workflow health | `release`, `ica-backfill`, `us-backfill`, `monitor` workflows | built in, not stored |
 
 The site's model keys are the user's own. They are entered in
 Settings or imported from a `.env`, stored in the browser's IndexedDB, and sent
@@ -82,8 +82,10 @@ to read them.
   **`validate-market`** (model and optional source keys, weekly/manual),
   **`deploy`** (Cloudflare token and the owner-key sync, tags/manual), and
   **`ica-backfill` / `us-backfill`** (Cloudflare/R2, model and signing keys,
-  dispatch/self-chained). **`seed-health`** and **`monitor`** are read-only and
-  secret-free.
+  dispatch/self-chained). **`seed-health`** is read-only and secret-free;
+  **`monitor`** is read-only and secret-free apart from the built-in
+  `github.token` used for `actions: read` workflow-health checks (not a stored
+  repository secret).
 - CI needs none: the suite is offline
 - Release needs none: `GITHUB_TOKEN` is provided per job
 
