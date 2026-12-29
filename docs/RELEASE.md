@@ -76,9 +76,11 @@ Most workflow jobs run with read-only token permissions. The exceptions are
 `release`'s publish job (`contents: write`), the `github-agent` publish job
 (`contents: write`, `pull-requests: write`, `issues: write` to push an
 `agent/fix-*` branch and open a draft PR or diagnosis issue; its detection,
-agent and validation jobs stay read-only), and `ica-backfill` / `us-backfill`
-(`actions: write` to dispatch the next backfill window). `test`, `release` and
-`github-agent` can also be started by hand with `workflow_dispatch`.
+agent and validation jobs stay read-only), and the `ica-backfill` /
+`us-backfill` queue-next jobs (`actions: write` to dispatch the next backfill
+window after the backfill job releases the shared catalog concurrency group).
+`test`, `release` and `github-agent` can also be started by hand with
+`workflow_dispatch`.
 
 ### Secrets
 

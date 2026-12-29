@@ -133,11 +133,14 @@ export async function checkWorkflowHealth(
       missing.push(name);
       continue;
     }
-    const run = parseRuns(
+    const runs = parseRuns(
       await api.getJson(
-        `/repos/${api.repository}/actions/workflows/${workflow.id}/runs?status=completed&per_page=1`,
+        `/repos/${api.repository}/actions/workflows/${workflow.id}/runs?status=completed&per_page=10`,
       ),
-    )[0];
+    );
+    // A cancelled run is not a verdict: skip it so a concurrency cancellation
+    // cannot hide the latest success or failure before it.
+    const run = runs.find((candidate) => candidate.conclusion !== "cancelled");
     if (!run) continue;
     checked++;
     const conclusion = run.conclusion ?? "";

@@ -163,10 +163,12 @@ snapshot. The rebuilt index includes the curated Comeet and Workday boards.
 ### Self-chaining ICA backfill (one-time full-register pass)
 
 `.github/workflows/ica-backfill.yml` is dispatched manually and then chains
-itself after every successful window; it has no hourly cron. It shares the
-`company-index-il` concurrency group with the weekly IL index job so only one
-writer updates the R2 catalog at a time, and the next queued run starts as soon
-as the current one finishes. Each run:
+itself after every successful window; it has no hourly cron. Its `backfill` job
+shares the `company-index-il` concurrency group with the weekly IL index job so
+only one writer updates the R2 catalog at a time. A separate `queue-next` job
+(no concurrency group) runs after the backfill job finishes and releases the
+group: a pending weekly IL index starts first, and the next backfill queues
+behind it instead of cancelling it. Each run:
 
 1. restores `aggregation/il/state.sqlite` from R2;
 2. exits as a fast no-op once `catalog_meta.ica_backfill_completed_at` is set;
@@ -176,8 +178,8 @@ as the current one finishes. Each run:
    directory scan, classifies new hits and signs the IL index;
 4. publishes `companies/il/current.json`, the legacy root key, and the updated
    catalog state to R2;
-5. dispatches the next run only when the catalog state was uploaded, the cursor
-   advanced, and the cycle is not complete.
+5. lets its `queue-next` job dispatch the next run only when the catalog state
+   was uploaded, the cursor advanced, and the cycle is not complete.
 
 The sweep marks the cycle complete when its last window wraps the cursor back
 to 0; the backfill records that timestamp in the catalog. With ~400k active
@@ -188,9 +190,12 @@ cursor does not dispatch a successor, avoiding an infinite failure loop.
 ### Self-chaining US registry backfill (one-time seed pass)
 
 `.github/workflows/us-backfill.yml` mirrors the ICA loop for the US state
-registries and has no cron. It is dispatched manually, shares the
-`company-index-us` concurrency group with the weekly US index job, and restores
-`aggregation/us/state.sqlite` from R2. Each run:
+registries and has no cron. It is dispatched manually; its `backfill` job shares
+the `company-index-us` concurrency group with the weekly US index job, and its
+separate `queue-next` job dispatches the successor only after the backfill job
+releases the group, so a pending weekly US index starts first and the next
+backfill queues behind it. Each run restores `aggregation/us/state.sqlite` from
+R2:
 
 1. exits as a fast no-op once `catalog_meta.us_backfill_completed_at` is set;
 2. otherwise runs `npm run backfill:us` (`scripts/backfill-us.ts`) with
@@ -199,8 +204,8 @@ registries and has no cron. It is dispatched manually, shares the
    the weekly USAspending page;
 3. classifies new hits, signs the US index and publishes
    `companies/us/current.json` plus the updated catalog state to R2;
-4. dispatches the next run only when the state was uploaded, the cursor
-   advanced, and the cycle is not complete.
+4. lets its `queue-next` job dispatch the next run only when the state was
+   uploaded, the cursor advanced, and the cycle is not complete.
 
 The sweep advances New York (`ny_corporations`) first, then Texas
 (`tx_franchise`); a short page marks that source `done` and the next run moves

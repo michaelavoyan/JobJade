@@ -115,15 +115,21 @@ test("workflow health reports the latest completed failure even while a newer ru
   );
 });
 
-test("workflow health ignores cancelled runs and reports missing workflows", async () => {
+test("workflow health skips cancelled runs and reports missing workflows", async () => {
   const fetchFn = fakeFetch(
     [
       { id: 1, name: "company-index", path: "index.yml" },
       { id: 2, name: "us-backfill", path: "us-backfill.yml" },
     ],
     {
-      1: [{ id: 12, status: "completed", conclusion: "cancelled", html_url: "https://example/12", created_at: "2026-12-29T01:00:00Z" }],
-      2: [{ id: 23, status: "completed", conclusion: "cancelled", html_url: "https://example/23", created_at: "2026-12-29T01:00:00Z" }],
+      1: [
+        { id: 12, status: "completed", conclusion: "cancelled", html_url: "https://example/12", created_at: "2026-12-29T01:00:00Z" },
+        { id: 11, status: "completed", conclusion: "success", html_url: "https://example/11", created_at: "2026-12-28T01:00:00Z" },
+      ],
+      2: [
+        { id: 23, status: "completed", conclusion: "cancelled", html_url: "https://example/23", created_at: "2026-12-29T01:00:00Z" },
+        { id: 22, status: "completed", conclusion: "success", html_url: "https://example/22", created_at: "2026-12-28T01:00:00Z" },
+      ],
     },
   );
   const result = await checkWorkflowHealth({
@@ -134,6 +140,28 @@ test("workflow health ignores cancelled runs and reports missing workflows", asy
   assert.equal(result.checked, 2);
   assert.deepEqual(result.failures, []);
   assert.deepEqual(result.missing, ["removed-workflow"]);
+});
+
+test("a latest cancelled run cannot hide an older completed failure", async () => {
+  const fetchFn = fakeFetch(
+    [{ id: 1, name: "company-index", path: "index.yml" }],
+    {
+      1: [
+        { id: 12, status: "completed", conclusion: "cancelled", html_url: "https://example/12", created_at: "2026-12-29T15:00:00Z" },
+        { id: 11, status: "completed", conclusion: "failure", html_url: "https://example/11", created_at: "2026-12-27T11:14:56Z" },
+      ],
+    },
+  );
+  const result = await checkWorkflowHealth({
+    repository: "owner/repo",
+    workflows: ["company-index"],
+    fetchFn,
+  });
+  assert.equal(result.checked, 1);
+  assert.deepEqual(
+    result.failures.map((failure) => [failure.workflow, failure.runId, failure.conclusion]),
+    [["company-index", 11, "failure"]],
+  );
 });
 
 test("workflow health fails closed on an API error", async () => {
