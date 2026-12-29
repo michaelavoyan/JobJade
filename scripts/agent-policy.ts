@@ -3,7 +3,7 @@
  *
  * Agent Markdown frontmatter is generated from this module by
  * `scripts/sync-agent-permissions.ts`, so boundary rules cannot drift between
- * the five read-only specialists and the scoped developer helper.
+ * the five read-only specialists, the scoped developer helper and GithubAgent.
  */
 export type AgentPermission = {
   action: string;
@@ -20,7 +20,8 @@ export const SPECIALIST_AGENTS = [
 ] as const;
 
 export const DEVELOPER_AGENT = "developer" as const;
-export const AGENT_NAMES = [...SPECIALIST_AGENTS, DEVELOPER_AGENT] as const;
+export const GITHUB_AGENT = "github-agent" as const;
+export const AGENT_NAMES = [...SPECIALIST_AGENTS, DEVELOPER_AGENT, GITHUB_AGENT] as const;
 export type AgentName = (typeof AGENT_NAMES)[number];
 
 /** Paths and credential stores no subagent may read or search. */
@@ -114,6 +115,12 @@ export const DEVELOPER_GIT_SHELL_ALLOWS = [
   "git diff --stat",
 ] as const;
 
+/** GithubAgent fixes failed workflows, so it may also edit workflow files. */
+export const GITHUB_AGENT_EDIT_ALLOWS = [
+  ...DEVELOPER_EDIT_ALLOWS,
+  ".github/**",
+] as const;
+
 /** Exact test/build scripts; no npx, arbitrary node execution or shell wildcards. */
 export const DEVELOPER_SCRIPT_SHELL_ALLOWS = [
   "npm test",
@@ -133,6 +140,8 @@ export const DEVELOPER_SHELL_ALLOWS = [
   ...DEVELOPER_SCRIPT_SHELL_ALLOWS,
 ] as const;
 
+export const GITHUB_AGENT_SHELL_ALLOWS = DEVELOPER_SHELL_ALLOWS;
+
 const SPECIALIST_COMMON_SHELL = COMMON_GIT_SHELL_ALLOWS;
 
 const AGENT_SHELL_ALLOWS: Record<AgentName, readonly string[]> = {
@@ -142,15 +151,19 @@ const AGENT_SHELL_ALLOWS: Record<AgentName, readonly string[]> = {
   "release-auditor": [...COMMON_GIT_SHELL_ALLOWS, ...RELEASE_TAG_SHELL_ALLOWS],
   "production-tester": PRODUCTION_SHELL_ALLOWS,
   developer: DEVELOPER_SHELL_ALLOWS,
+  "github-agent": GITHUB_AGENT_SHELL_ALLOWS,
+};
+
+const EDIT_ALLOWS: Partial<Record<AgentName, readonly string[]>> = {
+  developer: DEVELOPER_EDIT_ALLOWS,
+  "github-agent": GITHUB_AGENT_EDIT_ALLOWS,
 };
 
 export function permissionsFor(agent: AgentName): AgentPermission[] {
   const rules: AgentPermission[] = [];
   rules.push({ action: "edit", resource: "*", effect: "deny" });
-  if (agent === DEVELOPER_AGENT) {
-    for (const path of DEVELOPER_EDIT_ALLOWS) {
-      rules.push({ action: "edit", resource: path, effect: "allow" });
-    }
+  for (const path of EDIT_ALLOWS[agent] ?? []) {
+    rules.push({ action: "edit", resource: path, effect: "allow" });
   }
   rules.push({ action: "subagent", resource: "*", effect: "deny" });
   for (const action of ["read", "grep", "glob"]) {

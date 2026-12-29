@@ -18,6 +18,7 @@ and code reviewer, mission specialists, and a human merge gate.
 |---|---|---|---|
 | `build` (implementer) | Primary session | Team lead: clarifies tasks, implements/integrates, tests, commits, pushes, calls orchestrator tools, fixes review blockers | Yes |
 | `developer` (scoped helper) | `.opencode/agents/developer.md` | Implements a delegated task from a handoff brief in an isolated worktree, runs allowlisted tests/typecheck/build and read-only git checks, reports files/commands/results | Scoped edits only; leaves changes uncommitted; no commits, pushes, merges, tags, network or secrets |
+| `github-agent` (GitHub-hosted failure responder) | `.opencode/agents/github-agent.md` | Runs in `.github/workflows/github-agent.yml` every 15 minutes on a GitHub runner, investigates the latest failed operational workflow, fixes it, runs tests, and lets the workflow open a draft PR or diagnosis issue | Scoped edits only (including `.github/**`); workflow owns commit, branch push, draft PR and issue; never merges, tags, pushes to main or reads secrets |
 | `agents-orchestrator` | `.opencode/plugins/agents-orchestrator/` | Stores run state, starts child sessions, routes follow-up rounds; `open_pr` creates PRs via `gh` | GitHub PR creation only; no repo edits, commits, pushes, merges or tags |
 | `code-reviewer` (project architect) | `.opencode/agents/code-reviewer.md` | Reviews correctness and owns architecture/design: SOLID, abstractions, separation of concerns, provider ownership, boundaries, dependency direction, placement, consolidation and consistency against the task and acceptance criteria | No — file reads plus allowlisted read-only git commands |
 | `security-reviewer` | `.opencode/agents/security-reviewer.md` | Reviews trust boundaries, secrets, permissions, CI and network safety | No |
@@ -188,7 +189,7 @@ All agent frontmatter permissions are generated from `scripts/agent-policy.ts`
 by `scripts/sync-agent-permissions.ts`; `npm run check:agents` and the agent
 tests fail on drift (`npm run sync:agents` regenerates them).
 
-Every specialist and the developer agent deny:
+Every specialist, the developer agent and GithubAgent deny:
 
 - `subagent`, `webfetch` and `websearch` everywhere;
 - root `runs/**` and `out/**`; root and nested `.env*`, `.dev.vars*`,
@@ -203,14 +204,15 @@ named read-only git commands. The production tester shell allowlist contains
 only the two Node scripts, both the `scripts/...` and `./scripts/...` forms,
 with `--no-browser` allowed only for `production-smoke.ts`.
 
-The developer is the one narrow exception: it may edit only `src/**`,
-`tests/**`, `docs/**`, `scripts/**`, `seeds/**`, `templates/**` and
-`README.md`, and its exact shell allowlist is read-only git inspection plus
-named npm test/build/check scripts (no npx, arbitrary node/node-test
-arguments, package.json edits, git mutations or `gh`). Tests assert the
-baseline denies, absence of web/subagent allows, exact shell allowlists,
-generated policy equality, forbidden-command guards and the handoff prompt
-requirements.
+The developer and GithubAgent are the narrow edit-capable exceptions. The
+developer may edit only `src/**`, `tests/**`, `docs/**`, `scripts/**`,
+`seeds/**`, `templates/**` and `README.md`; GithubAgent has the same paths plus
+`.github/**` so it can fix workflow failures. Both share the exact shell
+allowlist: read-only git inspection plus named npm test/build/check scripts
+(no npx, arbitrary node/node-test arguments, package.json edits, git mutations
+or `gh`). Tests assert the baseline denies, absence of web/subagent allows,
+exact shell allowlists, generated policy equality, forbidden-command guards and
+the standing implementation instructions.
 
 ## Example sequence
 

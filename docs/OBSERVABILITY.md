@@ -110,11 +110,24 @@ history are intentionally not collected.
 - `.github/workflows/monitor.yml` runs the synthetic production check and the
   latest completed-run check for operational workflows (`company-index`,
   `ica-backfill`, `us-backfill`, `seed-health`, `monitor`, `validate-market`,
-  `integration`, `deploy`, `release`) every 30 minutes and on manual dispatch.
-  The workflow step fails on the latest completed `failure`, `timed_out`,
-  `startup_failure` or `action_required` run, printing the workflow, time and
-  run URL; in-progress, queued, cancelled and missing workflows are skipped and
-  API errors fail the job. It is read-only and secret-free.
+  `integration`, `deploy`, `release`, `github-agent`) every 30 minutes and on
+  manual dispatch. The workflow step fails on the latest completed `failure`,
+  `timed_out`, `startup_failure` or `action_required` run, printing the
+  workflow, time and run URL; in-progress, queued, cancelled and missing
+  workflows are skipped and API errors fail the job. It is read-only and
+  secret-free.
+- `.github/workflows/github-agent.yml` runs on GitHub-hosted runners every 15
+  minutes (and on manual dispatch), independent of any local machine. It checks
+  the latest completed operational workflow runs (excluding itself), picks the
+  first failure without an existing `agent/fix-*` branch or open diagnosis
+  issue, runs OpenCode with the `github-agent` agent on a fresh branch, runs
+  `npm test` and `npm run test:ui`, and opens a draft PR. If the agent makes no
+  changes it opens a diagnosis issue instead. The detection job is read-only;
+  the agent job uses `OPENCODE_API_KEY` (never passed to the write-token steps)
+  and a `github.token` scoped to reading workflow/issue data and opening that
+  draft PR or issue. It never merges, never tags or deploys, persists no
+  checkout credentials, runs only from `refs/heads/main`, and never runs on
+  pull requests.
 - The deploy workflow runs `scripts/health-check.ts` as a release canary after syncing
   `APP_VERSION`, `SENTRY_DSN` and `SENTRY_DSN_US`. When `EXPECTED_RELEASE` is
   set, `/api/health` release mismatches retry within a bounded budget

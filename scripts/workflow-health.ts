@@ -8,8 +8,8 @@
  */
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { createGitHubApi } from "./github-api.ts";
 
-const DEFAULT_API_URL = "https://api.github.com";
 export const DEFAULT_WORKFLOWS = [
   "company-index",
   "ica-backfill",
@@ -20,6 +20,7 @@ export const DEFAULT_WORKFLOWS = [
   "integration",
   "deploy",
   "release",
+  "github-agent",
 ] as const;
 const FAILED_CONCLUSIONS = new Set([
   "failure",
@@ -64,26 +65,6 @@ export interface WorkflowHealthOptions {
   apiUrl?: string;
   workflows?: readonly string[];
   fetchFn?: typeof fetch;
-}
-
-async function getJson(
-  url: string,
-  token: string,
-  fetchFn: typeof fetch,
-): Promise<unknown> {
-  const response = await fetchFn(url, {
-    headers: {
-      accept: "application/vnd.github+json",
-      "x-github-api-version": "2022-11-28",
-      "user-agent": "jobjade-workflow-health/1.0",
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-    },
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) {
-    throw new Error(`GitHub API ${response.status} for ${url.replace(/^https?:\/\/[^/]+/, "")}`);
-  }
-  return await response.json();
 }
 
 function parseWorkflows(value: unknown): ApiWorkflow[] {
@@ -131,20 +112,16 @@ function parseRuns(value: unknown): ApiRun[] {
 export async function checkWorkflowHealth(
   options: WorkflowHealthOptions = {},
 ): Promise<WorkflowHealthResult> {
-  const repository = (options.repository ?? process.env.GITHUB_REPOSITORY ?? "").trim();
-  if (!/^[^/]+\/[^/]+$/.test(repository)) {
-    throw new Error("GITHUB_REPOSITORY is required (owner/repo)");
-  }
-  const token = (options.token ?? process.env.GITHUB_TOKEN ?? "").trim();
-  const apiUrl = (options.apiUrl ?? process.env.GITHUB_API_URL ?? DEFAULT_API_URL).replace(/\/+$/, "");
+  const api = createGitHubApi({
+    repository: options.repository,
+    token: options.token,
+    apiUrl: options.apiUrl,
+    fetchFn: options.fetchFn,
+    userAgent: "jobjade-workflow-health/1.0",
+  });
   const watched = options.workflows ?? DEFAULT_WORKFLOWS;
-  const fetchFn = options.fetchFn ?? fetch;
   const workflows = parseWorkflows(
-    await getJson(
-      `${apiUrl}/repos/${repository}/actions/workflows?per_page=100`,
-      token,
-      fetchFn,
-    ),
+    await api.getJson(`/repos/${api.repository}/actions/workflows?per_page=100`),
   );
   const byName = new Map(workflows.map((workflow) => [workflow.name, workflow]));
   const missing: string[] = [];
@@ -157,10 +134,8 @@ export async function checkWorkflowHealth(
       continue;
     }
     const run = parseRuns(
-      await getJson(
-        `${apiUrl}/repos/${repository}/actions/workflows/${workflow.id}/runs?status=completed&per_page=1`,
-        token,
-        fetchFn,
+      await api.getJson(
+        `/repos/${api.repository}/actions/workflows/${workflow.id}/runs?status=completed&per_page=1`,
       ),
     )[0];
     if (!run) continue;

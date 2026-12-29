@@ -18,7 +18,8 @@ classification.
    `workflow_dispatch`, a schedule on the default branch, or a `v*` tag deploy —
    never `pull_request`, never `pull_request_target`.
 3. **Least privilege per job.** Workflows declare `permissions`; only `release`
-   gets `contents: write`.
+   and `github-agent`'s agent job get scoped `contents: write`; detection and
+   monitoring jobs stay read-only.
 4. **Automation gets its own keys.** A CI key is separate from the one in a
    developer's `.env`, with its own budget, so one can be revoked without
    breaking the other.
@@ -31,7 +32,7 @@ classification.
 
 | Name | Purpose | Where it runs today | Repository secret? |
 |---|---|---|---|
-| `OPENCODE_API_KEY` | model scoring and weekly board segment classification | local `.env`, `integration`, `company-index`, `validate-market`, `deploy`, `ica-backfill`, `us-backfill` workflows | **yes** |
+| `OPENCODE_API_KEY` | model scoring, weekly board segment classification and GithubAgent workflow fixes | local `.env`, `integration`, `company-index`, `validate-market`, `deploy`, `ica-backfill`, `us-backfill`, `github-agent` workflows | **yes** |
 | `ANTHROPIC_API_KEY` | alternative provider | local `.env` | no |
 | `OPENAI_API_KEY` | alternative provider | local `.env` | no |
 | `DEEPSEEK_API_KEY` | alternative provider | local `.env` | no |
@@ -50,7 +51,7 @@ classification.
 | `INDEX_SIGNING_KEY` | signs the weekly company index | `company-index`, `ica-backfill`, `us-backfill` workflows | **yes** |
 | `SENTRY_DSN`, `SENTRY_DSN_US` | HTTPS public client DSNs for error reporting (default/EU and US market; HTTP/malformed ignored) | build, Worker secrets | no (repository variables; public client keys) |
 | `APP_VERSION` | release string for `/api/health` | Worker secret, synced from `package.json` | no (derived) |
-| `GITHUB_TOKEN` | publish a release / self-dispatch backfill workflows / read the Actions API for workflow health | `release`, `ica-backfill`, `us-backfill`, `monitor` workflows | built in, not stored |
+| `GITHUB_TOKEN` | publish a release / self-dispatch backfill workflows / read the Actions API for workflow health / open GithubAgent draft PRs and diagnosis issues | `release`, `ica-backfill`, `us-backfill`, `monitor`, `github-agent` workflows | built in, not stored |
 
 The site's model keys are the user's own. They are entered in
 Settings or imported from a `.env`, stored in the browser's IndexedDB, and sent
@@ -80,12 +81,14 @@ to read them.
 - Workflows reading them: **`company-index`** (signing/R2 state and model key,
   weekly/manual), **`integration`** (model key, weekly/manual),
   **`validate-market`** (model and optional source keys, weekly/manual),
-  **`deploy`** (Cloudflare token and the owner-key sync, tags/manual), and
+  **`deploy`** (Cloudflare token and the owner-key sync, tags/manual),
   **`ica-backfill` / `us-backfill`** (Cloudflare/R2, model and signing keys,
-  dispatch/self-chained). **`seed-health`** is read-only and secret-free;
-  **`monitor`** is read-only and secret-free apart from the built-in
-  `github.token` used for `actions: read` workflow-health checks (not a stored
-  repository secret).
+  dispatch/self-chained), and **`github-agent`** (model key on schedule/manual
+  only, plus a write-scoped built-in `github.token` to push an `agent/fix-*`
+  branch and open draft PRs or diagnosis issues; never merges, tags or deploys).
+  **`seed-health`** is read-only and secret-free; **`monitor`** is read-only and
+  secret-free apart from the built-in `github.token` used for `actions: read`
+  workflow-health checks (not a stored repository secret).
 - CI needs none: the suite is offline
 - Release needs none: `GITHUB_TOKEN` is provided per job
 
@@ -108,8 +111,10 @@ A scheduled workflow cannot replace the local agent:
   is a worse, unbacked copy of what `config/backups/` already does locally.
 - The product's value is a stateful directory, scores, labels and calibration.
 
-So CD is **release publishing plus the static deploy**. The agent and the
-database stay local; a hosted agent is a different project.
+So CD is **release publishing plus the static deploy**. The stateful job-search
+agent and the database stay local; the separately scoped `github-agent`
+workflow only responds to failed operational workflows and opens draft PRs or
+diagnosis issues for human review.
 
 ---
 

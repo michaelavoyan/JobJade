@@ -119,6 +119,51 @@ test("workflow health watches every operational workflow name", () => {
     operational,
     "the watched list is exactly the operational workflow files",
   );
+  assert.ok(DEFAULT_WORKFLOWS.includes("github-agent"), "monitor also watches the agent workflow");
+});
+
+test("github agent runs on GitHub, guards secrets, validates and opens draft PRs or issues", () => {
+  const wf = read(".github/workflows/github-agent.yml");
+  assert.deepEqual(Object.keys(wf.on).sort(), ["schedule", "workflow_dispatch"]);
+  const text = JSON.stringify(wf);
+  assert.doesNotMatch(text, /pull_request/, "fork code must never reach the model key or write token");
+  assert.deepEqual(wf.permissions, { contents: "read" }, "the detection workflow is read-only by default");
+  for (const job of ["detect", "agent"] as const) {
+    const definition = wf.jobs[job];
+    assert.match(definition.if, /github\.repository == 'michaelavoyan\/JobJade'/, `${job} is repository-guarded`);
+    assert.match(definition.if, /github\.ref == 'refs\/heads\/main'/, `${job} runs only from main`);
+    const checkout = (definition.steps as { uses?: string; with?: Record<string, unknown> }[]).find(
+      (step) => step.uses?.startsWith("actions/checkout@"),
+    );
+    assert.ok(checkout, `${job} checks out the repository`);
+    assert.equal(checkout?.with?.["persist-credentials"], false, `${job} checkout persists no credentials`);
+  }
+  assert.deepEqual(wf.jobs.detect.permissions, { contents: "read", actions: "read" });
+  assert.deepEqual(wf.jobs.agent.permissions, {
+    contents: "write",
+    actions: "read",
+    issues: "write",
+    "pull-requests": "write",
+  });
+  assert.equal(wf.jobs.agent.needs, "detect");
+  assert.match(text, /opencode run --standalone --archived --auto/);
+  assert.match(text, /--agent github-agent/);
+  assert.match(text, /--model \\"opencode-go\/\$LLM_MODEL\\"/);
+  assert.match(text, /gh run view .*--log-failed/);
+  assert.match(text, /npm test && npm run test:ui/);
+  assert.match(text, /gh pr create --draft --base main/);
+  assert.match(text, /gh issue create/);
+  assert.match(text, /github-agent-run/);
+  const agentSteps = wf.jobs.agent.steps as { name?: string; env?: Record<string, string>; run?: string }[];
+  const agentRun = agentSteps.find((step) => step.name === "Run GithubAgent");
+  assert.ok(agentRun, "Run GithubAgent step exists");
+  assert.equal(agentRun?.env?.OPENCODE_API_KEY, "${{ secrets.OPENCODE_API_KEY }}");
+  assert.equal(agentRun?.env?.LLM_MODEL, "${{ vars.LLM_MODEL }}");
+  assert.doesNotMatch(JSON.stringify(agentRun?.env ?? {}), /GITHUB_TOKEN|GH_TOKEN/, "model step never receives the write token");
+  for (const step of agentSteps) {
+    if (!step.run) continue;
+    assert.match(step.run, /github-agent|gh |npm |opencode |git /, `${step.name}: expected a testable command`);
+  }
 });
 
 test("a large pull request is reported, never blocked", () => {

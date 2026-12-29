@@ -1,0 +1,199 @@
+name: github-agent
+
+# GitHub-hosted failure responder: runs on GitHub's schedule, independent of
+# any developer machine. It checks the latest completed operational workflow
+# runs, runs OpenCode on an unhandled failure, validates changes, and opens a
+# draft PR (or a diagnosis issue when no code change can fix the failure).
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-agent
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    if: github.repository == 'michaelavoyan/JobJade' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      has_tasks: ${{ steps.detect.outputs.has_tasks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - name: Detect failed operational workflows
+        id: detect
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/github-agent.ts detect --out /tmp/agent/plan.json
+
+  agent:
+    needs: detect
+    if: >-
+      github.repository == 'michaelavoyan/JobJade' &&
+      github.ref == 'refs/heads/main' &&
+      needs.detect.outputs.has_tasks == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      - name: Detect failed operational workflows
+        id: detect
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/github-agent.ts detect --out /tmp/agent/plan.json
+
+      - name: Pick unhandled failure
+        id: pick
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/github-agent.ts pick --plan /tmp/agent/plan.json --out /tmp/agent/task.json
+
+      - name: Collect failed run evidence
+        if: steps.pick.outputs.has_task == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASK_RUN_ID: ${{ steps.pick.outputs.run_id }}
+        run: |
+          mkdir -p /tmp/agent
+          gh run view "$TASK_RUN_ID" --json name,displayTitle,event,headBranch,headSha,conclusion,createdAt,updatedAt,url,jobs > /tmp/agent/run.json
+          gh run view "$TASK_RUN_ID" --log-failed > /tmp/agent/failed-run.log 2>&1 || \
+            gh run view "$TASK_RUN_ID" --log > /tmp/agent/failed-run.log 2>&1 || \
+            echo "Failed run log unavailable from GitHub." > /tmp/agent/failed-run.log
+          if [ ! -s /tmp/agent/failed-run.log ]; then
+            echo "Failed run log unavailable from GitHub." > /tmp/agent/failed-run.log
+          fi
+          node scripts/github-agent.ts prompt \
+            --task /tmp/agent/task.json \
+            --log /tmp/agent/failed-run.log \
+            --run-json /tmp/agent/run.json \
+            --out /tmp/agent/prompt.md
+
+      - name: Create agent branch
+        if: steps.pick.outputs.has_task == 'true'
+        env:
+          TASK_BRANCH: ${{ steps.pick.outputs.branch }}
+        run: git checkout -b "$TASK_BRANCH"
+
+      - name: Run GithubAgent
+        if: steps.pick.outputs.has_task == 'true'
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          TASK_WORKFLOW: ${{ steps.pick.outputs.workflow }}
+          TASK_RUN_ID: ${{ steps.pick.outputs.run_id }}
+        run: |
+          if [ -z "$LLM_MODEL" ]; then
+            echo '::error::repository variable LLM_MODEL is not set'
+            exit 1
+          fi
+          if [ -z "$OPENCODE_API_KEY" ]; then
+            echo '::error::secret OPENCODE_API_KEY is not set'
+            exit 1
+          fi
+          npm install --global @opencode/cli@2.7.0
+          opencode --version
+          opencode run --standalone --archived --auto \
+            --agent github-agent \
+            --model "opencode-go/$LLM_MODEL" \
+            --title "GithubAgent fix $TASK_WORKFLOW run $TASK_RUN_ID" \
+            "$(cat /tmp/agent/prompt.md)" 2>&1 | tee /tmp/agent/agent.log
+
+      - name: Check for changes
+        id: changes
+        if: steps.pick.outputs.has_task == 'true'
+        run: |
+          if git status --porcelain | grep -q .; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate changes
+        if: steps.changes.outputs.changed == 'true'
+        run: npm test && npm run test:ui
+
+      - name: Open draft pull request
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASK_BRANCH: ${{ steps.pick.outputs.branch }}
+          TASK_WORKFLOW: ${{ steps.pick.outputs.workflow }}
+          TASK_CONCLUSION: ${{ steps.pick.outputs.conclusion }}
+          TASK_CREATED_AT: ${{ steps.pick.outputs.created_at }}
+          TASK_URL: ${{ steps.pick.outputs.url }}
+        run: |
+          gh auth setup-git
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "fix: address failed $TASK_WORKFLOW workflow run"
+          git push origin "HEAD:refs/heads/$TASK_BRANCH"
+          {
+            echo "Automated draft fix from GithubAgent for a failed operational workflow."
+            echo
+            echo "- Workflow: \`$TASK_WORKFLOW\`"
+            echo "- Failed run: $TASK_URL"
+            echo "- Conclusion: \`$TASK_CONCLUSION\` ($TASK_CREATED_AT)"
+            echo
+            echo "The agent investigated the failure on a fresh branch from \`main\`. Review the diff, let CI run, and complete the normal delivery review before merging. This PR is a draft and is not merged automatically."
+          } > /tmp/agent/pr.md
+          gh pr create --draft --base main --head "$TASK_BRANCH" \
+            --title "fix: address failed $TASK_WORKFLOW workflow run" \
+            --body-file /tmp/agent/pr.md
+
+      - name: Open diagnosis issue
+        if: steps.changes.outputs.changed == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASK_WORKFLOW: ${{ steps.pick.outputs.workflow }}
+          TASK_RUN_ID: ${{ steps.pick.outputs.run_id }}
+          TASK_CONCLUSION: ${{ steps.pick.outputs.conclusion }}
+          TASK_CREATED_AT: ${{ steps.pick.outputs.created_at }}
+          TASK_URL: ${{ steps.pick.outputs.url }}
+        run: |
+          {
+            echo "<!-- github-agent-run:${TASK_RUN_ID} -->"
+            echo "GithubAgent ran on the failed workflow run below but produced no repository changes."
+            echo
+            echo "- Workflow: \`$TASK_WORKFLOW\`"
+            echo "- Failed run: $TASK_URL"
+            echo "- Conclusion: \`$TASK_CONCLUSION\` ($TASK_CREATED_AT)"
+            echo
+            echo "Agent diagnosis (tail of output):"
+            echo '```text'
+            tail -c 4000 /tmp/agent/agent.log
+            echo '```'
+          } > /tmp/agent/issue.md
+          gh issue create \
+            --title "GithubAgent could not fix $TASK_WORKFLOW run $TASK_RUN_ID" \
+            --body-file /tmp/agent/issue.md
