@@ -17,6 +17,8 @@ import { loadMarket, type Market } from "../config.ts";
 import { provider } from "../score/llm.ts";
 import {
   canonicalIndex,
+  MAX_BOARDS,
+  selectServingBoards,
   type CompanyIndex,
   type IndexBoard,
 } from "../../index/schema.ts";
@@ -74,6 +76,8 @@ export interface BuildMarketOptions {
   backfill?: string;
   /** Override the provider window size for bounded backfill runs (max 32,000). */
   windowRows?: number;
+  /** Override the signed serving snapshot cap (defaults to MAX_BOARDS). */
+  maxBoards?: number;
   /** Override or add sweep registry entries (defaults merge built-in providers). */
   sweeps?: Readonly<Record<string, SweepProvider>>;
   fetchIndex?: (market: string) => Promise<{ payload: string; signature: string } | null>;
@@ -322,7 +326,8 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       warn(`${pending.length} board(s) left unclassified: no model configured`);
     }
 
-    const exportBoards = catalogBoards(catalog, code).map((board) => ({
+    const catalogBoardsForServing = catalogBoards(catalog, code);
+    const candidates = catalogBoardsForServing.map((board) => ({
       ats: board.ats,
       ident: board.ident,
       name: board.name,
@@ -331,8 +336,16 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       ...(board.segments.length ? { segments: board.segments } : {}),
       ...(board.roles ? { roles: board.roles } : {}),
     }));
-    if (!exportBoards.length) {
+    if (!candidates.length) {
       throw new Error(`${code} index has no boards; refusing to publish an empty index`);
+    }
+    const maxBoards = Math.max(1, options.maxBoards ?? MAX_BOARDS);
+    const exportBoards = selectServingBoards(candidates, maxBoards);
+    if (exportBoards.length < candidates.length) {
+      warn(
+        `${code} serving index capped at ${exportBoards.length} of ${candidates.length} board(s); ` +
+          "the full catalog remains in R2",
+      );
     }
     const index: CompanyIndex = {
       version: 2,
@@ -346,6 +359,7 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
     recordCatalogRun(catalog, code, {
       builtAt: at,
       boards: exportBoards.length,
+      catalogBoards: candidates.length,
       classified,
       ...summaries,
     }, at);

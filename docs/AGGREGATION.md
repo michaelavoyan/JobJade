@@ -7,6 +7,10 @@ The shared company directory is aggregated in two layers:
    (or a local `npm run build:index`) writes it.
 2. **Serving index (signed JSON)** — a compact, denormalized per-country catalog
    derived from the database, verified by the browser with Ed25519 before import.
+   The signed snapshot carries at most `MAX_BOARDS` (20,000) boards; when the
+   R2 catalog grows past that, the snapshot keeps the highest open-role boards
+   deterministically while the catalog retains every discovered board for
+   later builds and future sharded serving.
 
 The browser never downloads the aggregation database and never classifies a
 company.

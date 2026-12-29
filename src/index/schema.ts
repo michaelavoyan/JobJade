@@ -7,7 +7,7 @@
 import { SEGMENT_IDS, normalizeSegmentIds } from "../shared/segments.ts";
 
 export const INDEX_VERSION = 2;
-export const MAX_BOARDS = 5000;
+export const MAX_BOARDS = 20_000;
 export const ATS_NAMES = [
   "greenhouse",
   "lever",
@@ -39,6 +39,26 @@ export interface CompanyIndex {
   builtAt: string;
   market: string;
   boards: IndexBoard[];
+}
+
+/**
+ * Pick the bounded serving set from the durable catalog. Boards with more open
+ * roles come first so the signed snapshot stays useful within MAX_BOARDS while
+ * the catalog keeps every discovered board.
+ */
+export function selectServingBoards(
+  boards: readonly IndexBoard[],
+  limit = MAX_BOARDS,
+): IndexBoard[] {
+  if (boards.length <= limit) return [...boards];
+  return [...boards]
+    .sort(
+      (a, b) =>
+        (b.roles ?? 0) - (a.roles ?? 0) ||
+        a.ats.localeCompare(b.ats) ||
+        a.ident.localeCompare(b.ident),
+    )
+    .slice(0, Math.max(0, limit));
 }
 
 /** Throws on anything that is not a well-formed index. */

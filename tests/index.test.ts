@@ -2,7 +2,14 @@ import { test } from "node:test";
 import { selectedMarkets } from "../scripts/build-index.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { canonicalIndex, parseIndex, MAX_INDEX_AGE_MS, type CompanyIndex } from "../src/index/schema.ts";
+import {
+  canonicalIndex,
+  parseIndex,
+  selectServingBoards,
+  MAX_BOARDS,
+  MAX_INDEX_AGE_MS,
+  type CompanyIndex,
+} from "../src/index/schema.ts";
 import { publicKeyFrom, signIndex } from "../src/index/sign.ts";
 import { verifyIndex } from "../src/index/verify.ts";
 
@@ -52,12 +59,29 @@ test("an index naming an unknown platform is refused", () => {
 });
 
 test("an oversized index is refused", () => {
-  const boards = Array.from({ length: 5001 }, (_, i) => ({
+  const boards = Array.from({ length: MAX_BOARDS + 1 }, (_, i) => ({
     ats: "lever",
     ident: `c${i}`,
     name: `Company ${i}`,
   }));
   assert.throws(() => parseIndex({ ...index, boards }), /too large/);
+});
+
+test("serving selection caps by open roles deterministically", () => {
+  const boards = [
+    { ats: "lever", ident: "low", name: "Low", roles: 1 },
+    { ats: "lever", ident: "high", name: "High", roles: 9 },
+    { ats: "lever", ident: "mid", name: "Mid", roles: 4 },
+  ];
+  assert.deepEqual(
+    selectServingBoards(boards, 2).map((board) => board.ident),
+    ["high", "mid"],
+  );
+  assert.deepEqual(
+    selectServingBoards(boards, 10).map((board) => board.ident),
+    ["low", "high", "mid"],
+    "under the cap the catalog order is preserved",
+  );
 });
 
 test("a duplicate board is kept once", () => {

@@ -84,6 +84,57 @@ test("a market build signs a v2 catalog, classifies new boards and persists stat
   }
 });
 
+test("a build over the serving cap keeps the catalog and signs the highest-value boards", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-build-test-"));
+  const statePath = join(dir, "state.sqlite");
+  try {
+    const warnings: string[] = [];
+    const result = await buildMarketIndex({
+      market: { code: "US", file: "market.us.yaml" },
+      privateKey: pem,
+      statePath,
+      maxBoards: 2,
+      fetchIndex: async () => null,
+      sweeps: aggregationSweeps({ usAspending: emptyUsSweep }),
+      runScan: async (db: Db) => {
+        upsertBoards(db, [
+          { ats: "greenhouse", ident: "small", name: "Small Co", openRoles: 1 },
+          { ats: "greenhouse", ident: "big", name: "Big Co", openRoles: 9 },
+          { ats: "greenhouse", ident: "mid", name: "Mid Co", openRoles: 4 },
+        ]);
+        return { added: 3, matchedRoles: 0, seconds: 0.1 };
+      },
+      evidence: async (boards) =>
+        boards.map((board) => ({
+          key: `${board.ats}:${board.ident}`,
+          name: board.name,
+          titles: [],
+        })),
+      classify: async () => new Map(),
+      warn: (message) => warnings.push(message),
+      now: () => new Date("2026-12-21T08:00:00.000Z"),
+    });
+    assert.deepEqual(
+      result.index.boards.map((board) => board.ident),
+      ["big", "mid"],
+      "the signed snapshot contains the highest-role boards",
+    );
+    const verified = await verifyIndex(result.payload, result.signature, result.publicKey, {
+      market: "US",
+    });
+    assert.equal(verified.boards.length, 2);
+    assert.ok(warnings.some((message) => /capped at 2 of 3/.test(message)));
+    const persisted = openCatalog(statePath);
+    try {
+      assert.equal(catalogBoards(persisted, "US").length, 3, "the full catalog keeps every board");
+    } finally {
+      persisted.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a fresh catalog is seeded from the previous signed index before scanning", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jobjade-build-test-"));
   const statePath = join(dir, "state.sqlite");
