@@ -41,26 +41,6 @@ export interface CompanyIndex {
   boards: IndexBoard[];
 }
 
-/**
- * Pick the bounded serving set from the durable catalog. Boards with more open
- * roles come first so the signed snapshot stays useful within MAX_BOARDS while
- * the catalog keeps every discovered board.
- */
-export function selectServingBoards(
-  boards: readonly IndexBoard[],
-  limit = MAX_BOARDS,
-): IndexBoard[] {
-  if (boards.length <= limit) return [...boards];
-  return [...boards]
-    .sort(
-      (a, b) =>
-        (b.roles ?? 0) - (a.roles ?? 0) ||
-        a.ats.localeCompare(b.ats) ||
-        a.ident.localeCompare(b.ident),
-    )
-    .slice(0, Math.max(0, limit));
-}
-
 /** Throws on anything that is not a well-formed index. */
 export function parseIndex(value: unknown): CompanyIndex {
   if (!value || typeof value !== "object") throw new Error("index must be an object");

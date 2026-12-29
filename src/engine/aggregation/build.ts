@@ -18,10 +18,10 @@ import { provider } from "../score/llm.ts";
 import {
   canonicalIndex,
   MAX_BOARDS,
-  selectServingBoards,
   type CompanyIndex,
   type IndexBoard,
 } from "../../index/schema.ts";
+import { selectServingBoards } from "./serving.ts";
 import { publicKeyFrom, signIndex } from "../../index/sign.ts";
 import { verifyIndex } from "../../index/verify.ts";
 import { fetchPublishedIndex } from "../index-sync.ts";
@@ -103,6 +103,8 @@ export interface BuildMarketResult {
   signature: string;
   publicKey: string;
   boards: number;
+  /** Full catalog board count before the serving snapshot cap. */
+  catalogBoards?: number;
   classified: number;
 }
 
@@ -339,7 +341,10 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
     if (!candidates.length) {
       throw new Error(`${code} index has no boards; refusing to publish an empty index`);
     }
-    const maxBoards = Math.max(1, options.maxBoards ?? MAX_BOARDS);
+    const requestedLimit = options.maxBoards ?? MAX_BOARDS;
+    const maxBoards = Number.isFinite(requestedLimit)
+      ? Math.min(MAX_BOARDS, Math.max(1, Math.floor(requestedLimit)))
+      : MAX_BOARDS;
     const exportBoards = selectServingBoards(candidates, maxBoards);
     if (exportBoards.length < candidates.length) {
       warn(
@@ -363,7 +368,15 @@ export async function buildMarketIndex(options: BuildMarketOptions): Promise<Bui
       classified,
       ...summaries,
     }, at);
-    return { index, payload, signature, publicKey, boards: exportBoards.length, classified };
+    return {
+      index,
+      payload,
+      signature,
+      publicKey,
+      boards: exportBoards.length,
+      catalogBoards: candidates.length,
+      classified,
+    };
   } finally {
     db.close();
     catalog.close();

@@ -27,6 +27,7 @@ export interface BackfillWindowResult {
   skipped: boolean;
   reason?: string;
   boards?: number;
+  catalogBoards?: number;
   classified?: number;
   complete: boolean;
   advanced: boolean;
@@ -96,6 +97,7 @@ export async function runBackfillWindow(
   return {
     skipped: false,
     boards: result.boards,
+    ...(result.catalogBoards !== undefined ? { catalogBoards: result.catalogBoards } : {}),
     classified: result.classified,
     complete: Boolean(after.completed),
     advanced: after.cursor !== before.cursor,
@@ -125,7 +127,7 @@ export async function mainBackfill(config: {
   if (result.skipped) console.log(result.reason);
   else {
     console.log(
-      `${config.label} backfill window: ${result.boards} board(s), ${result.classified} classified → ${config.targetPath}`,
+      `${config.label} backfill window: ${result.boards} served board(s), ${result.catalogBoards ?? result.boards} catalog board(s), ${result.classified} classified → ${config.targetPath}`,
     );
   }
   console.log(

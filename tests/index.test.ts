@@ -2,14 +2,7 @@ import { test } from "node:test";
 import { selectedMarkets } from "../scripts/build-index.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import {
-  canonicalIndex,
-  parseIndex,
-  selectServingBoards,
-  MAX_BOARDS,
-  MAX_INDEX_AGE_MS,
-  type CompanyIndex,
-} from "../src/index/schema.ts";
+import { canonicalIndex, parseIndex, MAX_BOARDS, MAX_INDEX_AGE_MS, type CompanyIndex } from "../src/index/schema.ts";
 import { publicKeyFrom, signIndex } from "../src/index/sign.ts";
 import { verifyIndex } from "../src/index/verify.ts";
 
@@ -58,30 +51,34 @@ test("an index naming an unknown platform is refused", () => {
   );
 });
 
-test("an oversized index is refused", () => {
-  const boards = Array.from({ length: MAX_BOARDS + 1 }, (_, i) => ({
+test("the serving bound accepts the bound and rejects anything larger", async () => {
+  assert.equal(MAX_BOARDS, 20_000);
+  const boards = Array.from({ length: MAX_BOARDS }, (_, i) => ({
     ats: "lever",
     ident: `c${i}`,
     name: `Company ${i}`,
   }));
-  assert.throws(() => parseIndex({ ...index, boards }), /too large/);
+  const atBound: CompanyIndex = { ...index, boards };
+  assert.equal(parseIndex(atBound).boards.length, MAX_BOARDS);
+  assert.throws(
+    () => parseIndex({ ...index, boards: [...boards, { ats: "lever", ident: "extra", name: "Extra" }] }),
+    /too large/,
+  );
 });
 
-test("serving selection caps by open roles deterministically", () => {
-  const boards = [
-    { ats: "lever", ident: "low", name: "Low", roles: 1 },
-    { ats: "lever", ident: "high", name: "High", roles: 9 },
-    { ats: "lever", ident: "mid", name: "Mid", roles: 4 },
-  ];
-  assert.deepEqual(
-    selectServingBoards(boards, 2).map((board) => board.ident),
-    ["high", "mid"],
+test("an index above the old 5,000-board cap verifies", async () => {
+  const boards = Array.from({ length: 5_001 }, (_, i) => ({
+    ats: "lever",
+    ident: `c${i}`,
+    name: `Company ${i}`,
+  }));
+  const aboveOldCap: CompanyIndex = { ...index, boards };
+  const verified = await verifyIndex(
+    canonicalIndex(aboveOldCap),
+    signIndex(aboveOldCap, pem),
+    publicKey,
   );
-  assert.deepEqual(
-    selectServingBoards(boards, 10).map((board) => board.ident),
-    ["low", "high", "mid"],
-    "under the cap the catalog order is preserved",
-  );
+  assert.equal(verified.boards.length, 5_001);
 });
 
 test("a duplicate board is kept once", () => {
