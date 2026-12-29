@@ -2,18 +2,19 @@ name: us-backfill
 
 # One bounded window of the US state corporate registries (New York active
 # corporations, Texas active franchise taxpayers) per run until both datasets
-# have been covered once. Each working run publishes its catalog state, then
-# dispatches the next run; the new run queues in the same concurrency group and
-# starts as soon as the current one finishes. The catalog stores
-# `us_backfill_completed_at` on the final window, and the loop stops there or
-# when a window fails to advance the cursor. Serializes with the weekly US index
-# job so the two writers never race on the same R2 catalog state.
+# have been covered once. Each working run publishes its catalog state; a
+# separate queue-next job (running after the backfill job releases the shared
+# concurrency group) dispatches the next run. Dispatched-while-busy backfills
+# queue behind a pending weekly US index job instead of cancelling it. The
+# catalog stores `us_backfill_completed_at` on the final window, and the loop
+# stops there or when a window fails to advance the cursor. Serializes with the
+# weekly US index job so the two writers never race on the same R2 catalog
+# state.
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
-  actions: write
 
 jobs:
   backfill:
@@ -22,6 +23,11 @@ jobs:
       group: company-index-us
       cancel-in-progress: false
     timeout-minutes: 120
+    outputs:
+      ready: ${{ steps.signing.outputs.ready }}
+      complete: ${{ steps.backfill.outputs.complete }}
+      advanced: ${{ steps.backfill.outputs.advanced }}
+      uploaded: ${{ steps.publish.outputs.uploaded }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -100,12 +106,20 @@ jobs:
             --file out/aggregation/state.sqlite --remote
           echo "uploaded=true" >> "$GITHUB_OUTPUT"
 
+
+  queue-next:
+    needs: backfill
+    if: >-
+      needs.backfill.outputs.ready == 'true' &&
+      needs.backfill.outputs.complete == 'false' &&
+      needs.backfill.outputs.advanced == 'true' &&
+      needs.backfill.outputs.uploaded == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
       - name: Queue next US backfill window
-        if: >-
-          steps.signing.outputs.ready == 'true' &&
-          steps.backfill.outputs.complete == 'false' &&
-          steps.backfill.outputs.advanced == 'true' &&
-          steps.publish.outputs.uploaded == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

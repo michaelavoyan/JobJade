@@ -116,6 +116,8 @@ runs a bounded real plan → collect → prefilter → model score → digest an
   push the fix so the next monitor check clears. In-progress, queued, cancelled
   and missing watched workflows are skipped; the CI drift test keeps the watched
   list equal to `.github/workflows/*.yml` minus `.github/workflows/test.yml`.
+  Cancelled runs are skipped back to the latest non-cancelled result, so a
+  concurrency cancellation cannot hide an older failure.
 - A failed monitor run is the alert; use the checks above.
 
 ## GithubAgent failure responder

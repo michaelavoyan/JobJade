@@ -397,10 +397,19 @@ test("the company-index workflow runs one matrix job per market and never writes
 test("the ICA backfill workflow self-chains windows and serializes with the IL index job", () => {
   const wf = read(".github/workflows/ica-backfill.yml");
   assert.deepEqual(Object.keys(wf.on).sort(), ["workflow_dispatch"], "the loop replaces the hourly cron");
-  assert.deepEqual(wf.permissions, { contents: "read", actions: "write" });
+  assert.deepEqual(wf.permissions, { contents: "read" });
   assert.equal(wf.jobs.backfill.concurrency.group, "company-index-il", "never races the weekly IL catalog write");
   assert.equal(wf.jobs.backfill.concurrency["cancel-in-progress"], false);
   assert.equal(wf.jobs.backfill["timeout-minutes"], 120);
+  assert.equal(wf.jobs["queue-next"].needs, "backfill", "next window queues only after the shared group is released");
+  assert.deepEqual(wf.jobs["queue-next"].permissions, { actions: "write" });
+  assert.equal(wf.jobs["queue-next"].concurrency, undefined, "queue-next must not hold the catalog group");
+  assert.deepEqual(wf.jobs.backfill.outputs, {
+    ready: "${{ steps.signing.outputs.ready }}",
+    complete: "${{ steps.backfill.outputs.complete }}",
+    advanced: "${{ steps.backfill.outputs.advanced }}",
+    uploaded: "${{ steps.publish.outputs.uploaded }}",
+  });
   const text = JSON.stringify(wf);
   assert.doesNotMatch(text, /pull_request/, "a fork must never reach the backfill secrets");
   assert.match(text, /backfill:ica/);
@@ -410,10 +419,12 @@ test("the ICA backfill workflow self-chains windows and serializes with the IL i
   assert.match(text, /companies\/il\/current\.json/);
   assert.match(text, /companies\/current\.json/);
   assert.match(text, /hashFiles\('dist\/index-il\.json'\)/);
-  assert.match(text, /steps\.backfill\.outputs\.complete == 'false'/);
-  assert.match(text, /steps\.backfill\.outputs\.advanced == 'true'/);
-  assert.match(text, /steps\.publish\.outputs\.uploaded == 'true'/);
-  assert.match(text, /gh workflow run ica-backfill\.yml --ref main/, "the next window starts as soon as this one finishes");
+  assert.match(text, /needs\.backfill\.outputs\.complete == 'false'/);
+  assert.match(text, /needs\.backfill\.outputs\.advanced == 'true'/);
+  assert.match(text, /needs\.backfill\.outputs\.uploaded == 'true'/);
+  const queueSteps = (wf.jobs["queue-next"].steps as { name?: string; run?: string }[]).map((step) => step.run ?? "").join("\n");
+  assert.match(queueSteps, /gh workflow run ica-backfill\.yml --ref main/, "the next window queues after this one releases the group");
+  assert.equal(wf.jobs.backfill.steps.some((step: { name?: string }) => /Queue next/.test(step.name ?? "")), false);
   assert.match(text, /secrets\.INDEX_SIGNING_KEY/);
   assert.match(text, /secrets\.OPENCODE_API_KEY/);
   assert.match(text, /vars\.LLM_MODEL/);
@@ -423,10 +434,19 @@ test("the ICA backfill workflow self-chains windows and serializes with the IL i
 test("the US backfill workflow self-chains registry windows and serializes with the US index job", () => {
   const wf = read(".github/workflows/us-backfill.yml");
   assert.deepEqual(Object.keys(wf.on).sort(), ["workflow_dispatch"], "the loop replaces any cron");
-  assert.deepEqual(wf.permissions, { contents: "read", actions: "write" });
+  assert.deepEqual(wf.permissions, { contents: "read" });
   assert.equal(wf.jobs.backfill.concurrency.group, "company-index-us", "never races the weekly US catalog write");
   assert.equal(wf.jobs.backfill.concurrency["cancel-in-progress"], false);
   assert.equal(wf.jobs.backfill["timeout-minutes"], 120);
+  assert.equal(wf.jobs["queue-next"].needs, "backfill", "next window queues only after the shared group is released");
+  assert.deepEqual(wf.jobs["queue-next"].permissions, { actions: "write" });
+  assert.equal(wf.jobs["queue-next"].concurrency, undefined, "queue-next must not hold the catalog group");
+  assert.deepEqual(wf.jobs.backfill.outputs, {
+    ready: "${{ steps.signing.outputs.ready }}",
+    complete: "${{ steps.backfill.outputs.complete }}",
+    advanced: "${{ steps.backfill.outputs.advanced }}",
+    uploaded: "${{ steps.publish.outputs.uploaded }}",
+  });
   const text = JSON.stringify(wf);
   assert.doesNotMatch(text, /pull_request/, "a fork must never reach the backfill secrets");
   assert.match(text, /backfill:us/);
@@ -435,10 +455,12 @@ test("the US backfill workflow self-chains registry windows and serializes with 
   assert.match(text, /aggregation\/us\/state\.sqlite/);
   assert.match(text, /companies\/us\/current\.json/);
   assert.match(text, /hashFiles\('dist\/index-us\.json'\)/);
-  assert.match(text, /steps\.backfill\.outputs\.complete == 'false'/);
-  assert.match(text, /steps\.backfill\.outputs\.advanced == 'true'/);
-  assert.match(text, /steps\.publish\.outputs\.uploaded == 'true'/);
-  assert.match(text, /gh workflow run us-backfill\.yml --ref main/);
+  assert.match(text, /needs\.backfill\.outputs\.complete == 'false'/);
+  assert.match(text, /needs\.backfill\.outputs\.advanced == 'true'/);
+  assert.match(text, /needs\.backfill\.outputs\.uploaded == 'true'/);
+  const queueSteps = (wf.jobs["queue-next"].steps as { name?: string; run?: string }[]).map((step) => step.run ?? "").join("\n");
+  assert.match(queueSteps, /gh workflow run us-backfill\.yml --ref main/);
+  assert.equal(wf.jobs.backfill.steps.some((step: { name?: string }) => /Queue next/.test(step.name ?? "")), false);
   assert.match(text, /secrets\.INDEX_SIGNING_KEY/);
   assert.match(text, /secrets\.OPENCODE_API_KEY/);
   assert.match(text, /vars\.LLM_MODEL/);
