@@ -12,6 +12,7 @@ import {
   type ValidationCli,
 } from "../scripts/validate-market.ts";
 import { configDir, envObject } from "../src/engine/util.ts";
+import { FEED_PROXY_DESCRIPTORS } from "../src/shared/provider-proxies.ts";
 import type { RunPlan } from "../src/engine/plan.ts";
 import type { Job } from "../src/engine/types.ts";
 import type { IndexBoard } from "../src/index/schema.ts";
@@ -233,7 +234,9 @@ test("validateMarket runs the full bounded pipeline and writes a passing report"
 test("validateMarket bounds feed paging env during the run and restores it", async () => {
   const reportDir = mkdtempSync(join(tmpdir(), "jobjade-validation-test-"));
   const env = envObject();
-  const keys = ["ADZUNA_PAGES", "JOOBLE_PAGES", "USAJOBS_PAGES"] as const;
+  const keys = [
+    ...new Set(FEED_PROXY_DESCRIPTORS.map((descriptor) => descriptor.paging.env)),
+  ];
   const before = new Map(keys.map((key) => [key, env[key]]));
   for (const key of keys) delete env[key];
   try {
@@ -258,7 +261,8 @@ test("validateMarket bounds feed paging env during the run and restores it", asy
         }),
         digest: async () => ({ matches: 1, path: "out/digest.md", pushed: false }),
       });
-      assert.deepEqual(seen, ["1", "1", "1"]);
+      assert.equal(keys.length, 3, "every feed descriptor paging env is covered");
+      assert.deepEqual(seen, keys.map(() => "1"));
     });
     for (const key of keys) assert.equal(env[key], undefined, `${key} is restored`);
   } finally {

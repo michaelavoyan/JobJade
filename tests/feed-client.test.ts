@@ -2,7 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Job } from "../src/engine/types.ts";
 import { envObject } from "../src/engine/util.ts";
-import { USAJOBS_FEED_PROXY, type UsaJobsFeedRequest } from "../src/shared/provider-proxies.ts";
+import {
+  ADZUNA_FEED_PROXY,
+  JOOBLE_FEED_PROXY,
+  USAJOBS_FEED_PROXY,
+  type FeedProxyDescriptor,
+} from "../src/shared/provider-proxies.ts";
 import {
   collectFeedPages,
   feedConfigured,
@@ -12,6 +17,13 @@ import {
 } from "../src/engine/ingest/feed-client.ts";
 
 const ENV_KEYS = [
+  "ADZUNA_PROXY",
+  "ADZUNA_APP_ID",
+  "ADZUNA_APP_KEY",
+  "ADZUNA_PAGES",
+  "JOOBLE_PROXY",
+  "JOOBLE_KEY",
+  "JOOBLE_PAGES",
   "USAJOBS_PROXY",
   "USAJOBS_API_KEY",
   "USAJOBS_USER_AGENT",
@@ -19,7 +31,7 @@ const ENV_KEYS = [
 ] as const;
 
 async function withEnv<T>(
-  values: Partial<Record<(typeof ENV_KEYS)[number], string>>,
+  values: Record<string, string | undefined>,
   run: () => Promise<T>,
 ): Promise<T> {
   const env = envObject();
@@ -62,50 +74,75 @@ test("feed keywords are trimmed, deduped and capped at four", () => {
   assert.deepEqual(planFeedKeywords(undefined), []);
 });
 
-test("feed page limits come from descriptor paging env with clamped bounds", async () => {
-  assert.equal(feedPageLimit(USAJOBS_FEED_PROXY), 2);
-  await withEnv({ USAJOBS_PAGES: "4" }, async () => {
-    assert.equal(feedPageLimit(USAJOBS_FEED_PROXY), 4);
+async function checkPageLimit<TRequest>(
+  descriptor: FeedProxyDescriptor<TRequest>,
+  defaultPages: number,
+  maxPages: number,
+): Promise<void> {
+  assert.equal(feedPageLimit(descriptor), defaultPages, descriptor.id);
+  await withEnv({ [descriptor.paging.env]: String(maxPages + 5) }, async () => {
+    assert.equal(feedPageLimit(descriptor), maxPages, descriptor.id);
   });
-  await withEnv({ USAJOBS_PAGES: "99" }, async () => {
-    assert.equal(feedPageLimit(USAJOBS_FEED_PROXY), 5);
+  await withEnv({ [descriptor.paging.env]: "0" }, async () => {
+    assert.equal(feedPageLimit(descriptor), 1, descriptor.id);
   });
-  await withEnv({ USAJOBS_PAGES: "0" }, async () => {
-    assert.equal(feedPageLimit(USAJOBS_FEED_PROXY), 1);
+  await withEnv({ [descriptor.paging.env]: "abc" }, async () => {
+    assert.equal(feedPageLimit(descriptor), defaultPages, descriptor.id);
   });
-  await withEnv({ USAJOBS_PAGES: "abc" }, async () => {
-    assert.equal(feedPageLimit(USAJOBS_FEED_PROXY), 2);
-  });
+}
+
+test("feed page limits come from every descriptor with clamped bounds", async () => {
+  await checkPageLimit(ADZUNA_FEED_PROXY, 3, 10);
+  await checkPageLimit(JOOBLE_FEED_PROXY, 2, 10);
+  await checkPageLimit(USAJOBS_FEED_PROXY, 2, 5);
 });
 
-test("feed configuration accepts a proxy flag or complete local credentials", async () => {
+async function checkConfigured<TRequest>(
+  descriptor: FeedProxyDescriptor<TRequest>,
+): Promise<void> {
   await withEnv({}, async () => {
-    assert.equal(feedConfigured(USAJOBS_FEED_PROXY), false);
-    assert.match(feedNotConfiguredWarning(USAJOBS_FEED_PROXY), /credentials are not configured/);
+    assert.equal(feedConfigured(descriptor), false, descriptor.id);
+    assert.match(feedNotConfiguredWarning(descriptor), /credentials are not configured/);
   });
-  await withEnv({ USAJOBS_PROXY: "1" }, async () => {
-    assert.equal(feedConfigured(USAJOBS_FEED_PROXY), true);
+  await withEnv({ [descriptor.proxyEnv]: "1" }, async () => {
+    assert.equal(feedConfigured(descriptor), true, descriptor.id);
   });
-  await withEnv({ USAJOBS_API_KEY: "key" }, async () => {
-    assert.equal(feedConfigured(USAJOBS_FEED_PROXY), false);
+  if (descriptor.credentials.length > 1) {
+    await withEnv({ [descriptor.credentials[0]]: "partial" }, async () => {
+      assert.equal(feedConfigured(descriptor), false, descriptor.id);
+    });
+  }
+  const complete: Record<string, string> = {};
+  for (const key of descriptor.credentials) complete[key] = "value";
+  await withEnv(complete, async () => {
+    assert.equal(feedConfigured(descriptor), true, descriptor.id);
   });
-  await withEnv({ USAJOBS_API_KEY: "key", USAJOBS_USER_AGENT: "ops@example.test" }, async () => {
-    assert.equal(feedConfigured(USAJOBS_FEED_PROXY), true);
-  });
+}
+
+test("feed configuration accepts a proxy flag or every local credential", async () => {
+  await checkConfigured(ADZUNA_FEED_PROXY);
+  await checkConfigured(JOOBLE_FEED_PROXY);
+  await checkConfigured(USAJOBS_FEED_PROXY);
 });
 
-test("shared paging stops on raw page size, dedupes overlap and skips configured proxy limits", async () => {
-  const descriptor = {
-    ...USAJOBS_FEED_PROXY,
-    paging: { ...USAJOBS_FEED_PROXY.paging, pageSize: 2 },
+async function checkPaging<TRequest>(
+  descriptor: FeedProxyDescriptor<TRequest>,
+  requestFor: (page: number) => TRequest,
+): Promise<void> {
+  const paged = {
+    ...descriptor,
+    paging: { ...descriptor.paging, pageSize: 2 },
   };
-  await withEnv({ USAJOBS_PROXY: "1", USAJOBS_PAGES: "3" }, async () => {
+  await withEnv({ [descriptor.proxyEnv]: "1", [descriptor.paging.env]: "3" }, async () => {
     const realFetch = globalThis.fetch;
     const paths: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = String(input);
       paths.push(path);
-      const page = new URL(path, "https://jobjade.com").searchParams.get("page");
+      const page =
+        descriptor.method === "POST"
+          ? String((JSON.parse(String(init?.body ?? "{}")) as { page?: unknown }).page ?? "")
+          : (new URL(path, "https://jobjade.com").searchParams.get("page") ?? "");
       const body =
         page === "1"
           ? { rawCount: 2, ids: ["a"] }
@@ -118,20 +155,30 @@ test("shared paging stops on raw page size, dedupes overlap and skips configured
       });
     }) as typeof fetch;
     try {
-      const result = await collectFeedPages<UsaJobsFeedRequest>({
-        descriptor,
-        queries: [{ label: "security", requestFor: (page) => ({ keyword: "security", page }) }],
+      const result = await collectFeedPages<TRequest>({
+        descriptor: paged,
+        queries: [{ label: descriptor.id, requestFor }],
         mapPage(data) {
           const body = data as { rawCount: number; ids: string[] };
           return { jobs: body.ids.map(job), rawCount: body.rawCount };
         },
         warn: () => undefined,
       });
-      assert.equal(paths.length, 3, "a full raw page paginates even when one raw row maps to no job");
-      assert.deepEqual(result.jobs.map((entry) => entry.id), ["a", "b", "c"]);
-      assert.deepEqual(result.errors, []);
+      assert.equal(paths.length, 3, `${descriptor.id} paginates past full raw pages`);
+      assert.deepEqual(result.jobs.map((entry) => entry.id), ["a", "b", "c"], descriptor.id);
+      assert.deepEqual(result.errors, [], descriptor.id);
     } finally {
       globalThis.fetch = realFetch;
     }
   });
+}
+
+test("shared paging works for every feed descriptor", async () => {
+  await checkPaging(ADZUNA_FEED_PROXY, (page) => ({ country: "us", page }));
+  await checkPaging(JOOBLE_FEED_PROXY, (page) => ({
+    keywords: "security",
+    location: "US",
+    page,
+  }));
+  await checkPaging(USAJOBS_FEED_PROXY, (page) => ({ keyword: "security", page }));
 });

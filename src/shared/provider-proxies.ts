@@ -26,6 +26,8 @@ export type FeedDailyLimitEnv =
 
 export type FeedRuntimeConfigKey = "OWNER_ADZUNA_COUNTRIES";
 
+export type FeedPagingEnv = "ADZUNA_PAGES" | "JOOBLE_PAGES" | "USAJOBS_PAGES";
+
 export interface FeedProxyRuntimeConfig {
   get(name: FeedRuntimeConfigKey): string | undefined;
 }
@@ -45,7 +47,7 @@ export interface FeedProxyUpstreamRequest {
 }
 
 export interface FeedProxyPaging {
-  env: string;
+  env: FeedPagingEnv;
   default: number;
   max: number;
   /** Number of raw upstream items on a full page; shorter pages end paging. */
@@ -62,7 +64,7 @@ export type FeedProxyAuthorization =
   | { ok: true }
   | { ok: false; status: number; error: string; reason?: string };
 
-export interface FeedProxyDescriptor<TRequest> {
+export interface FeedProxyMetadata {
   id: FeedProxyId;
   label: string;
   route: string;
@@ -76,6 +78,9 @@ export interface FeedProxyDescriptor<TRequest> {
   dailyLimitDefault: number;
   paging: FeedProxyPaging;
   maxBodyBytes?: number;
+}
+
+export interface FeedProxyDescriptor<TRequest> extends FeedProxyMetadata {
   parse(input: FeedProxyInput): Parsed<TRequest>;
   authorize?(request: TRequest, config: FeedProxyRuntimeConfig): FeedProxyAuthorization;
   proxyPath(request: TRequest): string;
@@ -87,25 +92,18 @@ export type FeedProxyResolveResult =
   | { ok: false; status: number; error: string; reason?: string };
 
 /** Runtime-erased descriptor consumed by the generic Worker feed proxy. */
-export interface WorkerFeedProxyDescriptor {
-  id: FeedProxyId;
-  label: string;
-  route: string;
-  method: "GET" | "POST";
-  proxyEnv: string;
-  schedulerKey: string;
-  scheduler: FeedProxySchedulerDefaults;
-  credentials: readonly FeedCredentialKey[];
-  dailyLimitEnv: FeedDailyLimitEnv;
-  dailyLimitDefault: number;
-  paging: FeedProxyPaging;
-  maxBodyBytes?: number;
+export interface WorkerFeedProxyDescriptor extends FeedProxyMetadata {
   resolveRequest(
     input: FeedProxyInput,
     credentials: FeedProxyCredentials,
     config: FeedProxyRuntimeConfig,
   ): FeedProxyResolveResult;
 }
+
+const ADZUNA_PAGE_SIZE = 50;
+const ADZUNA_MAX_PAGE = 10;
+const JOOBLE_PAGE_SIZE = 20;
+const JOOBLE_MAX_PAGE = 10;
 
 export interface AdzunaFeedRequest {
   country: string;
@@ -119,13 +117,10 @@ export function parseAdzunaFeedQuery(params: URLSearchParams): Parsed<AdzunaFeed
     return { ok: false, error: "country must be a two-letter code" };
   }
   const pageRaw = params.get("page") ?? "1";
-  if (!/^\d+$/.test(pageRaw)) {
-    return { ok: false, error: "page must be an integer from 1 to 10" };
-  }
+  const pageError = `page must be an integer from 1 to ${ADZUNA_MAX_PAGE}`;
+  if (!/^\d+$/.test(pageRaw)) return { ok: false, error: pageError };
   const page = Number(pageRaw);
-  if (page < 1 || page > 10) {
-    return { ok: false, error: "page must be an integer from 1 to 10" };
-  }
+  if (page < 1 || page > ADZUNA_MAX_PAGE) return { ok: false, error: pageError };
   return { ok: true, value: { country, page } };
 }
 
@@ -142,7 +137,7 @@ export function adzunaUpstreamUrl(
   );
   url.searchParams.set("app_id", credentials.appId);
   url.searchParams.set("app_key", credentials.appKey);
-  url.searchParams.set("results_per_page", "50");
+  url.searchParams.set("results_per_page", String(ADZUNA_PAGE_SIZE));
   url.searchParams.set("content-type", "application/json");
   return url.toString();
 }
@@ -173,9 +168,9 @@ export function parseJoobleFeedBody(value: unknown): Parsed<JoobleFeedRequest> {
     typeof pageRaw !== "number" ||
     !Number.isInteger(pageRaw) ||
     pageRaw < 1 ||
-    pageRaw > 10
+    pageRaw > JOOBLE_MAX_PAGE
   ) {
-    return { ok: false, error: "page must be an integer from 1 to 10" };
+    return { ok: false, error: `page must be an integer from 1 to ${JOOBLE_MAX_PAGE}` };
   }
   return { ok: true, value: { keywords, location, page: pageRaw } };
 }
@@ -288,7 +283,7 @@ export const ADZUNA_FEED_PROXY: FeedProxyDescriptor<AdzunaFeedRequest> = {
   credentials: ["ADZUNA_APP_ID", "ADZUNA_APP_KEY"],
   dailyLimitEnv: "OWNER_ADZUNA_DAILY",
   dailyLimitDefault: 300,
-  paging: { env: "ADZUNA_PAGES", default: 3, max: 10, pageSize: 50 },
+  paging: { env: "ADZUNA_PAGES", default: 3, max: ADZUNA_MAX_PAGE, pageSize: ADZUNA_PAGE_SIZE },
   parse: ({ params }) => parseAdzunaFeedQuery(params),
   authorize(request, config) {
     const countries = allowedAdzunaCountries(config.get("OWNER_ADZUNA_COUNTRIES"));
@@ -329,7 +324,7 @@ export const JOOBLE_FEED_PROXY: FeedProxyDescriptor<JoobleFeedRequest> = {
   credentials: ["JOOBLE_KEY"],
   dailyLimitEnv: "OWNER_JOOBLE_DAILY",
   dailyLimitDefault: 100,
-  paging: { env: "JOOBLE_PAGES", default: 2, max: 10, pageSize: 20 },
+  paging: { env: "JOOBLE_PAGES", default: 2, max: JOOBLE_MAX_PAGE, pageSize: JOOBLE_PAGE_SIZE },
   maxBodyBytes: 2048,
   parse: ({ body }) => parseJoobleFeedBody(body),
   proxyPath: () => joobleProxyPath(),
@@ -372,19 +367,10 @@ export const USAJOBS_FEED_PROXY: FeedProxyDescriptor<UsaJobsFeedRequest> = {
 function workerDescriptor<TRequest>(
   descriptor: FeedProxyDescriptor<TRequest>,
 ): WorkerFeedProxyDescriptor {
+  const { parse, authorize, proxyPath, upstream, ...metadata } = descriptor;
+  void [parse, authorize, proxyPath, upstream];
   return {
-    id: descriptor.id,
-    label: descriptor.label,
-    route: descriptor.route,
-    method: descriptor.method,
-    proxyEnv: descriptor.proxyEnv,
-    schedulerKey: descriptor.schedulerKey,
-    scheduler: descriptor.scheduler,
-    credentials: descriptor.credentials,
-    dailyLimitEnv: descriptor.dailyLimitEnv,
-    dailyLimitDefault: descriptor.dailyLimitDefault,
-    paging: descriptor.paging,
-    ...(descriptor.maxBodyBytes !== undefined ? { maxBodyBytes: descriptor.maxBodyBytes } : {}),
+    ...metadata,
     resolveRequest(input, credentials, config) {
       const parsed = descriptor.parse(input);
       if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };

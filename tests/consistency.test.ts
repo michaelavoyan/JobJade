@@ -526,6 +526,14 @@ function providerNameViolations(rel: string, text: string): string[] {
   const tokens = tokensOf(text);
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index];
+    if (token.kind === "id" && PROVIDER_ENV_PATTERN.test(token.value)) {
+      const previous = tokens[index - 1]?.value;
+      const next = tokens[index + 1]?.value;
+      if (previous === "." || next === ":") {
+        violations.push(`${rel} hardcodes provider env ${token.value}`);
+      }
+      continue;
+    }
     if (token.kind !== "string" && token.kind !== "other") continue;
     if (PROVIDER_ROUTE_PATTERN.test(token.value)) {
       violations.push(`${rel} hardcodes provider route ${token.value}`);
@@ -584,11 +592,12 @@ test("provider hosts stay only in canonical shared provider metadata", () => {
   }
 });
 
-test("generic engine, storage and Worker files do not dispatch on provider names", () => {
+test("generic engine, storage, Worker, web and script files do not dispatch on provider names", () => {
   const scanned = [
     ...files(join(SRC, "engine")),
     ...files(join(SRC, "storage")),
     ...files(join(SRC, "worker")),
+    ...files(join(SRC, "web")),
   ].filter((file) => /\.(ts|tsx)$/.test(file));
   const dispatch = new RegExp(
     `\\.(?:ats|source)\\s*===\\s*[\"'](?:${PROVIDER_NAMES.join("|")})[\"']`,
@@ -601,6 +610,14 @@ test("generic engine, storage and Worker files do not dispatch on provider names
     }
     assert.deepEqual(
       providerNameViolations(rel, text),
+      [],
+      `${rel} hardcodes provider names, routes or env keys`,
+    );
+  }
+  for (const file of files(join(ROOT, "scripts")).filter((entry) => /\.(ts|tsx)$/.test(entry))) {
+    const rel = relative(ROOT, file).split("\\").join("/");
+    assert.deepEqual(
+      providerNameViolations(rel, readFileSync(file, "utf8")),
       [],
       `${rel} hardcodes provider names, routes or env keys`,
     );
@@ -622,9 +639,18 @@ test("provider-name guard rejects hardcoded feed branches, routes and env keys",
     ["engine/ingest/example.ts", 'const route = "/api/jooble";'],
     ["engine/ingest/example.ts", 'const flag = "USAJOBS_PROXY";'],
     ["worker/example.ts", 'const limit = "OWNER_ADZUNA_DAILY";'],
+    ["scripts/example.ts", 'const pages = "USAJOBS_PAGES";'],
+    ["scripts/example.ts", "const pages = envValues.USAJOBS_PAGES;"],
+    ["scripts/example.ts", 'const env = { USAJOBS_PAGES: "1" };'],
+    ["web/example.ts", 'const route = "/api/usajobs";'],
   ] as const) {
     assert.ok(providerNameViolations(rel, bad).length > 0, bad);
   }
+  assert.deepEqual(
+    providerNameViolations("worker/example.ts", "interface Env { USAJOBS_API_KEY?: string }"),
+    [],
+    "Worker binding declarations may name provider credentials",
+  );
   assert.deepEqual(
     providerNameViolations(
       "engine/example.ts",
