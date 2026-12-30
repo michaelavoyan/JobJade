@@ -7,9 +7,9 @@ import { monogramFor } from "../src/ui/components/matches/companyMonogram.ts";
 test("company monograms derive up to two initials without external assets", () => {
   assert.equal(monogramFor("ExampleOne").initials, "EX");
   assert.equal(monogramFor("Example Corp").initials, "EX");
-  assert.equal(monogramFor("Acme Robotics").initials, "AR");
-  assert.equal(monogramFor("Via").initials, "VI");
-  assert.equal(monogramFor("ויה").initials, "וי");
+  assert.equal(monogramFor("Example Robotics").initials, "ER");
+  assert.equal(monogramFor("Example").initials, "EX");
+  assert.equal(monogramFor("דוגמה").initials, "דו");
   assert.equal(monogramFor("!!!").initials, "?");
 });
 
