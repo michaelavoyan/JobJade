@@ -214,6 +214,30 @@ test("Sentry ignores errors from injected in-app browser and extension scripts",
   assert.equal(calls, 0);
 });
 
+test("Sentry ignores CefSharp/Outlook SafeLinks injected bridge rejections", async () => {
+  let calls = 0;
+  const fetchFn = (async () => {
+    calls++;
+    return new Response("{}", { status: 200 });
+  }) as typeof fetch;
+  for (const message of [
+    "Object Not Found Matching Id:10, MethodName:update, ParamCount:4",
+    "Object Not Found Matching Id:5, MethodName:simulateEvent, ParamCount:1",
+    "Non-Error promise rejection captured with value: Object Not Found Matching Id:2, MethodName:update, ParamCount:4",
+    "Object Not Found Matching Id:5",
+  ]) {
+    const wrapped = new Error(message);
+    assert.equal(shouldReportSentryError(wrapped), false, message);
+    assert.equal(
+      await sendSentryError({ dsn: DSN, fetchFn }, wrapped, { source: "browser" }),
+      false,
+      message,
+    );
+  }
+  assert.equal(calls, 0);
+  assert.equal(shouldReportSentryError(new Error("Object not found in local cache")), true);
+});
+
 test("Sentry skips expected local-storage unavailability errors", () => {
   assert.equal(
     shouldReportSentryError(new Error("OPFS storage is not available in this browser.")),

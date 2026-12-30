@@ -203,7 +203,8 @@ Alerts should link to [`RUNBOOK.md`](./RUNBOOK.md).
 - No request bodies, headers, IPs, prompts, queries, notes or keys in logs.
 - No CV/job/profile/decision analytics; no user IDs or session IDs.
 - Sentry redacts tokens/JWTs/emails/query strings and skips aborted/cancelled
-  errors; no replay or full tracing.
+  errors plus injected in-app browser/extension scripts and CefSharp/Outlook
+  SafeLinks bridge rejections; no replay or full tracing.
 - `docs/ANALYTICS.md` and the privacy notice disclose aggregate analytics and
   sanitized error reporting.
 - Suspected telemetry leak: disable DSN/analytics variables, inspect/redact,

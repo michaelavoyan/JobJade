@@ -135,6 +135,14 @@ function parseFrames(stack: string): ErrorDetails["frames"] {
 const IGNORED_STACK_SOURCE =
   /^(?:iabjs|chrome-extension|moz-extension|safari-extension|safari-web-extension|webkit-masked-url):/i;
 
+/**
+ * Outlook SafeLinks / CefSharp scanners inject a bridge whose lost COM object
+ * rejects promises with this non-Error text. Our global rejection handler wraps
+ * it into an Error whose stack points at our bundle, so filter by message.
+ */
+const IGNORED_INJECTED_BRIDGE_REJECTION =
+  /^(?:(?:UnhandledRejection|Non-Error promise rejection captured with value):\s*)?Object Not Found Matching Id:\d+(?:, MethodName:[A-Za-z0-9_$]+, ParamCount:\d+)?$/;
+
 function ignoredSource(filename: unknown): boolean {
   return typeof filename === "string" && IGNORED_STACK_SOURCE.test(filename.trim());
 }
@@ -171,6 +179,7 @@ export function shouldReportSentryError(error: unknown): boolean {
   const name = String(record?.name ?? "");
   const message = String(record?.message ?? error ?? "");
   if (name === "AbortError" || name === "TimeoutError") return false;
+  if (IGNORED_INJECTED_BRIDGE_REJECTION.test(message.trim())) return false;
   if (/^(cancelled|stopped|stopped by the user)$/i.test(message.trim())) return false;
   if (
     /^(?:OPFS storage is not available|The operation failed for an unknown transient reason)/i.test(
