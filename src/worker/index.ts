@@ -192,6 +192,7 @@ const MAX_LLM_USER_CHARS = 128_000;
 const MAX_LLM_TOKENS = 32_000;
 const MAX_ATS_BODY_BYTES = 64 * 1024;
 const MAX_ANALYTICS_BODY_BYTES = 512;
+const DEFAULT_FEED_BODY_BYTES = 16 * 1024;
 const MAX_FEED_RESPONSE_BYTES = 4 * 1024 * 1024;
 
 const LLM_DAILY_DEFAULT = 1000;
@@ -681,7 +682,10 @@ async function feedProxy(
 
   const input: FeedProxyInput = { params: url.searchParams };
   if (descriptor.method === "POST") {
-    const raw = await readLimitedText(request, descriptor.maxBodyBytes ?? 0);
+    const raw = await readLimitedText(
+      request,
+      descriptor.maxBodyBytes ?? DEFAULT_FEED_BODY_BYTES,
+    );
     if (raw instanceof Response) return raw;
     try {
       input.body = JSON.parse(raw);

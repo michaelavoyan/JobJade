@@ -520,6 +520,22 @@ const PROVIDER_ENV_PATTERN = new RegExp(
   `^(?:(?:${PROVIDER_NAMES.map((name) => name.toUpperCase()).join("|")})_|OWNER_(?:ADZUNA|JOOBLE|USAJOBS)_)`,
 );
 
+function insideConstDestructuring(tokens: ReturnType<typeof tokensOf>, index: number): boolean {
+  let depth = 0;
+  for (let cursor = index - 1; cursor >= 0; cursor--) {
+    const value = tokens[cursor].value;
+    if (value === "}") depth++;
+    else if (value === "{") {
+      if (depth === 0) {
+        const preceding = tokens[cursor - 1]?.value;
+        return preceding === "const" || preceding === "let" || preceding === "var";
+      }
+      depth--;
+    }
+  }
+  return false;
+}
+
 function providerNameViolations(rel: string, text: string): string[] {
   if (PROVIDER_DISPATCH_ALLOWLIST.has(rel)) return [];
   const violations: string[] = [];
@@ -529,7 +545,11 @@ function providerNameViolations(rel: string, text: string): string[] {
     if (token.kind === "id" && PROVIDER_ENV_PATTERN.test(token.value)) {
       const previous = tokens[index - 1]?.value;
       const next = tokens[index + 1]?.value;
-      if (previous === "." || next === ":") {
+      if (
+        previous === "." ||
+        next === ":" ||
+        insideConstDestructuring(tokens, index)
+      ) {
         violations.push(`${rel} hardcodes provider env ${token.value}`);
       }
       continue;
@@ -642,6 +662,7 @@ test("provider-name guard rejects hardcoded feed branches, routes and env keys",
     ["scripts/example.ts", 'const pages = "USAJOBS_PAGES";'],
     ["scripts/example.ts", "const pages = envValues.USAJOBS_PAGES;"],
     ["scripts/example.ts", 'const env = { USAJOBS_PAGES: "1" };'],
+    ["scripts/example.ts", "const { USAJOBS_PAGES } = env;"],
     ["web/example.ts", 'const route = "/api/usajobs";'],
   ] as const) {
     assert.ok(providerNameViolations(rel, bad).length > 0, bad);

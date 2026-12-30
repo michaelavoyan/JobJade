@@ -11,6 +11,8 @@ export const USAJOBS_MAX_KEYWORD_LENGTH = 120;
 
 export const FEED_PROXY_IDS = ["adzuna", "jooble", "usajobs"] as const;
 export type FeedProxyId = (typeof FEED_PROXY_IDS)[number];
+export type FeedSchedulerKey = "adzuna" | "jooble" | "usajobs";
+export type FeedProxyEnv = "ADZUNA_PROXY" | "JOOBLE_PROXY" | "USAJOBS_PROXY";
 
 export type FeedCredentialKey =
   | "ADZUNA_APP_ID"
@@ -70,8 +72,8 @@ export interface FeedProxyMetadata {
   route: string;
   method: "GET" | "POST";
   /** Engine env flag set by the hosted web worker to route through the proxy. */
-  proxyEnv: string;
-  schedulerKey: string;
+  proxyEnv: FeedProxyEnv;
+  schedulerKey: FeedSchedulerKey;
   scheduler: FeedProxySchedulerDefaults;
   credentials: readonly FeedCredentialKey[];
   dailyLimitEnv: FeedDailyLimitEnv;
@@ -367,8 +369,13 @@ export const USAJOBS_FEED_PROXY: FeedProxyDescriptor<UsaJobsFeedRequest> = {
 function workerDescriptor<TRequest>(
   descriptor: FeedProxyDescriptor<TRequest>,
 ): WorkerFeedProxyDescriptor {
-  const { parse, authorize, proxyPath, upstream, ...metadata } = descriptor;
-  void [parse, authorize, proxyPath, upstream];
+  const {
+    parse: _parse,
+    authorize: _authorize,
+    proxyPath: _proxyPath,
+    upstream: _upstream,
+    ...metadata
+  } = descriptor;
   return {
     ...metadata,
     resolveRequest(input, credentials, config) {
