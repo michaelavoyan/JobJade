@@ -512,7 +512,6 @@ function isJsonResponse(response: Response): boolean {
 }
 
 const MAX_ATS_PAGE_BYTES = 256 * 1024;
-const MAX_USAJOBS_RESPONSE_BYTES = 4 * 1024 * 1024;
 
 async function readLimitedResponseText(response: Response, limit: number): Promise<string | null> {
   if (!response.body) return null;
@@ -633,6 +632,28 @@ function reserveLlmTokens(system: string, user: string, maxTokens: number): numb
   return Math.ceil((system.length + user.length) / 3) + maxTokens;
 }
 
+async function feedFailure(
+  request: Request,
+  env: Env,
+  descriptor: WorkerFeedProxyDescriptor,
+  started: number,
+  error: unknown,
+): Promise<Response> {
+  // Never send the raw error: it may contain the upstream URL and keys.
+  const safeError = new Error(`${descriptor.label} upstream request failed: ${(error as Error).name}`);
+  await captureSentryError(sentryInit(request, env), safeError, {
+    source: "cloudflare-worker",
+    operation: descriptor.id,
+  });
+  logEvent("worker_error", {
+    route: descriptor.route,
+    operation: descriptor.id,
+    status: 502,
+    durationMs: Date.now() - started,
+  });
+  return json({ error: `${descriptor.label} request failed` }, 502);
+}
+
 /** One narrow feed proxy driven by the shared descriptor registry. */
 async function feedProxy(
   request: Request,
@@ -669,9 +690,14 @@ async function feedProxy(
     }
   }
 
-  const prepared = descriptor.resolveRequest(input, credentials, {
-    get: (name) => env[name],
-  });
+  let prepared: ReturnType<WorkerFeedProxyDescriptor["resolveRequest"]>;
+  try {
+    prepared = descriptor.resolveRequest(input, credentials, {
+      get: (name) => env[name],
+    });
+  } catch (error) {
+    return await feedFailure(request, env, descriptor, started, error);
+  }
   if (!prepared.ok) {
     if (prepared.status === 503 && prepared.reason) {
       logEvent("worker_misconfigured", {
@@ -718,19 +744,7 @@ async function feedProxy(
       headers: { "content-type": "application/json", "cache-control": "no-store" },
     });
   } catch (error) {
-    // Never send the raw fetch error: it may contain the upstream URL and keys.
-    const safeError = new Error(`${descriptor.label} upstream request failed: ${(error as Error).name}`);
-    await captureSentryError(sentryInit(request, env), safeError, {
-      source: "cloudflare-worker",
-      operation: descriptor.id,
-    });
-    logEvent("worker_error", {
-      route: descriptor.route,
-      operation: descriptor.id,
-      status: 502,
-      durationMs: Date.now() - started,
-    });
-    return json({ error: `${descriptor.label} request failed` }, 502);
+    return await feedFailure(request, env, descriptor, started, error);
   }
 }
 
