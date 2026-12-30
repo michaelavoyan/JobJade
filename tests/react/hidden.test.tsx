@@ -6,8 +6,8 @@ import { renderWithClient } from "./helpers.tsx";
 import { fakeServer } from "./server.ts";
 
 const hiddenJobs: Decision[] = [
-  { jobId: "a", label: "skipped", company: "Via", title: "Mobile Team Lead", at: "2026-01-01" },
-  { jobId: "b", label: "applied", company: "Taboola", title: "Data Team Lead", at: "2026-01-02" },
+  { jobId: "a", label: "skipped", company: "Example Corp", title: "Mobile Team Lead", at: "2026-01-01" },
+  { jobId: "b", label: "applied", company: "Example Holdings", title: "Data Team Lead", at: "2026-01-02" },
 ];
 
 test("the hidden section is absent when nothing is hidden", async () => {
@@ -26,7 +26,7 @@ test("hidden jobs are listed with a stage and a way back", async () => {
   expect(container.querySelector(".results > #hiddenBox")).toBeTruthy();
   const rows = container.querySelectorAll(".hidden-row");
   expect(rows.length).toBe(2);
-  expect(rows[0].textContent).toMatch(/Via/);
+  expect(rows[0].textContent).toMatch(/Example Corp/);
   expect(rows[0].textContent).toMatch(/skipped/);
 
   const stage = within(rows[0] as HTMLElement).getByLabelText(
@@ -48,9 +48,9 @@ test("hidden jobs can be searched before restoring one", async () => {
   await screen.findByText("2 hidden");
 
   const search = screen.getByLabelText("Search hidden jobs");
-  fireEvent.change(search, { target: { value: "taboola" } });
+  fireEvent.change(search, { target: { value: "example holdings" } });
   expect(container.querySelectorAll(".hidden-row").length).toBe(1);
-  expect(container.querySelector(".hidden-row")?.textContent).toMatch(/Taboola/);
+  expect(container.querySelector(".hidden-row")?.textContent).toMatch(/Example Holdings/);
 
   fireEvent.change(search, { target: { value: "nothing-like-it" } });
   expect(container.querySelectorAll(".hidden-row").length).toBe(0);
