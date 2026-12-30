@@ -224,6 +224,7 @@ test("Sentry ignores CefSharp/Outlook SafeLinks injected bridge rejections", asy
     "Object Not Found Matching Id:10, MethodName:update, ParamCount:4",
     "Object Not Found Matching Id:5, MethodName:simulateEvent, ParamCount:1",
     "Non-Error promise rejection captured with value: Object Not Found Matching Id:2, MethodName:update, ParamCount:4",
+    "UnhandledRejection: Object Not Found Matching Id:3, MethodName:update, ParamCount:4",
     "Object Not Found Matching Id:5",
   ]) {
     const wrapped = new Error(message);
@@ -235,7 +236,23 @@ test("Sentry ignores CefSharp/Outlook SafeLinks injected bridge rejections", asy
     );
   }
   assert.equal(calls, 0);
-  assert.equal(shouldReportSentryError(new Error("Object not found in local cache")), true);
+  assert.equal(
+    shouldReportSentryError("Object Not Found Matching Id:5, MethodName:update, ParamCount:4"),
+    false,
+    "raw string rejection reasons are filtered before wrapping",
+  );
+  for (const nearMiss of [
+    "Object not found in local cache",
+    "Object Not Found Matching Id:10, MethodName:update, ParamCount:4 extra",
+    "prefix Object Not Found Matching Id:10, MethodName:update, ParamCount:4",
+    "failed to load: Object Not Found Matching Id:10, MethodName:update, ParamCount:4",
+    "Object Not Found Matching Id:10, MethodName:up-date, ParamCount:4",
+    "object not found matching id:10, MethodName:update, ParamCount:4",
+    "Object Not Found Matching Id:10, MethodName:update",
+    "Object Not Found Matching Id:10,",
+  ]) {
+    assert.equal(shouldReportSentryError(new Error(nearMiss)), true, nearMiss);
+  }
 });
 
 test("Sentry skips expected local-storage unavailability errors", () => {
