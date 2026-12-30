@@ -20,7 +20,7 @@ test("a card shows the score, the company and the two decisions", async () => {
 });
 
 test("a card shows a local company monogram under the score", async () => {
-  fakeServer({ jobs: [{ ...jobFixture, company: "Example Corp" }] });
+  fakeServer();
   const { container } = renderWithClient(<App />);
 
   await screen.findByText("Mobile Team Lead");
