@@ -54,7 +54,6 @@ export function JobCard({
           <div
             className={`company-mark tone-${monogram.tone}`}
             aria-hidden="true"
-            title={job.company}
           >
             {monogram.initials}
           </div>

@@ -27,8 +27,11 @@ test("a card shows a local company monogram under the score", async () => {
   const mark = container.querySelector(".company-mark");
   expect(mark?.textContent).toBe("SE");
   expect(mark?.getAttribute("aria-hidden")).toBe("true");
-  expect(mark?.getAttribute("title")).toBe("SentinelOne");
+  expect(mark?.getAttribute("title")).toBeNull();
   expect(mark?.className).toMatch(/^company-mark tone-[0-5]$/);
+  const score = container.querySelector(".job-score > .score");
+  expect(score).toBeTruthy();
+  expect(score?.nextElementSibling).toBe(mark);
   expect(container.querySelectorAll("img").length).toBe(0);
 });
 
