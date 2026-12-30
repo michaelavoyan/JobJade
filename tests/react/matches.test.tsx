@@ -20,12 +20,12 @@ test("a card shows the score, the company and the two decisions", async () => {
 });
 
 test("a card shows a local company monogram under the score", async () => {
-  fakeServer({ jobs: [{ ...jobFixture, company: "SentinelOne" }] });
+  fakeServer({ jobs: [{ ...jobFixture, company: "Example Corp" }] });
   const { container } = renderWithClient(<App />);
 
   await screen.findByText("Mobile Team Lead");
   const mark = container.querySelector(".company-mark");
-  expect(mark?.textContent).toBe("SE");
+  expect(mark?.textContent).toBe("EX");
   expect(mark?.getAttribute("aria-hidden")).toBe("true");
   expect(mark?.getAttribute("title")).toBeNull();
   expect(mark?.className).toMatch(/^company-mark tone-[0-5]$/);
