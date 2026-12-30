@@ -245,9 +245,11 @@ unclassified boards still eligible and a full-directory fallback).
 
 There is no search provider or search proxy. RemoteOK is a global posting feed
 and Workable reads its country feed plus per-company widget boards for stored
-companies; both are available in every mode; the CLI can still build a directory
-(`discover-list`, `discover -- <url>`) and **Import data** brings it in. Import
-lives in Settings in both modes, so owner mode has it too.
+companies; both are available in every mode. Keyed feeds (Adzuna, Jooble,
+USAJOBS) use the Worker proxy in hosted mode or `.env` keys locally. The CLI
+can still build a directory (`discover-list`, `discover -- <url>`) and
+**Import data** brings it in. Import lives in Settings in both modes, so owner
+mode has it too.
 
 ## Where the data lives
 
