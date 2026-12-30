@@ -107,6 +107,7 @@ function backend(): Promise<Backend> {
       // narrow /api/adzuna proxy instead of ever holding the keys.
       envObject().ADZUNA_PROXY = "1";
       envObject().JOOBLE_PROXY = "1";
+      envObject().USAJOBS_PROXY = "1";
       // Directory sweeps read the public company list configured by each
       // market template; providers are selected from market config.
 

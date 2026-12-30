@@ -332,6 +332,7 @@ export async function validateMarket(
   const envBefore = {
     ADZUNA_PAGES: envValues.ADZUNA_PAGES,
     JOOBLE_PAGES: envValues.JOOBLE_PAGES,
+    USAJOBS_PAGES: envValues.USAJOBS_PAGES,
   };
   let db: Db | null = null;
   let reportPath: string | undefined;
@@ -346,6 +347,7 @@ export async function validateMarket(
     writeFileSync(join(dir, "profile.yaml"), stringify(VALIDATION_PROFILE, { lineWidth: 0 }), "utf8");
     if (envValues.ADZUNA_PAGES === undefined) envValues.ADZUNA_PAGES = "1";
     if (envValues.JOOBLE_PAGES === undefined) envValues.JOOBLE_PAGES = "1";
+    if (envValues.USAJOBS_PAGES === undefined) envValues.USAJOBS_PAGES = "1";
     setConfigDir(dir);
 
     if (!provider() || !env("LLM_MODEL")) {

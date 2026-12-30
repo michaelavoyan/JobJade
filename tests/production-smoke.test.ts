@@ -56,6 +56,7 @@ test("production smoke browser guard allows only safe same-origin GETs", () => {
     "https://jobjade.com/api/llm",
     "https://jobjade.com/api/adzuna",
     "https://jobjade.com/api/jooble",
+    "https://jobjade.com/api/usajobs?keyword=x&page=1",
     "https://jobjade.com/api/ats",
     "https://jobjade.com/api/search",
   ]) {

@@ -24,6 +24,7 @@ interface Counts {
   llmTokens: number;
   adzuna: number;
   jooble: number;
+  usajobs: number;
 }
 
 function today(): string {
@@ -47,7 +48,9 @@ export class RunLimit {
     const url = new URL(request.url);
     const kindParam = url.searchParams.get("kind");
     const kind =
-      kindParam === "adzuna" || kindParam === "jooble" ? kindParam : "llm";
+      kindParam === "adzuna" || kindParam === "jooble" || kindParam === "usajobs"
+        ? kindParam
+        : "llm";
     const limit = Math.max(0, Number(url.searchParams.get("limit") ?? 0));
     const tokenLimit = Math.max(0, Number(url.searchParams.get("tokenLimit") ?? 0));
     const tokens = Math.max(0, Number(url.searchParams.get("tokens") ?? 0));
@@ -61,8 +64,9 @@ export class RunLimit {
             llmTokens: stored.llmTokens ?? 0,
             adzuna: stored.adzuna ?? 0,
             jooble: stored.jooble ?? 0,
+            usajobs: stored.usajobs ?? 0,
           }
-        : { day, llm: 0, llmTokens: 0, adzuna: 0, jooble: 0 };
+        : { day, llm: 0, llmTokens: 0, adzuna: 0, jooble: 0, usajobs: 0 };
 
     const retryAfter = secondsUntilTomorrow();
     const reject = (error: string) =>
@@ -83,8 +87,10 @@ export class RunLimit {
           ? "Daily Adzuna proxy limit reached for this address."
           : kind === "jooble"
             ? "Daily Jooble proxy limit reached for this address."
-            : `Daily free ${kind} limit reached for this address. ` +
-              "Add your own key in Settings to continue without it.",
+            : kind === "usajobs"
+              ? "Daily USAJOBS proxy limit reached for this address."
+              : `Daily free ${kind} limit reached for this address. ` +
+                "Add your own key in Settings to continue without it.",
       );
     }
     if (kind === "llm" && tokenLimit > 0 && tokens > 0 && counts.llmTokens + tokens > tokenLimit) {

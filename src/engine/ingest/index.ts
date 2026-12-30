@@ -10,6 +10,7 @@ import { workable } from "./workable.ts";
 import { hibob } from "./hibob.ts";
 import { adzuna } from "./adzuna.ts";
 import { jooble } from "./jooble.ts";
+import { usajobs } from "./usajobs.ts";
 import { smartrecruiters } from "./smartrecruiters.ts";
 import { workday } from "./workday.ts";
 import { deactivateMissing, type Db } from "../../storage/db.ts";
@@ -22,6 +23,7 @@ export const SOURCES: Source[] = [
   ashby,
   adzuna,
   jooble,
+  usajobs,
   remoteok,
   workable,
   hibob,

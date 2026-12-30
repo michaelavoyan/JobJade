@@ -8,6 +8,7 @@ import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
 import {
   adzunaProxyPath,
   adzunaUpstreamUrl,
+  proxyNotConfigured,
   type AdzunaFeedRequest,
 } from "../../shared/provider-proxies.ts";
 
@@ -73,14 +74,13 @@ async function fetchPage(country: string, page: number): Promise<unknown> {
             signal: anySignal(AbortSignal.timeout(20_000), getRunSignal()),
           },
         );
-        if (res.status === 503) {
-          const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
-          throw new AdzunaNotConfigured(String(body?.error ?? "Adzuna proxy is not configured"));
-        }
         if (!res.ok) {
+          const text = await res.text().catch(() => "");
+          const notConfigured = proxyNotConfigured(res.status, text);
+          if (notConfigured) throw new AdzunaNotConfigured(notConfigured);
           throw new HttpError(
             res.status,
-            `adzuna proxy HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`,
+            `adzuna proxy HTTP ${res.status}: ${text.slice(0, 300)}`,
             retryAfterMs(res.headers.get("retry-after")),
           );
         }

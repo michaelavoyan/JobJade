@@ -132,7 +132,8 @@ RUN(db):
   details per company (covering the measured seed boards, largest 348 matching
   roles), SmartRecruiters to 5 pages of 100 and 100 details, and Workable to 40
   feed pages (each configurable through env); RemoteOK reads its single global
-  feed.
+  feed; USAJOBS reads up to four plan keywords with up to five bounded keyword
+  pages.
 - **Scoring:** one model call per batch of up to 40 pending postings, four
   starting calls in flight. Every prefilter survivor is scored on a full pass;
   a repeat run with the same prompt identity scores only new or changed

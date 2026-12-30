@@ -211,3 +211,22 @@ test("adzuna skips with a warning when the Worker proxy is not configured", asyn
     );
   });
 });
+
+test("adzuna records a proxy 503 upstream failure instead of skipping", async () => {
+  await withEnv({ ADZUNA_PROXY: "1" }, async () => {
+    const warnings: string[] = [];
+    await withFetch(
+      () =>
+        new Response(JSON.stringify({ error: "adzuna HTTP 503" }), {
+          status: 503,
+          headers: { "content-type": "application/json" },
+        }),
+      async () => {
+        const result = await adzuna.fetch(context(warnings));
+        assert.deepEqual(result.jobs, []);
+        assert.equal(warnings.length, 0);
+        assert.match(result.errors[0].message, /adzuna proxy HTTP 503/);
+      },
+    );
+  });
+});

@@ -24,7 +24,8 @@
     "OWNER_LLM_DAILY_TOKENS": "2000000",
     "OWNER_ADZUNA_DAILY": "300",
     "OWNER_ADZUNA_COUNTRIES": "us",
-    "OWNER_JOOBLE_DAILY": "100"
+    "OWNER_JOOBLE_DAILY": "100",
+    "OWNER_USAJOBS_DAILY": "100"
   },
   "durable_objects": {
     "bindings": [{ "name": "RUN_LIMIT", "class_name": "RunLimit" }]

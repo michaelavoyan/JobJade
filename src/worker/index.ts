@@ -18,6 +18,9 @@ import {
   joobleUpstreamUrl,
   parseAdzunaFeedQuery,
   parseJoobleFeedBody,
+  parseUsaJobsFeedQuery,
+  usajobsUpstreamHeaders,
+  usajobsUpstreamUrl,
 } from "../shared/provider-proxies.ts";
 
 /**
@@ -62,6 +65,7 @@ export interface Env {
   OWNER_LLM_DAILY_TOKENS?: string;
   OWNER_ADZUNA_DAILY?: string;
   OWNER_JOOBLE_DAILY?: string;
+  OWNER_USAJOBS_DAILY?: string;
   /** Comma-separated Adzuna country codes allowed through the feed proxy. */
   OWNER_ADZUNA_COUNTRIES?: string;
   /** Adzuna country job feed credentials; server-side only. */
@@ -69,6 +73,9 @@ export interface Env {
   ADZUNA_APP_KEY?: string;
   /** Jooble partner API key; server-side only. */
   JOOBLE_KEY?: string;
+  /** USAJOBS Search API key and contact email; server-side only. */
+  USAJOBS_API_KEY?: string;
+  USAJOBS_USER_AGENT?: string;
   /** Anonymous aggregate funnel events (Workers Analytics Engine, free tier). */
   ANALYTICS?: AnalyticsDataset;
   /** Optional public Sentry DSN for default/EU (Israel) Worker errors. */
@@ -191,7 +198,7 @@ const MAX_ATS_BODY_BYTES = 64 * 1024;
 const MAX_JOOBLE_BODY_BYTES = 2048;
 const MAX_ANALYTICS_BODY_BYTES = 512;
 
-const DAILY_DEFAULTS = { llm: 1000, adzuna: 300, jooble: 100 } as const;
+const DAILY_DEFAULTS = { llm: 1000, adzuna: 300, jooble: 100, usajobs: 100 } as const;
 const DAILY_TOKEN_DEFAULT = 2_000_000;
 
 /** Read a request body without buffering more than `maxBytes`. */
@@ -286,7 +293,7 @@ function parseLimit(
 async function dailyLimit(
   request: Request,
   env: Env,
-  kind: "llm" | "adzuna" | "jooble",
+  kind: "llm" | "adzuna" | "jooble" | "usajobs",
   reserveTokens = 0,
 ): Promise<Response | null> {
   const ownerKey =
@@ -294,16 +301,26 @@ async function dailyLimit(
       ? env.OWNER_LLM_KEY
       : kind === "adzuna"
         ? env.ADZUNA_APP_KEY
-        : env.JOOBLE_KEY;
+        : kind === "jooble"
+          ? env.JOOBLE_KEY
+          : env.USAJOBS_API_KEY;
   if (!ownerKey) return null;
   const route =
-    kind === "llm" ? "/api/llm" : kind === "adzuna" ? "/api/adzuna" : "/api/jooble";
+    kind === "llm"
+      ? "/api/llm"
+      : kind === "adzuna"
+        ? "/api/adzuna"
+        : kind === "jooble"
+          ? "/api/jooble"
+          : "/api/usajobs";
   const raw =
     kind === "llm"
       ? env.OWNER_LLM_DAILY
       : kind === "adzuna"
         ? env.OWNER_ADZUNA_DAILY
-        : env.OWNER_JOOBLE_DAILY;
+        : kind === "jooble"
+          ? env.OWNER_JOOBLE_DAILY
+          : env.OWNER_USAJOBS_DAILY;
   const limit = parseLimit(raw, DAILY_DEFAULTS[kind], "OWNER_DAILY_LIMIT", route);
   if (limit instanceof Response) return limit;
   // Explicitly disabling the LLM request cap is the documented full opt-out.
@@ -683,6 +700,47 @@ async function adzunaProxy(request: Request, env: Env, url: URL): Promise<Respon
   }
 }
 
+/** A narrow USAJOBS keyword-feed proxy; the API key and email stay in Worker secrets. */
+async function usajobsProxy(request: Request, env: Env, url: URL): Promise<Response> {
+  const started = Date.now();
+  const apiKey = env.USAJOBS_API_KEY;
+  const userAgent = env.USAJOBS_USER_AGENT;
+  if (!apiKey || !userAgent) {
+    logEvent("worker_misconfigured", {
+      route: "/api/usajobs",
+      status: 503,
+      reason: apiKey ? "USAJOBS_USER_AGENT" : "USAJOBS_API_KEY",
+    });
+    return json({ error: "USAJOBS is not configured" }, 503);
+  }
+  const parsed = parseUsaJobsFeedQuery(url.searchParams);
+  if (!parsed.ok) return json({ error: parsed.error }, 400);
+  try {
+    const res = await fetch(usajobsUpstreamUrl(parsed.value), {
+      headers: usajobsUpstreamHeaders(apiKey, userAgent),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) return upstreamFailure("usajobs", res);
+    return new Response(await res.text(), {
+      status: 200,
+      headers: { "content-type": "application/json", "cache-control": "no-store" },
+    });
+  } catch (error) {
+    const safeError = new Error(`USAJOBS upstream request failed: ${(error as Error).name}`);
+    await captureSentryError(sentryInit(request, env), safeError, {
+      source: "cloudflare-worker",
+      operation: "usajobs",
+    });
+    logEvent("worker_error", {
+      route: "/api/usajobs",
+      operation: "usajobs",
+      status: 502,
+      durationMs: Date.now() - started,
+    });
+    return json({ error: "USAJOBS request failed" }, 502);
+  }
+}
+
 /** A narrow Jooble keyword-feed proxy; the key stays in Worker secrets. */
 async function joobleProxy(request: Request, env: Env): Promise<Response> {
   const started = Date.now();
@@ -946,6 +1004,14 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
       const limited = await dailyLimit(request, env, "jooble");
       if (limited) return apiResponse(limited);
       return apiResponse(await joobleProxy(request, env));
+    }
+    if (url.pathname === "/api/usajobs") {
+      if (request.method !== "GET") return apiResponse(json({ error: "method not allowed" }, 405));
+      const forbidden = browserRequestAllowed(request, url);
+      if (forbidden) return apiResponse(forbidden);
+      const limited = await dailyLimit(request, env, "usajobs");
+      if (limited) return apiResponse(limited);
+      return apiResponse(await usajobsProxy(request, env, url));
     }
     if (url.pathname === "/api/ats") {
       if (request.method !== "GET" && request.method !== "POST") {

@@ -5,7 +5,7 @@ import { asArray, pick, postJson } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
 import { anySignal, env, getRunSignal, numEnv } from "../util.ts";
 import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
-import { joobleUpstreamUrl } from "../../shared/provider-proxies.ts";
+import { joobleUpstreamUrl, proxyNotConfigured } from "../../shared/provider-proxies.ts";
 
 /** The API has no per-country index; a keyword and a place are its query. */
 const MAX_KEYWORDS = 4;
@@ -65,14 +65,13 @@ async function fetchPage(
           body: JSON.stringify({ keywords, location, page }),
           signal: anySignal(AbortSignal.timeout(20_000), getRunSignal()),
         });
-        if (res.status === 503) {
-          const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
-          throw new JoobleNotConfigured(String(body?.error ?? "Jooble proxy is not configured"));
-        }
         if (!res.ok) {
+          const text = await res.text().catch(() => "");
+          const notConfigured = proxyNotConfigured(res.status, text);
+          if (notConfigured) throw new JoobleNotConfigured(notConfigured);
           throw new HttpError(
             res.status,
-            `jooble proxy HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`,
+            `jooble proxy HTTP ${res.status}: ${text.slice(0, 300)}`,
             retryAfterMs(res.headers.get("retry-after")),
           );
         }

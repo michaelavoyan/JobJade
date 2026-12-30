@@ -12,6 +12,10 @@ import {
   parseAdzunaFeedQuery,
   parseJoobleFeedBody,
   joobleUpstreamUrl,
+  parseUsaJobsFeedQuery,
+  proxyNotConfigured,
+  usajobsUpstreamHeaders,
+  usajobsUpstreamUrl,
 } from "../src/shared/provider-proxies.ts";
 import { CONTENT_SECURITY_POLICY } from "../src/shared/security-headers.ts";
 import { PROVIDER_SCHEDULERS } from "../src/engine/provider-limits.ts";
@@ -256,6 +260,40 @@ test("feed proxy descriptors own URLs, parameters and validation", () => {
     assert.equal(parseJoobleFeedBody(bad).ok, false, JSON.stringify(bad));
   }
   assert.equal(joobleUpstreamUrl("secret"), "https://jooble.org/api/secret");
+
+  assert.deepEqual(parseUsaJobsFeedQuery(new URLSearchParams("keyword= software engineer &page=2")), {
+    ok: true,
+    value: { keyword: "software engineer", page: 2 },
+  });
+  for (const query of [
+    "page=1",
+    "keyword=&page=1",
+    `keyword=${"x".repeat(121)}&page=1`,
+    "keyword=x&page=0",
+    "keyword=x&page=6",
+    "keyword=x&page=abc",
+  ]) {
+    assert.equal(parseUsaJobsFeedQuery(new URLSearchParams(query)).ok, false, query);
+  }
+  assert.equal(
+    proxyNotConfigured(503, JSON.stringify({ error: "USAJOBS is not configured" })),
+    "USAJOBS is not configured",
+  );
+  assert.equal(proxyNotConfigured(503, JSON.stringify({ error: "usajobs HTTP 503" })), null);
+  assert.equal(proxyNotConfigured(400, JSON.stringify({ error: "not configured" })), null);
+  assert.equal(proxyNotConfigured(503, "not json"), null);
+  const usajobs = new URL(usajobsUpstreamUrl({ keyword: "security engineer", page: 2 }));
+  assert.equal(usajobs.origin + usajobs.pathname, "https://data.usajobs.gov/api/search");
+  assert.equal(usajobs.searchParams.get("Keyword"), "security engineer");
+  assert.equal(usajobs.searchParams.get("Page"), "2");
+  assert.equal(usajobs.searchParams.get("ResultsPerPage"), "100");
+  assert.equal(usajobs.searchParams.get("WhoMayApply"), "public");
+  assert.equal(usajobs.searchParams.get("Fields"), "Full");
+  assert.deepEqual(usajobsUpstreamHeaders("key", "ops@example.test"), {
+    accept: "application/json",
+    "authorization-key": "key",
+    "user-agent": "ops@example.test",
+  });
 });
 
 test("scheduler provider limits are read from provider descriptors", async () => {

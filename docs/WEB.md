@@ -204,7 +204,9 @@ recipient page per segment. Web-search discovery was removed. Adzuna is enabled 
 and runs through the Worker proxy (server-side secrets) in hosted mode or
 `.env` credentials in local CLI; it skips with a warning when unconfigured.
 Jooble is enabled for the US as well (a key issued for `jooble.org`), using the
-same Worker-proxy pattern; Comeet stays off for the US.
+same Worker-proxy pattern; USAJOBS is enabled for the US through the Worker's
+narrow keyword feed proxy using the free federal Search API key and contact
+email. Comeet stays off for the US.
 
 ## Companies
 
@@ -369,7 +371,7 @@ has the shared System/Light/Dark theme picker.
 Fields are not limited to the starter presets. The model reads the field,
 tracks and exclusions from the CV during planning; that dynamic `plan.field`
 drives scoring prompts, prefilter exclusions, learning, digest labels and
-Jooble keywords (Adzuna is a country-wide feed without keyword input). `src/engine/fields.ts` provides 20 broad starter presets
+Jooble/USAJOBS keywords (Adzuna is a country-wide feed without keyword input). `src/engine/fields.ts` provides 20 broad starter presets
 (Hi-Tech & Software, Product & Design, Data & Analytics, Sales, Marketing,
 Finance, HR, Healthcare, Education, Trades, Manufacturing, Logistics, Retail,
 Public Sector, Creative, Science, Administrative and more) for fallback/no-plan
@@ -419,13 +421,15 @@ Cloudflare Worker, which adds the owner key; see
 
 Provider origins, ATS allowed routes/headers, feed-proxy validation and scheduler/seed-health hooks are metadata descriptors (`shared/provider-directory.ts`, `shared/provider-proxies.ts`, `engine/ingest/provider-registry.ts`, `engine/provider-limits.ts`); the Worker, CSP builder and engine dispatch through them.
 
-Adzuna and Jooble need keys that Settings does not collect. Adzuna is enabled
-for the US only (no Israeli coverage); Jooble is enabled for the US with a key
-issued for `jooble.org` and disabled for IL (an `il.jooble.org` key is required,
-and hosted IL also needs per-market secret selection). Both are proxied by the
-Worker with server-side secrets (or use `.env` keys for CLI/self-hosted runs).
-There is no JobJade application server; the Worker relays model, Adzuna, Jooble
-and the allowlisted ATS hosts, and stores nothing. Collection defaults are 20
+Adzuna, Jooble and USAJOBS need keys that Settings does not collect. Adzuna is
+enabled for the US only (no Israeli coverage); Jooble is enabled for the US with
+a key issued for `jooble.org` and disabled for IL (an `il.jooble.org` key is
+required, and hosted IL also needs per-market secret selection); USAJOBS is
+enabled for the US with a free federal Search API key and contact email. All
+three are proxied by the Worker with server-side secrets (or use `.env` keys for
+CLI/self-hosted runs). There is no JobJade application server; the Worker relays
+model, Adzuna, Jooble, USAJOBS and the allowlisted ATS hosts, and stores nothing.
+Collection defaults are 20
 Workday pages / 400 details, 5 SmartRecruiters pages of 100 / 100 details, and
 40 Workable feed pages; the corresponding env knobs are listed in
 [`ALGORITHM.md`](./ALGORITHM.md).
@@ -443,9 +447,9 @@ It imports:
 - `LLM_MODEL`
 
 Other names are reported and ignored. Search keys (`SERPER_API_KEY`,
-`BRAVE_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_CSE_ID`) and the Adzuna/Jooble keys
-are among them: web-search discovery was removed, and the proxy-only feed keys
-are not available from a browser origin. If several model keys are present, the
+`BRAVE_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_CSE_ID`) and the
+Adzuna/Jooble/USAJOBS keys are among them: web-search discovery was removed, and
+the proxy-only feed keys are not available from a browser origin. If several model keys are present, the
 highest-precedence one is used and the others are named in the note.
 
 The values are stored in this browser, like keys typed by hand.

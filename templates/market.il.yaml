@@ -67,6 +67,9 @@ sources:
   adzuna:
     enabled: false
     note: "No Israeli coverage; the API covers 16 other markets."
+  usajobs:
+    enabled: false
+    note: "US federal jobs only; enabled in the US market template."
 
 # Postings matching these are dropped outright when
 # profile.authorization_must_pass is true.

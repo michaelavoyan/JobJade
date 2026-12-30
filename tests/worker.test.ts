@@ -241,6 +241,8 @@ test("proxy routes reject foreign origins, cross-site requests and non-JSON bodi
     ADZUNA_APP_ID: "app-id",
     ADZUNA_APP_KEY: "app-secret",
     JOOBLE_KEY: "jooble-secret",
+    USAJOBS_API_KEY: "usajobs-secret",
+    USAJOBS_USER_AGENT: "ops@example.test",
   });
   try {
     const cases: [Request, number][] = [
@@ -289,6 +291,18 @@ test("proxy routes reject foreign origins, cross-site requests and non-JSON bodi
           body: JSON.stringify({ keywords: "x", location: "US", page: 1 }),
         }),
         415,
+      ],
+      [
+        new Request("https://jobjade.com/api/usajobs?keyword=x&page=1", {
+          headers: { origin: "https://evil.example" },
+        }),
+        403,
+      ],
+      [
+        new Request("https://jobjade.com/api/usajobs?keyword=x&page=1", {
+          headers: { "sec-fetch-site": "cross-site" },
+        }),
+        403,
       ],
       [
         new Request(
@@ -1036,6 +1050,141 @@ test("the daily limiter keeps an independent Adzuna count", async () => {
   assert.equal(second.status, 429);
   const body = (await second.json()) as { error: string };
   assert.match(body.error, /Adzuna/);
+});
+
+test("the USAJOBS proxy injects server credentials and validates query parameters", async () => {
+  let seen = "";
+  let seenHeaders = new Headers();
+  stubFetch((url, init) => {
+    seen = url;
+    seenHeaders = new Headers(init?.headers);
+    return new Response(JSON.stringify({ SearchResult: { SearchResultItems: [] } }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  try {
+    const credentials = {
+      USAJOBS_API_KEY: "usajobs-secret",
+      USAJOBS_USER_AGENT: "ops@example.test",
+    };
+    const response = await worker.fetch(
+      new Request("https://jobjade.com/api/usajobs?keyword=software%20engineer&page=2"),
+      env(credentials),
+    );
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const upstream = new URL(seen);
+    assert.equal(upstream.origin + upstream.pathname, "https://data.usajobs.gov/api/search");
+    assert.equal(upstream.searchParams.get("Keyword"), "software engineer");
+    assert.equal(upstream.searchParams.get("Page"), "2");
+    assert.equal(upstream.searchParams.get("ResultsPerPage"), "100");
+    assert.equal(upstream.searchParams.get("WhoMayApply"), "public");
+    assert.equal(upstream.searchParams.get("Fields"), "Full");
+    assert.equal(seenHeaders.get("authorization-key"), "usajobs-secret");
+    assert.equal(seenHeaders.get("user-agent"), "ops@example.test");
+    const text = await response.text();
+    assert.equal(text.includes("usajobs-secret"), false, "the response never echoes the key");
+
+    for (const query of ["", "keyword=&page=1", "keyword=x&page=0", "keyword=x&page=6", "keyword=x&page=abc"]) {
+      const bad = await worker.fetch(
+        new Request(`https://jobjade.com/api/usajobs?${query}`),
+        env(credentials),
+      );
+      assert.equal(bad.status, 400, query);
+    }
+    const post = await worker.fetch(
+      new Request("https://jobjade.com/api/usajobs?keyword=x&page=1", { method: "POST" }),
+      env(credentials),
+    );
+    assert.equal(post.status, 405);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the USAJOBS proxy reports missing configuration and applies its daily limit", async () => {
+  const missing = await worker.fetch(
+    new Request("https://jobjade.com/api/usajobs?keyword=security&page=1"),
+    env({}),
+  );
+  assert.equal(missing.status, 503);
+  assert.deepEqual(await missing.json(), { error: "USAJOBS is not configured" });
+  const missingUserAgent = await worker.fetch(
+    new Request("https://jobjade.com/api/usajobs?keyword=security&page=1"),
+    env({ USAJOBS_API_KEY: "key" }),
+  );
+  assert.equal(missingUserAgent.status, 503);
+
+  let limitUrl = "";
+  let called = false;
+  stubFetch(() => {
+    called = true;
+    return new Response("{}", { status: 200 });
+  });
+  try {
+    const limited = await worker.fetch(
+      new Request("https://jobjade.com/api/usajobs?keyword=security&page=1", {
+        headers: { "cf-connecting-ip": "203.0.113.7" },
+      }),
+      env({
+        USAJOBS_API_KEY: "usajobs-secret",
+        USAJOBS_USER_AGENT: "ops@example.test",
+        OWNER_USAJOBS_DAILY: "5",
+        RUN_LIMIT: {
+          idFromName: () => "id",
+          get: () => ({
+            fetch: async (url) => {
+              limitUrl = url;
+              return new Response(JSON.stringify({ error: "daily limit" }), {
+                status: 429,
+                headers: { "retry-after": "60" },
+              });
+            },
+          }),
+        },
+      }),
+    );
+    assert.equal(limited.status, 429);
+    assert.match(limitUrl, /kind=usajobs/);
+    assert.match(limitUrl, /limit=5/);
+    assert.equal(called, false, "a limited request never reaches USAJOBS");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  stubFetch(() => new Response("unavailable", { status: 503 }));
+  try {
+    const upstream = await worker.fetch(
+      new Request("https://jobjade.com/api/usajobs?keyword=security&page=1"),
+      env({ USAJOBS_API_KEY: "usajobs-secret", USAJOBS_USER_AGENT: "ops@example.test" }),
+    );
+    assert.equal(upstream.status, 503);
+    assert.deepEqual(await upstream.json(), { error: "usajobs HTTP 503" });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the daily limiter keeps an independent USAJOBS count", async () => {
+  const day = new Date().toISOString().slice(0, 10);
+  let stored: { day: string; llm: number; adzuna?: number; usajobs?: number } = { day, llm: 1 };
+  const limiter = new RunLimit({
+    storage: {
+      get: async () => stored,
+      put: async (_key: string, value: unknown) => {
+        stored = value as typeof stored;
+      },
+    },
+  } as never);
+  const first = await limiter.fetch(new Request("https://rate-limit/?kind=usajobs&limit=1"));
+  assert.equal(first.status, 200);
+  assert.equal(stored.usajobs, 1);
+  assert.equal(stored.llm, 1, "the existing LLM count is preserved");
+  const second = await limiter.fetch(new Request("https://rate-limit/?kind=usajobs&limit=1"));
+  assert.equal(second.status, 429);
+  const body = (await second.json()) as { error: string };
+  assert.match(body.error, /USAJOBS/);
 });
 
 test("the Jooble proxy injects the secret key and validates its body", async () => {

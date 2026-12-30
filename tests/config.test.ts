@@ -593,6 +593,7 @@ test("the US market is bounded for discovery and starts without keyed feeds", ()
   assert.ok(cities.size >= 15 && cities.size <= 30, `US discovery cities: ${cities.size}`);
   assert.equal(us.sources.adzuna.enabled, true, "Adzuna is enabled for US via proxy/env keys");
   assert.equal(us.sources.jooble.enabled, true, "Jooble is enabled for US via proxy/env keys");
+  assert.equal(us.sources.usajobs.enabled, true, "USAJOBS is enabled for US via proxy/env keys");
   assert.equal(us.sources.comeet.enabled, false);
   assert.ok(us.region_names.includes("Texas"), "full US state names are configured");
   assert.ok(us.city_aliases.houston === "Houston", "major US cities beyond the original metros are configured");
@@ -603,7 +604,9 @@ test("the Israel market maps every city alias into a configured area", () => {
     city_aliases: Record<string, string>;
     location_regions: Record<string, string[]>;
     location_labels: Record<string, string>;
+    sources: Record<string, { enabled: boolean }>;
   };
+  assert.equal(il.sources.usajobs.enabled, false, "USAJOBS is US-only");
   assert.deepEqual(Object.keys(il.location_regions), ["center", "north", "south", "jerusalem"]);
   assert.deepEqual(Object.keys(il.location_labels).sort(), Object.keys(il.location_regions).sort());
   const cities = new Set(Object.values(il.city_aliases));

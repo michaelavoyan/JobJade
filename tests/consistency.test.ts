@@ -432,6 +432,7 @@ const PROVIDER_METADATA_FILES = new Set([
 const EXTERNAL_PROVIDER_HOSTS = [
   "https://api.adzuna.com",
   "https://jooble.org",
+  "https://data.usajobs.gov",
   "https://jobs.workable.com",
   "https://apply.workable.com",
   "https://api.smartrecruiters.com",
@@ -479,6 +480,7 @@ const PROVIDER_NAMES = [
   "remoteok",
   "adzuna",
   "jooble",
+  "usajobs",
   "usaspending",
   "israel_registry",
   "us_registries",
@@ -495,6 +497,7 @@ const PROVIDER_DISPATCH_ALLOWLIST = new Set([
   "engine/ingest/greenhouse.ts",
   "engine/ingest/hibob.ts",
   "engine/ingest/jooble.ts",
+  "engine/ingest/usajobs.ts",
   "engine/ingest/lever.ts",
   "engine/ingest/provider-registry.ts",
   "engine/ingest/remoteok.ts",

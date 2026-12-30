@@ -778,6 +778,36 @@ test("Jooble skips with a warning when the Worker proxy is not configured", asyn
   }
 });
 
+test("Jooble records a proxy 503 upstream failure instead of skipping", async () => {
+  const real = globalThis.fetch;
+  const env = envObject();
+  const before = { key: env.JOOBLE_KEY, proxy: env.JOOBLE_PROXY };
+  delete env.JOOBLE_KEY;
+  env.JOOBLE_PROXY = "1";
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ error: "jooble HTTP 503" }), {
+      status: 503,
+      headers: { "content-type": "application/json" },
+    })) as typeof fetch;
+  const warnings: string[] = [];
+  try {
+    const result = await jooble.fetch({
+      ...ctx("jooble"),
+      keywords: ["engineering management"],
+      warn: (message) => warnings.push(message),
+    });
+    assert.equal(result.jobs.length, 0);
+    assert.equal(warnings.length, 0);
+    assert.match(result.errors[0].message, /jooble proxy HTTP 503/);
+  } finally {
+    if (before.key === undefined) delete env.JOOBLE_KEY;
+    else env.JOOBLE_KEY = before.key;
+    if (before.proxy === undefined) delete env.JOOBLE_PROXY;
+    else env.JOOBLE_PROXY = before.proxy;
+    globalThis.fetch = real;
+  }
+});
+
 test("a market can turn a keyless adapter off explicitly", () => {
   const market = {
     country: "IL",
