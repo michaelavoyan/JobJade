@@ -1,26 +1,21 @@
 import type { Comp, Job, Period } from "../types.ts";
 import type { Market } from "../config.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
-import { asArray, getJson, pick } from "./types.ts";
+import { asArray, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
-import { anySignal, env, getRunSignal, numEnv } from "../util.ts";
-import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
+import { USAJOBS_FEED_PROXY } from "../../shared/provider-proxies.ts";
 import {
-  USAJOBS_MAX_PAGE,
-  USAJOBS_PAGE_SIZE,
-  proxyNotConfigured,
-  usajobsProxyPath,
-  usajobsUpstreamHeaders,
-  usajobsUpstreamUrl,
-  type UsaJobsFeedRequest,
-} from "../../shared/provider-proxies.ts";
+  collectFeedPages,
+  feedConfigured,
+  feedNotConfiguredWarning,
+  planFeedKeywords,
+} from "./feed-client.ts";
 
 /**
- * USAJOBS is the official US federal job feed: a bounded, keyword-driven
+ * USAJOBS is the public US federal job feed: a bounded, keyword-driven
  * source. Hosted runs use the narrow Worker proxy; local runs use the API key
  * and contact email from `.env`; missing configuration skips with a warning.
  */
-const MAX_KEYWORDS = 4;
 
 function asText(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
@@ -123,9 +118,12 @@ function descriptionOf(descriptor: Record<string, unknown>): string {
   return [...new Set(parts)].join("\n\n");
 }
 
-export function mapResults(data: unknown, market: Market): Job[] {
+function itemsOf(data: unknown): unknown[] {
   const search = pick<Record<string, unknown>>(data, ["SearchResult"]);
-  const items = asArray<unknown>(search?.SearchResultItems);
+  return asArray<unknown>(search?.SearchResultItems);
+}
+
+function mapItems(items: unknown[], market: Market): Job[] {
   const jobs: Job[] = [];
   for (const entry of items) {
     if (!entry || typeof entry !== "object") continue;
@@ -160,43 +158,13 @@ export function mapResults(data: unknown, market: Market): Job[] {
   return jobs;
 }
 
-class UsaJobsNotConfigured extends Error {}
+export function mapResults(data: unknown, market: Market): Job[] {
+  return mapItems(itemsOf(data), market);
+}
 
-async function fetchPage(request: UsaJobsFeedRequest): Promise<unknown> {
-  if (env("USAJOBS_PROXY")) {
-    return scheduler.run(
-      "usajobs",
-      async () => {
-        const res = await fetch(usajobsProxyPath(request), {
-          headers: { accept: "application/json" },
-          signal: anySignal(AbortSignal.timeout(20_000), getRunSignal()),
-        });
-        if (!res.ok) {
-          const text = await res.text().catch(() => "");
-          const notConfigured = proxyNotConfigured(res.status, text);
-          if (notConfigured) throw new UsaJobsNotConfigured(notConfigured);
-          throw new HttpError(
-            res.status,
-            `USAJOBS proxy HTTP ${res.status}: ${text.slice(0, 300)}`,
-            retryAfterMs(res.headers.get("retry-after")),
-          );
-        }
-        return res.json();
-      },
-      getRunSignal(),
-    );
-  }
-  const apiKey = env("USAJOBS_API_KEY");
-  const userAgent = env("USAJOBS_USER_AGENT");
-  if (!apiKey || !userAgent) {
-    throw new UsaJobsNotConfigured("USAJOBS credentials are not configured");
-  }
-  return getJson(
-    usajobsUpstreamUrl(request),
-    usajobsUpstreamHeaders(apiKey, userAgent),
-    "usajobs",
-    "manual",
-  );
+function mapPage(data: unknown, market: Market) {
+  const items = itemsOf(data);
+  return { jobs: mapItems(items, market), rawCount: items.length };
 }
 
 export const usajobs: Source = {
@@ -205,48 +173,26 @@ export const usajobs: Source = {
   feed: true,
 
   async fetch(ctx: IngestCtx): Promise<SourceResult> {
-    const errors: SourceResult["errors"] = [];
-    const jobs: Job[] = [];
     if (ctx.market.country !== "US") {
       ctx.warn("usajobs: US-only source; skipped");
-      return { jobs, errors };
+      return { jobs: [], errors: [] };
     }
-    if (!env("USAJOBS_PROXY") && (!env("USAJOBS_API_KEY") || !env("USAJOBS_USER_AGENT"))) {
-      ctx.warn("usajobs: USAJOBS credentials are not configured; skipped");
-      return { jobs, errors };
+    if (!feedConfigured(USAJOBS_FEED_PROXY)) {
+      ctx.warn(feedNotConfiguredWarning(USAJOBS_FEED_PROXY));
+      return { jobs: [], errors: [] };
     }
-    const keywords = (ctx.keywords ?? [])
-      .map((word) => word.trim())
-      .filter(Boolean)
-      .slice(0, MAX_KEYWORDS);
+    const keywords = planFeedKeywords(ctx.keywords);
     if (!keywords.length) {
-      return { jobs, errors: [{ source: "usajobs", message: "no plan keywords" }] };
+      return { jobs: [], errors: [{ source: "usajobs", message: "no plan keywords" }] };
     }
-    const requestedPages = Math.trunc(numEnv("USAJOBS_PAGES", 2));
-    const pages = Math.min(USAJOBS_MAX_PAGE, Math.max(1, requestedPages));
-    const seen = new Set<string>();
-    for (const keyword of keywords) {
-      for (let page = 1; page <= pages; page++) {
-        try {
-          const data = await fetchPage({ keyword, page });
-          const mapped = mapResults(data, ctx.market);
-          for (const job of mapped) {
-            if (seen.has(job.id)) continue;
-            seen.add(job.id);
-            jobs.push(job);
-          }
-          if (mapped.length < USAJOBS_PAGE_SIZE) break;
-        } catch (err) {
-          if (err instanceof UsaJobsNotConfigured) {
-            ctx.warn(`usajobs: ${err.message}; skipped`);
-            return { jobs, errors };
-          }
-          const message = `${keyword} page ${page}: ${(err as Error).message}`;
-          errors.push({ source: "usajobs", message });
-          break;
-        }
-      }
-    }
-    return { jobs, errors };
+    return collectFeedPages({
+      descriptor: USAJOBS_FEED_PROXY,
+      queries: keywords.map((keyword) => ({
+        label: keyword,
+        requestFor: (page) => ({ keyword, page }),
+      })),
+      mapPage: (data) => mapPage(data, ctx.market),
+      warn: ctx.warn,
+    });
   },
 };

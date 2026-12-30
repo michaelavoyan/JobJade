@@ -230,6 +230,47 @@ test("validateMarket runs the full bounded pipeline and writes a passing report"
   }
 });
 
+test("validateMarket bounds feed paging env during the run and restores it", async () => {
+  const reportDir = mkdtempSync(join(tmpdir(), "jobjade-validation-test-"));
+  const env = envObject();
+  const keys = ["ADZUNA_PAGES", "JOOBLE_PAGES", "USAJOBS_PAGES"] as const;
+  const before = new Map(keys.map((key) => [key, env[key]]));
+  for (const key of keys) delete env[key];
+  try {
+    await withModelEnv(async () => {
+      let seen: string[] = [];
+      await validateMarket(cli(reportDir), "US", {
+        fetchIndex: async () => indexPayload(),
+        plan: async () => samplePlan,
+        collect: async () => {
+          seen = keys.map((key) => env[key] ?? "");
+          return { jobs: [usJob], errors: [], perSource: { greenhouse: 1 } };
+        },
+        score: async () => ({
+          evaluated: 1,
+          eligible: 1,
+          scored: 1,
+          failed: 0,
+          tokensIn: 10,
+          tokensOut: 5,
+          costUsd: 0,
+          rejectReasons: {},
+        }),
+        digest: async () => ({ matches: 1, path: "out/digest.md", pushed: false }),
+      });
+      assert.deepEqual(seen, ["1", "1", "1"]);
+    });
+    for (const key of keys) assert.equal(env[key], undefined, `${key} is restored`);
+  } finally {
+    for (const key of keys) {
+      const value = before.get(key);
+      if (value === undefined) delete env[key];
+      else env[key] = value;
+    }
+    rmSync(reportDir, { recursive: true, force: true });
+  }
+});
+
 test("validateMarket fails clearly when collection yields nothing", async () => {
   const reportDir = mkdtempSync(join(tmpdir(), "jobjade-validation-test-"));
   try {

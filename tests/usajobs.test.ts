@@ -287,10 +287,13 @@ test("USAJOBS skips with a warning when credentials are missing or the proxy is 
     const warnings: string[] = [];
     await withFetch(
       () =>
-        new Response(JSON.stringify({ error: "USAJOBS is not configured" }), {
-          status: 503,
-          headers: { "content-type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({ error: "USAJOBS is not configured", code: "feed_not_configured" }),
+          {
+            status: 503,
+            headers: { "content-type": "application/json" },
+          },
+        ),
       async () => {
         const result = await usajobs.fetch(context({ warn: (message) => warnings.push(message) }));
         assert.equal(result.jobs.length, 0);
@@ -349,7 +352,7 @@ test("USAJOBS records page errors and stops paging on a short page", async () =>
       async () => {
         const result = await usajobs.fetch(context({ keywords: ["security"] }));
         assert.equal(result.jobs.length, 0);
-        assert.match(result.errors[0].message, /USAJOBS proxy HTTP 500/);
+        assert.match(result.errors[0].message, /usajobs proxy HTTP 500/);
       },
     );
   });
@@ -370,7 +373,57 @@ test("USAJOBS records an upstream 503 as a page error, not a missing proxy secre
         );
         assert.equal(result.jobs.length, 0);
         assert.equal(warnings.length, 0);
-        assert.match(result.errors[0].message, /USAJOBS proxy HTTP 503/);
+        assert.match(result.errors[0].message, /usajobs proxy HTTP 503/);
+      },
+    );
+  });
+});
+
+test("USAJOBS fetches the next page when a full raw page contains a malformed row", async () => {
+  const pageOne = {
+    SearchResult: {
+      SearchResultItems: Array.from({ length: 100 }, (_, index) =>
+        index === 50
+          ? { MatchedObjectDescriptor: { PositionTitle: "" } }
+          : {
+              MatchedObjectDescriptor: {
+                PositionTitle: `Role ${index}`,
+                OrganizationName: "Example Agency",
+                PositionURI: `https://usajobs.example/position/${index}`,
+              },
+            },
+      ),
+    },
+  };
+  const pageTwo = {
+    SearchResult: {
+      SearchResultItems: [
+        {
+          MatchedObjectDescriptor: {
+            PositionTitle: "Page 2 Role",
+            OrganizationName: "Example Agency",
+            PositionURI: "https://usajobs.example/position/page-2",
+          },
+        },
+      ],
+    },
+  };
+  await withEnv({ USAJOBS_PROXY: "1", USAJOBS_PAGES: "2" }, async () => {
+    let calls = 0;
+    await withFetch(
+      () => {
+        calls++;
+        return new Response(JSON.stringify(calls === 1 ? pageOne : pageTwo), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+      async () => {
+        const result = await usajobs.fetch(context({ keywords: ["security"] }));
+        assert.equal(calls, 2, "a malformed row on a full raw page does not stop page 2");
+        assert.equal(result.jobs.length, 100);
+        assert.ok(result.jobs.some((job) => job.title === "Page 2 Role"));
+        assert.equal(result.errors.length, 0);
       },
     );
   });

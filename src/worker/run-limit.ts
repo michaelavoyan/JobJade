@@ -7,6 +7,7 @@
  *
  * This is abuse control, not a donation gate: nothing about support changes it.
  */
+import { feedProxyDescriptor, isFeedProxyId } from "../shared/provider-proxies.ts";
 
 interface Storage {
   get<T>(key: string): Promise<T | undefined>;
@@ -17,14 +18,19 @@ interface State {
   storage: Storage;
 }
 
+interface StoredCounts {
+  day?: string;
+  calls?: Record<string, number>;
+  /** Reserved model tokens for the day (input estimate + output ceiling). */
+  llmTokens?: number;
+  /** Legacy/rollback mirror: top-level per-kind counters. */
+  [kind: string]: unknown;
+}
+
 interface Counts {
   day: string;
-  llm: number;
-  /** Reserved model tokens for the day (input estimate + output ceiling). */
+  calls: Record<string, number>;
   llmTokens: number;
-  adzuna: number;
-  jooble: number;
-  usajobs: number;
 }
 
 function today(): string {
@@ -37,6 +43,38 @@ function secondsUntilTomorrow(): number {
   return Math.max(1, Math.ceil((next - now.getTime()) / 1000));
 }
 
+function normalizeCounts(stored: StoredCounts | undefined, day: string): Counts {
+  if (!stored || stored.day !== day) return { day, calls: {}, llmTokens: 0 };
+  const calls: Record<string, number> = {};
+  if (stored.calls && typeof stored.calls === "object") {
+    for (const [kind, value] of Object.entries(stored.calls)) {
+      if (typeof value === "number" && Number.isFinite(value) && value >= 0) calls[kind] = value;
+    }
+  }
+  for (const [kind, value] of Object.entries(stored)) {
+    if (kind === "day" || kind === "calls" || kind === "llmTokens") continue;
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+      calls[kind] = Math.max(calls[kind] ?? 0, value);
+    }
+  }
+  const llmTokens =
+    typeof stored.llmTokens === "number" && Number.isFinite(stored.llmTokens)
+      ? Math.max(0, stored.llmTokens)
+      : 0;
+  return { day, calls, llmTokens };
+}
+
+function storedCounts(counts: Counts): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    day: counts.day,
+    calls: { ...counts.calls },
+    llmTokens: counts.llmTokens,
+  };
+  // Expand/contract rollout: older Worker versions read the top-level counters.
+  for (const [kind, value] of Object.entries(counts.calls)) out[kind] = value;
+  return out;
+}
+
 export class RunLimit {
   private readonly state: State;
 
@@ -46,27 +84,16 @@ export class RunLimit {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    const kindParam = url.searchParams.get("kind");
-    const kind =
-      kindParam === "adzuna" || kindParam === "jooble" || kindParam === "usajobs"
-        ? kindParam
-        : "llm";
+    const kindParam = url.searchParams.get("kind") ?? "llm";
+    const kind = kindParam === "llm" || isFeedProxyId(kindParam) ? kindParam : "llm";
     const limit = Math.max(0, Number(url.searchParams.get("limit") ?? 0));
     const tokenLimit = Math.max(0, Number(url.searchParams.get("tokenLimit") ?? 0));
     const tokens = Math.max(0, Number(url.searchParams.get("tokens") ?? 0));
     const day = today();
-    const stored = await this.state.storage.get<Partial<Counts>>("counts");
-    const counts: Counts =
-      stored?.day === day
-        ? {
-            day,
-            llm: stored.llm ?? 0,
-            llmTokens: stored.llmTokens ?? 0,
-            adzuna: stored.adzuna ?? 0,
-            jooble: stored.jooble ?? 0,
-            usajobs: stored.usajobs ?? 0,
-          }
-        : { day, llm: 0, llmTokens: 0, adzuna: 0, jooble: 0, usajobs: 0 };
+    const counts = normalizeCounts(
+      await this.state.storage.get<StoredCounts>("counts"),
+      day,
+    );
 
     const retryAfter = secondsUntilTomorrow();
     const reject = (error: string) =>
@@ -81,16 +108,14 @@ export class RunLimit {
         },
       );
 
-    if (limit > 0 && counts[kind] >= limit) {
+    const used = counts.calls[kind] ?? 0;
+    if (limit > 0 && used >= limit) {
+      const feed = kind === "llm" ? undefined : feedProxyDescriptor(kind);
       return reject(
-        kind === "adzuna"
-          ? "Daily Adzuna proxy limit reached for this address."
-          : kind === "jooble"
-            ? "Daily Jooble proxy limit reached for this address."
-            : kind === "usajobs"
-              ? "Daily USAJOBS proxy limit reached for this address."
-              : `Daily free ${kind} limit reached for this address. ` +
-                "Add your own key in Settings to continue without it.",
+        feed
+          ? `Daily ${feed.label} proxy limit reached for this address.`
+          : `Daily free ${kind} limit reached for this address. ` +
+              "Add your own key in Settings to continue without it.",
       );
     }
     if (kind === "llm" && tokenLimit > 0 && tokens > 0 && counts.llmTokens + tokens > tokenLimit) {
@@ -100,9 +125,9 @@ export class RunLimit {
       );
     }
 
-    counts[kind]++;
+    counts.calls[kind] = used + 1;
     if (kind === "llm" && tokens > 0) counts.llmTokens += tokens;
-    await this.state.storage.put("counts", counts);
+    await this.state.storage.put("counts", storedCounts(counts));
     return Response.json({ allowed: true });
   }
 }

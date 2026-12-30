@@ -421,7 +421,7 @@ Cloudflare Worker, which adds the owner key; see
   engine and the Worker; the Worker adds secret injection, timeouts and daily
   limits around the same adapter
 
-Provider origins, ATS allowed routes/headers, feed-proxy validation and scheduler/seed-health hooks are metadata descriptors (`shared/provider-directory.ts`, `shared/provider-proxies.ts`, `engine/ingest/provider-registry.ts`, `engine/provider-limits.ts`); the Worker, CSP builder and engine dispatch through them.
+Provider origins, ATS allowed routes/headers, feed-proxy descriptors (route, method, validation, upstream URL/headers, credentials, daily limit, paging and scheduler defaults) and scheduler/seed-health hooks are metadata descriptors (`shared/provider-directory.ts`, `shared/provider-proxies.ts`, `engine/ingest/provider-registry.ts`, `engine/provider-limits.ts`); the Worker, CSP builder and engine dispatch through them.
 
 Adzuna, Jooble and USAJOBS need keys that Settings does not collect. Adzuna is
 enabled for the US only (no Israeli coverage); Jooble is enabled for the US with

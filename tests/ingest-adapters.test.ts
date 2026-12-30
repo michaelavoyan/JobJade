@@ -754,10 +754,13 @@ test("Jooble skips with a warning when the Worker proxy is not configured", asyn
   delete env.JOOBLE_KEY;
   env.JOOBLE_PROXY = "1";
   globalThis.fetch = (async () =>
-    new Response(JSON.stringify({ error: "Jooble is not configured" }), {
-      status: 503,
-      headers: { "content-type": "application/json" },
-    })) as typeof fetch;
+    new Response(
+      JSON.stringify({ error: "Jooble is not configured", code: "feed_not_configured" }),
+      {
+        status: 503,
+        headers: { "content-type": "application/json" },
+      },
+    )) as typeof fetch;
   const warnings: string[] = [];
   try {
     const result = await jooble.fetch({

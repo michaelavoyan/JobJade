@@ -70,47 +70,12 @@ export async function getJson(
   url: string,
   headers: Record<string, string> = {},
   key = keyForUrl(url),
-  redirect: "follow" | "error" | "manual" = "follow",
 ): Promise<unknown> {
   return scheduler.run(
     key,
     async () => {
       const res = await fetch(url, {
         headers: { accept: "application/json", "user-agent": "JobJade/0.1", ...headers },
-        redirect,
-        signal: anySignal(AbortSignal.timeout(20_000), getRunSignal()),
-      });
-      if (!res.ok) {
-        throw new HttpError(
-          res.status,
-          `HTTP ${res.status} ${res.statusText}`,
-          retryAfterMs(res.headers.get("retry-after")),
-        );
-      }
-      return res.json();
-    },
-    getRunSignal(),
-  );
-}
-
-export async function postJson(
-  url: string,
-  body: unknown,
-  headers: Record<string, string> = {},
-  key = keyForUrl(url),
-): Promise<unknown> {
-  return scheduler.run(
-    key,
-    async () => {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json",
-          "user-agent": "JobJade/0.1",
-          ...headers,
-        },
-        body: JSON.stringify(body),
         signal: anySignal(AbortSignal.timeout(20_000), getRunSignal()),
       });
       if (!res.ok) {

@@ -7,6 +7,7 @@ import { APP_VERSION, OWNER_LLM_MODEL, SENTRY_DSN, SENTRY_DSN_US, SETTINGS_ON } 
 import { getActiveMarket } from "../shared/market.ts";
 import { captureSentryError, installSentryErrorHandlers } from "../shared/sentry.ts";
 import { envObject } from "../engine/util.ts";
+import { FEED_PROXY_DESCRIPTORS } from "../shared/provider-proxies.ts";
 import { applyOwnerMode, applySettings, loadSettings } from "../engine/settings.ts";
 import { availableMarketOptions, availableMarkets } from "../engine/setup.ts";
 import { configDir } from "../engine/util.ts";
@@ -103,11 +104,11 @@ function backend(): Promise<Backend> {
       // Allowlisted ATS hosts are fetched through the Worker route; some send
       // no CORS headers and one needs a per-tenant header.
       envObject().ATS_PROXY = "1";
-      // Adzuna keys live in Worker secrets; the local web worker calls the
-      // narrow /api/adzuna proxy instead of ever holding the keys.
-      envObject().ADZUNA_PROXY = "1";
-      envObject().JOOBLE_PROXY = "1";
-      envObject().USAJOBS_PROXY = "1";
+      // Keyed feed credentials live in Worker secrets; the local web worker
+      // calls each narrow feed proxy instead of ever holding the keys.
+      for (const descriptor of FEED_PROXY_DESCRIPTORS) {
+        envObject()[descriptor.proxyEnv] = "1";
+      }
       // Directory sweeps read the public company list configured by each
       // market template; providers are selected from market config.
 

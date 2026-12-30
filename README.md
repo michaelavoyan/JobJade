@@ -60,7 +60,7 @@ Company career pages, read from their public APIs — never scraped:
 | 🔴 | **SmartRecruiters** | companies that run careers on SmartRecruiters |
 | 🟠 | **Adzuna** | a country-wide feed in 16 markets |
 | 🔎 | **Jooble** | a licensed aggregated feed |
-| 🏛️ | **USAJOBS** | the official US federal job feed |
+| 🏛️ | **USAJOBS** | the public US federal job feed |
 | 🌍 | **RemoteOK** | a global remote-jobs feed |
 
 Comeet and Workday boards come from curated public seeds in

@@ -13,14 +13,10 @@ import { LLM_WIRE_ADAPTERS, resolveWireSession } from "../shared/llm-wire.ts";
 import { isIndexMarket, LEGACY_ROOT_INDEX_MARKET } from "../shared/market-manifest.ts";
 import { matchAtsRoute } from "../shared/provider-directory.ts";
 import {
-  adzunaUpstreamUrl,
-  joobleUpstreamHeaders,
-  joobleUpstreamUrl,
-  parseAdzunaFeedQuery,
-  parseJoobleFeedBody,
-  parseUsaJobsFeedQuery,
-  usajobsUpstreamHeaders,
-  usajobsUpstreamUrl,
+  FEED_NOT_CONFIGURED_CODE,
+  feedProxyByRoute,
+  type FeedProxyInput,
+  type WorkerFeedProxyDescriptor,
 } from "../shared/provider-proxies.ts";
 
 /**
@@ -195,10 +191,10 @@ const MAX_LLM_SYSTEM_CHARS = 64_000;
 const MAX_LLM_USER_CHARS = 128_000;
 const MAX_LLM_TOKENS = 32_000;
 const MAX_ATS_BODY_BYTES = 64 * 1024;
-const MAX_JOOBLE_BODY_BYTES = 2048;
 const MAX_ANALYTICS_BODY_BYTES = 512;
+const MAX_FEED_RESPONSE_BYTES = 4 * 1024 * 1024;
 
-const DAILY_DEFAULTS = { llm: 1000, adzuna: 300, jooble: 100, usajobs: 100 } as const;
+const LLM_DAILY_DEFAULT = 1000;
 const DAILY_TOKEN_DEFAULT = 2_000_000;
 
 /** Read a request body without buffering more than `maxBytes`. */
@@ -290,74 +286,30 @@ function parseLimit(
   return Number(trimmed);
 }
 
-async function dailyLimit(
+async function callDailyLimit(
   request: Request,
   env: Env,
-  kind: "llm" | "adzuna" | "jooble" | "usajobs",
-  reserveTokens = 0,
+  options: { kind: string; route: string; limit: number; tokenLimit: number; tokens: number },
 ): Promise<Response | null> {
-  const ownerKey =
-    kind === "llm"
-      ? env.OWNER_LLM_KEY
-      : kind === "adzuna"
-        ? env.ADZUNA_APP_KEY
-        : kind === "jooble"
-          ? env.JOOBLE_KEY
-          : env.USAJOBS_API_KEY;
-  if (!ownerKey) return null;
-  const route =
-    kind === "llm"
-      ? "/api/llm"
-      : kind === "adzuna"
-        ? "/api/adzuna"
-        : kind === "jooble"
-          ? "/api/jooble"
-          : "/api/usajobs";
-  const raw =
-    kind === "llm"
-      ? env.OWNER_LLM_DAILY
-      : kind === "adzuna"
-        ? env.OWNER_ADZUNA_DAILY
-        : kind === "jooble"
-          ? env.OWNER_JOOBLE_DAILY
-          : env.OWNER_USAJOBS_DAILY;
-  const limit = parseLimit(raw, DAILY_DEFAULTS[kind], "OWNER_DAILY_LIMIT", route);
-  if (limit instanceof Response) return limit;
-  // Explicitly disabling the LLM request cap is the documented full opt-out.
-  if (kind === "llm" && raw?.trim() === "0") return null;
-  if (limit === 0 && kind !== "llm") return null;
-
-  let tokenLimit = 0;
-  if (kind === "llm") {
-    const parsed = parseLimit(
-      env.OWNER_LLM_DAILY_TOKENS,
-      DAILY_TOKEN_DEFAULT,
-      "OWNER_LLM_DAILY_TOKENS",
-      route,
-    );
-    if (parsed instanceof Response) return parsed;
-    tokenLimit = parsed;
-  }
-  if (limit === 0 && tokenLimit === 0) return null;
   if (!env.RUN_LIMIT) {
-    logEvent("worker_misconfigured", { route, status: 503, reason: "RUN_LIMIT" });
+    logEvent("worker_misconfigured", { route: options.route, status: 503, reason: "RUN_LIMIT" });
     return json({ error: "owner rate limiter is not configured" }, 503);
   }
-
   const ip = limiterAddress(request.headers.get("cf-connecting-ip") ?? "");
   const stub = env.RUN_LIMIT.get(env.RUN_LIMIT.idFromName(ip));
   const params = new URLSearchParams({
-    kind,
-    limit: String(limit),
-    ...(kind === "llm"
-      ? { tokenLimit: String(tokenLimit), tokens: String(Math.max(0, Math.round(reserveTokens))) }
-      : {}),
+    kind: options.kind,
+    limit: String(options.limit),
   });
+  if (options.tokenLimit > 0) {
+    params.set("tokenLimit", String(options.tokenLimit));
+    params.set("tokens", String(options.tokens));
+  }
   const res = await stub.fetch(`https://rate-limit/?${params.toString()}`);
   if (!res.ok) {
     logEvent("daily_limit", {
-      route,
-      operation: kind,
+      route: options.route,
+      operation: options.kind,
       status: res.status,
     });
     const headers = new Headers(res.headers);
@@ -365,6 +317,56 @@ async function dailyLimit(
     return new Response(res.body, { status: res.status, headers });
   }
   return null;
+}
+
+async function llmDailyLimit(
+  request: Request,
+  env: Env,
+  reserveTokens = 0,
+): Promise<Response | null> {
+  const route = "/api/llm";
+  const raw = env.OWNER_LLM_DAILY;
+  const limit = parseLimit(raw, LLM_DAILY_DEFAULT, "OWNER_DAILY_LIMIT", route);
+  if (limit instanceof Response) return limit;
+  // Explicitly disabling the LLM request cap is the documented full opt-out.
+  if (raw?.trim() === "0") return null;
+  const tokenLimit = parseLimit(
+    env.OWNER_LLM_DAILY_TOKENS,
+    DAILY_TOKEN_DEFAULT,
+    "OWNER_LLM_DAILY_TOKENS",
+    route,
+  );
+  if (tokenLimit instanceof Response) return tokenLimit;
+  if (limit === 0 && tokenLimit === 0) return null;
+  return callDailyLimit(request, env, {
+    kind: "llm",
+    route,
+    limit,
+    tokenLimit,
+    tokens: Math.max(0, Math.round(reserveTokens)),
+  });
+}
+
+async function feedDailyLimit(
+  request: Request,
+  env: Env,
+  descriptor: WorkerFeedProxyDescriptor,
+): Promise<Response | null> {
+  const limit = parseLimit(
+    env[descriptor.dailyLimitEnv],
+    descriptor.dailyLimitDefault,
+    "OWNER_DAILY_LIMIT",
+    descriptor.route,
+  );
+  if (limit instanceof Response) return limit;
+  if (limit === 0) return null;
+  return callDailyLimit(request, env, {
+    kind: descriptor.id,
+    route: descriptor.route,
+    limit,
+    tokenLimit: 0,
+    tokens: 0,
+  });
 }
 
 /** Forward the status a retry can act on; other upstream failures stay 502. */
@@ -424,10 +426,9 @@ async function llm(request: Request, env: Env): Promise<Response> {
   );
   if (!user) return json({ error: "user is required" }, 400);
 
-  const limited = await dailyLimit(
+  const limited = await llmDailyLimit(
     request,
     env,
-    "llm",
     reserveLlmTokens(system, user, maxTokens),
   );
   if (limited) return limited;
@@ -632,178 +633,104 @@ function reserveLlmTokens(system: string, user: string, maxTokens: number): numb
   return Math.ceil((system.length + user.length) / 3) + maxTokens;
 }
 
-function allowedAdzunaCountries(env: Env): Set<string> | null {
-  const raw = env.OWNER_ADZUNA_COUNTRIES ?? "us";
-  const values = raw
-    .split(",")
-    .map((entry) => entry.trim().toLowerCase())
-    .filter(Boolean);
-  if (!values.length || values.some((entry) => !/^[a-z]{2}$/.test(entry))) return null;
-  return new Set(values);
-}
-
-/** A narrow Adzuna country-feed proxy; keys stay in Worker secrets. */
-async function adzunaProxy(request: Request, env: Env, url: URL): Promise<Response> {
+/** One narrow feed proxy driven by the shared descriptor registry. */
+async function feedProxy(
+  request: Request,
+  env: Env,
+  url: URL,
+  descriptor: WorkerFeedProxyDescriptor,
+): Promise<Response> {
   const started = Date.now();
-  const appId = env.ADZUNA_APP_ID;
-  const appKey = env.ADZUNA_APP_KEY;
-  if (!appId || !appKey) {
-    logEvent("worker_misconfigured", {
-      route: "/api/adzuna",
-      status: 503,
-      reason: appId ? "ADZUNA_APP_KEY" : "ADZUNA_APP_ID",
-    });
-    return json({ error: "Adzuna is not configured" }, 503);
-  }
-  const parsed = parseAdzunaFeedQuery(url.searchParams);
-  if (!parsed.ok) return json({ error: parsed.error }, 400);
-  const country = parsed.value.country;
-  const countries = allowedAdzunaCountries(env);
-  if (!countries) {
-    logEvent("worker_misconfigured", {
-      route: "/api/adzuna",
-      status: 503,
-      reason: "OWNER_ADZUNA_COUNTRIES",
-    });
-    return json({ error: "Adzuna feed routing is not configured" }, 503);
-  }
-  if (!countries.has(country)) {
-    return json({ error: "country is not enabled for this feed" }, 400);
-  }
-  const upstream = adzunaUpstreamUrl(parsed.value, { appId, appKey });
-
-  try {
-    const res = await fetch(upstream, {
-      headers: { accept: "application/json", "user-agent": "jobjade/0.1" },
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) {
-      return upstreamFailure("adzuna", res);
+  const credentials: Record<string, string> = {};
+  for (const key of descriptor.credentials) {
+    const value = env[key];
+    if (!value) {
+      logEvent("worker_misconfigured", {
+        route: descriptor.route,
+        status: 503,
+        reason: key,
+      });
+      return json(
+        { error: `${descriptor.label} is not configured`, code: FEED_NOT_CONFIGURED_CODE },
+        503,
+      );
     }
-    return new Response(await res.text(), {
-      status: 200,
-      headers: { "content-type": "application/json", "cache-control": "no-store" },
-    });
-  } catch (error) {
-    // Never send the raw fetch error: it may contain the upstream URL and keys.
-    const safeError = new Error(`Adzuna upstream request failed: ${(error as Error).name}`);
-    await captureSentryError(sentryInit(request, env), safeError, {
-      source: "cloudflare-worker",
-      operation: "adzuna",
-    });
-    logEvent("worker_error", {
-      route: "/api/adzuna",
-      operation: "adzuna",
-      status: 502,
-      durationMs: Date.now() - started,
-    });
-    return json({ error: "Adzuna request failed" }, 502);
+    credentials[key] = value;
   }
-}
 
-/** A narrow USAJOBS keyword-feed proxy; the API key and email stay in Worker secrets. */
-async function usajobsProxy(request: Request, env: Env, url: URL): Promise<Response> {
-  const started = Date.now();
-  const apiKey = env.USAJOBS_API_KEY;
-  const userAgent = env.USAJOBS_USER_AGENT;
-  if (!apiKey || !userAgent) {
-    logEvent("worker_misconfigured", {
-      route: "/api/usajobs",
-      status: 503,
-      reason: apiKey ? "USAJOBS_USER_AGENT" : "USAJOBS_API_KEY",
-    });
-    return json({ error: "USAJOBS is not configured" }, 503);
+  const input: FeedProxyInput = { params: url.searchParams };
+  if (descriptor.method === "POST") {
+    const raw = await readLimitedText(request, descriptor.maxBodyBytes ?? 0);
+    if (raw instanceof Response) return raw;
+    try {
+      input.body = JSON.parse(raw);
+    } catch {
+      return json({ error: "body must be JSON" }, 400);
+    }
   }
-  const parsed = parseUsaJobsFeedQuery(url.searchParams);
-  if (!parsed.ok) return json({ error: parsed.error }, 400);
+
+  const prepared = descriptor.resolveRequest(input, credentials, {
+    get: (name) => env[name],
+  });
+  if (!prepared.ok) {
+    if (prepared.status === 503 && prepared.reason) {
+      logEvent("worker_misconfigured", {
+        route: descriptor.route,
+        status: 503,
+        reason: prepared.reason,
+      });
+      return json(
+        { error: prepared.error, code: FEED_NOT_CONFIGURED_CODE },
+        503,
+      );
+    }
+    return json({ error: prepared.error }, prepared.status);
+  }
+
+  const limited = await feedDailyLimit(request, env, descriptor);
+  if (limited) return limited;
+
   try {
-    const res = await fetch(usajobsUpstreamUrl(parsed.value), {
-      headers: usajobsUpstreamHeaders(apiKey, userAgent),
+    const upstream = prepared.upstream;
+    const res = await fetch(upstream.url, {
+      method: upstream.method,
+      headers: upstream.headers,
+      ...(upstream.body !== undefined ? { body: upstream.body } : {}),
       redirect: "manual",
       signal: AbortSignal.timeout(30_000),
     });
-    if (!res.ok) return upstreamFailure("usajobs", res);
+    if (!res.ok) return upstreamFailure(descriptor.id, res);
     if (!isJsonResponse(res)) {
       logEvent("upstream_error", {
-        operation: "usajobs",
-        route: "/api/usajobs",
+        operation: descriptor.id,
+        route: descriptor.route,
         status: 502,
         upstreamStatus: res.status,
       });
-      return json({ error: "USAJOBS returned non-JSON" }, 502);
+      return json({ error: `${descriptor.label} returned non-JSON` }, 502);
     }
-    const body = await readLimitedResponseText(res, MAX_USAJOBS_RESPONSE_BYTES);
-    if (body === null) return json({ error: "USAJOBS response too large" }, 502);
+    const body = await readLimitedResponseText(res, MAX_FEED_RESPONSE_BYTES);
+    if (body === null) {
+      return json({ error: `${descriptor.label} response too large` }, 502);
+    }
     return new Response(body, {
       status: 200,
       headers: { "content-type": "application/json", "cache-control": "no-store" },
     });
   } catch (error) {
-    const safeError = new Error(`USAJOBS upstream request failed: ${(error as Error).name}`);
+    // Never send the raw fetch error: it may contain the upstream URL and keys.
+    const safeError = new Error(`${descriptor.label} upstream request failed: ${(error as Error).name}`);
     await captureSentryError(sentryInit(request, env), safeError, {
       source: "cloudflare-worker",
-      operation: "usajobs",
+      operation: descriptor.id,
     });
     logEvent("worker_error", {
-      route: "/api/usajobs",
-      operation: "usajobs",
+      route: descriptor.route,
+      operation: descriptor.id,
       status: 502,
       durationMs: Date.now() - started,
     });
-    return json({ error: "USAJOBS request failed" }, 502);
-  }
-}
-
-/** A narrow Jooble keyword-feed proxy; the key stays in Worker secrets. */
-async function joobleProxy(request: Request, env: Env): Promise<Response> {
-  const started = Date.now();
-  const key = env.JOOBLE_KEY;
-  if (!key) {
-    logEvent("worker_misconfigured", {
-      route: "/api/jooble",
-      status: 503,
-      reason: "JOOBLE_KEY",
-    });
-    return json({ error: "Jooble is not configured" }, 503);
-  }
-  const raw = await readLimitedText(request, MAX_JOOBLE_BODY_BYTES);
-  if (raw instanceof Response) return raw;
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return json({ error: "body must be JSON" }, 400);
-  }
-  const parsed = parseJoobleFeedBody(value);
-  if (!parsed.ok) return json({ error: parsed.error }, 400);
-
-  try {
-    const res = await fetch(joobleUpstreamUrl(key), {
-      method: "POST",
-      headers: joobleUpstreamHeaders(),
-      body: JSON.stringify(parsed.value),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) {
-      return upstreamFailure("jooble", res);
-    }
-    return new Response(await res.text(), {
-      status: 200,
-      headers: { "content-type": "application/json", "cache-control": "no-store" },
-    });
-  } catch (error) {
-    const safeError = new Error(`Jooble upstream request failed: ${(error as Error).name}`);
-    await captureSentryError(sentryInit(request, env), safeError, {
-      source: "cloudflare-worker",
-      operation: "jooble",
-    });
-    logEvent("worker_error", {
-      route: "/api/jooble",
-      operation: "jooble",
-      status: 502,
-      durationMs: Date.now() - started,
-    });
-    return json({ error: "Jooble request failed" }, 502);
+    return json({ error: `${descriptor.label} request failed` }, 502);
   }
 }
 
@@ -1001,30 +928,17 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
         withHeaders(json({ country }), { "Cache-Control": "no-store" }),
       );
     }
-    if (url.pathname === "/api/adzuna") {
-      if (request.method !== "GET") return apiResponse(json({ error: "method not allowed" }, 405));
+    const feedProxyDescriptor = feedProxyByRoute(url.pathname);
+    if (feedProxyDescriptor) {
+      if (request.method !== feedProxyDescriptor.method) {
+        return apiResponse(json({ error: "method not allowed" }, 405));
+      }
       const forbidden = browserRequestAllowed(request, url);
       if (forbidden) return apiResponse(forbidden);
-      const limited = await dailyLimit(request, env, "adzuna");
-      if (limited) return apiResponse(limited);
-      return apiResponse(await adzunaProxy(request, env, url));
-    }
-    if (url.pathname === "/api/jooble") {
-      if (request.method !== "POST") return apiResponse(json({ error: "method not allowed" }, 405));
-      const forbidden = browserRequestAllowed(request, url);
-      if (forbidden) return apiResponse(forbidden);
-      if (!isJsonContentType(request)) return apiResponse(json({ error: "body must be JSON" }, 415));
-      const limited = await dailyLimit(request, env, "jooble");
-      if (limited) return apiResponse(limited);
-      return apiResponse(await joobleProxy(request, env));
-    }
-    if (url.pathname === "/api/usajobs") {
-      if (request.method !== "GET") return apiResponse(json({ error: "method not allowed" }, 405));
-      const forbidden = browserRequestAllowed(request, url);
-      if (forbidden) return apiResponse(forbidden);
-      const limited = await dailyLimit(request, env, "usajobs");
-      if (limited) return apiResponse(limited);
-      return apiResponse(await usajobsProxy(request, env, url));
+      if (feedProxyDescriptor.method === "POST" && !isJsonContentType(request)) {
+        return apiResponse(json({ error: "body must be JSON" }, 415));
+      }
+      return apiResponse(await feedProxy(request, env, url, feedProxyDescriptor));
     }
     if (url.pathname === "/api/ats") {
       if (request.method !== "GET" && request.method !== "POST") {

@@ -46,7 +46,7 @@ classification.
 | `OWNER_LLM_KEY` | owner-mode model key | Worker secret | Cloudflare |
 | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Adzuna US job feed via `/api/adzuna` proxy | `deploy` -> Worker secrets, `validate-market` workflows, local `.env` | **yes** (when Adzuna is enabled) |
 | `JOOBLE_KEY` | Jooble US keyword feed via `/api/jooble` proxy (an IL key must be issued for `il.jooble.org` and needs per-market worker selection) | `deploy` -> Worker secret, `validate-market` workflows, local `.env` | **yes** (when Jooble is enabled) |
-| `USAJOBS_API_KEY`, `USAJOBS_USER_AGENT` | official US federal job feed via `/api/usajobs` proxy (contact email sent as User-Agent) | `deploy` -> Worker secrets, `validate-market` workflows, local `.env` | **yes** (when USAJOBS is enabled) |
+| `USAJOBS_API_KEY`, `USAJOBS_USER_AGENT` | public US federal job feed via `/api/usajobs` proxy (contact email sent as User-Agent) | `deploy` -> Worker secrets, `validate-market` workflows, local `.env` | **yes** (when USAJOBS is enabled) |
 | `DEBUG_IPS` | addresses allowed to see diagnostics | Worker secret | Cloudflare |
 | `DEBUG_UI` | whether diagnostics exist at all | Worker variable, `wrangler.jsonc` | no |
 | `OWNER_LLM_DAILY`, `OWNER_LLM_DAILY_TOKENS`, `OWNER_ADZUNA_DAILY`, `OWNER_ADZUNA_COUNTRIES`, `OWNER_JOOBLE_DAILY`, `OWNER_USAJOBS_DAILY` | owner-funded per-address daily call/token limits and Adzuna country allowlist | Worker variables, `wrangler.jsonc` | no |

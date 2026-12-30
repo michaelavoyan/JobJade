@@ -160,7 +160,9 @@ concurrently; only new or changed postings are scored.
 
 Every outbound call goes through one keyed scheduler. A 429 halves that key's
 limit and pauses only that key; successes raise it again. The scheduler never
-drops or reorders tasks on a healthy provider.
+drops or reorders tasks on a healthy provider. Provider scheduler defaults are
+registered through descriptors: Workday starts at 2 per host (max 3), and each
+keyed feed proxy (`adzuna`, `jooble`, `usajobs`) starts at 2 (max 4).
 
 The list is a separate query, not part of the run:
 

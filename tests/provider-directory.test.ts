@@ -8,7 +8,11 @@ import {
   type AtsProviderDescriptor,
 } from "../src/shared/provider-directory.ts";
 import {
+  FEED_PROXY_DESCRIPTORS,
+  FEED_PROXY_IDS,
   adzunaUpstreamUrl,
+  feedProxyByRoute,
+  feedProxyDescriptor,
   parseAdzunaFeedQuery,
   parseJoobleFeedBody,
   joobleUpstreamUrl,
@@ -269,6 +273,8 @@ test("feed proxy descriptors own URLs, parameters and validation", () => {
     "page=1",
     "keyword=&page=1",
     `keyword=${"x".repeat(121)}&page=1`,
+    "keyword=x%00&page=1",
+    "keyword=x%7F&page=1",
     "keyword=x&page=0",
     "keyword=x&page=6",
     "keyword=x&page=abc",
@@ -276,11 +282,25 @@ test("feed proxy descriptors own URLs, parameters and validation", () => {
     assert.equal(parseUsaJobsFeedQuery(new URLSearchParams(query)).ok, false, query);
   }
   assert.equal(
-    proxyNotConfigured(503, JSON.stringify({ error: "USAJOBS is not configured" })),
+    proxyNotConfigured(
+      503,
+      JSON.stringify({ error: "USAJOBS is not configured", code: "feed_not_configured" }),
+    ),
     "USAJOBS is not configured",
   );
+  assert.equal(
+    proxyNotConfigured(503, JSON.stringify({ error: "USAJOBS is not configured" })),
+    null,
+    "a 503 without the machine-readable code is not treated as a skipped feed",
+  );
   assert.equal(proxyNotConfigured(503, JSON.stringify({ error: "usajobs HTTP 503" })), null);
-  assert.equal(proxyNotConfigured(400, JSON.stringify({ error: "not configured" })), null);
+  assert.equal(
+    proxyNotConfigured(
+      400,
+      JSON.stringify({ error: "not configured", code: "feed_not_configured" }),
+    ),
+    null,
+  );
   assert.equal(proxyNotConfigured(503, "not json"), null);
   const usajobs = new URL(usajobsUpstreamUrl({ keyword: "security engineer", page: 2 }));
   assert.equal(usajobs.origin + usajobs.pathname, "https://data.usajobs.gov/api/search");
@@ -294,6 +314,81 @@ test("feed proxy descriptors own URLs, parameters and validation", () => {
     "authorization-key": "key",
     "user-agent": "ops@example.test",
   });
+});
+
+test("feed proxy descriptors own routes, credentials, limits, upstreams and paging", () => {
+  assert.deepEqual(
+    FEED_PROXY_DESCRIPTORS.map((descriptor) => descriptor.id),
+    [...FEED_PROXY_IDS],
+  );
+  assert.equal(feedProxyByRoute("/api/adzuna")?.id, "adzuna");
+  assert.equal(feedProxyByRoute("/api/jooble")?.id, "jooble");
+  assert.equal(feedProxyByRoute("/api/usajobs")?.id, "usajobs");
+  assert.equal(feedProxyByRoute("/api/other"), undefined);
+  assert.equal(feedProxyDescriptor("nope"), undefined);
+  assert.equal(feedProxyDescriptor("usajobs")?.dailyLimitDefault, 100);
+  for (const descriptor of FEED_PROXY_DESCRIPTORS) {
+    assert.ok(descriptor.credentials.length > 0, descriptor.id);
+    assert.ok(descriptor.paging.max >= descriptor.paging.default, descriptor.id);
+    const scheduler = PROVIDER_SCHEDULERS.find(
+      (entry) => entry.key === descriptor.schedulerKey,
+    );
+    assert.deepEqual(scheduler?.defaults, descriptor.scheduler, descriptor.schedulerKey);
+  }
+
+  const usajobs = feedProxyDescriptor("usajobs");
+  assert.ok(usajobs);
+  const usajobsCreds = { USAJOBS_API_KEY: "key", USAJOBS_USER_AGENT: "ops@example.test" };
+  const prepared = usajobs.resolveRequest(
+    { params: new URLSearchParams("keyword=engineer&page=2") },
+    usajobsCreds,
+    { get: () => undefined },
+  );
+  assert.equal(prepared.ok, true);
+  if (prepared.ok) {
+    const url = new URL(prepared.upstream.url);
+    assert.equal(url.origin + url.pathname, "https://data.usajobs.gov/api/search");
+    assert.equal(url.searchParams.get("Keyword"), "engineer");
+    assert.equal(url.searchParams.get("Page"), "2");
+    assert.equal(prepared.upstream.headers["authorization-key"], "key");
+  }
+  const invalid = usajobs.resolveRequest(
+    { params: new URLSearchParams("keyword=&page=1") },
+    usajobsCreds,
+    { get: () => undefined },
+  );
+  assert.equal(invalid.ok, false);
+  if (!invalid.ok) assert.equal(invalid.status, 400);
+
+  const adzuna = feedProxyDescriptor("adzuna");
+  assert.ok(adzuna);
+  const adzunaCreds = { ADZUNA_APP_ID: "id", ADZUNA_APP_KEY: "secret" };
+  const denied = adzuna.resolveRequest(
+    { params: new URLSearchParams("country=gb&page=1") },
+    adzunaCreds,
+    { get: (name) => (name === "OWNER_ADZUNA_COUNTRIES" ? "us" : undefined) },
+  );
+  assert.equal(denied.ok, false);
+  if (!denied.ok) {
+    assert.equal(denied.status, 400);
+    assert.match(denied.error, /not enabled/);
+  }
+  const malformedConfig = adzuna.resolveRequest(
+    { params: new URLSearchParams("country=us&page=1") },
+    adzunaCreds,
+    { get: (name) => (name === "OWNER_ADZUNA_COUNTRIES" ? "USA" : undefined) },
+  );
+  assert.equal(malformedConfig.ok, false);
+  if (!malformedConfig.ok) {
+    assert.equal(malformedConfig.status, 503);
+    assert.equal(malformedConfig.reason, "OWNER_ADZUNA_COUNTRIES");
+  }
+  const combined = adzuna.resolveRequest(
+    { params: new URLSearchParams("country=us&page=1") },
+    adzunaCreds,
+    { get: (name) => (name === "OWNER_ADZUNA_COUNTRIES" ? "us, gb" : undefined) },
+  );
+  assert.equal(combined.ok, true);
 });
 
 test("scheduler provider limits are read from provider descriptors", async () => {

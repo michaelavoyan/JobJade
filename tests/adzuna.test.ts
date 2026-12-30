@@ -198,10 +198,13 @@ test("adzuna skips with a warning when the Worker proxy is not configured", asyn
     const warnings: string[] = [];
     await withFetch(
       () =>
-        new Response(JSON.stringify({ error: "Adzuna is not configured" }), {
-          status: 503,
-          headers: { "content-type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({ error: "Adzuna is not configured", code: "feed_not_configured" }),
+          {
+            status: 503,
+            headers: { "content-type": "application/json" },
+          },
+        ),
       async () => {
         const result = await adzuna.fetch(context(warnings));
         assert.deepEqual(result.jobs, []);

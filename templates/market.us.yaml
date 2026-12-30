@@ -62,7 +62,7 @@ sources:
     note: "Country-wide feed. Uses Worker secrets in hosted mode or ADZUNA_APP_ID/ADZUNA_APP_KEY in .env locally; skips with a warning when unconfigured."
   usajobs:
     enabled: true
-    note: "Official US federal job feed. Uses Worker secrets in hosted mode or USAJOBS_API_KEY/USAJOBS_USER_AGENT in .env locally; skips with a warning when unconfigured."
+    note: "Public US federal job feed. Uses Worker secrets in hosted mode or USAJOBS_API_KEY/USAJOBS_USER_AGENT in .env locally; skips with a warning when unconfigured."
   comeet:
     enabled: false
     note: "Israeli-centric; enable only if your US targets use it."

@@ -1,16 +1,14 @@
 import type { Comp, Job } from "../types.ts";
 import type { Market } from "../config.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
-import { asArray, getJson, pick } from "./types.ts";
+import { asArray, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
-import { anySignal, env, getRunSignal } from "../util.ts";
-import { HttpError, retryAfterMs, scheduler } from "../concurrency.ts";
+import { ADZUNA_FEED_PROXY } from "../../shared/provider-proxies.ts";
 import {
-  adzunaProxyPath,
-  adzunaUpstreamUrl,
-  proxyNotConfigured,
-  type AdzunaFeedRequest,
-} from "../../shared/provider-proxies.ts";
+  collectFeedPages,
+  feedConfigured,
+  feedNotConfiguredWarning,
+} from "./feed-client.ts";
 
 /**
  * Adzuna is the only aggregator here that answers "what is open across this
@@ -18,8 +16,11 @@ import {
  * Israel, so this source stays disabled unless the market names a country and
  * the hosted Worker proxy (or local .env credentials) is available.
  */
-export function mapResults(data: unknown, market: Market): Job[] {
-  const items = asArray<Record<string, unknown>>(pick(data, ["results"]));
+function itemsOf(data: unknown): Record<string, unknown>[] {
+  return asArray<Record<string, unknown>>(pick(data, ["results"]));
+}
+
+function mapItems(items: Record<string, unknown>[], market: Market): Job[] {
   const jobs: Job[] = [];
 
   for (const item of items) {
@@ -59,41 +60,13 @@ export function mapResults(data: unknown, market: Market): Job[] {
   return jobs;
 }
 
-class AdzunaNotConfigured extends Error {}
+export function mapResults(data: unknown, market: Market): Job[] {
+  return mapItems(itemsOf(data), market);
+}
 
-async function fetchPage(country: string, page: number): Promise<unknown> {
-  const request: AdzunaFeedRequest = { country, page };
-  if (env("ADZUNA_PROXY")) {
-    return scheduler.run(
-      "adzuna",
-      async () => {
-        const res = await fetch(
-          adzunaProxyPath(request),
-          {
-            headers: { accept: "application/json" },
-            signal: anySignal(AbortSignal.timeout(20_000), getRunSignal()),
-          },
-        );
-        if (!res.ok) {
-          const text = await res.text().catch(() => "");
-          const notConfigured = proxyNotConfigured(res.status, text);
-          if (notConfigured) throw new AdzunaNotConfigured(notConfigured);
-          throw new HttpError(
-            res.status,
-            `adzuna proxy HTTP ${res.status}: ${text.slice(0, 300)}`,
-            retryAfterMs(res.headers.get("retry-after")),
-          );
-        }
-        return res.json();
-      },
-      getRunSignal(),
-    );
-  }
-
-  const appId = env("ADZUNA_APP_ID");
-  const appKey = env("ADZUNA_APP_KEY");
-  if (!appId || !appKey) throw new AdzunaNotConfigured("Adzuna keys are not configured");
-  return getJson(adzunaUpstreamUrl(request, { appId, appKey }), {}, "adzuna");
+function mapPage(data: unknown, market: Market) {
+  const items = itemsOf(data);
+  return { jobs: mapItems(items, market), rawCount: items.length };
 }
 
 export const adzuna: Source = {
@@ -102,31 +75,20 @@ export const adzuna: Source = {
   feed: true,
 
   async fetch(ctx: IngestCtx): Promise<SourceResult> {
-    const errors: SourceResult["errors"] = [];
-    const jobs: Job[] = [];
-
     const country = (ctx.market as Market & { adzuna_country?: string }).adzuna_country;
     if (!country) {
       ctx.warn("adzuna: market has no adzuna_country; skipped");
-      return { jobs, errors };
+      return { jobs: [], errors: [] };
     }
-    const pages = Math.max(1, Math.min(10, Number(env("ADZUNA_PAGES") ?? 3)));
-    for (let page = 1; page <= pages; page++) {
-      try {
-        const data = await fetchPage(country, page);
-        const mapped = mapResults(data, ctx.market);
-        jobs.push(...mapped);
-        if (mapped.length < 50) break;
-      } catch (err) {
-        if (err instanceof AdzunaNotConfigured) {
-          ctx.warn(`adzuna: ${err.message}; skipped`);
-          return { jobs, errors };
-        }
-        errors.push({ source: "adzuna", message: `page ${page}: ${(err as Error).message}` });
-        break;
-      }
+    if (!feedConfigured(ADZUNA_FEED_PROXY)) {
+      ctx.warn(feedNotConfiguredWarning(ADZUNA_FEED_PROXY));
+      return { jobs: [], errors: [] };
     }
-
-    return { jobs, errors };
+    return collectFeedPages({
+      descriptor: ADZUNA_FEED_PROXY,
+      queries: [{ requestFor: (page) => ({ country, page }) }],
+      mapPage: (data) => mapPage(data, ctx.market),
+      warn: ctx.warn,
+    });
   },
 };

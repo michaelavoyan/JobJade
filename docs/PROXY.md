@@ -46,7 +46,10 @@ URL; `GET /api/usajobs?keyword=<text>&page=<n>` validates the keyword and page
 and calls the fixed USAJOBS Search endpoint with `USAJOBS_API_KEY` and
 `USAJOBS_USER_AGENT` headers. **No key is compiled into `dist/web`.**
 
-A provider's 429 or 5xx status is forwarded with `Retry-After`, so the browser's
+All three feed proxies share one descriptor-driven handler: upstream redirects
+are rejected, responses must be JSON and are capped at 4 MiB, and missing
+secrets answer 503 with the machine-readable code `feed_not_configured`. A
+provider's 429 or 5xx status is forwarded with `Retry-After`, so the browser's
 scheduler backs off on the real status instead of a generic 502. Other upstream
 failures stay 502.
 
