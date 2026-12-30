@@ -1,6 +1,7 @@
 import type { ScoredJob } from "../../../shared/api.ts";
 import { useFeedback } from "../../hooks/useFeedback.ts";
 import { useI18n } from "../../i18n/index.ts";
+import { monogramFor } from "./companyMonogram.ts";
 
 /**
  * Three bands: the card's left rule carries the band, the number stays ink.
@@ -44,10 +45,19 @@ export function JobCard({
   const where = job.remote ? t("Remote") : places[0] || t("location n/a");
 
   const band = scoreBand(job.score);
+  const monogram = monogramFor(job.company);
   return (
     <article className={`job band-${band}${band === "high" ? " best" : ""}`}>
       <div className="job-top">
-        <div className="score">{job.score}%</div>
+        <div className="job-score">
+          <div className="score">{job.score}%</div>
+          <div
+            className={`company-mark tone-${monogram.tone}`}
+            aria-hidden="true"
+          >
+            {monogram.initials}
+          </div>
+        </div>
         <div>
           <div className="job-title">
             <Highlight text={job.title} query={query} />

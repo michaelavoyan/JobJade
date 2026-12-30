@@ -19,6 +19,22 @@ test("a card shows the score, the company and the two decisions", async () => {
   expect(screen.getByText("1 posting, best fit first")).toBeTruthy();
 });
 
+test("a card shows a local company monogram under the score", async () => {
+  fakeServer({ jobs: [{ ...jobFixture, company: "SentinelOne" }] });
+  const { container } = renderWithClient(<App />);
+
+  await screen.findByText("Mobile Team Lead");
+  const mark = container.querySelector(".company-mark");
+  expect(mark?.textContent).toBe("SE");
+  expect(mark?.getAttribute("aria-hidden")).toBe("true");
+  expect(mark?.getAttribute("title")).toBeNull();
+  expect(mark?.className).toMatch(/^company-mark tone-[0-5]$/);
+  const score = container.querySelector(".job-score > .score");
+  expect(score).toBeTruthy();
+  expect(score?.nextElementSibling).toBe(mark);
+  expect(container.querySelectorAll("img").length).toBe(0);
+});
+
 test("a decision updates the match count", async () => {
   fakeServer();
   renderWithClient(<App />);

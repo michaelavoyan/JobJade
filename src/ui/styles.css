@@ -66,6 +66,12 @@
   --on-brand: #041310;
   --mark-bg: #63d9b8;
   --mark-text: #041310;
+  --company-tone-0-bg: #17362e; --company-tone-0-fg: #9fe7d3;
+  --company-tone-1-bg: #1b3040; --company-tone-1-fg: #9fd9f1;
+  --company-tone-2-bg: #3a2e18; --company-tone-2-fg: #f0d08a;
+  --company-tone-3-bg: #2f2440; --company-tone-3-fg: #cbb7ff;
+  --company-tone-4-bg: #3a1f2b; --company-tone-4-fg: #f0a8ba;
+  --company-tone-5-bg: #203538; --company-tone-5-fg: #8fe0e8;
   --skeleton: #1b2326;
   --skeleton-shine: #2a3539;
   --shadow: 0 20px 50px rgba(2, 6, 6, .6);
@@ -131,6 +137,12 @@
   --on-brand: #041310;
   --mark-bg: #d7eee5;
   --mark-text: #0a5746;
+  --company-tone-0-bg: #e7f4ee; --company-tone-0-fg: #0b5e4b;
+  --company-tone-1-bg: #e6f1f8; --company-tone-1-fg: #0b4f6c;
+  --company-tone-2-bg: #fbf1da; --company-tone-2-fg: #6b4a00;
+  --company-tone-3-bg: #f0eafb; --company-tone-3-fg: #4d2b7a;
+  --company-tone-4-bg: #fbeaf0; --company-tone-4-fg: #7a233d;
+  --company-tone-5-bg: #e4f3f5; --company-tone-5-fg: #0a5a63;
   --skeleton: #dfe9e6;
   --skeleton-shine: #f3faf7;
   --shadow: 0 20px 45px rgba(14, 24, 21, .14);
@@ -576,10 +588,23 @@ button.primary .spinner { margin-right: 8px; color: var(--on-accent); }
 .job.band-low { border-left-color: var(--bad); }
 .job.best { padding: 16px 18px; }
 .job-top { display: flex; gap: 14px; align-items: baseline; }
+.job-score { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 48px; flex: none; }
 .score {
-  font-size: 21px; font-weight: 700; min-width: 48px; color: var(--text);
-  font-variant-numeric: tabular-nums;
+  font-size: 21px; font-weight: 700; color: var(--text);
+  font-variant-numeric: tabular-nums; text-align: center;
 }
+.company-mark {
+  width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+  font-size: 11px; font-weight: 700; letter-spacing: .4px; line-height: 1;
+  color: var(--company-tone-fg); background: var(--company-tone-bg); user-select: none;
+  unicode-bidi: isolate; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+.company-mark.tone-0 { --company-tone-bg: var(--company-tone-0-bg); --company-tone-fg: var(--company-tone-0-fg); }
+.company-mark.tone-1 { --company-tone-bg: var(--company-tone-1-bg); --company-tone-fg: var(--company-tone-1-fg); }
+.company-mark.tone-2 { --company-tone-bg: var(--company-tone-2-bg); --company-tone-fg: var(--company-tone-2-fg); }
+.company-mark.tone-3 { --company-tone-bg: var(--company-tone-3-bg); --company-tone-fg: var(--company-tone-3-fg); }
+.company-mark.tone-4 { --company-tone-bg: var(--company-tone-4-bg); --company-tone-fg: var(--company-tone-4-fg); }
+.company-mark.tone-5 { --company-tone-bg: var(--company-tone-5-bg); --company-tone-fg: var(--company-tone-5-fg); }
 .job-title { font-weight: 600; font-size: 15px; }
 .job.best .job-title { font-size: 16px; }
 .best-tag { margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--good); }
