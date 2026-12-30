@@ -11,7 +11,7 @@ test("a card shows the score, the company and the two decisions", async () => {
 
   expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
   expect(screen.getByText("84%")).toBeTruthy();
-  expect(screen.getByText("Via · Tel Aviv")).toBeTruthy();
+  expect(screen.getByText("Example Corp · Tel Aviv")).toBeTruthy();
   expect(screen.getByText("direct domain match")).toBeTruthy();
   expect(screen.getByText("team size unspecified")).toBeTruthy();
   expect(screen.getByRole("button", { name: /Applied/ })).toBeTruthy();
@@ -77,7 +77,7 @@ test("a card shows one location and keeps the rest in the tooltip", async () => 
   });
   renderWithClient(<App />);
 
-  const meta = await screen.findByText(/Via · Tel Aviv-Yafo/);
+  const meta = await screen.findByText(/Example Corp · Tel Aviv-Yafo/);
   expect(meta.textContent).not.toMatch(/Israel - HQ/);
   expect(meta.getAttribute("title")).toMatch(/Israel - HQ/);
 });
@@ -207,7 +207,7 @@ test("a skip hides the card, offers undo, and undo brings it back", async () => 
   fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
 
   const toast = await screen.findByRole("status");
-  expect(toast.textContent).toMatch(/Skipped · Via — Mobile Team Lead/);
+  expect(toast.textContent).toMatch(/Skipped · Example Corp — Mobile Team Lead/);
   await waitFor(() => expect(screen.queryByText("Mobile Team Lead")).toBeNull());
   expect(
     server.calls.some(

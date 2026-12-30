@@ -6,7 +6,7 @@ import { renderWithClient } from "./helpers.tsx";
 import { fakeServer } from "./server.ts";
 
 const hiddenJobs: Decision[] = [
-  { jobId: "a", label: "skipped", company: "Via", title: "Mobile Team Lead", at: "2026-01-01" },
+  { jobId: "a", label: "skipped", company: "Example Corp", title: "Mobile Team Lead", at: "2026-01-01" },
   { jobId: "b", label: "applied", company: "Taboola", title: "Data Team Lead", at: "2026-01-02" },
 ];
 
@@ -26,7 +26,7 @@ test("hidden jobs are listed with a stage and a way back", async () => {
   expect(container.querySelector(".results > #hiddenBox")).toBeTruthy();
   const rows = container.querySelectorAll(".hidden-row");
   expect(rows.length).toBe(2);
-  expect(rows[0].textContent).toMatch(/Via/);
+  expect(rows[0].textContent).toMatch(/Example Corp/);
   expect(rows[0].textContent).toMatch(/skipped/);
 
   const stage = within(rows[0] as HTMLElement).getByLabelText(

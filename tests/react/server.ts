@@ -24,7 +24,7 @@ export const US_REGIONS = [
 export const jobFixture: ScoredJob = {
   id: "abc123",
   source: "greenhouse",
-  company: "Via",
+  company: "Example Corp",
   title: "Mobile Team Lead",
   url: "https://example.com/1",
   locations: ["Tel Aviv"],
