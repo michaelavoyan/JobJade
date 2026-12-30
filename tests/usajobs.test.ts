@@ -222,10 +222,12 @@ test("USAJOBS reads local credentials directly when no proxy is configured", asy
     async () => {
       let called = "";
       let headers = new Headers();
+      let redirect: RequestInit["redirect"] | undefined;
       await withFetch(
         (input, init) => {
           called = input;
           headers = new Headers(init?.headers);
+          redirect = init?.redirect;
           return new Response(JSON.stringify(payload), {
             status: 200,
             headers: { "content-type": "application/json" },
@@ -244,6 +246,7 @@ test("USAJOBS reads local credentials directly when no proxy is configured", asy
           assert.equal(url.searchParams.get("Fields"), "Full");
           assert.equal(headers.get("authorization-key"), "test-key");
           assert.equal(headers.get("user-agent"), "ops@example.test");
+          assert.equal(redirect, "manual", "local credentials are not forwarded across redirects");
         },
       );
     },

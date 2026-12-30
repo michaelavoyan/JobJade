@@ -511,6 +511,7 @@ function isJsonResponse(response: Response): boolean {
 }
 
 const MAX_ATS_PAGE_BYTES = 256 * 1024;
+const MAX_USAJOBS_RESPONSE_BYTES = 4 * 1024 * 1024;
 
 async function readLimitedResponseText(response: Response, limit: number): Promise<string | null> {
   if (!response.body) return null;
@@ -718,10 +719,22 @@ async function usajobsProxy(request: Request, env: Env, url: URL): Promise<Respo
   try {
     const res = await fetch(usajobsUpstreamUrl(parsed.value), {
       headers: usajobsUpstreamHeaders(apiKey, userAgent),
+      redirect: "manual",
       signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) return upstreamFailure("usajobs", res);
-    return new Response(await res.text(), {
+    if (!isJsonResponse(res)) {
+      logEvent("upstream_error", {
+        operation: "usajobs",
+        route: "/api/usajobs",
+        status: 502,
+        upstreamStatus: res.status,
+      });
+      return json({ error: "USAJOBS returned non-JSON" }, 502);
+    }
+    const body = await readLimitedResponseText(res, MAX_USAJOBS_RESPONSE_BYTES);
+    if (body === null) return json({ error: "USAJOBS response too large" }, 502);
+    return new Response(body, {
       status: 200,
       headers: { "content-type": "application/json", "cache-control": "no-store" },
     });

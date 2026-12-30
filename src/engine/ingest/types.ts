@@ -70,12 +70,14 @@ export async function getJson(
   url: string,
   headers: Record<string, string> = {},
   key = keyForUrl(url),
+  redirect: "follow" | "error" | "manual" = "follow",
 ): Promise<unknown> {
   return scheduler.run(
     key,
     async () => {
       const res = await fetch(url, {
         headers: { accept: "application/json", "user-agent": "JobJade/0.1", ...headers },
+        redirect,
         signal: anySignal(AbortSignal.timeout(20_000), getRunSignal()),
       });
       if (!res.ok) {

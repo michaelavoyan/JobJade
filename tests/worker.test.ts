@@ -1055,9 +1055,11 @@ test("the daily limiter keeps an independent Adzuna count", async () => {
 test("the USAJOBS proxy injects server credentials and validates query parameters", async () => {
   let seen = "";
   let seenHeaders = new Headers();
+  let seenRedirect: RequestInit["redirect"] | undefined;
   stubFetch((url, init) => {
     seen = url;
     seenHeaders = new Headers(init?.headers);
+    seenRedirect = init?.redirect;
     return new Response(JSON.stringify({ SearchResult: { SearchResultItems: [] } }), {
       status: 200,
       headers: { "content-type": "application/json" },
@@ -1083,6 +1085,7 @@ test("the USAJOBS proxy injects server credentials and validates query parameter
     assert.equal(upstream.searchParams.get("Fields"), "Full");
     assert.equal(seenHeaders.get("authorization-key"), "usajobs-secret");
     assert.equal(seenHeaders.get("user-agent"), "ops@example.test");
+    assert.equal(seenRedirect, "manual", "upstream redirects are never followed with the secret header");
     const text = await response.text();
     assert.equal(text.includes("usajobs-secret"), false, "the response never echoes the key");
 
@@ -1098,6 +1101,46 @@ test("the USAJOBS proxy injects server credentials and validates query parameter
       env(credentials),
     );
     assert.equal(post.status, 405);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the USAJOBS proxy rejects upstream redirects and non-JSON bodies", async () => {
+  let calls = 0;
+  stubFetch(() => {
+    calls++;
+    return new Response("", {
+      status: 302,
+      headers: { location: "https://evil.example/steal" },
+    });
+  });
+  try {
+    const redirected = await worker.fetch(
+      new Request("https://jobjade.com/api/usajobs?keyword=security&page=1"),
+      env({ USAJOBS_API_KEY: "usajobs-secret", USAJOBS_USER_AGENT: "ops@example.test" }),
+    );
+    assert.equal(redirected.status, 502);
+    assert.deepEqual(await redirected.json(), { error: "usajobs HTTP 302" });
+    assert.equal(calls, 1, "the redirect target is never fetched");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  stubFetch(
+    () =>
+      new Response("<html>not json</html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      }),
+  );
+  try {
+    const html = await worker.fetch(
+      new Request("https://jobjade.com/api/usajobs?keyword=security&page=1"),
+      env({ USAJOBS_API_KEY: "usajobs-secret", USAJOBS_USER_AGENT: "ops@example.test" }),
+    );
+    assert.equal(html.status, 502);
+    assert.deepEqual(await html.json(), { error: "USAJOBS returned non-JSON" });
   } finally {
     globalThis.fetch = realFetch;
   }

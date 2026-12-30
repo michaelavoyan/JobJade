@@ -191,7 +191,12 @@ async function fetchPage(request: UsaJobsFeedRequest): Promise<unknown> {
   if (!apiKey || !userAgent) {
     throw new UsaJobsNotConfigured("USAJOBS credentials are not configured");
   }
-  return getJson(usajobsUpstreamUrl(request), usajobsUpstreamHeaders(apiKey, userAgent), "usajobs");
+  return getJson(
+    usajobsUpstreamUrl(request),
+    usajobsUpstreamHeaders(apiKey, userAgent),
+    "usajobs",
+    "manual",
+  );
 }
 
 export const usajobs: Source = {
