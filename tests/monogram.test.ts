@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { monogramFor } from "../src/ui/components/matches/companyMonogram.ts";
 
 test("company monograms derive up to two initials without external assets", () => {
-  assert.equal(monogramFor("SentinelOne").initials, "SE");
+  assert.equal(monogramFor("ExampleOne").initials, "EX");
   assert.equal(monogramFor("Example Corp").initials, "EX");
   assert.equal(monogramFor("Acme Robotics").initials, "AR");
   assert.equal(monogramFor("Via").initials, "VI");
@@ -29,7 +29,9 @@ test("company monogram tones are deterministic and bounded", () => {
   assert.deepEqual(monogramFor("Example Name"), first);
   assert.ok(first.tone >= 0 && first.tone < 6);
   const tones = new Set(
-    ["Acme", "Globex", "Initech", "Umbrella", "Hooli", "Soylent"].map((name) => monogramFor(name).tone),
+    ["Example One", "Example Two", "Example Three", "Example Four", "Example Five", "Example Six"].map(
+      (name) => monogramFor(name).tone,
+    ),
   );
   assert.ok(tones.size > 1);
 });
