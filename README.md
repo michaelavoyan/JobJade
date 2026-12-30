@@ -60,6 +60,7 @@ Company career pages, read from their public APIs — never scraped:
 | 🔴 | **SmartRecruiters** | companies that run careers on SmartRecruiters |
 | 🟠 | **Adzuna** | a country-wide feed in 16 markets |
 | 🔎 | **Jooble** | a licensed aggregated feed |
+| 🏛️ | **USAJOBS** | the public US federal job feed |
 | 🌍 | **RemoteOK** | a global remote-jobs feed |
 
 Comeet and Workday boards come from curated public seeds in
@@ -73,15 +74,15 @@ available before each search and only scans if no directory exists;
 **Settings → Your data → Refresh company list** tries the index first and then
 runs a fresh scan, and an early search continues the sweep it started. LinkedIn and Indeed are out of scope by design: neither offers a
 public search API, and scraping breaches their terms. Aggregated reach comes
-from licensed feeds (Adzuna, Jooble), not a scraper.
+from public feeds (Adzuna, Jooble, USAJOBS), not a scraper.
 
 An Israeli run reads
 [israelhightech.com/directory](https://www.israelhightech.com/directory/); the
 weekly IL index build also advances a bounded window of the Israel Corporations
 Authority register and includes curated Comeet/Workday seeds. A US run reads
-public Wikipedia US technology and software company categories; the weekly US
-build adds USAspending recipients. Name probes target the platforms that accept
-a company slug.
+public Wikipedia US technology and software company categories and the USAJOBS
+federal feed; the weekly US build adds USAspending recipients. Name probes
+target the platforms that accept a company slug.
 
 ## 🔁 It learns you
 

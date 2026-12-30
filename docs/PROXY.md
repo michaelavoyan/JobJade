@@ -34,16 +34,22 @@ implement `/debug`.
 The second mode uses the Worker proxy in `src/worker/`. The browser calls
 `/api/llm`; the Worker adds the key and forwards to the provider. Web-search
 discovery and the owner search proxy were removed, so the Worker exposes no
-`/api/search`. The Adzuna and Jooble feeds use the same key-hiding pattern in
-every hosted mode: `GET /api/geo` returns the coarse Cloudflare `CF-IPCountry`
-value (or `null`) with `no-store`/`noindex` for first-run market selection; it
-is not logged or sent to analytics. `GET /api/adzuna?country=<cc>&page=<n>` validates country/page and calls the
+`/api/search`. The Adzuna, Jooble and USAJOBS feeds use the same key-hiding
+pattern in every hosted mode: `GET /api/geo` returns the coarse Cloudflare
+`CF-IPCountry` value (or `null`) with `no-store`/`noindex` for first-run market
+selection; it is not logged or sent to analytics.
+`GET /api/adzuna?country=<cc>&page=<n>` validates country/page and calls the
 fixed Adzuna endpoint with `ADZUNA_APP_ID` / `ADZUNA_APP_KEY`;
 `POST /api/jooble` validates a JSON body of `keywords`, `location` and `page`
 and calls the fixed Jooble endpoint with `JOOBLE_KEY` hidden in the upstream
-URL. **No key is compiled into `dist/web`.**
+URL; `GET /api/usajobs?keyword=<text>&page=<n>` validates the keyword and page
+and calls the fixed USAJOBS Search endpoint with `USAJOBS_API_KEY` and
+`USAJOBS_USER_AGENT` headers. **No key is compiled into `dist/web`.**
 
-A provider's 429 or 5xx status is forwarded with `Retry-After`, so the browser's
+All three feed proxies share one descriptor-driven handler: upstream redirects
+are rejected, responses must be JSON and are capped at 4 MiB, and missing
+secrets answer 503 with the machine-readable code `feed_not_configured`. A
+provider's 429 or 5xx status is forwarded with `Retry-After`, so the browser's
 scheduler backs off on the real status instead of a generic 502. Other upstream
 failures stay 502.
 
@@ -171,8 +177,9 @@ gh secret set IS_SETTINGS_ON --body false
 The deploy workflow passes it to `npm run build:web`. With `false`, the site
 removes the key fields and the engine uses the proxy. The Adzuna proxy is
 available in either mode when `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` repository
-secrets are set (and `JOOBLE_KEY` for Jooble); the deploy workflow syncs them
-to Worker secrets.
+secrets are set (and `JOOBLE_KEY` for Jooble; `USAJOBS_API_KEY` and
+`USAJOBS_USER_AGENT` for USAJOBS); the deploy workflow syncs them to Worker
+secrets.
 
 ### 2. Worker secrets
 
@@ -220,8 +227,9 @@ spend the owner's key. Four layers apply:
   calls (`OWNER_LLM_DAILY`, default 1000), reserved model tokens
   (`OWNER_LLM_DAILY_TOKENS`, default 2,000,000; each call reserves
   `ceil(input chars / 3) + requested maxTokens` before forwarding), Adzuna
-  proxy calls (`OWNER_ADZUNA_DAILY`, default 300) and Jooble proxy calls
-  (`OWNER_JOOBLE_DAILY`, default 100); IPv6 callers are keyed by `/64` prefix.
+  proxy calls (`OWNER_ADZUNA_DAILY`, default 300), Jooble proxy calls
+  (`OWNER_JOOBLE_DAILY`, default 100) and USAJOBS proxy calls
+  (`OWNER_USAJOBS_DAILY`, default 100); IPv6 callers are keyed by `/64` prefix.
   At a limit it answers 429 with `Retry-After`; counters reset at UTC midnight.
   Owner mode has no own-key fallback for model calls. Explicitly setting
   `OWNER_LLM_DAILY` to `0` disables both LLM call and token limits; setting
@@ -235,7 +243,9 @@ spend the owner's key. Four layers apply:
   allowed for non-browser clients), require JSON where a body is JSON, and cap
   inputs before forwarding: LLM body 256 KiB (system 64k chars, user 128k
   chars, max 32k tokens), ATS POST 64 KiB, Jooble body 2048 bytes, analytics
-  body 512 bytes. Oversized bodies return 413; wrong content types return 415.
+  body 512 bytes. USAJOBS accepts only a keyword of 1-120 characters and a
+  page from 1 to 5. Oversized bodies return 413; wrong content types return
+  415.
 - **Cloudflare Access or a WAF rate rule** for burst and abuse protection.
 - **Keep the site private** if it must not be public.
 
@@ -256,8 +266,8 @@ npm exec -- wrangler dev
 ## What this changes
 
 - The site is no longer serverless-only: the Worker proxies model calls in
-  owner mode and the allowlisted ATS hosts plus Adzuna/Jooble feed endpoints in
-  every mode.
+  owner mode and the allowlisted ATS hosts plus Adzuna/Jooble/USAJOBS feed
+  endpoints in every mode.
 - Owner mode has per-address daily limits by default; tune them in
   `wrangler.jsonc` or put Access/WAF in front for stronger protection.
 - Per-user mode is unchanged: Settings visible, direct provider calls.

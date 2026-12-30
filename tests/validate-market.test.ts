@@ -12,6 +12,7 @@ import {
   type ValidationCli,
 } from "../scripts/validate-market.ts";
 import { configDir, envObject } from "../src/engine/util.ts";
+import { FEED_PROXY_DESCRIPTORS } from "../src/shared/provider-proxies.ts";
 import type { RunPlan } from "../src/engine/plan.ts";
 import type { Job } from "../src/engine/types.ts";
 import type { IndexBoard } from "../src/index/schema.ts";
@@ -226,6 +227,50 @@ test("validateMarket runs the full bounded pipeline and writes a passing report"
     });
   } finally {
     assert.equal(configDir(), beforeConfig, "the active config and log directory are restored");
+    rmSync(reportDir, { recursive: true, force: true });
+  }
+});
+
+test("validateMarket bounds feed paging env during the run and restores it", async () => {
+  const reportDir = mkdtempSync(join(tmpdir(), "jobjade-validation-test-"));
+  const env = envObject();
+  const keys = [
+    ...new Set(FEED_PROXY_DESCRIPTORS.map((descriptor) => descriptor.paging.env)),
+  ];
+  const before = new Map(keys.map((key) => [key, env[key]]));
+  for (const key of keys) delete env[key];
+  try {
+    await withModelEnv(async () => {
+      let seen: string[] = [];
+      await validateMarket(cli(reportDir), "US", {
+        fetchIndex: async () => indexPayload(),
+        plan: async () => samplePlan,
+        collect: async () => {
+          seen = keys.map((key) => env[key] ?? "");
+          return { jobs: [usJob], errors: [], perSource: { greenhouse: 1 } };
+        },
+        score: async () => ({
+          evaluated: 1,
+          eligible: 1,
+          scored: 1,
+          failed: 0,
+          tokensIn: 10,
+          tokensOut: 5,
+          costUsd: 0,
+          rejectReasons: {},
+        }),
+        digest: async () => ({ matches: 1, path: "out/digest.md", pushed: false }),
+      });
+      assert.ok(keys.length > 0, "every feed descriptor paging env is covered");
+      assert.deepEqual(seen, keys.map(() => "1"));
+    });
+    for (const key of keys) assert.equal(env[key], undefined, `${key} is restored`);
+  } finally {
+    for (const key of keys) {
+      const value = before.get(key);
+      if (value === undefined) delete env[key];
+      else env[key] = value;
+    }
     rmSync(reportDir, { recursive: true, force: true });
   }
 });

@@ -41,8 +41,8 @@ control.
   duration per route.
 - `src/worker/index.ts` writes sanitized JSON lines to Workers Logs through
   `logEvent()`:
-  - `worker_error` on caught LLM, ATS, Adzuna, Jooble and top-level fetch
-    exceptions
+  - `worker_error` on caught LLM, ATS, Adzuna, Jooble, USAJOBS and top-level
+    fetch exceptions
   - `upstream_error` on provider failures (provider, status, upstream status)
   - `daily_limit` when the owner-funded daily limit returns 429
   - `index_unavailable` when the R2 company index read fails

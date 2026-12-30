@@ -78,12 +78,13 @@ The deploy also syncs the owner values from GitHub to the Worker:
 So rotating the GitHub secret is enough; the next deploy updates the Worker.
 The owner-LLM sync runs only when `IS_SETTINGS_ON=false`.
 
-The Adzuna secrets `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` and the Jooble secret
-`JOOBLE_KEY` are also synced to Worker secrets in either settings mode for the
-`/api/adzuna` and `/api/jooble` proxies; a missing key prints a warning and that
-feed skips. The current `JOOBLE_KEY` is US-only; IL needs a key issued for
-`il.jooble.org` plus per-market secret selection (see decision 134 in
-[`DECISIONS.md`](./DECISIONS.md)).
+The Adzuna secrets `ADZUNA_APP_ID` / `ADZUNA_APP_KEY`, the Jooble secret
+`JOOBLE_KEY`, and the USAJOBS credentials `USAJOBS_API_KEY` /
+`USAJOBS_USER_AGENT` are also synced to Worker secrets in either settings mode
+for the `/api/adzuna`, `/api/jooble` and `/api/usajobs` proxies; a missing key
+prints a warning and that feed skips. The current `JOOBLE_KEY` is US-only; IL
+needs a key issued for `il.jooble.org` plus per-market secret selection (see
+decision 134 in [`DECISIONS.md`](./DECISIONS.md)).
 
 `ANALYTICS_ON` (optional, default off) and `ANALYTICS_TOKEN` (optional public
 Cloudflare Web Analytics token) are repository **variables** read by the deploy
@@ -164,7 +165,7 @@ npm exec -- wrangler deploy
 
 Manual dispatch runs the workflow's tests/build and secret sync; a bare local
 `wrangler deploy` skips the workflow-only secret syncs (`OWNER_*`,
-Adzuna/Jooble, `APP_VERSION`, Sentry DSNs).
+Adzuna/Jooble/USAJOBS, `APP_VERSION`, Sentry DSNs).
 
 ## Rollback
 

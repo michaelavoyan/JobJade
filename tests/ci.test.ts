@@ -106,6 +106,9 @@ test("deployment is a version tag, not every merge", () => {
   assert.match(env, /secrets\.ADZUNA_APP_KEY/, "Adzuna app key is synced to the Worker");
   assert.match(runs, /sync_adzuna/);
   assert.match(env, /secrets\.JOOBLE_KEY/, "Jooble key is synced to the Worker");
+  assert.match(env, /secrets\.USAJOBS_API_KEY/, "USAJOBS key is synced to the Worker");
+  assert.match(env, /secrets\.USAJOBS_USER_AGENT/, "USAJOBS contact user-agent is synced to the Worker");
+  assert.match(runs, /sync_usajobs/);
   assert.match(runs, /secret put/, "the Worker secrets are updated by the deploy");
   assert.doesNotMatch(JSON.stringify(wf), /pull_request/, "a fork must never reach the token");
 });
@@ -365,6 +368,8 @@ test("the market-validation workflow runs one live job per country template", ()
     "ADZUNA_APP_ID",
     "ADZUNA_APP_KEY",
     "JOOBLE_KEY",
+    "USAJOBS_API_KEY",
+    "USAJOBS_USER_AGENT",
   ]) {
     assert.match(text, new RegExp(`secrets\\.${secret}`), `${secret} is available to validation`);
   }

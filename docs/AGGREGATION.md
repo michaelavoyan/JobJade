@@ -26,6 +26,12 @@ company.
 | US | [New York State active corporations](https://data.ny.gov/Economic-Development/Active-Corporations-Beginning-1800/n9v6-gdp6) (`n9v6-gdp6`) | one bounded 16,000-row keyset window per US backfill run | data.ny.gov OPEN-NY Terms of Use; attribution: New York State Department of State |
 | US | [Texas active franchise taxpayers](https://data.texas.gov/dataset/Active-Franchise-Taxpayers/9cir-efmm) (`9cir-efmm`) | one bounded 16,000-row keyset window per US backfill run | Public Domain; attribution: Texas Comptroller of Public Accounts |
 
+Job-feed attribution (not a company-catalog input): the US collection run reads
+the [USAJOBS.gov Search API](https://developer.usajobs.gov/api-reference/get-api-search)
+for bounded keyword pages. The data is U.S. Office of Personnel Management
+public job-announcement data; this is an unofficial integration and is not
+endorsed by OPM.
+
 The registry adapter requests only active companies (`סטטוס חברה = פעילה`),
 ordered by company number `asc`, through the public CKAN `datastore_search`
 API. It validates the record field contract, keeps English-named rows that can

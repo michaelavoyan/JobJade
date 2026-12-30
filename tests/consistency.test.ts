@@ -432,6 +432,7 @@ const PROVIDER_METADATA_FILES = new Set([
 const EXTERNAL_PROVIDER_HOSTS = [
   "https://api.adzuna.com",
   "https://jooble.org",
+  "https://data.usajobs.gov",
   "https://jobs.workable.com",
   "https://apply.workable.com",
   "https://api.smartrecruiters.com",
@@ -479,6 +480,7 @@ const PROVIDER_NAMES = [
   "remoteok",
   "adzuna",
   "jooble",
+  "usajobs",
   "usaspending",
   "israel_registry",
   "us_registries",
@@ -495,6 +497,7 @@ const PROVIDER_DISPATCH_ALLOWLIST = new Set([
   "engine/ingest/greenhouse.ts",
   "engine/ingest/hibob.ts",
   "engine/ingest/jooble.ts",
+  "engine/ingest/usajobs.ts",
   "engine/ingest/lever.ts",
   "engine/ingest/provider-registry.ts",
   "engine/ingest/remoteok.ts",
@@ -509,6 +512,73 @@ const PROVIDER_DISPATCH_ALLOWLIST = new Set([
   "shared/provider-proxies.ts",
   "shared/providers.ts",
 ]);
+
+const PROVIDER_ROUTE_PATTERN = new RegExp(
+  `^/api/(?:${PROVIDER_NAMES.join("|")})(?:[/?]|$)`,
+);
+const PROVIDER_ENV_PATTERN = new RegExp(
+  `^(?:(?:${PROVIDER_NAMES.map((name) => name.toUpperCase()).join("|")})_|OWNER_(?:ADZUNA|JOOBLE|USAJOBS)_)`,
+);
+
+function insideConstDestructuring(tokens: ReturnType<typeof tokensOf>, index: number): boolean {
+  let depth = 0;
+  for (let cursor = index - 1; cursor >= 0; cursor--) {
+    const value = tokens[cursor].value;
+    if (value === "}") depth++;
+    else if (value === "{") {
+      if (depth === 0) {
+        const preceding = tokens[cursor - 1]?.value;
+        return preceding === "const" || preceding === "let" || preceding === "var";
+      }
+      depth--;
+    }
+  }
+  return false;
+}
+
+function providerNameViolations(rel: string, text: string): string[] {
+  if (PROVIDER_DISPATCH_ALLOWLIST.has(rel)) return [];
+  const violations: string[] = [];
+  const tokens = tokensOf(text);
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
+    if (token.kind === "id" && PROVIDER_ENV_PATTERN.test(token.value)) {
+      const previous = tokens[index - 1]?.value;
+      const next = tokens[index + 1]?.value;
+      if (
+        previous === "." ||
+        next === ":" ||
+        insideConstDestructuring(tokens, index)
+      ) {
+        violations.push(`${rel} hardcodes provider env ${token.value}`);
+      }
+      continue;
+    }
+    if (token.kind !== "string" && token.kind !== "other") continue;
+    if (PROVIDER_ROUTE_PATTERN.test(token.value)) {
+      violations.push(`${rel} hardcodes provider route ${token.value}`);
+    } else if (PROVIDER_ENV_PATTERN.test(token.value)) {
+      violations.push(`${rel} hardcodes provider env ${token.value}`);
+    } else if (PROVIDER_NAMES.includes(token.value)) {
+      const before = tokens
+        .slice(Math.max(0, index - 3), index)
+        .map((entry) => entry.value)
+        .join("");
+      const after = tokens
+        .slice(index + 1, index + 4)
+        .map((entry) => entry.value)
+        .join("");
+      if (
+        /(?:===|!==|==|!=)$/.test(before) ||
+        /^(?:===|!==|==|!=)/.test(after) ||
+        /(?:^|[^A-Za-z0-9_$])case$/.test(before)
+      ) {
+        violations.push(`${rel} branches on provider name ${token.value}`);
+      }
+    }
+  }
+  return violations;
+}
 
 function providerHostViolations(rel: string, text: string): string[] {
   if (PROVIDER_METADATA_FILES.has(rel)) return [];
@@ -542,20 +612,35 @@ test("provider hosts stay only in canonical shared provider metadata", () => {
   }
 });
 
-test("generic engine, storage and Worker files do not dispatch on provider names", () => {
+test("generic engine, storage, Worker, web and script files do not dispatch on provider names", () => {
   const scanned = [
     ...files(join(SRC, "engine")),
     ...files(join(SRC, "storage")),
     ...files(join(SRC, "worker")),
+    ...files(join(SRC, "web")),
   ].filter((file) => /\.(ts|tsx)$/.test(file));
   const dispatch = new RegExp(
     `\\.(?:ats|source)\\s*===\\s*[\"'](?:${PROVIDER_NAMES.join("|")})[\"']`,
   );
   for (const file of scanned) {
     const rel = relative(SRC, file).split("\\").join("/");
-    if (PROVIDER_DISPATCH_ALLOWLIST.has(rel)) continue;
     const text = readFileSync(file, "utf8");
-    assert.equal(dispatch.test(text), false, `${rel} dispatches directly on a provider name`);
+    if (!PROVIDER_DISPATCH_ALLOWLIST.has(rel)) {
+      assert.equal(dispatch.test(text), false, `${rel} dispatches directly on a provider name`);
+    }
+    assert.deepEqual(
+      providerNameViolations(rel, text),
+      [],
+      `${rel} hardcodes provider names, routes or env keys`,
+    );
+  }
+  for (const file of files(join(ROOT, "scripts")).filter((entry) => /\.(ts|tsx)$/.test(entry))) {
+    const rel = relative(ROOT, file).split("\\").join("/");
+    assert.deepEqual(
+      providerNameViolations(rel, readFileSync(file, "utf8")),
+      [],
+      `${rel} hardcodes provider names, routes or env keys`,
+    );
   }
   const policy = readFileSync(join(SRC, "shared", "security-headers.ts"), "utf8");
   assert.ok(policy.includes("providerConnectOrigins()"), "CSP origins come from provider metadata");
@@ -565,6 +650,45 @@ test("generic engine, storage and Worker files do not dispatch on provider names
   }
   const concurrency = readFileSync(join(SRC, "engine/concurrency.ts"), "utf8");
   assert.ok(!concurrency.includes("myworkdayjobs") && !concurrency.includes("workday"));
+});
+
+test("provider-name guard rejects hardcoded feed branches, routes and env keys", () => {
+  for (const [rel, bad] of [
+    ["worker/example.ts", 'if (kind === "usajobs") return null;'],
+    ["engine/example.ts", 'switch (kind) { case "adzuna": break; }'],
+    ["engine/ingest/example.ts", 'const route = "/api/jooble";'],
+    ["engine/ingest/example.ts", 'const flag = "USAJOBS_PROXY";'],
+    ["worker/example.ts", 'const limit = "OWNER_ADZUNA_DAILY";'],
+    ["scripts/example.ts", 'const pages = "USAJOBS_PAGES";'],
+    ["scripts/example.ts", "const pages = envValues.USAJOBS_PAGES;"],
+    ["scripts/example.ts", 'const env = { USAJOBS_PAGES: "1" };'],
+    ["scripts/example.ts", "const { USAJOBS_PAGES } = env;"],
+    ["web/example.ts", 'const route = "/api/usajobs";'],
+  ] as const) {
+    assert.ok(providerNameViolations(rel, bad).length > 0, bad);
+  }
+  assert.deepEqual(
+    providerNameViolations("worker/example.ts", "interface Env { USAJOBS_API_KEY?: string }"),
+    [],
+    "Worker binding declarations may name provider credentials",
+  );
+  assert.deepEqual(
+    providerNameViolations(
+      "engine/example.ts",
+      '// "usajobs" and "/api/adzuna" are mentioned only in a comment\nconst x = 1;',
+    ),
+    [],
+  );
+  assert.deepEqual(
+    providerNameViolations("engine/example.ts", 'type Source = "usajobs" | "adzuna";'),
+    [],
+    "type unions are not branching",
+  );
+  assert.deepEqual(
+    providerNameViolations("engine/ingest/usajobs.ts", 'const source = "usajobs";'),
+    [],
+    "provider modules may own their own name",
+  );
 });
 
 test("provider host guard rejects duplicated hosts and comments are ignored", () => {

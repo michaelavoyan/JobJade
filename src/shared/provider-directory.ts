@@ -20,6 +20,7 @@ export const PROVIDER_DOMAINS = {
 export const PROVIDER_URLS = {
   adzunaApi: "https://api.adzuna.com",
   joobleApi: "https://jooble.org",
+  usajobsApi: "https://data.usajobs.gov",
   workableJobs: `https://jobs.${PROVIDER_DOMAINS.workable}`,
   workableApply: `https://apply.${PROVIDER_DOMAINS.workable}`,
   smartRecruitersApi: "https://api.smartrecruiters.com",

@@ -16,7 +16,7 @@ For each country, in a throwaway config directory and SQLite database:
    the signature when `INDEX_PUBLIC_KEY` is set, and seeds a bounded, diverse set
    of boards across ATS platforms.
 4. Collects live postings from every enabled source (company ATS boards plus
-   feeds such as RemoteOK, Adzuna, Jooble).
+   feeds such as RemoteOK, Adzuna, Jooble, USAJOBS).
 5. Runs the deterministic prefilter (country/region/remote, titles,
    authorization, pay floor, duplicates) and records reject reasons.
 6. Scores a bounded sample of eligible postings with the real model.
@@ -48,8 +48,9 @@ Useful flags (defaults in parentheses):
 Environment: a configured LLM (`OPENCODE_API_KEY` / `ANTHROPIC_API_KEY` /
 `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` plus `LLM_MODEL`), `INDEX_PUBLIC_KEY`
 (signature verification; recommended), and optional source keys
-(`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_KEY`). Local runs
-load `.env`, like the rest of the CLI. Missing source keys skip that source with
+(`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_KEY`, `USAJOBS_API_KEY`,
+`USAJOBS_USER_AGENT`). Local runs load `.env`, like the rest of the CLI.
+Missing source keys skip that source with
 a warning; missing model configuration fails validation.
 
 Reports are written to `<report-dir>/<code>.json` (plus `<code>.digest.md`).
@@ -67,8 +68,9 @@ model/source quota:
   market code from the optional `market` input;
 - one validation job per country, with `fail-fast: false`, per-market
   concurrency and a 45-minute timeout;
-- per-step secrets: `OPENCODE_API_KEY`, `ADZUNA_APP_ID`,
-  `ADZUNA_APP_KEY`, `JOOBLE_KEY` and variables `LLM_MODEL` / `INDEX_PUBLIC_KEY`;
+- per-step secrets: `OPENCODE_API_KEY`, `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`,
+  `JOOBLE_KEY`, `USAJOBS_API_KEY`, `USAJOBS_USER_AGENT` and variables
+  `LLM_MODEL` / `INDEX_PUBLIC_KEY`;
 - the report JSON is printed even when validation fails.
 
 Scheduled runs validate every country template. Run it manually from

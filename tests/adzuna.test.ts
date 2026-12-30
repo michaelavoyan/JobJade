@@ -198,15 +198,37 @@ test("adzuna skips with a warning when the Worker proxy is not configured", asyn
     const warnings: string[] = [];
     await withFetch(
       () =>
-        new Response(JSON.stringify({ error: "Adzuna is not configured" }), {
+        new Response(
+          JSON.stringify({ error: "Adzuna is not configured", code: "feed_not_configured" }),
+          {
+            status: 503,
+            headers: { "content-type": "application/json" },
+          },
+        ),
+      async () => {
+        const result = await adzuna.fetch(context(warnings));
+        assert.deepEqual(result.jobs, []);
+        assert.deepEqual(result.errors, []);
+        assert.match(warnings.join(" "), /not configured; skipped/);
+      },
+    );
+  });
+});
+
+test("adzuna records a proxy 503 upstream failure instead of skipping", async () => {
+  await withEnv({ ADZUNA_PROXY: "1" }, async () => {
+    const warnings: string[] = [];
+    await withFetch(
+      () =>
+        new Response(JSON.stringify({ error: "adzuna HTTP 503" }), {
           status: 503,
           headers: { "content-type": "application/json" },
         }),
       async () => {
         const result = await adzuna.fetch(context(warnings));
         assert.deepEqual(result.jobs, []);
-        assert.deepEqual(result.errors, []);
-        assert.match(warnings.join(" "), /not configured; skipped/);
+        assert.equal(warnings.length, 0);
+        assert.match(result.errors[0].message, /adzuna proxy HTTP 503/);
       },
     );
   });

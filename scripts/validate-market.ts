@@ -26,9 +26,14 @@ import { chat, provider, requireModel } from "../src/engine/score/llm.ts";
 import { configDir, env, envObject, loadEnv, setConfigDir, templatesDir } from "../src/engine/util.ts";
 import { MAX_INDEX_AGE_MS, parseIndex, type CompanyIndex, type IndexBoard } from "../src/index/schema.ts";
 import { verifyIndex } from "../src/index/verify.ts";
+import { FEED_PROXY_DESCRIPTORS } from "../src/shared/provider-proxies.ts";
 import { fetchPublishedIndex } from "../src/engine/index-sync.ts";
 import { listBoards, open, upsertBoards, upsertJobs, type Db } from "../src/storage/db.ts";
 import type { Job, SourceError } from "../src/engine/types.ts";
+
+const FEED_PAGING_ENVS = [
+  ...new Set(FEED_PROXY_DESCRIPTORS.map((descriptor) => descriptor.paging.env)),
+];
 
 export interface ValidationCli {
   list: boolean;
@@ -329,10 +334,8 @@ export async function validateMarket(
   const dir = mkdtempSync(join(tmpdir(), `jobjade-validation-${code.toLowerCase()}-`));
   const beforeDir = configDir();
   const envValues = envObject();
-  const envBefore = {
-    ADZUNA_PAGES: envValues.ADZUNA_PAGES,
-    JOOBLE_PAGES: envValues.JOOBLE_PAGES,
-  };
+  const envBefore: Record<string, string | undefined> = {};
+  for (const key of FEED_PAGING_ENVS) envBefore[key] = envValues[key];
   let db: Db | null = null;
   let reportPath: string | undefined;
   let finished: MarketValidationReport;
@@ -344,8 +347,9 @@ export async function validateMarket(
     const marketText = readFileSync(template, "utf8");
     writeFileSync(join(dir, "market.yaml"), marketText, "utf8");
     writeFileSync(join(dir, "profile.yaml"), stringify(VALIDATION_PROFILE, { lineWidth: 0 }), "utf8");
-    if (envValues.ADZUNA_PAGES === undefined) envValues.ADZUNA_PAGES = "1";
-    if (envValues.JOOBLE_PAGES === undefined) envValues.JOOBLE_PAGES = "1";
+    for (const key of FEED_PAGING_ENVS) {
+      if (envValues[key] === undefined) envValues[key] = "1";
+    }
     setConfigDir(dir);
 
     if (!provider() || !env("LLM_MODEL")) {

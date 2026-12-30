@@ -132,7 +132,8 @@ RUN(db):
   details per company (covering the measured seed boards, largest 348 matching
   roles), SmartRecruiters to 5 pages of 100 and 100 details, and Workable to 40
   feed pages (each configurable through env); RemoteOK reads its single global
-  feed.
+  feed; USAJOBS reads up to four plan keywords with up to five bounded keyword
+  pages.
 - **Scoring:** one model call per batch of up to 40 pending postings, four
   starting calls in flight. Every prefilter survivor is scored on a full pass;
   a repeat run with the same prompt identity scores only new or changed
@@ -143,7 +144,8 @@ Knobs: `ATS_CONCURRENCY` (per host, 1–16; starts at 10), `WORKDAY_CONCURRENCY`
 `LLM_MAX_CONCURRENCY` (ceiling, default 12), `GLOBAL_CONCURRENCY` (0 or unset =
 no fuse), `COMPANY_LIST_TTL_DAYS`, `DISCOVER_ON_RUN`, `DISCOVER_LIMIT`,
 `WORKDAY_PAGES`, `WORKDAY_DETAILS`, `SMART_RECRUITERS_MAX_PAGES`,
-`SMART_RECRUITERS_DETAILS`, `WORKABLE_MAX_PAGES`, `BATCH_SIZE`,
+`SMART_RECRUITERS_DETAILS`, `WORKABLE_MAX_PAGES`, `ADZUNA_PAGES` (3),
+`JOOBLE_PAGES` (2), `USAJOBS_PAGES` (2, max 5), `BATCH_SIZE`,
 `SCORE_SAMPLES`, `MIN_SCORE`, `REPLAN`, `COLLECTION_BATCH_BOARDS` (default 25),
 `COLLECTION_MAX_BOARDS` (200), `COLLECTION_TIME_BUDGET_MS` (180s),
 `COLLECTION_STALE_MS` (30 min) and `COLLECTION_RETRY_MS` (1 h); the CLI flag
@@ -158,7 +160,9 @@ concurrently; only new or changed postings are scored.
 
 Every outbound call goes through one keyed scheduler. A 429 halves that key's
 limit and pauses only that key; successes raise it again. The scheduler never
-drops or reorders tasks on a healthy provider.
+drops or reorders tasks on a healthy provider. Provider scheduler defaults are
+registered through descriptors: Workday starts at 2 per host (max 3), and each
+keyed feed proxy (`adzuna`, `jooble`, `usajobs`) starts at 2 (max 4).
 
 The list is a separate query, not part of the run:
 
