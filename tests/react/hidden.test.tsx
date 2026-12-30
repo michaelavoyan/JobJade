@@ -7,7 +7,7 @@ import { fakeServer } from "./server.ts";
 
 const hiddenJobs: Decision[] = [
   { jobId: "a", label: "skipped", company: "Example Corp", title: "Mobile Team Lead", at: "2026-01-01" },
-  { jobId: "b", label: "applied", company: "Taboola", title: "Data Team Lead", at: "2026-01-02" },
+  { jobId: "b", label: "applied", company: "Example Holdings", title: "Data Team Lead", at: "2026-01-02" },
 ];
 
 test("the hidden section is absent when nothing is hidden", async () => {
@@ -48,9 +48,9 @@ test("hidden jobs can be searched before restoring one", async () => {
   await screen.findByText("2 hidden");
 
   const search = screen.getByLabelText("Search hidden jobs");
-  fireEvent.change(search, { target: { value: "taboola" } });
+  fireEvent.change(search, { target: { value: "example holdings" } });
   expect(container.querySelectorAll(".hidden-row").length).toBe(1);
-  expect(container.querySelector(".hidden-row")?.textContent).toMatch(/Taboola/);
+  expect(container.querySelector(".hidden-row")?.textContent).toMatch(/Example Holdings/);
 
   fireEvent.change(search, { target: { value: "nothing-like-it" } });
   expect(container.querySelectorAll(".hidden-row").length).toBe(0);
