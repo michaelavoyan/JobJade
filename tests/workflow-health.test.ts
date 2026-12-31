@@ -53,24 +53,23 @@ test("workflow health CLI can exclude the monitor's own previous run", () => {
     DEFAULT_WORKFLOWS.filter((name) => name !== "monitor" && name !== "deploy"),
   );
   assert.ok(DEFAULT_WORKFLOWS.includes("monitor"), "other callers still watch monitor");
-  for (const args of [
-    ["--exclude"],
-    ["--exclude", "--all"],
-    ["--exclude", "monitr"],
-    ["--exclude="],
-    ["--unknown"],
-  ]) {
-    assert.throws(
-      () => watchedWorkflowsFromArgs(args),
-      /exclude|unknown|no workflows/,
-      args.join(" "),
-    );
+  for (const [args, expected] of [
+    [["--exclude"], /--exclude requires a workflow name/],
+    [["--exclude", "--all"], /--exclude requires a workflow name/],
+    [["--exclude", "monitr"], /unknown workflow: monitr; available:/],
+    [["--exclude="], /--exclude requires a workflow name/],
+    [["--unknown"], /unknown argument: --unknown/],
+  ] as const) {
+    assert.throws(() => watchedWorkflowsFromArgs(args), expected, args.join(" "));
   }
   assert.throws(
     () => watchedWorkflowsFromArgs(DEFAULT_WORKFLOWS.flatMap((name) => ["--exclude", name])),
     /no workflows left/,
   );
-  assert.throws(() => watchedWorkflowsExcluding(["monitr"]), /unknown workflow: monitr/);
+  assert.throws(
+    () => watchedWorkflowsExcluding(["monitr"]),
+    /unknown workflow: monitr; available:/,
+  );
 });
 
 test("workflow health reports green when every watched workflow's latest run succeeded", async () => {

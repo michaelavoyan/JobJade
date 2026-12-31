@@ -165,9 +165,9 @@ export interface WorkflowHealthSummary {
 
 /**
  * Missing watched workflows are reported and skipped: the CI workflow-name
- * drift guard keeps the watched list in sync with .github/workflows. Only a
- * failed, timed-out, startup-failed or action-required latest completed run
- * fails the check.
+ * drift guard keeps the watched list in sync with .github/workflows. A failed,
+ * timed-out, startup-failed or action-required latest completed run fails the
+ * check, and a check that verifies no workflows at all fails closed.
  */
 export function summarizeWorkflowHealth(result: WorkflowHealthResult): WorkflowHealthSummary {
   const lines: string[] = [];
@@ -206,7 +206,9 @@ export function summarizeWorkflowHealth(result: WorkflowHealthResult): WorkflowH
 export function watchedWorkflowsExcluding(excluded: readonly string[]): readonly string[] {
   const known = new Set<string>(DEFAULT_WORKFLOWS);
   for (const name of excluded) {
-    if (!known.has(name)) throw new Error(`unknown workflow: ${name}`);
+    if (!known.has(name)) {
+      throw new Error(`unknown workflow: ${name}; available: ${DEFAULT_WORKFLOWS.join(", ")}`);
+    }
   }
   const excludedSet = new Set(excluded);
   const workflows = DEFAULT_WORKFLOWS.filter((name) => !excludedSet.has(name));
