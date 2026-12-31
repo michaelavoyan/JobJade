@@ -122,12 +122,17 @@ test("production monitoring is scheduled, read-only and secret-free", () => {
   assert.match(text, /health-check\.ts/);
   assert.match(text, /workflow-health\.ts/, "operational workflow failures alert through the monitor");
   assert.match(text, /github\.token/, "the read-only workflow token reaches the GitHub API");
-  const step = (wf.jobs.health.steps as { name?: string; if?: string; env?: Record<string, string> }[]).find(
-    (entry) => entry.name === "Check operational workflow health",
-  );
+  const step = (
+    wf.jobs.health.steps as { name?: string; if?: string; env?: Record<string, string>; run?: string }[]
+  ).find((entry) => entry.name === "Check operational workflow health");
   assert.ok(step, "the workflow-health step exists");
   assert.equal(step?.if, "always()", "a failed production check still runs workflow health");
   assert.equal(step?.env?.GITHUB_TOKEN, "${{ github.token }}");
+  assert.match(
+    step?.run ?? "",
+    /--exclude monitor/,
+    "the monitor excludes itself so an old failure cannot keep the alert red forever",
+  );
 });
 
 test("workflow health watches every operational workflow name", () => {

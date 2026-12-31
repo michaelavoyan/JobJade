@@ -111,12 +111,16 @@ history are intentionally not collected.
   latest completed-run check for operational workflows (`company-index`,
   `ica-backfill`, `us-backfill`, `seed-health`, `monitor`, `validate-market`,
   `integration`, `deploy`, `release`, `github-agent`) every 30 minutes and on
-  manual dispatch. The workflow step fails on the latest completed `failure`,
-  `timed_out`, `startup_failure` or `action_required` run, printing the
-  workflow, time and run URL; in-progress, queued, cancelled and missing
-  workflows are skipped, and cancelled runs are skipped by inspecting up to ten
-  recent completed runs so a cancellation cannot hide an older failure within
-  that window; API errors fail the job. It is read-only and secret-free.
+  manual dispatch. The monitor itself excludes its own previous run
+  (`--exclude monitor`) so an old transient failure cannot keep future monitor
+  runs red forever; `github-agent` still watches `monitor`, and a failed monitor
+  run remains visible in Actions. The workflow step fails on the latest
+  completed `failure`, `timed_out`, `startup_failure` or `action_required` run,
+  printing the workflow, time and run URL; in-progress, queued, cancelled and
+  missing workflows are skipped, and cancelled runs are skipped by inspecting
+  up to ten recent completed runs so a cancellation cannot hide an older
+  failure within that window; API errors fail the job. It is read-only and
+  secret-free.
 - `.github/workflows/github-agent.yml` runs on GitHub-hosted runners every 15
   minutes (and on manual dispatch), independent of any local machine. It checks
   the latest completed operational workflow runs (excluding itself), picks the

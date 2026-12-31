@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkWorkflowHealth, summarizeWorkflowHealth } from "../scripts/workflow-health.ts";
+import {
+  DEFAULT_WORKFLOWS,
+  checkWorkflowHealth,
+  summarizeWorkflowHealth,
+  workflowHealthWorkflows,
+} from "../scripts/workflow-health.ts";
 
 type FakeRun = {
   id: number;
@@ -36,6 +41,15 @@ function fakeFetch(
     });
   }) as typeof fetch;
 }
+
+test("workflow health CLI can exclude the monitor's own previous run", () => {
+  assert.deepEqual(workflowHealthWorkflows([]), DEFAULT_WORKFLOWS);
+  assert.deepEqual(
+    workflowHealthWorkflows(["--exclude", "monitor"]),
+    DEFAULT_WORKFLOWS.filter((name) => name !== "monitor"),
+  );
+  assert.ok(DEFAULT_WORKFLOWS.includes("monitor"), "other callers still watch monitor");
+});
 
 test("workflow health reports green when every watched workflow's latest run succeeded", async () => {
   const fetchFn = fakeFetch(

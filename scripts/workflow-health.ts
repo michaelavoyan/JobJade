@@ -195,8 +195,24 @@ export function summarizeWorkflowHealth(result: WorkflowHealthResult): WorkflowH
   return { lines, errors, failed: result.failures.length > 0 };
 }
 
+/** Parse repeatable `--exclude <workflow>` flags for the CLI. */
+export function workflowHealthWorkflows(args: readonly string[]): readonly string[] {
+  const excluded = new Set<string>();
+  for (let index = 0; index < args.length; index++) {
+    if (args[index] === "--exclude" && args[index + 1] && !args[index + 1].startsWith("--")) {
+      excluded.add(args[index + 1]);
+      index++;
+    }
+  }
+  return excluded.size
+    ? DEFAULT_WORKFLOWS.filter((name) => !excluded.has(name))
+    : DEFAULT_WORKFLOWS;
+}
+
 async function main(): Promise<void> {
-  const summary = summarizeWorkflowHealth(await checkWorkflowHealth());
+  const summary = summarizeWorkflowHealth(
+    await checkWorkflowHealth({ workflows: workflowHealthWorkflows(process.argv.slice(2)) }),
+  );
   for (const line of summary.lines) console.log(line);
   for (const error of summary.errors) console.error(error);
   if (summary.failed) process.exit(1);
