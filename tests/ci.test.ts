@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "yaml";
-import { DEFAULT_WORKFLOWS } from "../scripts/workflow-health.ts";
+import { DEFAULT_WORKFLOWS, watchedWorkflowsFromArgs } from "../scripts/workflow-health.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const read = (path: string) => parse(readFileSync(resolve(root, path), "utf8")) as Record<string, any>;
@@ -122,12 +122,22 @@ test("production monitoring is scheduled, read-only and secret-free", () => {
   assert.match(text, /health-check\.ts/);
   assert.match(text, /workflow-health\.ts/, "operational workflow failures alert through the monitor");
   assert.match(text, /github\.token/, "the read-only workflow token reaches the GitHub API");
-  const step = (wf.jobs.health.steps as { name?: string; if?: string; env?: Record<string, string> }[]).find(
-    (entry) => entry.name === "Check operational workflow health",
-  );
+  const step = (
+    wf.jobs.health.steps as { name?: string; if?: string; env?: Record<string, string>; run?: string }[]
+  ).find((entry) => entry.name === "Check operational workflow health");
   assert.ok(step, "the workflow-health step exists");
   assert.equal(step?.if, "always()", "a failed production check still runs workflow health");
   assert.equal(step?.env?.GITHUB_TOKEN, "${{ github.token }}");
+  const command = (step?.run ?? "").trim().split(/\s+/);
+  const scriptIndex = command.findIndex((token) => token.endsWith("workflow-health.ts"));
+  assert.ok(scriptIndex >= 0, "workflow-health step invokes workflow-health.ts");
+  const watched = watchedWorkflowsFromArgs(command.slice(scriptIndex + 1));
+  assert.ok(!watched.includes("monitor"), "the monitor excludes itself from its watched workflows");
+  assert.deepEqual(
+    watched,
+    DEFAULT_WORKFLOWS.filter((name) => name !== "monitor"),
+    "monitor checks every other operational workflow",
+  );
 });
 
 test("workflow health watches every operational workflow name", () => {

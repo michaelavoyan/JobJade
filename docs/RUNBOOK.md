@@ -106,19 +106,23 @@ runs a bounded real plan → collect → prefilter → model score → digest an
   manually from Actions or locally:
   ```bash
   HEALTH_URL=https://jobjade.com node scripts/health-check.ts
-  GITHUB_REPOSITORY=michaelavoyan/JobJade node scripts/workflow-health.ts
+  GITHUB_REPOSITORY=michaelavoyan/JobJade node scripts/workflow-health.ts --exclude monitor
   ```
   Set `GITHUB_TOKEN` when running locally if the anonymous GitHub API rate limit
   is low.
-- It also checks the latest completed run of every operational workflow. A
-  failed, timed-out, startup-failed or action-required run prints the workflow,
+- It also checks the latest completed run of every operational workflow
+  **except `monitor` itself**: excluding its own prior run prevents an old
+  monitor failure from keeping every later check red after the underlying
+  incident is fixed. `github-agent` still watches `monitor`. A failed,
+  timed-out, startup-failed or action-required run prints the workflow,
   conclusion, time and run URL; open that run, fix the cause, and re-dispatch or
   push the fix so the next monitor check clears. In-progress, queued, cancelled
   and missing watched workflows are skipped; the CI drift test keeps the watched
-  list equal to `.github/workflows/*.yml` minus `.github/workflows/test.yml`.
-  Cancelled runs are skipped within up to ten recent completed runs to find the
-  latest non-cancelled result, so a concurrency cancellation cannot hide an
-  older failure within that window.
+  list equal to `.github/workflows/*.yml` minus `.github/workflows/test.yml`
+  and the monitor check itself excludes `monitor`. Cancelled runs are skipped
+  within up to ten recent completed runs to find the latest non-cancelled
+  result, so a concurrency cancellation cannot hide an older failure within
+  that window.
 - A failed monitor run is the alert; use the checks above.
 
 ## GithubAgent failure responder

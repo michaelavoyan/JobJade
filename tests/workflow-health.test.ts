@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkWorkflowHealth, summarizeWorkflowHealth } from "../scripts/workflow-health.ts";
+import {
+  DEFAULT_WORKFLOWS,
+  checkWorkflowHealth,
+  summarizeWorkflowHealth,
+  watchedWorkflowsExcluding,
+  watchedWorkflowsFromArgs,
+} from "../scripts/workflow-health.ts";
 
 type FakeRun = {
   id: number;
@@ -36,6 +42,35 @@ function fakeFetch(
     });
   }) as typeof fetch;
 }
+
+test("workflow health CLI can exclude the monitor's own previous run", () => {
+  const withoutMonitor = DEFAULT_WORKFLOWS.filter((name) => name !== "monitor");
+  assert.deepEqual(watchedWorkflowsFromArgs([]), DEFAULT_WORKFLOWS);
+  assert.deepEqual(watchedWorkflowsFromArgs(["--exclude", "monitor"]), withoutMonitor);
+  assert.deepEqual(watchedWorkflowsFromArgs(["--exclude=monitor"]), withoutMonitor);
+  assert.deepEqual(
+    watchedWorkflowsExcluding(["monitor", "deploy"]),
+    DEFAULT_WORKFLOWS.filter((name) => name !== "monitor" && name !== "deploy"),
+  );
+  assert.ok(DEFAULT_WORKFLOWS.includes("monitor"), "other callers still watch monitor");
+  for (const [args, expected] of [
+    [["--exclude"], /--exclude requires a workflow name/],
+    [["--exclude", "--all"], /--exclude requires a workflow name/],
+    [["--exclude", "monitr"], /unknown workflow: monitr; available:/],
+    [["--exclude="], /--exclude requires a workflow name/],
+    [["--unknown"], /unknown argument: --unknown/],
+  ] as const) {
+    assert.throws(() => watchedWorkflowsFromArgs(args), expected, args.join(" "));
+  }
+  assert.throws(
+    () => watchedWorkflowsFromArgs(DEFAULT_WORKFLOWS.flatMap((name) => ["--exclude", name])),
+    /no workflows left/,
+  );
+  assert.throws(
+    () => watchedWorkflowsExcluding(["monitr"]),
+    /unknown workflow: monitr; available:/,
+  );
+});
 
 test("workflow health reports green when every watched workflow's latest run succeeded", async () => {
   const fetchFn = fakeFetch(
@@ -182,6 +217,12 @@ test("workflow health fails closed on an API error", async () => {
       }),
     /GitHub API 403/,
   );
+});
+
+test("workflow health CLI summary fails closed when no workflows were checked", () => {
+  const summary = summarizeWorkflowHealth({ checked: 0, missing: [], failures: [] });
+  assert.equal(summary.failed, true);
+  assert.match(summary.errors.join("\n"), /checked no workflows/);
 });
 
 test("workflow health CLI summary fails only on failed runs and skips missing workflows", () => {

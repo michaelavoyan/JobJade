@@ -165,9 +165,9 @@ export interface WorkflowHealthSummary {
 
 /**
  * Missing watched workflows are reported and skipped: the CI workflow-name
- * drift guard keeps the watched list in sync with .github/workflows. Only a
- * failed, timed-out, startup-failed or action-required latest completed run
- * fails the check.
+ * drift guard keeps the watched list in sync with .github/workflows. A failed,
+ * timed-out, startup-failed or action-required latest completed run fails the
+ * check, and a check that verifies no workflows at all fails closed.
  */
 export function summarizeWorkflowHealth(result: WorkflowHealthResult): WorkflowHealthSummary {
   const lines: string[] = [];
@@ -180,11 +180,14 @@ export function summarizeWorkflowHealth(result: WorkflowHealthResult): WorkflowH
       `FAIL ${failure.workflow}: ${failure.conclusion} · ${failure.createdAt} · ${failure.url}`,
     );
   }
+  const checkedNothing = result.checked === 0 && result.missing.length === 0;
   if (result.failures.length) {
     errors.push(
       `workflow health failed (${result.failures.length}/${result.checked} latest completed runs): ` +
         result.failures.map((failure) => failure.workflow).join(", "),
     );
+  } else if (checkedNothing) {
+    errors.push("workflow health checked no workflows");
   } else {
     lines.push(
       `workflow health green (${result.checked} latest completed runs ok` +
@@ -192,11 +195,54 @@ export function summarizeWorkflowHealth(result: WorkflowHealthResult): WorkflowH
         ")",
     );
   }
-  return { lines, errors, failed: result.failures.length > 0 };
+  return {
+    lines,
+    errors,
+    failed: result.failures.length > 0 || checkedNothing,
+  };
+}
+
+/** Canonical validation/filter for a watcher excluding its own workflow. */
+export function watchedWorkflowsExcluding(excluded: readonly string[]): readonly string[] {
+  const known = new Set<string>(DEFAULT_WORKFLOWS);
+  for (const name of excluded) {
+    if (!known.has(name)) {
+      throw new Error(`unknown workflow: ${name}; available: ${DEFAULT_WORKFLOWS.join(", ")}`);
+    }
+  }
+  const excludedSet = new Set(excluded);
+  const workflows = DEFAULT_WORKFLOWS.filter((name) => !excludedSet.has(name));
+  if (!workflows.length) throw new Error("no workflows left to watch");
+  return workflows;
+}
+
+/** Parse repeatable `--exclude <workflow>` / `--exclude=<workflow>` flags for the CLI. */
+export function watchedWorkflowsFromArgs(args: readonly string[]): readonly string[] {
+  const excluded: string[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    if (arg === "--exclude") {
+      const name = args[index + 1];
+      if (!name || name.startsWith("--")) {
+        throw new Error("--exclude requires a workflow name");
+      }
+      excluded.push(name);
+      index++;
+    } else if (arg.startsWith("--exclude=")) {
+      const name = arg.slice("--exclude=".length);
+      if (!name) throw new Error("--exclude requires a workflow name");
+      excluded.push(name);
+    } else {
+      throw new Error(`unknown argument: ${arg}`);
+    }
+  }
+  return watchedWorkflowsExcluding(excluded);
 }
 
 async function main(): Promise<void> {
-  const summary = summarizeWorkflowHealth(await checkWorkflowHealth());
+  const summary = summarizeWorkflowHealth(
+    await checkWorkflowHealth({ workflows: watchedWorkflowsFromArgs(process.argv.slice(2)) }),
+  );
   for (const line of summary.lines) console.log(line);
   for (const error of summary.errors) console.error(error);
   if (summary.failed) process.exit(1);

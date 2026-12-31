@@ -13,12 +13,12 @@ import { isGithubAgentEditPath } from "./agent-policy.ts";
 import { createGitHubApi, type GitHubApi, type GitHubApiOptions } from "./github-api.ts";
 import {
   checkWorkflowHealth,
-  DEFAULT_WORKFLOWS,
+  watchedWorkflowsExcluding,
   type WorkflowFailure,
 } from "./workflow-health.ts";
 
 /** The agent must not watch its own workflow or it would loop on self-failures. */
-export const AGENT_WORKFLOWS = DEFAULT_WORKFLOWS.filter((name) => name !== "github-agent");
+export const AGENT_WORKFLOWS = watchedWorkflowsExcluding(["github-agent"]);
 
 const USER_AGENT = "jobjade-github-agent/1.0";
 

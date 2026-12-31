@@ -33,4 +33,6 @@ jobs:
         if: always()
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/workflow-health.ts
+        # Do not watch the monitor's own previous run: an earlier monitor
+        # failure caused by a fixed incident would otherwise keep failing forever.
+        run: node scripts/workflow-health.ts --exclude monitor
