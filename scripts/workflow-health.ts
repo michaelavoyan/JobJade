@@ -202,30 +202,44 @@ export function summarizeWorkflowHealth(result: WorkflowHealthResult): WorkflowH
   };
 }
 
-/** Parse repeatable `--exclude <workflow>` flags for the CLI, failing on typos. */
-export function workflowHealthWorkflows(args: readonly string[]): readonly string[] {
-  const excluded = new Set<string>();
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index];
-    if (arg !== "--exclude") throw new Error(`unknown argument: ${arg}`);
-    const name = args[index + 1];
-    if (!name || name.startsWith("--")) {
-      throw new Error("--exclude requires a workflow name");
-    }
-    if (!(DEFAULT_WORKFLOWS as readonly string[]).includes(name)) {
-      throw new Error(`unknown workflow: ${name}`);
-    }
-    excluded.add(name);
-    index++;
+/** Canonical validation/filter for a watcher excluding its own workflow. */
+export function watchedWorkflowsExcluding(excluded: readonly string[]): readonly string[] {
+  const known = new Set<string>(DEFAULT_WORKFLOWS);
+  for (const name of excluded) {
+    if (!known.has(name)) throw new Error(`unknown workflow: ${name}`);
   }
-  const workflows = DEFAULT_WORKFLOWS.filter((name) => !excluded.has(name));
+  const excludedSet = new Set(excluded);
+  const workflows = DEFAULT_WORKFLOWS.filter((name) => !excludedSet.has(name));
   if (!workflows.length) throw new Error("no workflows left to watch");
   return workflows;
 }
 
+/** Parse repeatable `--exclude <workflow>` / `--exclude=<workflow>` flags for the CLI. */
+export function watchedWorkflowsFromArgs(args: readonly string[]): readonly string[] {
+  const excluded: string[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    if (arg === "--exclude") {
+      const name = args[index + 1];
+      if (!name || name.startsWith("--")) {
+        throw new Error("--exclude requires a workflow name");
+      }
+      excluded.push(name);
+      index++;
+    } else if (arg.startsWith("--exclude=")) {
+      const name = arg.slice("--exclude=".length);
+      if (!name) throw new Error("--exclude requires a workflow name");
+      excluded.push(name);
+    } else {
+      throw new Error(`unknown argument: ${arg}`);
+    }
+  }
+  return watchedWorkflowsExcluding(excluded);
+}
+
 async function main(): Promise<void> {
   const summary = summarizeWorkflowHealth(
-    await checkWorkflowHealth({ workflows: workflowHealthWorkflows(process.argv.slice(2)) }),
+    await checkWorkflowHealth({ workflows: watchedWorkflowsFromArgs(process.argv.slice(2)) }),
   );
   for (const line of summary.lines) console.log(line);
   for (const error of summary.errors) console.error(error);

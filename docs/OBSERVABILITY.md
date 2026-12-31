@@ -108,10 +108,10 @@ history are intentionally not collected.
   The `production-tester` agent (`/production-test`, `production_test` tool)
   wraps these checks.
 - `.github/workflows/monitor.yml` runs the synthetic production check and the
-  latest completed-run check for operational workflows (`company-index`,
-  `ica-backfill`, `us-backfill`, `seed-health`, `monitor`, `validate-market`,
-  `integration`, `deploy`, `release`, `github-agent`) every 30 minutes and on
-  manual dispatch. The monitor itself excludes its own previous run
+  latest completed-run check for every operational workflow except `monitor`
+  itself (`company-index`, `ica-backfill`, `us-backfill`, `seed-health`,
+  `validate-market`, `integration`, `deploy`, `release`, `github-agent`) every
+  30 minutes and on manual dispatch. The monitor excludes its own previous run
   (`--exclude monitor`) so an old transient failure cannot keep future monitor
   runs red forever; `github-agent` still watches `monitor`, and a failed monitor
   run remains visible in Actions. The workflow step fails on the latest

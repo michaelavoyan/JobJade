@@ -4,7 +4,8 @@ import {
   DEFAULT_WORKFLOWS,
   checkWorkflowHealth,
   summarizeWorkflowHealth,
-  workflowHealthWorkflows,
+  watchedWorkflowsExcluding,
+  watchedWorkflowsFromArgs,
 } from "../scripts/workflow-health.ts";
 
 type FakeRun = {
@@ -43,25 +44,33 @@ function fakeFetch(
 }
 
 test("workflow health CLI can exclude the monitor's own previous run", () => {
-  assert.deepEqual(workflowHealthWorkflows([]), DEFAULT_WORKFLOWS);
+  const withoutMonitor = DEFAULT_WORKFLOWS.filter((name) => name !== "monitor");
+  assert.deepEqual(watchedWorkflowsFromArgs([]), DEFAULT_WORKFLOWS);
+  assert.deepEqual(watchedWorkflowsFromArgs(["--exclude", "monitor"]), withoutMonitor);
+  assert.deepEqual(watchedWorkflowsFromArgs(["--exclude=monitor"]), withoutMonitor);
   assert.deepEqual(
-    workflowHealthWorkflows(["--exclude", "monitor"]),
-    DEFAULT_WORKFLOWS.filter((name) => name !== "monitor"),
+    watchedWorkflowsExcluding(["monitor", "deploy"]),
+    DEFAULT_WORKFLOWS.filter((name) => name !== "monitor" && name !== "deploy"),
   );
   assert.ok(DEFAULT_WORKFLOWS.includes("monitor"), "other callers still watch monitor");
   for (const args of [
     ["--exclude"],
     ["--exclude", "--all"],
     ["--exclude", "monitr"],
-    ["--exclude=monitor"],
+    ["--exclude="],
     ["--unknown"],
   ]) {
-    assert.throws(() => workflowHealthWorkflows(args), /exclude|unknown|no workflows/, args.join(" "));
+    assert.throws(
+      () => watchedWorkflowsFromArgs(args),
+      /exclude|unknown|no workflows/,
+      args.join(" "),
+    );
   }
   assert.throws(
-    () => workflowHealthWorkflows(DEFAULT_WORKFLOWS.flatMap((name) => ["--exclude", name])),
+    () => watchedWorkflowsFromArgs(DEFAULT_WORKFLOWS.flatMap((name) => ["--exclude", name])),
     /no workflows left/,
   );
+  assert.throws(() => watchedWorkflowsExcluding(["monitr"]), /unknown workflow: monitr/);
 });
 
 test("workflow health reports green when every watched workflow's latest run succeeded", async () => {
