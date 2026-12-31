@@ -180,11 +180,14 @@ export function summarizeWorkflowHealth(result: WorkflowHealthResult): WorkflowH
       `FAIL ${failure.workflow}: ${failure.conclusion} · ${failure.createdAt} · ${failure.url}`,
     );
   }
+  const checkedNothing = result.checked === 0 && result.missing.length === 0;
   if (result.failures.length) {
     errors.push(
       `workflow health failed (${result.failures.length}/${result.checked} latest completed runs): ` +
         result.failures.map((failure) => failure.workflow).join(", "),
     );
+  } else if (checkedNothing) {
+    errors.push("workflow health checked no workflows");
   } else {
     lines.push(
       `workflow health green (${result.checked} latest completed runs ok` +
@@ -192,21 +195,32 @@ export function summarizeWorkflowHealth(result: WorkflowHealthResult): WorkflowH
         ")",
     );
   }
-  return { lines, errors, failed: result.failures.length > 0 };
+  return {
+    lines,
+    errors,
+    failed: result.failures.length > 0 || checkedNothing,
+  };
 }
 
-/** Parse repeatable `--exclude <workflow>` flags for the CLI. */
+/** Parse repeatable `--exclude <workflow>` flags for the CLI, failing on typos. */
 export function workflowHealthWorkflows(args: readonly string[]): readonly string[] {
   const excluded = new Set<string>();
   for (let index = 0; index < args.length; index++) {
-    if (args[index] === "--exclude" && args[index + 1] && !args[index + 1].startsWith("--")) {
-      excluded.add(args[index + 1]);
-      index++;
+    const arg = args[index];
+    if (arg !== "--exclude") throw new Error(`unknown argument: ${arg}`);
+    const name = args[index + 1];
+    if (!name || name.startsWith("--")) {
+      throw new Error("--exclude requires a workflow name");
     }
+    if (!(DEFAULT_WORKFLOWS as readonly string[]).includes(name)) {
+      throw new Error(`unknown workflow: ${name}`);
+    }
+    excluded.add(name);
+    index++;
   }
-  return excluded.size
-    ? DEFAULT_WORKFLOWS.filter((name) => !excluded.has(name))
-    : DEFAULT_WORKFLOWS;
+  const workflows = DEFAULT_WORKFLOWS.filter((name) => !excluded.has(name));
+  if (!workflows.length) throw new Error("no workflows left to watch");
+  return workflows;
 }
 
 async function main(): Promise<void> {

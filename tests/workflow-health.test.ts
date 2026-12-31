@@ -49,6 +49,19 @@ test("workflow health CLI can exclude the monitor's own previous run", () => {
     DEFAULT_WORKFLOWS.filter((name) => name !== "monitor"),
   );
   assert.ok(DEFAULT_WORKFLOWS.includes("monitor"), "other callers still watch monitor");
+  for (const args of [
+    ["--exclude"],
+    ["--exclude", "--all"],
+    ["--exclude", "monitr"],
+    ["--exclude=monitor"],
+    ["--unknown"],
+  ]) {
+    assert.throws(() => workflowHealthWorkflows(args), /exclude|unknown|no workflows/, args.join(" "));
+  }
+  assert.throws(
+    () => workflowHealthWorkflows(DEFAULT_WORKFLOWS.flatMap((name) => ["--exclude", name])),
+    /no workflows left/,
+  );
 });
 
 test("workflow health reports green when every watched workflow's latest run succeeded", async () => {
@@ -196,6 +209,12 @@ test("workflow health fails closed on an API error", async () => {
       }),
     /GitHub API 403/,
   );
+});
+
+test("workflow health CLI summary fails closed when no workflows were checked", () => {
+  const summary = summarizeWorkflowHealth({ checked: 0, missing: [], failures: [] });
+  assert.equal(summary.failed, true);
+  assert.match(summary.errors.join("\n"), /checked no workflows/);
 });
 
 test("workflow health CLI summary fails only on failed runs and skips missing workflows", () => {
