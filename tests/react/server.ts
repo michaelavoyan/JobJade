@@ -60,11 +60,13 @@ interface Options {
   failFeedback?: boolean;
   failCv?: boolean;
   failRegions?: boolean;
+  failInterests?: boolean;
   failRemoteAbroad?: boolean;
   failConstraint?: boolean;
   failExport?: boolean;
   failImport?: boolean;
   regionsGate?: Promise<void> | null;
+  interestsGate?: Promise<void> | null;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -116,11 +118,13 @@ export function fakeServer(options: Options = {}) {
     failFeedback: options.failFeedback ?? false,
     failCv: options.failCv ?? false,
     failRegions: options.failRegions ?? false,
+    failInterests: options.failInterests ?? false,
     failRemoteAbroad: options.failRemoteAbroad ?? false,
     failConstraint: options.failConstraint ?? false,
     failExport: options.failExport ?? false,
     failImport: options.failImport ?? false,
     regionsGate: options.regionsGate ?? null,
+    interestsGate: options.interestsGate ?? null,
     cvGate: null as Promise<void> | null,
     sharedBoards: options.sharedBoards ?? [],
     syncBoards: options.syncBoards,
@@ -308,6 +312,8 @@ export function fakeServer(options: Options = {}) {
       }
 
       if (url.includes("/api/interests")) {
+        if (server.interestsGate) await server.interestsGate;
+        if (server.failInterests) return json({ error: "could not save interests" }, 500);
         const interests = (bodyOf(init).interests ?? []) as string[];
         server.state = { ...server.state, interests };
         return json({ interests });

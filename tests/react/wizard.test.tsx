@@ -222,6 +222,60 @@ test("typing a comma turns the text into a chip immediately", async () => {
   ).toBe(true);
 });
 
+test("the interest field keeps focus and accepts more labels while a save is pending", async () => {
+  const server = fakeServer();
+  let release!: () => void;
+  server.interestsGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { container } = renderWithClient(<App />);
+  await screen.findByText("CV: jane-doe.pdf");
+
+  const input = container.querySelector("#interestInput") as HTMLInputElement;
+  input.focus();
+  fireEvent.change(input, { target: { value: "platform engineering," } });
+
+  await waitFor(() => expect(container.querySelectorAll("#tokenField .tag").length).toBe(1));
+  await waitFor(() =>
+    expect(server.calls.some((call) => call.url.includes("/api/interests"))).toBe(true),
+  );
+  expect(document.activeElement).toBe(input);
+  expect(input.disabled).toBe(false);
+  expect(server.calls.filter((call) => call.url.includes("/api/interests")).length).toBe(1);
+
+  // The next label can be typed while the first save is still in flight.
+  fireEvent.change(input, { target: { value: "developer tooling" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(container.querySelectorAll("#tokenField .tag").length).toBe(2));
+  expect(document.activeElement).toBe(input);
+  expect(input.disabled).toBe(false);
+  expect(server.calls.filter((call) => call.url.includes("/api/interests")).length).toBe(1);
+
+  release();
+  await waitFor(() =>
+    expect(server.state.interests).toEqual(["platform engineering", "developer tooling"]),
+  );
+  expect(document.activeElement).toBe(input);
+  expect(input.disabled).toBe(false);
+});
+
+test("a failed interest save rolls back and keeps focus in the field", async () => {
+  fakeServer({ interests: ["platform engineering"], failInterests: true });
+  const { container } = renderWithClient(<App />);
+  await screen.findByText("CV: jane-doe.pdf");
+  const input = container.querySelector("#interestInput") as HTMLInputElement;
+  await waitFor(() => expect(container.querySelectorAll("#tokenField .tag").length).toBe(1));
+
+  input.focus();
+  fireEvent.change(input, { target: { value: "developer tooling," } });
+
+  expect(await screen.findByText("could not save interests")).toBeTruthy();
+  await waitFor(() => expect(container.querySelectorAll("#tokenField .tag").length).toBe(1));
+  expect(container.querySelector("#tokenField .tag")?.textContent).toMatch(/platform engineering/);
+  expect(document.activeElement).toBe(input);
+  expect(input.disabled).toBe(false);
+});
+
 test("backspace on an empty field removes the last chip", async () => {
   const server = fakeServer({ interests: ["platform engineering"] });
   const { container } = renderWithClient(<App />);
@@ -276,13 +330,15 @@ test("interest chips respect the shared cap", async () => {
   expect(last?.body).not.toContain(`Topic ${MAX_INTERESTS}`);
 });
 
-test("a chip can be removed", async () => {
+test("a chip can be removed and returns focus to the interest field", async () => {
   const server = fakeServer({ interests: ["platform engineering"] });
   const { container } = renderWithClient(<App />);
   await screen.findByText("CV: jane-doe.pdf");
   await waitFor(() => expect(container.querySelectorAll("#tokenField .tag").length).toBe(1));
 
-  fireEvent.click(screen.getByTitle("Remove"));
+  const remove = screen.getByTitle("Remove") as HTMLButtonElement;
+  remove.focus();
+  fireEvent.click(remove);
 
   await waitFor(() => expect(container.querySelectorAll("#tokenField .tag").length).toBe(0));
   expect(
@@ -290,6 +346,7 @@ test("a chip can be removed", async () => {
       (call) => call.url.includes("/api/interests") && call.body?.includes('"interests":[]'),
     ),
   ).toBe(true);
+  expect(document.activeElement).toBe(container.querySelector("#interestInput"));
 });
 
 test("the CV drop zone is locked while a run is in progress", async () => {

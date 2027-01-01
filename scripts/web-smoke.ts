@@ -414,6 +414,36 @@ try {
     { timeout: 30_000 },
   );
 
+  // Consecutive interest labels keep focus in the text field and queue saves.
+  const interestInput = page.locator("#interestInput");
+  await interestInput.click();
+  await page.keyboard.type("platform engineering,");
+  await page.waitForFunction(
+    () => document.querySelectorAll("#tokenField .tag").length === 1,
+    null,
+    { timeout: 15_000 },
+  );
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "interestInput");
+  await page.keyboard.type("developer tooling,");
+  await page.waitForFunction(
+    () => document.querySelectorAll("#tokenField .tag").length === 2,
+    null,
+    { timeout: 15_000 },
+  );
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "interestInput");
+  await page.waitForFunction(
+    async () => {
+      const state = await fetch("/api/state").then((response) => response.json());
+      return (
+        Array.isArray(state.interests) &&
+        state.interests.includes("platform engineering") &&
+        state.interests.includes("developer tooling")
+      );
+    },
+    null,
+    { timeout: 15_000 },
+  );
+
   // Remote-abroad is an unchecked opt-in saved in the profile; verify it
   // survives a reload and can be turned back off through the web-worker route.
   const remoteAbroad = page.locator("#remote-abroad");

@@ -11,14 +11,14 @@ import { useResultsStore } from "../state/results.ts";
  */
 function useProfileMutation<TVariables, TResult>(
   mutationFn: (variables: TVariables) => Promise<TResult>,
-  onSuccess?: () => void,
+  options: { onSuccess?: () => void; scope?: string } = {},
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationKey: ["profile"],
+    mutationKey: options.scope ? ["profile", options.scope] : ["profile"],
     mutationFn,
     onSuccess: () => {
-      onSuccess?.();
+      options.onSuccess?.();
       void queryClient.invalidateQueries({ queryKey: keys.state });
     },
   });
@@ -32,7 +32,7 @@ export function useCvUpload() {
       controller.current = new AbortController();
       return api.uploadCv(file, controller.current.signal);
     },
-    () => useResultsStore.getState().mark(),
+    { onSuccess: () => useResultsStore.getState().mark() },
   );
   return { mutation, cancel: () => controller.current?.abort() };
 }
@@ -42,7 +42,9 @@ export function useMarketChange() {
 }
 
 export function useInterestsSave() {
-  return useProfileMutation((interests: string[]) => api.setInterests(interests));
+  return useProfileMutation((interests: string[]) => api.setInterests(interests), {
+    scope: "interests",
+  });
 }
 
 export function useRegionsSave() {
