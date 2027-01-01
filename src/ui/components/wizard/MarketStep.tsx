@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { useIsMutating, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client.ts";
 import { useBusy } from "../../hooks/useBusy.ts";
+import { useQueuedSave } from "../../hooks/useQueuedSave.ts";
 import {
   useMarketChange,
   useRegionsSave,
   useRemoteAbroadSave,
 } from "../../hooks/useProfileMutations.ts";
-import { keys } from "../../state/queries.ts";
-import { useRunStore } from "../../state/run.ts";
+import { keys, profileWriteScopes } from "../../state/queries.ts";
 import { useI18n } from "../../i18n/index.ts";
 import { useDebugStore } from "../../state/debug.ts";
 import { trackEvent } from "../../analytics.ts";
@@ -21,13 +21,7 @@ export function MarketStep() {
   const saveRemoteAbroad = useRemoteAbroadSave();
   const { t } = useI18n();
   const busy = useBusy();
-  const running = useRunStore((store) => store.status === "running");
-  const otherProfileWrite =
-    useIsMutating({
-      mutationKey: ["profile"],
-      predicate: (mutation) => mutation.options.mutationKey?.[1] !== "regions",
-    }) > 0;
-  const areaBusy = running || otherProfileWrite;
+  const areaBusy = useBusy(profileWriteScopes.regions);
   const debug = useDebugStore((store) => store.debug);
   const [open, setOpen] = useState(false);
   const [regionOpen, setRegionOpen] = useState(false);
@@ -43,24 +37,15 @@ export function MarketStep() {
   const current = (market?.country ?? "").toLowerCase();
   const [value, setValue] = useState(current);
   useEffect(() => setValue(current), [current]);
-  const serverRegions = state.data?.regions;
-  const [areas, setAreas] = useState<string[]>(serverRegions ?? []);
-  const savedAreas = useRef<string[]>(serverRegions ?? []);
-  const pendingAreas = useRef<string[] | null>(null);
-  const savingAreas = useRef(false);
-  const mounted = useRef(true);
-  useEffect(
-    () => () => {
-      mounted.current = false;
-    },
-    [],
-  );
-  useEffect(() => {
-    if (!serverRegions) return;
-    if (savingAreas.current || pendingAreas.current !== null) return;
-    savedAreas.current = serverRegions;
-    setAreas(serverRegions);
-  }, [serverRegions]);
+  const { value: areas, save: saveAreas } = useQueuedSave({
+    serverValue: state.data?.regions,
+    initialValue: [],
+    save: async (next) => (await saveRegions.mutateAsync(next)).regions,
+    onSaved: (regions) =>
+      trackEvent("area_filter_used", {
+        result: regions.length ? "selected" : "cleared",
+      }),
+  });
   const serverRemoteAbroad = state.data?.remoteAbroad;
   const [remoteAbroad, setRemoteAbroad] = useState(Boolean(serverRemoteAbroad));
   useEffect(() => {
@@ -74,32 +59,6 @@ export function MarketStep() {
       keys: keys.filter((child) => regionKeys.includes(child)),
     }))
     .filter((group) => group.keys.length > 0);
-  const flushAreas = async () => {
-    if (savingAreas.current) return;
-    savingAreas.current = true;
-    while (pendingAreas.current !== null) {
-      const next = pendingAreas.current;
-      pendingAreas.current = null;
-      try {
-        const response = await saveRegions.mutateAsync(next);
-        savedAreas.current = response.regions;
-        trackEvent("area_filter_used", {
-          result: response.regions.length ? "selected" : "cleared",
-        });
-        if (pendingAreas.current === null && mounted.current) setAreas(response.regions);
-      } catch {
-        pendingAreas.current = null;
-        if (mounted.current) setAreas(savedAreas.current);
-        break;
-      }
-    }
-    savingAreas.current = false;
-  };
-  const saveAreas = (next: string[]) => {
-    setAreas(next);
-    pendingAreas.current = next;
-    void flushAreas();
-  };
   const toggleArea = (key: string) => {
     const wanted = new Set(areas);
     if (wanted.has(key)) wanted.delete(key);

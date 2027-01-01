@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client.ts";
 import { useBusy } from "../../hooks/useBusy.ts";
 import { useInterestsSave } from "../../hooks/useProfileMutations.ts";
-import { keys } from "../../state/queries.ts";
+import { useQueuedSave } from "../../hooks/useQueuedSave.ts";
+import { keys, profileWriteScopes } from "../../state/queries.ts";
 import { useI18n } from "../../i18n/index.ts";
 import { mergeInterests } from "../../../shared/profile.ts";
 
@@ -15,25 +16,18 @@ function split(raw: string): string[] {
     .filter(Boolean);
 }
 
-
 export function InterestsStep() {
   const state = useQuery({ queryKey: keys.state, queryFn: ({ signal }) => api.getState(signal) });
   const save = useInterestsSave();
   const { t } = useI18n();
-  const busy = useBusy();
-  const [items, setItems] = useState<string[]>(state.data?.interests ?? []);
+  const locked = useBusy(profileWriteScopes.interests);
+  const input = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
-
-  const fromServer = state.data?.interests;
-  useEffect(() => {
-    if (fromServer) setItems(fromServer);
-  }, [fromServer]);
-
-  const persist = (next: string[]) => {
-    const previous = items;
-    setItems(next);
-    save.mutate(next, { onError: () => setItems(previous) });
-  };
+  const { value: items, save: persist } = useQueuedSave({
+    serverValue: state.data?.interests,
+    initialValue: [],
+    save: async (next) => (await save.mutateAsync(next)).interests,
+  });
 
   const commit = (parts: string[]) => {
     if (!parts.length) return;
@@ -55,17 +49,21 @@ export function InterestsStep() {
             <button
               type="button"
               title={t("Remove")}
-              disabled={busy}
-              onClick={() => persist(items.filter((entry) => entry !== item))}
+              disabled={locked}
+              onClick={() => {
+                persist(items.filter((entry) => entry !== item));
+                input.current?.focus();
+              }}
             >
               ×
             </button>
           </span>
         ))}
         <input
+          ref={input}
           id="interestInput"
           type="text"
-          disabled={busy}
+          disabled={locked}
           placeholder={t("e.g. platform engineering, developer tooling")}
           value={draft}
           onChange={(event) => {

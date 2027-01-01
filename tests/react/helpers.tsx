@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { StrictMode, type ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import type { StateResponse } from "../../src/shared/api.ts";
@@ -7,14 +7,21 @@ import { MARKET_MANIFEST } from "../../src/shared/market-manifest.ts";
 import { useDebugStore } from "../../src/ui/state/debug.ts";
 import { useResultsStore } from "../../src/ui/state/results.ts";
 
-export function renderWithClient(ui: ReactElement, options: { debug?: boolean } = {}) {
+export function renderWithClient(
+  ui: ReactElement,
+  options: { debug?: boolean; strict?: boolean } = {},
+) {
   // Diagnostics are on in tests unless a test asks for the visitor's view.
   useDebugStore.setState({ debug: options.debug ?? true });
   useResultsStore.setState({ outdated: false });
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={client}>
+      {options.strict ? <StrictMode>{ui}</StrictMode> : ui}
+    </QueryClientProvider>,
+  );
 }
 
 export const IL_LABELS: Record<string, string> = {"center": "Center", "north": "North", "south": "South", "jerusalem": "Jerusalem"};

@@ -1,5 +1,18 @@
 import { QueryClient } from "@tanstack/react-query";
 
+/** Scopes for profile writes whose owning control stays live during its save. */
+export const profileWriteScopes = {
+  regions: "regions",
+  interests: "interests",
+} as const;
+
+export type ProfileWriteScope = (typeof profileWriteScopes)[keyof typeof profileWriteScopes];
+
+/** Profile writes share the root key; `useBusy` matches it by prefix. */
+export function profileWriteKey(scope?: ProfileWriteScope) {
+  return scope ? (["profile", scope] as const) : (["profile"] as const);
+}
+
 /** Every server read the page performs. One place, so invalidation can name it. */
 export const keys = {
   state: ["state"] as const,
