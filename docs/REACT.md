@@ -66,7 +66,7 @@ src/
     theme.ts               appearance: system, light or dark
     api/client.ts          the only place that calls fetch; validates JSON and forwards AbortSignal
     state/
-      queries.ts           keys, defaults, invalidation set
+      queries.ts           keys, profile write scopes, defaults, invalidation set
       run.ts               the live run
       results.ts           whether the scored cards predate the current CV
       debug.ts             diagnostics: on only for the owner's address
@@ -78,12 +78,12 @@ src/
     run/
       session.ts           one EventSource session per page
     hooks/
-      useBusy.ts           disables conflicting controls during writes/runs
+      useBusy.ts           disables conflicting controls during writes/runs; a scope keeps its own save live
       useQueuedSave.ts     serializes/coalesces fast local writes with rollback
       useFeedback.ts       optimistic decision, rollback, Undo
       useDecisions.ts      hidden rows, restore, stage change
       useLearning.ts       learning read and constraint writes
-      useProfileMutations.ts  CV, field, market, regions, interests
+      useProfileMutations.ts  CV, market, regions, remote-abroad, interests
       useRunStream.ts      run start/stop wiring
       useElapsed.ts        ticking timer for the run panel
       useMasonry.ts        row spans so cards flow under the wizard
@@ -196,18 +196,19 @@ One helper, `invalidateAfterDecision`, names what a decision touches: `jobs`,
 |---|---|
 | feedback, undo, restore all, finished run | jobs, decisions, learning, state |
 | constraint confirm / reject | `learning` |
-| CV, field, market, interests | `state` |
+| CV, market, interests | `state` |
 | regions, remote-abroad | `state`, `jobsRoot` |
 | settings save / .env import | `settings`, `state` |
 
 **Optimistic edits with rollback where needed.** A decision removes the card
 and prepends the hidden row before the server answers, offers Undo in the
-toast, and restores the snapshot with the server's message on failure.
-Restoring is a fast local write; a spinner is cheaper than a rollback path for
-it. Area toggles and interest labels stay live while `useQueuedSave` serializes
-and coalesces writes to the newest value, rolling back to the last saved value
-on failure; interest labels also keep focus in the field. Constraint decisions
-use a spinner rather than optimistic toggles.
+toast, and restores the snapshot with a fixed failure message on failure. Area
+and interest chips stay live while `useQueuedSave` serializes and coalesces
+writes to the newest value, rolling back to the last saved value on failure;
+the interest field also keeps focus while chips are added. Restoring hidden
+rows is not optimistic: the list updates after the refetch, with no busy
+indicator. Constraint decisions disable their action buttons until the save
+settles and report failure in a toast rather than toggling optimistically.
 
 ### 5.3 Stores
 
