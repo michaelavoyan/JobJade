@@ -199,8 +199,9 @@ custom plan tracks with a humanized label.
 
 ### Before the model
 
-A deterministic prefilter runs before any token is spent: an on-site posting in
-another country, a title the plan or the market excludes, a duplicate of an
+A deterministic prefilter runs before any token is spent: a posting from
+another country (remote or on-site), a title the plan or the market excludes,
+an authorization/clearance requirement that must fail, a duplicate of an
 opening already queued, and a known pay floor below the candidate's are dropped
 and recorded in `rejects` with their reason. Everything else still gets a model
 verdict. The survivors are ordered best-signal-first (track title, market city,
@@ -234,7 +235,7 @@ example `Remote - Israel`, `Tel Aviv, Israel`, or `Remote - US` for the US);
 remote roles tied to another country, `Remote - EMEA`, and generic
 `Remote`/`Worldwide`/`Anywhere`/no-location roles are excluded with reason
 `other-country`. Remote roles still respect `remote_deny_regions` (unless they
-say worldwide/anywhere); opting into remote areas does not lift the country
+say worldwide/anywhere/global); opting into remote areas does not lift the country
 boundary or that deny list.
 
 When at least one area is selected, a deterministic prefilter drops postings

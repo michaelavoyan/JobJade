@@ -41,7 +41,7 @@ sources:
     enabled: true
   remoteok:
     enabled: true
-    note: "Global remote feed. Noisy; the model sorts it out."
+    note: "Global remote feed; country-ineligible roles are filtered out before the model."
   workable:
     enabled: true
     note: "Global feed, filtered by the market country."
@@ -69,8 +69,8 @@ sources:
 
 # Optional broad areas for the Where filter. US Census regions group the
 # selectable state keys; saved selections use state keys (postal codes).
-# Each state lists its full name and canonical city names/aliases. Remote and
-# unknown locations are always kept.
+# Each state lists its full name and canonical city names/aliases. Unknown
+# locations are kept; same-country remote roles follow the area preference.
 location_groups:
   northeast:
     - "ct"
@@ -657,7 +657,7 @@ city_aliases:
   "hybrid": "Hybrid"
 
 # A remote posting restricted to one of these regions is not remote for a
-# candidate in this market. "Worldwide" / "anywhere" overrides the list.
+# candidate in this market. "Worldwide" / "anywhere" / "global" overrides the list.
 remote_deny_regions:
   - "emea"
   - "apac"

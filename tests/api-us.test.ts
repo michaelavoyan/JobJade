@@ -113,7 +113,7 @@ test("US state regions validate, expand groups, filter jobs, and clear again", a
     remoteAbroad: boolean;
     market: { regions: string[]; groups: Record<string, string[]>; labels: Record<string, string> };
   };
-  assert.equal(initial.remoteAbroad, false, "remote abroad is off by default");
+  assert.equal(initial.remoteAbroad, false, "remote-area preference is off by default");
   assert.deepEqual(initial.regions, groupKeys("northeast"), "legacy region key expands");
   assert.deepEqual(initial.market.regions, regionKeys);
   assert.deepEqual(initial.market.groups, template.location_groups);

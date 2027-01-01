@@ -138,9 +138,10 @@ optional signed `token` field for Comeet; the browser imports it into
 
 Workday collection now sends the market's country name in the board request's
 `searchText` (e.g. `Israel`) and skips detail requests for postings whose list
-location is clearly outside the market; remote/unknown locations still fetch
-details. This surfaces Israel roles on large global boards without scanning
-every global posting.
+location is outside the market. Empty or purely generic remote summaries still
+fetch details to resolve a country, while foreign remote summaries are skipped
+just like foreign on-site locations. This surfaces Israel roles on large
+global boards without scanning every global posting.
 
 Workable's adapter reads the global country feed
 (`jobs.workable.com/api/v1/jobs?location=...`) and also collects per-company

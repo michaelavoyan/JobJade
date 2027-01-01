@@ -465,7 +465,7 @@ export function MarketStep() {
             </div>
           )}
           <p className="note">
-            {t("No area selected means everywhere. Unknown locations are always included.")}
+            {t("No area selected means all areas. Unknown locations are kept when country matches.")}
           </p>
           {saveRegions.isError ? (
             <p className="note bad">{(saveRegions.error as Error).message || t("could not save regions")}</p>
@@ -481,7 +481,7 @@ export function MarketStep() {
             disabled={busy}
             onChange={(event) => toggleRemoteAbroad(event.target.checked)}
           />
-          <span>{t("Include remote roles outside my selected areas")}</span>
+          <span>{t("Include remote roles outside my selected areas (same country only)")}</span>
         </label>
         {saveRemoteAbroad.isError ? (
           <p className="note bad">

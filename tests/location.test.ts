@@ -10,6 +10,7 @@ import {
   selectedRegions,
 } from "../src/engine/filter/location.ts";
 import { templatesDir } from "../src/engine/util.ts";
+import { hasGeographicEvidence } from "../src/engine/location-match.ts";
 import type { Market, Profile } from "../src/engine/config.ts";
 
 const market = {
@@ -108,6 +109,38 @@ test("country eligibility is hard: remote never includes foreign or generic role
   assert.equal(jobAllowedInMarket(remote(["New York, NY"], "US"), usMarket), true);
   assert.equal(jobAllowedInMarket(remote(["Remote - EMEA"], "US"), usMarket), false);
 });
+test("country-code evidence rejects subdivision suffixes and remote-deny regions stay isolated", () => {
+  const remote = (locations: string[], country = "IL") => ({
+    id: "r",
+    source: "test",
+    company: "Acme",
+    title: "Role",
+    url: "https://example.com/r",
+    locations,
+    remote: true,
+    description: "Remote role.",
+    lang: "en",
+    country,
+  });
+  // IL is also a US state code: "Chicago, IL" must not prove Israel.
+  assert.equal(jobAllowedInMarket(remote(["Chicago, IL"]), ilMarket), false);
+  assert.equal(jobAllowedInMarket(remote(["Chicago, IL"], "US"), ilMarket), false);
+  assert.equal(jobAllowedInMarket(remote(["Remote - IL"]), ilMarket), true);
+  assert.equal(jobAllowedInMarket(remote(["Remote, IL"]), ilMarket), true);
+  assert.equal(jobAllowedInMarket(remote(["Tel Aviv, IL"]), ilMarket), true);
+
+  // A country-evidenced remote job denied by market remote_deny_regions is rejected.
+  assert.equal(jobAllowedInMarket(remote(["Tel Aviv, Israel", "US only"]), ilMarket), false);
+  assert.equal(jobAllowedInMarket(remote(["Tel Aviv, Israel"]), ilMarket), true);
+  assert.equal(jobAllowedInMarket(remote(["New York, NY", "EMEA"]), usMarket), false);
+  assert.equal(jobAllowedInMarket(remote(["New York, NY"], "US"), usMarket), true);
+
+  assert.equal(hasGeographicEvidence("Remote"), false);
+  assert.equal(hasGeographicEvidence("Work from home"), false);
+  assert.equal(hasGeographicEvidence("Remote - Israel"), true);
+  assert.equal(hasGeographicEvidence(""), false);
+});
+
 test("region matching uses whole words and longer phrases, not substrings", () => {
   assert.equal(matches(ilMarket, ["Tirat Carmel"], ["center"]), false);
   assert.equal(matches(ilMarket, ["Tirat Carmel"], ["north"]), true);

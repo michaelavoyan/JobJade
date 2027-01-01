@@ -52,7 +52,19 @@ function placeCodeAreas(place: string, market: Market): string[] {
 function countryCodeMention(text: string, code: string): boolean {
   if (!code) return false;
   const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[,\\s(])${escaped}($|[,\\s)])`, "i").test(text);
+  const pattern = new RegExp(`(^|[,\\s(])${escaped}($|[,\\s)])`, "gi");
+  for (const match of text.matchAll(pattern)) {
+    const start = match.index ?? 0;
+    const before = text.slice(0, start);
+    // A comma-separated suffix like "Chicago, IL" is usually a subdivision
+    // code, not proof of the market country (IL is also a US state code).
+    // Accept a remote/global-scoped mention such as "Remote, IL" instead.
+    if (/,\s*$/.test(before) && !/\b(?:remote|anywhere|global|nationwide|work from home)\b/.test(before)) {
+      continue;
+    }
+    return true;
+  }
+  return false;
 }
 
 /** True when a posting names a city or country of the selected market. */
@@ -67,9 +79,10 @@ export function locationsInMarket(locations: string[], market: Market): boolean 
   const cities = new Set<string>();
   for (const [alias, canonical] of Object.entries(market.city_aliases ?? {})) {
     // Remote/Hybrid are work modes, not evidence of a country.
-    if (canonical === "Remote" || canonical === "Hybrid") continue;
+    const canonicalPlace = norm(String(canonical ?? ""));
+    if (canonicalPlace === "remote" || canonicalPlace === "hybrid") continue;
     if (alias) cities.add(norm(alias));
-    if (canonical) cities.add(norm(canonical));
+    if (canonicalPlace) cities.add(canonicalPlace);
   }
   const code = norm(market.country ?? "");
 
@@ -81,15 +94,6 @@ export function locationsInMarket(locations: string[], market: Market): boolean 
       placeCodeAreas(place, market).length > 0,
   );
 }
-
-/**
- * A posting is shown or scored only when it is in the selected country.
- * Remote work never bypasses the country boundary: generic/global remote
- * locations have no positive country evidence and are excluded. Some adapters
- * hold boards with roles in other countries; `job.country` is the market's
- * country for built jobs, so the locations decide. An explicit foreign country
- * on an imported/external job still excludes it.
- */
 
 interface RegionTerm {
   regions: Set<string>;
@@ -272,6 +276,15 @@ function remoteRegionDenied(locations: string[], market: Market): boolean {
   );
 }
 
+/**
+ * A posting is shown or scored only when it is in the selected country.
+ * Remote work never bypasses the country boundary: generic/global remote
+ * locations have no positive country evidence and are excluded. Some adapters
+ * hold boards with roles in other countries; `job.country` is the market's
+ * country for built jobs, so the locations decide. An explicit foreign country
+ * on an imported/external job still excludes it.
+ */
+
 export function jobAllowedInMarket(job: Job, market: Market): boolean {
   if (
     job.country &&
@@ -285,8 +298,33 @@ export function jobAllowedInMarket(job: Job, market: Market): boolean {
   return true;
 }
 
-/** The current market's eligibility predicate, or undefined if unreadable. */
-export function marketEligibility(): ((job: Job) => boolean) | undefined {
+export interface MarketLocationPolicy {
+  allowedInMarket(job: Job): boolean;
+  matchesRegions(job: Pick<Job, "remote" | "locations">): boolean;
+  eligible(job: Job): boolean;
+}
+
+/** One composition of country eligibility, selected areas and the area option. */
+export function marketLocationPolicy(
+  market: Market,
+  profile?: Pick<Profile, "locations"> | null,
+): MarketLocationPolicy {
+  const regions = selectedRegions(profile ?? null, market);
+  const options = {
+    includeRemoteOutsideAreas: Boolean(profile?.locations?.remote_abroad_ok),
+  };
+  const allowedInMarket = (job: Job) => jobAllowedInMarket(job, market);
+  const matchesRegions = (job: Pick<Job, "remote" | "locations">) =>
+    jobMatchesRegions(job, regions, market, options);
+  return {
+    allowedInMarket,
+    matchesRegions,
+    eligible: (job) => allowedInMarket(job) && matchesRegions(job),
+  };
+}
+
+/** The current market's fail-closed eligibility predicate. */
+export function marketEligibility(): (job: Job) => boolean {
   try {
     const market = loadMarket();
     let profile: Profile | undefined;
@@ -295,14 +333,8 @@ export function marketEligibility(): ((job: Job) => boolean) | undefined {
     } catch {
       profile = undefined;
     }
-    const regions = selectedRegions(profile, market);
-    const locationOptions = {
-      includeRemoteOutsideAreas: Boolean(profile?.locations?.remote_abroad_ok),
-    };
-    return (job) =>
-      jobAllowedInMarket(job, market) &&
-      jobMatchesRegions(job, regions, market, locationOptions);
+    return marketLocationPolicy(market, profile).eligible;
   } catch {
-    return undefined;
+    return () => false;
   }
 }

@@ -119,7 +119,7 @@ config-labelled checkbox rows grouped by region, with per-group **Select all** /
 **Clear** actions and a global **Clear areas** action. Selected areas appear as
 removable full-name chips while the popover is closed; saved areas are area
 keys (US postal codes), and an older saved group key expands to its areas.
-Below the area picker, **Include remote roles outside my selected areas** is an
+Below the area picker, **Include remote roles outside my selected areas (same country only)** is an
 unchecked opt-in saved in `profile.locations.remote_abroad_ok` via
 `/api/remote-abroad`. Country eligibility is independent of remote status and
 of this checkbox: only postings with positive evidence of the selected country
@@ -192,10 +192,10 @@ Templates also declare `market_label` and `launch_state` (`public` or
 availability from those fields, and the US template uses `launch_state: debug`.
 
 `templates/market.us.yaml` defines the US market with USD/year salaries, US
-clearance/citizenship filters, full US state names, expanded major-city aliases
-the prefilter enforces those patterns when the profile requires authorization,
-normalizes annual pay floors to monthly, and drops remote roles restricted to
-denied regions. **United States (coming soon)** is shown disabled in production
+clearance/citizenship filters, full US state names, and expanded major-city
+aliases. The prefilter enforces those patterns when the profile requires
+authorization, normalizes annual pay floors to monthly, and drops remote roles
+restricted to denied regions. **United States (coming soon)** is shown disabled in production
 for normal visitors: `MarketStep` enables it only when the owner diagnostics
 flag from `GET /debug` is active (`DEBUG_UI=true` and the caller is in
 `DEBUG_IPS`). Selecting it uses the same collector/scoring pipeline as Israel.
@@ -361,8 +361,11 @@ Hosting privacy paragraph update for first-run market detection, the 2026-12-27
 browser-storage privacy sentence update, the 2026-12-28 generic
 `{label} (coming soon)` market option, the 25 user-facing toast/run/env/aria
 and Settings/Support label strings added for localization cleanup, and the
-collection freshness/progress/remaining strings added 2026-12-28 are drafts
-pending native review; use
+collection freshness/progress/remaining strings added 2026-12-28, the
+2027-01-01 remote-area checkbox label update (`Include remote roles outside my
+selected areas (same country only)`), and the 2027-01-01 area-stage helper note
+update (`No area selected means all areas. Unknown locations are kept when
+country matches.`) are drafts pending native review; use
 the project-local `.opencode/skills/localization-he-ru` skill and its
 glossary/QA checklist before editing translations, and update its
 `review-status.md` after a review. The

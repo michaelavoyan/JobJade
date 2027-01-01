@@ -6,6 +6,7 @@ import { buildJob } from "../enrich/index.ts";
 import { numEnv } from "../util.ts";
 import { scheduler } from "../concurrency.ts";
 import { locationsInMarket } from "../filter/location.ts";
+import { hasGeographicEvidence } from "../location-match.ts";
 import { parseWorkdaySlug, type WorkdayBoard } from "./workday-board.ts";
 import { isWorkdayDomainHost, parseWorkdayHost } from "../../shared/provider-directory.ts";
 import type { Detection } from "./detect.ts";
@@ -82,15 +83,7 @@ function postingCouldBeInMarket(
   const where = pick<string>(posting, ["locationsText"]) ?? "";
   if (!where.trim()) return true;
   if (locationsInMarket([where], market)) return true;
-  return (
-    where
-      .replace(
-        /\b(?:remote|work from home|work remotely|work remote|remote work|hybrid|anywhere|worldwide|global)\b/gi,
-        " ",
-      )
-      .replace(/[^a-z0-9]+/gi, "")
-      .trim() === ""
-  );
+  return !hasGeographicEvidence(where);
 }
 
 /** One page of the public posting list. The endpoint is POST-only. */

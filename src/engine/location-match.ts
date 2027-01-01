@@ -70,6 +70,45 @@ export const REMOTE_LOCALE_TERMS = [
 ];
 export const HYBRID_LOCALE_TERMS = ["היברידי", "hybrid"];
 
+/** Generic work-mode words that name no geographic place. */
+export const GENERIC_WORK_MODE_TERMS = [
+  ...REMOTE_LOCALE_TERMS,
+  ...HYBRID_LOCALE_TERMS,
+  "work remotely",
+  "work remote",
+  "remote work",
+  "home office",
+  "telecommute",
+  "telecommuting",
+  "virtual",
+  "from home",
+  "home",
+  "only",
+  "nationwide",
+  "anywhere",
+  "worldwide",
+  "global",
+  "100%",
+];
+
+/** True when text still names a place/country after removing generic work-mode words. */
+export function hasGeographicEvidence(text: string): boolean {
+  let remaining = text.toLowerCase();
+  const terms = [...new Set(GENERIC_WORK_MODE_TERMS)].sort((a, b) => b.length - a.length);
+  for (const term of terms) {
+    if (/^[a-z0-9% ]+$/.test(term)) {
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      remaining = remaining.replace(
+        new RegExp(`(^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`, "g"),
+        "$1 ",
+      );
+    } else {
+      remaining = remaining.split(term).join(" ");
+    }
+  }
+  return /[\p{L}\p{N}]/u.test(remaining);
+}
+
 export function includesLocaleTerm(text: string, terms: readonly string[]): boolean {
   const lower = text.toLowerCase();
   return terms.some((term) => {

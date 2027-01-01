@@ -800,7 +800,7 @@ export class ApiBackend {
         limit: Number.isFinite(limit) ? Math.min(500, Math.max(1, limit)) : 100,
         query,
         remote,
-        ...(eligible ? { eligible } : {}),
+        eligible,
       }),
       total: countScored(this.db, threshold, query, remote, eligible),
       postings: stats(this.db).active,

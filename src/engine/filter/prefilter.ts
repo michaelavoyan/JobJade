@@ -1,7 +1,7 @@
 import type { Market, Profile, Track } from "../config.ts";
 import type { RunPlan } from "../plan.ts";
 import type { Comp, Job, Period } from "../types.ts";
-import { jobAllowedInMarket, jobMatchesRegions, selectedRegions } from "./location.ts";
+import { marketLocationPolicy } from "./location.ts";
 import { wholeWordIncludes } from "../location-match.ts";
 
 export interface PrefilterContext {
@@ -63,10 +63,7 @@ function monthlyAmount(comp: Comp | null | undefined, defaultPeriod?: Period): n
  */
 export function prefilterJobs(jobs: Job[], context: PrefilterContext): PrefilterResult {
   const { plan, profile, market, tracks } = context;
-  const regions = selectedRegions(profile, market);
-  const locationOptions = {
-    includeRemoteOutsideAreas: Boolean(profile.locations?.remote_abroad_ok),
-  };
+  const locationPolicy = marketLocationPolicy(market, profile);
   const excludedTitles = [
     ...(plan?.field.excludeTitles ?? []),
     ...market.exclude_title_patterns,
@@ -85,7 +82,7 @@ export function prefilterJobs(jobs: Job[], context: PrefilterContext): Prefilter
   for (const job of jobs) {
     // Only postings with positive evidence of the selected country pass;
     // remote never bypasses the country boundary.
-    if (!jobAllowedInMarket(job, market)) {
+    if (!locationPolicy.allowedInMarket(job)) {
       rejected.push({ job, reason: "other-country" });
       continue;
     }
@@ -93,7 +90,7 @@ export function prefilterJobs(jobs: Job[], context: PrefilterContext): Prefilter
     // Selected area filter runs before any model call; unknown locations are
     // always kept, while same-country remote roles outside the selected areas
     // depend on the remote-area preference.
-    if (!jobMatchesRegions(job, regions, market, locationOptions)) {
+    if (!locationPolicy.matchesRegions(job)) {
       rejected.push({ job, reason: "outside-region" });
       continue;
     }
