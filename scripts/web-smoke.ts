@@ -663,7 +663,7 @@ try {
   const score = (await page.locator(".job .score").first().textContent())?.trim();
   if (score !== "84%") throw new Error(`expected score 84%, saw ${score}`);
   const minFit = page.getByLabel("min fit");
-  assert.equal(await minFit.inputValue(), "20", "min fit starts at the 20% floor");
+  assert.equal(await minFit.inputValue(), "", "min fit stays blank at the 20% floor");
   assert.equal(await minFit.getAttribute("min"), "20");
 
   // Work-mode filters: Hybrid hides the remote posting, clearing it brings it back.

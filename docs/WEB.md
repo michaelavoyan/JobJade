@@ -141,9 +141,9 @@ are found; it promises matches rather than a button that cannot be pressed; the
 drop zone is the only action before a CV. While a rerun replaces existing
 results, the filters stay usable and only the decision buttons lock. The
 **Remote** and **Hybrid** work-mode toggles combine as a union and keep their
-state in the address bar (`remote=1`, `hybrid=1`). **min fit** starts at 20 and
-can be raised to 100; scores below 20 are stored but never displayed, and the
-API clamps any lower request to the 20% floor.
+state in the address bar (`remote=1`, `hybrid=1`). **min fit** is blank at the
+20% floor and can be raised to 100; scores below 20 are stored but never
+displayed, and the API clamps any lower request to the 20% floor.
 
 On a fresh install with a CV and no directory the page shows a compact
 **first-run screen** with the **Start setup and search** button and the

@@ -314,7 +314,8 @@ test("the fit input narrows the list and the address", async () => {
   await screen.findByText("1 posting, best fit first");
 
   const input = screen.getByLabelText("min fit") as HTMLInputElement;
-  expect(input.value).toBe("20");
+  // Blank means the 20% display floor; only an explicit higher minimum shows.
+  expect(input.value).toBe("");
   expect(input.min).toBe("20");
   fireEvent.change(input, { target: { value: "70" } });
 
@@ -335,7 +336,7 @@ test("jobs under 20% are never shown and min fit defaults to 20", async () => {
   expect(await screen.findByText("Floor Fit")).toBeTruthy();
   expect(screen.queryByText("Low Fit")).toBeNull();
   const input = screen.getByLabelText("min fit") as HTMLInputElement;
-  expect(input.value).toBe("20");
+  expect(input.value).toBe("");
   expect(input.min).toBe("20");
   expect(await screen.findByText("1 posting, best fit first")).toBeTruthy();
 
@@ -348,12 +349,12 @@ test("jobs under 20% are never shown and min fit defaults to 20", async () => {
     ).toBe(true);
   });
   fireEvent.blur(input);
-  expect(input.value).toBe("20");
+  expect(input.value).toBe("");
   expect(screen.queryByText("Low Fit")).toBeNull();
 
   fireEvent.change(input, { target: { value: "" } });
   fireEvent.blur(input);
-  expect(input.value).toBe("20");
+  expect(input.value).toBe("");
   expect(screen.queryByText("Low Fit")).toBeNull();
 });
 
@@ -362,7 +363,7 @@ test("a below-floor min in the address is clamped to 20 and cleaned up", async (
   const server = fakeServer();
   renderWithClient(<App />);
   expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
-  expect((screen.getByLabelText("min fit") as HTMLInputElement).value).toBe("20");
+  expect((screen.getByLabelText("min fit") as HTMLInputElement).value).toBe("");
   await waitFor(() => expect(window.location.search).toBe(""));
   await waitFor(() =>
     expect(
@@ -394,7 +395,7 @@ test("an invalid min in the address falls back to the floor", async () => {
   const server = fakeServer();
   renderWithClient(<App />);
   expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
-  expect((screen.getByLabelText("min fit") as HTMLInputElement).value).toBe("20");
+  expect((screen.getByLabelText("min fit") as HTMLInputElement).value).toBe("");
   await waitFor(() => expect(window.location.search).toBe(""));
   await waitFor(() =>
     expect(

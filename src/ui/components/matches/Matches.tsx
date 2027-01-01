@@ -32,7 +32,9 @@ export function Matches({ children }: { children?: ReactNode }) {
 
   const initial = fromUrl();
   const [band, setBand] = useState(initial.band);
-  const [bandText, setBandText] = useState(String(initial.band));
+  const [bandText, setBandText] = useState(
+    initial.band > MIN_DISPLAY_SCORE ? String(initial.band) : "",
+  );
   const [query, setQuery] = useState(initial.q);
   const [draft, setDraft] = useState(initial.q);
   const [remote, setRemote] = useState(initial.remote);
@@ -163,7 +165,7 @@ export function Matches({ children }: { children?: ReactNode }) {
               setBandText(raw);
               setBand(normalizeMinDisplayScore(raw));
             }}
-            onBlur={() => setBandText(String(band))}
+            onBlur={() => setBandText(band > MIN_DISPLAY_SCORE ? String(band) : "")}
           />
           <button
             type="button"
