@@ -15,7 +15,12 @@ export function useBusy(except?: ProfileWriteScope): boolean {
     useIsMutating({
       mutationKey: profileWriteKey(),
       ...(except
-        ? { predicate: (mutation) => mutation.options.mutationKey?.[1] !== except }
+        ? {
+            predicate: (mutation) => {
+              const key = mutation.options.mutationKey;
+              return !(key?.[0] === "profile" && key[1] === except);
+            },
+          }
         : {}),
     }) > 0;
   return running || writing;

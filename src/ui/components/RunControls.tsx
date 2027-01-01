@@ -4,7 +4,7 @@ import type { RunDone, RunSummary } from "../../shared/api.ts";
 import { api } from "../api/client.ts";
 import { useRunStream } from "../hooks/useRunStream.ts";
 import { useSyncCompanies } from "../hooks/useSyncCompanies.ts";
-import { keys } from "../state/queries.ts";
+import { keys, profileWriteKey } from "../state/queries.ts";
 import { useDebugStore } from "../state/debug.ts";
 import { setCancelHook, setEarlySearchHandler } from "../run/session.ts";
 import { useRunStore } from "../state/run.ts";
@@ -126,7 +126,7 @@ export function SearchRun({ ownerMode = false }: { ownerMode?: boolean }) {
   const debug = useDebugStore((store) => store.debug);
   // A CV upload rewrites the profile and the plan; a run started mid-way would
   // score against the half-written one.
-  const uploading = useIsMutating({ mutationKey: ["profile"] }) > 0;
+  const uploading = useIsMutating({ mutationKey: profileWriteKey() }) > 0;
   // The company list can take minutes; show the last progress line, not a
   // generic "Working…" that looks stuck.
   const [hidden, setHidden] = useState(false);

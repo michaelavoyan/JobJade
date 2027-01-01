@@ -67,11 +67,8 @@ export function useRegionsSave() {
 
 export function useRemoteAbroadSave() {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationKey: ["profile"],
-    mutationFn: (remoteAbroad: boolean) => api.setRemoteAbroad(remoteAbroad),
+  return useProfileMutation((remoteAbroad: boolean) => api.setRemoteAbroad(remoteAbroad), {
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.state });
       void queryClient.invalidateQueries({ queryKey: keys.jobsRoot });
     },
   });

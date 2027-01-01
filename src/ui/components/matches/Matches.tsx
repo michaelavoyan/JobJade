@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client.ts";
-import { keys } from "../../state/queries.ts";
+import { keys, profileWriteKey } from "../../state/queries.ts";
 import { useResultsStore } from "../../state/results.ts";
 import { useRunStore } from "../../state/run.ts";
 import { JobCard } from "./JobCard.tsx";
@@ -28,7 +28,7 @@ export function Matches({ children }: { children?: ReactNode }) {
   // previous answer, so they stay readable but clearly not current.
   const { t } = useI18n();
   const running = useRunStore((state) => state.status === "running");
-  const uploading = useIsMutating({ mutationKey: ["profile"] }) > 0;
+  const uploading = useIsMutating({ mutationKey: profileWriteKey() }) > 0;
   const outdated = useResultsStore((state) => state.outdated);
   const locked = running || uploading;
 
