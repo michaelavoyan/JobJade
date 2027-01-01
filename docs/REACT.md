@@ -165,7 +165,7 @@ keys = {
   state: ["state"],
   settings: ["settings"],
   jobsRoot: ["jobs"],
-  jobs: (min = 1, q = "", remote = false, hybrid = false) =>
+  jobs: (min = 20, q = "", remote = false, hybrid = false) =>
     ["jobs", min, q, remote, hybrid],
   decisions: ["decisions"],
   learning: ["learning"],
@@ -276,7 +276,7 @@ App
 │  │  ├─ InterestsStep    chips: comma, Enter, blur, backspace
 │  │  └─ SearchRun        Find jobs / Start setup, live status, early search
 │  └─ Matches            accepts children at the results boundary
-│     ├─ results-top      heading, Search, min fit, Remote, Hybrid, hint
+│     ├─ results-top      heading, Search, min fit (default 20), Remote, Hybrid, hint
 │     ├─ JobCard[]        score band, reasons, flags, Applied/Skip tints
 │     ├─ HiddenPanel → HiddenRow[]     (supplied by App)
 │     └─ LearningPanel → ConstraintRow[] (supplied by App)

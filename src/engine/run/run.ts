@@ -48,6 +48,7 @@ import { backupIfNeeded } from "../backup.ts";
 import { BOARD_RETIRE_RUNS, recordBoardYield } from "../boards.ts";
 import { join } from "node:path";
 import type { Score, SourceError } from "../types.ts";
+import { MIN_DISPLAY_SCORE } from "../../shared/score.ts";
 
 /**
  * The seams the run path is built from. Production passes nothing and gets the
@@ -461,7 +462,7 @@ export async function runDigest(db: Db, deps: Partial<PipelineDeps> = {}): Promi
     ? plan.tracks.filter((track) => track.enabled)
     : enabledTracksForFields(d.loadTracks(), fieldsForProfile(profile));
   const digestTuning = optionsOf(d, "search");
-  const minScore = digestTuning.minScore;
+  const minScore = Math.max(MIN_DISPLAY_SCORE, digestTuning.minScore);
   const maxRows = digestTuning.maxDigestRows;
 
   const market = loadMarket();

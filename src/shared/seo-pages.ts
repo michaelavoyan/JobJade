@@ -277,7 +277,7 @@ const CV_GUIDE_BODY = `
   <p>Before any model call, a small set of rules drops postings that are clearly not for this search: wrong country, title excluded by the plan, duplicate postings, clearance or citizenship requirements, and below-floor pay where a floor exists. Each dropped posting is recorded with its reason so the funnel is visible in diagnostics. The prefilter is deliberately narrow; it does not decide whether a plausible posting is a good fit.</p>
 
   <h2 id="score-title">Model scoring, 0–100</h2>
-  <p>Every posting that survives the prefilter is sent to the model with your profile and the active tracks. The model returns a 0–100 fit score per track with reasons in plain words. Zero means “not for this candidate”: it is stored but never shown. A failed score is never turned into a zero because that would look like a confident verdict. Everything above zero is listed best first, with cards flowing into columns on desktop.</p>
+  <p>Every posting that survives the prefilter is sent to the model with your profile and the active tracks. The model returns a 0–100 fit score per track with reasons in plain words. Scores below 20 are stored but never shown. A failed score is never turned into a zero because that would look like a confident verdict. Postings at 20% or above are listed best first, with cards flowing into columns on desktop.</p>
   <p>Scores are recomputed on every run, never reused from an earlier profile or track set. Scores from different learning rules are not averaged as if they measured the same thing.</p>
 
   <h2 id="learn-title">How your decisions teach it</h2>

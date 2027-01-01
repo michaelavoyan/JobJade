@@ -89,6 +89,26 @@ test("pushTelegram posts the digest to the Telegram API", async () => {
   }
 });
 
+test("pushTelegram skips postings below the 20% floor", async () => {
+  const real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    throw new Error("should not send");
+  }) as typeof fetch;
+  try {
+    await withEnv(
+      { TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1" },
+      async () => {
+        assert.equal(await pushTelegram([job({ score: 19 })]), false);
+      },
+    );
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 test("pushTelegram reports failure instead of throwing", async () => {
   const server = createServer((_req, res) => {
     res.writeHead(500);

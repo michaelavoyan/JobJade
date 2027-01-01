@@ -103,11 +103,11 @@ RUN(db):
           for each job × track:
               store score 0..100 + reasons + flags
 
-      # 0 = "not for this candidate": stored, never listed
+      # Scores below 20% are stored, never displayed (0 = "not for this candidate")
       # A failed score is never stored as 0.
 
   ── 6. DIGEST (optional output) ──────────────────────────
-  matches = active, undecided jobs with score ≥ MIN_SCORE (default 65)
+  matches = active, undecided jobs with score ≥ max(MIN_SCORE, 20) (default 65)
   write a markdown digest from the best 15
   push to Telegram if configured
 
@@ -167,10 +167,10 @@ keyed feed proxy (`adzuna`, `jooble`, `usajobs`) starts at 2 (max 4).
 The list is a separate query, not part of the run:
 
 ```text
-LIST(min = 1, q = "", remote = false, hybrid = false):
+LIST(min = 20, q = "", remote = false, hybrid = false):
 
   jobs = active postings
-         where best track score ≥ min
+         where best track score ≥ clamp(min, 20, 100)
          and no Applied/Skip decision
          and title or company matches q
          and (
@@ -185,7 +185,9 @@ Two invariants:
 
 1. The plan comes from the model, never from a field or keyword catalog.
 2. Every prefilter survivor reaches the model; a deterministic drop is recorded
-   in `rejects` with its reason, and only a score of 0 hides a scored posting.
+   in `rejects` with its reason, and scores below 20 are stored but never
+   displayed (the list and digest clamp the minimum to 20; Matches defaults to
+   20 in its min-fit field).
 
 ### Fields
 

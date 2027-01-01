@@ -6,6 +6,7 @@ import type { Track } from "../config.ts";
 import { formatComp } from "../enrich/comp.ts";
 import { excerpt } from "../enrich/normalize.ts";
 import { outDir, log, readableFlag, today } from "../util.ts";
+import { MIN_DISPLAY_SCORE } from "../../shared/score.ts";
 
 export interface DigestOptions {
   minScore: number;
@@ -18,13 +19,15 @@ export function renderDigest(
   options: DigestOptions,
 ): string {
   const ordered = [...tracks].sort((a, b) => a.order - b.order);
+  const minScore = Math.max(MIN_DISPLAY_SCORE, options.minScore);
+  const shown = jobs.filter((job) => job.score >= minScore);
   const seen = new Set<string>();
   const picked: ScoredJob[] = [];
 
   // Best track per job: a job that fits two tracks appears once, at its
   // highest score, under that track.
   const bestByJob = new Map<string, ScoredJob>();
-  for (const job of jobs) {
+  for (const job of shown) {
     const prev = bestByJob.get(job.id);
     if (!prev || job.score > prev.score) bestByJob.set(job.id, job);
   }
@@ -42,7 +45,7 @@ export function renderDigest(
   lines.push(`# ${date} — ${picked.length} match${picked.length === 1 ? "" : "es"}`);
   lines.push("");
   lines.push(
-    `_${jobs.length} scored above ${options.minScore} · ${picked.length} shown · labelled postings never reappear_`,
+    `_${shown.length} scored above ${minScore} · ${picked.length} shown · labelled postings never reappear_`,
   );
 
   if (!picked.length) {
