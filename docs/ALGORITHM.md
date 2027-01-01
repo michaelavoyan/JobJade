@@ -209,7 +209,9 @@ an authorization/clearance requirement that must fail, a duplicate of an
 opening already queued, and a known pay floor below the candidate's are dropped
 and recorded in `rejects` with their reason. Everything else still gets a model
 verdict. The survivors are ordered best-signal-first (track title, market city,
-remote, freshness) so the first scoring batch is the best one.
+work mode, freshness) so the first scoring batch is the best one. The scoring
+prompt names each job's work mode (`remote` or `hybrid`) and the profile's
+`Remote acceptable` / `Hybrid acceptable` preferences.
 
 ### Location
 
@@ -247,7 +249,8 @@ locale terms and any configured `Remote`/`Hybrid` city aliases, plus explicit
 adapter workplace flags (Workable, Comeet, HiBob, SmartRecruiters), set only
 their own flag. A posting can match both filters; selecting Remote and Hybrid together
 lists either work mode as a union. Historical rows default to non-hybrid until
-their source is collected again. When at least one area is selected, a deterministic prefilter drops postings
+their source is collected again; rows stored before this split may have kept
+hybrid locations as `remote` and therefore still match Remote until refreshed. When at least one area is selected, a deterministic prefilter drops postings
 whose recognised cities are all outside the selected areas before any model
 call, with reject reason `outside-region`. Postings with unknown/unmapped
 locations are always kept at the area stage. Remote roles are kept in a

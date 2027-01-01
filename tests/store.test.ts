@@ -291,12 +291,18 @@ test("changing only the work mode rewrites the row and content hash", () => {
   const db = open(":memory:");
   upsertJobs(db, [makeJob({ id: "old", remote: true })]);
   const before = getJob(db, "old");
+  const hashOf = () =>
+    (db.prepare("SELECT content_hash FROM job_hashes WHERE job_id = 'old'").get() as {
+      content_hash: string;
+    }).content_hash;
+  const beforeHash = hashOf();
   assert.equal(before?.remote, true);
   assert.equal(before?.hybrid, false);
   upsertJobs(db, [makeJob({ id: "old", remote: false, hybrid: true })]);
   const after = getJob(db, "old");
   assert.equal(after?.remote, false);
   assert.equal(after?.hybrid, true);
+  assert.notEqual(hashOf(), beforeHash);
 });
 
 test("topScored and countScored filter hybrid and combine work modes as a union", () => {
