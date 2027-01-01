@@ -6,7 +6,7 @@ import type { Track } from "../config.ts";
 import { formatComp } from "../enrich/comp.ts";
 import { excerpt } from "../enrich/normalize.ts";
 import { outDir, log, readableFlag, today } from "../util.ts";
-import { MIN_DISPLAY_SCORE } from "../../shared/score.ts";
+import { applyDisplayScoreFloor } from "../../shared/score.ts";
 
 export interface DigestOptions {
   minScore: number;
@@ -19,7 +19,7 @@ export function renderDigest(
   options: DigestOptions,
 ): string {
   const ordered = [...tracks].sort((a, b) => a.order - b.order);
-  const minScore = Math.max(MIN_DISPLAY_SCORE, options.minScore);
+  const minScore = applyDisplayScoreFloor(options.minScore);
   const shown = jobs.filter((job) => job.score >= minScore);
   const seen = new Set<string>();
   const picked: ScoredJob[] = [];

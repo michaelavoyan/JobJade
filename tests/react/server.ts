@@ -7,7 +7,7 @@ import type {
   StateResponse,
 } from "../../src/shared/api.ts";
 import { IL_LABELS, stateFixture, US_LABELS } from "./helpers.tsx";
-import { MIN_DISPLAY_SCORE } from "../../src/shared/score.ts";
+import { normalizeMinDisplayScore } from "../../src/shared/score.ts";
 
 export const US_GROUPS: Record<string, string[]> = {
   northeast: ["ct", "me", "ma", "nh", "nj", "ny", "pa", "ri", "vt"],
@@ -177,10 +177,7 @@ export function fakeServer(options: Options = {}) {
       if (url.includes("/api/jobs")) {
         if (server.failJobs) throw new Error("offline");
         const params = new URL(url, "http://localhost").searchParams;
-        const requested = Number(params.get("min") ?? MIN_DISPLAY_SCORE);
-        const min = Number.isFinite(requested)
-          ? Math.min(100, Math.max(MIN_DISPLAY_SCORE, requested))
-          : MIN_DISPLAY_SCORE;
+        const min = normalizeMinDisplayScore(params.get("min"));
         const query = (params.get("q") ?? "").toLowerCase();
         const remoteOnly = params.get("remote") === "1";
         const hybridOnly = params.get("hybrid") === "1";

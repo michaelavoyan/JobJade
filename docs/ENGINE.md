@@ -32,7 +32,7 @@ package rules see [`../AGENTS.md`](../AGENTS.md); for learning see
                                      ▼
    score/             prefilter · survivors scored · samples · strict JSON
                                      │
-                                     ├────────▶ a 0 is stored, never listed
+                                     ├────────▶ scores below 20 are stored, never listed
                                      ▼
    storage/           scores + variant + rule version · learning_runs
                                      │

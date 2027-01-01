@@ -357,6 +357,54 @@ test("jobs under 20% are never shown and min fit defaults to 20", async () => {
   expect(screen.queryByText("Low Fit")).toBeNull();
 });
 
+test("a below-floor min in the address is clamped to 20 and cleaned up", async () => {
+  window.history.replaceState(null, "", "/?min=19");
+  const server = fakeServer();
+  renderWithClient(<App />);
+  expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
+  expect((screen.getByLabelText("min fit") as HTMLInputElement).value).toBe("20");
+  await waitFor(() => expect(window.location.search).toBe(""));
+  await waitFor(() =>
+    expect(
+      server.calls.some(
+        (call) => call.url.includes("/api/jobs") && /[?&]min=20(?:&|$)/.test(call.url),
+      ),
+    ).toBe(true),
+  );
+});
+
+test("a fractional min in the address rounds like the input", async () => {
+  window.history.replaceState(null, "", "/?min=20.6");
+  const server = fakeServer();
+  renderWithClient(<App />);
+  expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
+  expect((screen.getByLabelText("min fit") as HTMLInputElement).value).toBe("21");
+  await waitFor(() => expect(window.location.search).toBe("?min=21"));
+  await waitFor(() =>
+    expect(
+      server.calls.some(
+        (call) => call.url.includes("/api/jobs") && /[?&]min=21(?:&|$)/.test(call.url),
+      ),
+    ).toBe(true),
+  );
+});
+
+test("an invalid min in the address falls back to the floor", async () => {
+  window.history.replaceState(null, "", "/?min=abc");
+  const server = fakeServer();
+  renderWithClient(<App />);
+  expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
+  expect((screen.getByLabelText("min fit") as HTMLInputElement).value).toBe("20");
+  await waitFor(() => expect(window.location.search).toBe(""));
+  await waitFor(() =>
+    expect(
+      server.calls.some(
+        (call) => call.url.includes("/api/jobs") && /[?&]min=20(?:&|$)/.test(call.url),
+      ),
+    ).toBe(true),
+  );
+});
+
 test("search asks the server for the whole directory", async () => {
   const server = fakeServer();
   renderWithClient(<App />);

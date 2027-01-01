@@ -7,26 +7,20 @@ import { useRunStore } from "../../state/run.ts";
 import { JobCard } from "./JobCard.tsx";
 import { useI18n } from "../../i18n/index.ts";
 import { JobSkeletonCards, LoadingBar, ResultsLoading } from "../Loading.tsx";
-import { MIN_DISPLAY_SCORE } from "../../../shared/score.ts";
+import { MIN_DISPLAY_SCORE, normalizeMinDisplayScore } from "../../../shared/score.ts";
 
-/**
- * Every posting at or above the minimum display score (20%), best fit first.
- * Lower scores are stored for diagnostics but never shown.
- */
 /** The view survives a refresh: band and search live in the address. */
 function fromUrl(): { band: number; q: string; remote: boolean; hybrid: boolean } {
   const params = new URLSearchParams(window.location.search);
-  const band = Number(params.get("min") ?? MIN_DISPLAY_SCORE);
   return {
-    band: Number.isFinite(band)
-      ? Math.min(100, Math.max(MIN_DISPLAY_SCORE, Math.round(band)))
-      : MIN_DISPLAY_SCORE,
+    band: normalizeMinDisplayScore(params.get("min")),
     q: (params.get("q") ?? "").slice(0, 80),
     remote: params.get("remote") === "1",
     hybrid: params.get("hybrid") === "1",
   };
 }
 
+/** Every posting at or above the display floor (20%), best fit first. */
 export function Matches({ children }: { children?: ReactNode }) {
   // A run replaces these cards when it finishes; until then they are the
   // previous answer, so they stay readable but clearly not current.
@@ -167,12 +161,7 @@ export function Matches({ children }: { children?: ReactNode }) {
             onChange={(event) => {
               const raw = event.target.value;
               setBandText(raw);
-              const next = Number(raw);
-              setBand(
-                raw.trim() === "" || !Number.isFinite(next)
-                  ? MIN_DISPLAY_SCORE
-                  : Math.min(100, Math.max(MIN_DISPLAY_SCORE, Math.round(next))),
-              );
+              setBand(normalizeMinDisplayScore(raw));
             }}
             onBlur={() => setBandText(String(band))}
           />

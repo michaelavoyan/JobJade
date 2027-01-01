@@ -670,4 +670,10 @@ test("jobs never lists scores below 20 and clamps lower minimums to the floor", 
   const above = await get(String(MIN_DISPLAY_SCORE + 1));
   assert.ok(!above.jobs.some((entry) => entry.id === "job-floor"));
   assert.ok(above.total < floor.total);
+  assert.deepEqual(await get("abc"), low, "a non-numeric minimum falls back to the floor");
+  assert.deepEqual(await get(""), low, "an empty minimum falls back to the floor");
+  assert.deepEqual(await get("Infinity"), low);
+  assert.deepEqual(await get("20.4"), low, "fractional minimums round like the UI");
+  assert.ok(!(await get("20.6")).jobs.some((entry) => entry.id === "job-floor"));
+  assert.ok((await get("150")).jobs.every((entry) => entry.score >= 100));
 });

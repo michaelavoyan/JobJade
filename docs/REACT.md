@@ -165,7 +165,7 @@ keys = {
   state: ["state"],
   settings: ["settings"],
   jobsRoot: ["jobs"],
-  jobs: (min = 20, q = "", remote = false, hybrid = false) =>
+  jobs: (min = MIN_DISPLAY_SCORE, q = "", remote = false, hybrid = false) =>
     ["jobs", min, q, remote, hybrid],
   decisions: ["decisions"],
   learning: ["learning"],
