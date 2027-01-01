@@ -1,21 +1,28 @@
 import { useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client.ts";
-import { keys } from "../state/queries.ts";
+import {
+  keys,
+  profileWriteKey,
+  profileWriteScopes,
+  type ProfileWriteScope,
+} from "../state/queries.ts";
 import { useResultsStore } from "../state/results.ts";
 
 /**
- * Profile writes all invalidate the same read. They share a mutation key so a
- * step can disable its controls while any change is in flight, instead of the
- * page tracking a "busy" boolean by hand.
+ * Profile writes all invalidate the same read and share the ["profile"]
+ * mutation-key prefix that `useBusy` matches, so controls disable while any
+ * write is in flight without each page tracking its own busy flag. A scoped
+ * write adds its scope as the second key so `useBusy(scope)` can keep the
+ * owning control live while its own queued save runs.
  */
 function useProfileMutation<TVariables, TResult>(
   mutationFn: (variables: TVariables) => Promise<TResult>,
-  options: { onSuccess?: () => void; scope?: string } = {},
+  options: { onSuccess?: () => void; scope?: ProfileWriteScope } = {},
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationKey: options.scope ? ["profile", options.scope] : ["profile"],
+    mutationKey: profileWriteKey(options.scope),
     mutationFn,
     onSuccess: () => {
       options.onSuccess?.();
@@ -43,17 +50,15 @@ export function useMarketChange() {
 
 export function useInterestsSave() {
   return useProfileMutation((interests: string[]) => api.setInterests(interests), {
-    scope: "interests",
+    scope: profileWriteScopes.interests,
   });
 }
 
 export function useRegionsSave() {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationKey: ["profile", "regions"],
-    mutationFn: (regions: string[]) => api.setRegions(regions),
+  return useProfileMutation((regions: string[]) => api.setRegions(regions), {
+    scope: profileWriteScopes.regions,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.state });
       // The job list is filtered by the selected areas on the backend.
       void queryClient.invalidateQueries({ queryKey: keys.jobsRoot });
     },

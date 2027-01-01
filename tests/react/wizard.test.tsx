@@ -243,25 +243,60 @@ test("the interest field keeps focus and accepts more labels while a save is pen
   expect(input.disabled).toBe(false);
   expect(server.calls.filter((call) => call.url.includes("/api/interests")).length).toBe(1);
 
-  // The next label can be typed while the first save is still in flight.
+  // The next labels can be typed while the first save is still in flight.
   fireEvent.change(input, { target: { value: "developer tooling" } });
   fireEvent.keyDown(input, { key: "Enter" });
   await waitFor(() => expect(container.querySelectorAll("#tokenField .tag").length).toBe(2));
+  fireEvent.change(input, { target: { value: "devops" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(container.querySelectorAll("#tokenField .tag").length).toBe(3));
   expect(document.activeElement).toBe(input);
   expect(input.disabled).toBe(false);
   expect(server.calls.filter((call) => call.url.includes("/api/interests")).length).toBe(1);
 
   release();
   await waitFor(() =>
-    expect(server.state.interests).toEqual(["platform engineering", "developer tooling"]),
+    expect(server.state.interests).toEqual(["platform engineering", "developer tooling", "devops"]),
   );
+  const requests = server.calls.filter((call) => call.url.includes("/api/interests"));
+  expect(requests.length).toBe(2);
+  expect(requests.map((call) => JSON.parse(call.body ?? "{}"))).toEqual([
+    { interests: ["platform engineering"] },
+    { interests: ["platform engineering", "developer tooling", "devops"] },
+  ]);
   expect(document.activeElement).toBe(input);
   expect(input.disabled).toBe(false);
 });
 
-test("a failed interest save rolls back and keeps focus in the field", async () => {
+test("queued interest edits still save after unmount", async () => {
+  const server = fakeServer();
+  let release!: () => void;
+  server.interestsGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { container, unmount } = renderWithClient(<App />);
+  await screen.findByText("CV: jane-doe.pdf");
+
+  const input = container.querySelector("#interestInput") as HTMLInputElement;
+  fireEvent.change(input, { target: { value: "platform engineering," } });
+  await waitFor(() => expect(container.querySelectorAll("#tokenField .tag").length).toBe(1));
+  await waitFor(() =>
+    expect(server.calls.some((call) => call.url.includes("/api/interests"))).toBe(true),
+  );
+  fireEvent.change(input, { target: { value: "developer tooling" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(container.querySelectorAll("#tokenField .tag").length).toBe(2));
+
+  unmount();
+  release();
+  await waitFor(() =>
+    expect(server.state.interests).toEqual(["platform engineering", "developer tooling"]),
+  );
+});
+
+test("a failed interest save rolls back and keeps focus under StrictMode", async () => {
   fakeServer({ interests: ["platform engineering"], failInterests: true });
-  const { container } = renderWithClient(<App />);
+  const { container } = renderWithClient(<App />, { strict: true });
   await screen.findByText("CV: jane-doe.pdf");
   const input = container.querySelector("#interestInput") as HTMLInputElement;
   await waitFor(() => expect(container.querySelectorAll("#tokenField .tag").length).toBe(1));

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { useIsMutating, useQuery } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client.ts";
+import { useBusy } from "../../hooks/useBusy.ts";
 import { useInterestsSave } from "../../hooks/useProfileMutations.ts";
-import { keys } from "../../state/queries.ts";
-import { useRunStore } from "../../state/run.ts";
+import { useQueuedSave } from "../../hooks/useQueuedSave.ts";
+import { keys, profileWriteScopes } from "../../state/queries.ts";
 import { useI18n } from "../../i18n/index.ts";
 import { mergeInterests } from "../../../shared/profile.ts";
 
@@ -19,62 +20,14 @@ export function InterestsStep() {
   const state = useQuery({ queryKey: keys.state, queryFn: ({ signal }) => api.getState(signal) });
   const save = useInterestsSave();
   const { t } = useI18n();
-  const running = useRunStore((store) => store.status === "running");
-  const otherProfileWrite =
-    useIsMutating({
-      mutationKey: ["profile"],
-      predicate: (mutation) => mutation.options.mutationKey?.[1] !== "interests",
-    }) > 0;
-  const locked = running || otherProfileWrite;
+  const locked = useBusy(profileWriteScopes.interests);
   const input = useRef<HTMLInputElement>(null);
-  const [items, setItems] = useState<string[]>(state.data?.interests ?? []);
   const [draft, setDraft] = useState("");
-  const savedItems = useRef<string[]>(state.data?.interests ?? []);
-  const pendingItems = useRef<string[] | null>(null);
-  const savingItems = useRef(false);
-  const mounted = useRef(true);
-
-  useEffect(
-    () => () => {
-      mounted.current = false;
-    },
-    [],
-  );
-
-  const fromServer = state.data?.interests;
-  useEffect(() => {
-    if (!fromServer) return;
-    if (savingItems.current || pendingItems.current !== null) return;
-    savedItems.current = fromServer;
-    setItems(fromServer);
-  }, [fromServer]);
-
-  // Chip edits happen faster than one save round-trip. Keep the field live and
-  // send only the newest list once the previous write settles.
-  const flush = async () => {
-    if (savingItems.current) return;
-    savingItems.current = true;
-    while (pendingItems.current !== null) {
-      const next = pendingItems.current;
-      pendingItems.current = null;
-      try {
-        const response = await save.mutateAsync(next);
-        savedItems.current = response.interests;
-        if (pendingItems.current === null && mounted.current) setItems(response.interests);
-      } catch {
-        pendingItems.current = null;
-        if (mounted.current) setItems(savedItems.current);
-        break;
-      }
-    }
-    savingItems.current = false;
-  };
-
-  const persist = (next: string[]) => {
-    setItems(next);
-    pendingItems.current = next;
-    void flush();
-  };
+  const { value: items, save: persist } = useQueuedSave({
+    serverValue: state.data?.interests,
+    initialValue: [],
+    save: async (next) => (await save.mutateAsync(next)).interests,
+  });
 
   const commit = (parts: string[]) => {
     if (!parts.length) return;

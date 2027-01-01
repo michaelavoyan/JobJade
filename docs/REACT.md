@@ -79,6 +79,7 @@ src/
       session.ts           one EventSource session per page
     hooks/
       useBusy.ts           disables conflicting controls during writes/runs
+      useQueuedSave.ts     serializes/coalesces fast local writes with rollback
       useFeedback.ts       optimistic decision, rollback, Undo
       useDecisions.ts      hidden rows, restore, stage change
       useLearning.ts       learning read and constraint writes
@@ -199,11 +200,14 @@ One helper, `invalidateAfterDecision`, names what a decision touches: `jobs`,
 | regions, remote-abroad | `state`, `jobsRoot` |
 | settings save / .env import | `settings`, `state` |
 
-**Optimistic feedback only.** A decision removes the card and prepends the
-hidden row before the server answers, offers Undo in the toast, and restores
-the snapshot with the server's message on failure. Restoring, interests and
-constraints are fast local writes; a spinner is cheaper than a rollback path
-that is rarely exercised.
+**Optimistic edits with rollback where needed.** A decision removes the card
+and prepends the hidden row before the server answers, offers Undo in the
+toast, and restores the snapshot with the server's message on failure.
+Restoring is a fast local write; a spinner is cheaper than a rollback path for
+it. Area toggles and interest labels stay live while `useQueuedSave` serializes
+and coalesces writes to the newest value, rolling back to the last saved value
+on failure; interest labels also keep focus in the field. Constraint decisions
+use a spinner rather than optimistic toggles.
 
 ### 5.3 Stores
 
