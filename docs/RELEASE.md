@@ -107,7 +107,7 @@ The full inventory and policy are in [`SECRETS.md`](./SECRETS.md).
 
 ## History
 
-In-repo notes exist for every release from `v0.1.0` through `v0.15.2` (131
+In-repo notes exist for every release from `v0.1.0` through `v0.16.0` (132
 files under [`docs/releases/`](./releases/)). The table below preserves the
 early milestones; later notes are the release pages themselves.
 
