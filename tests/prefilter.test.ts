@@ -65,9 +65,13 @@ test("an on-site posting in another country never reaches the model", () => {
   assert.equal(rejected[0].reason, "other-country");
 });
 
-test("a remote posting abroad is kept", () => {
-  const { keep } = prefilterJobs([job({ country: "US", remote: true })], context);
-  assert.equal(keep.length, 1);
+test("a remote posting from another country is dropped", () => {
+  const { keep, rejected } = prefilterJobs(
+    [job({ country: "US", locations: ["New York, NY"], remote: true })],
+    context,
+  );
+  assert.equal(keep.length, 0);
+  assert.equal(rejected[0].reason, "other-country");
 });
 
 test("an on-site posting with a foreign location is dropped even when built for this market", () => {
@@ -79,11 +83,15 @@ test("an on-site posting with a foreign location is dropped even when built for 
   assert.equal(rejected[0].reason, "other-country");
 });
 
-test("a remote posting with a foreign location follows the remote-abroad preference", () => {
-  const foreign = [job({ id: "foreign", country: "IL", locations: ["New York, NY"], remote: true })];
+test("a remote posting with a foreign location is dropped regardless of the area preference", () => {
+  const foreign = [
+    job({ id: "foreign", country: "IL", locations: ["New York, NY"], remote: true }),
+    job({ id: "generic", country: "IL", locations: ["Worldwide remote"], remote: true }),
+    job({ id: "remote", country: "IL", locations: ["Remote"], remote: true }),
+  ];
   const off = prefilterJobs(foreign, context);
   assert.equal(off.keep.length, 0);
-  assert.equal(off.rejected[0].reason, "other-country");
+  assert.ok(off.rejected.every((entry) => entry.reason === "other-country"));
 
   const allowedProfile = {
     ...profile,
@@ -97,7 +105,8 @@ test("a remote posting with a foreign location follows the remote-abroad prefere
     },
   } as unknown as Profile;
   const on = prefilterJobs(foreign, { ...context, profile: allowedProfile });
-  assert.equal(on.keep.length, 1);
+  assert.equal(on.keep.length, 0, "the legacy area preference never lifts the country boundary");
+  assert.ok(on.rejected.every((entry) => entry.reason === "other-country"));
 });
 
 test("a Hebrew city name canonicalises to the market", () => {
@@ -166,19 +175,18 @@ test("the best signal is scored first", () => {
   assert.deepEqual(keep.map((entry) => entry.id), ["strong", "weak"]);
 });
 
-test("US locations and remote-region rules keep US roles and drop foreign regions", () => {
+test("US locations keep country-evidenced remote roles and drop foreign or global remote roles", () => {
   const us = { ...context, market: usMarket };
-  const { keep, rejected } = prefilterJobs(
-    [
-      job({ id: "ny", country: "US", locations: ["New York"] }),
-      job({ id: "london", country: "US", locations: ["London, United Kingdom"] }),
-      job({ id: "emea", country: "US", company: "EmeaCo", locations: ["Remote - EMEA"], remote: true }),
-      job({ id: "us-remote", country: "US", company: "UsCo", locations: ["Remote - US"], remote: true }),
-      job({ id: "world", country: "US", company: "WorldCo", locations: ["Worldwide remote"], remote: true }),
-    ],
-    us,
-  );
-  assert.deepEqual(keep.map((entry) => entry.id).sort(), ["ny", "us-remote", "world"]);
+  const jobs = [
+    job({ id: "ny", country: "US", locations: ["New York"] }),
+    job({ id: "london", country: "US", locations: ["London, United Kingdom"] }),
+    job({ id: "emea", country: "US", company: "EmeaCo", locations: ["Remote - EMEA"], remote: true }),
+    job({ id: "us-remote", country: "US", company: "UsCo", locations: ["Remote - US"], remote: true }),
+    job({ id: "world", country: "US", company: "WorldCo", locations: ["Worldwide remote"], remote: true }),
+    job({ id: "remote", country: "US", company: "GenericCo", locations: ["Remote"], remote: true }),
+  ];
+  const { keep, rejected } = prefilterJobs(jobs, us);
+  assert.deepEqual(keep.map((entry) => entry.id).sort(), ["ny", "us-remote"]);
   assert.ok(rejected.every((entry) => entry.reason === "other-country"));
 
   const remoteAbroad = {
@@ -192,23 +200,12 @@ test("US locations and remote-region rules keep US roles and drop foreign region
       remote_abroad_ok: true,
     },
   } as unknown as Profile;
-  const opened = prefilterJobs(
-    [
-      job({ id: "ny", country: "US", locations: ["New York"] }),
-      job({ id: "london", country: "US", locations: ["London, United Kingdom"] }),
-      job({ id: "emea", country: "US", company: "EmeaCo", locations: ["Remote - EMEA"], remote: true }),
-      job({ id: "us-remote", country: "US", company: "UsCo", locations: ["Remote - US"], remote: true }),
-      job({ id: "world", country: "US", company: "WorldCo", locations: ["Worldwide remote"], remote: true }),
-    ],
-    { ...us, profile: remoteAbroad },
+  const opened = prefilterJobs(jobs, { ...us, profile: remoteAbroad });
+  assert.deepEqual(opened.keep.map((entry) => entry.id).sort(), ["ny", "us-remote"]);
+  assert.deepEqual(
+    opened.rejected.map((entry) => entry.job.id).sort(),
+    ["emea", "london", "remote", "world"],
   );
-  assert.deepEqual(opened.keep.map((entry) => entry.id).sort(), [
-    "emea",
-    "ny",
-    "us-remote",
-    "world",
-  ]);
-  assert.deepEqual(opened.rejected.map((entry) => entry.job.id), ["london"]);
 });
 
 test("US clearance and citizenship requirements drop postings when authorization must pass", () => {

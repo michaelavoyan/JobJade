@@ -481,7 +481,7 @@ export function MarketStep() {
             disabled={busy}
             onChange={(event) => toggleRemoteAbroad(event.target.checked)}
           />
-          <span>{t("Include remote roles outside my country and areas")}</span>
+          <span>{t("Include remote roles outside my selected areas")}</span>
         </label>
         {saveRemoteAbroad.isError ? (
           <p className="note bad">

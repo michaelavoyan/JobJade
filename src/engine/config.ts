@@ -41,7 +41,7 @@ export interface ProfileLocations {
   remote_ok: boolean;
   hybrid_ok: boolean;
   onsite_only_ok: boolean;
-  /** Include remote roles outside the selected country/areas (default off). */
+  /** Include remote roles outside selected areas within the same country (default off; legacy key name). */
   remote_abroad_ok: boolean;
 }
 

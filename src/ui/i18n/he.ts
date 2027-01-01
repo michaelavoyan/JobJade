@@ -51,7 +51,7 @@ export const he: Record<string, string> = {
   "Copied": "הועתק",
   "Copy failed": "ההעתקה נכשלה",
   "No matching areas": "אין אזורים תואמים",
-  "Include remote roles outside my country and areas": "כלול משרות מרוחקות מחוץ למדינה ולאזורים שבחרתי",
+  "Include remote roles outside my selected areas": "כלול משרות מרוחקות מחוץ לאזורים שבחרתי",
   "could not save remote preference": "שמירת העדפת המשרות המרוחקות נכשלה",
   "Clear areas": "נקה אזורים",
   "Remove {area}": "הסר את {area}",

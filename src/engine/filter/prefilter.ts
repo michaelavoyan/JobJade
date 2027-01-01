@@ -64,8 +64,9 @@ function monthlyAmount(comp: Comp | null | undefined, defaultPeriod?: Period): n
 export function prefilterJobs(jobs: Job[], context: PrefilterContext): PrefilterResult {
   const { plan, profile, market, tracks } = context;
   const regions = selectedRegions(profile, market);
-  const includeRemoteAbroad = Boolean(profile.locations?.remote_abroad_ok);
-  const locationOptions = { includeRemoteAbroad };
+  const locationOptions = {
+    includeRemoteOutsideAreas: Boolean(profile.locations?.remote_abroad_ok),
+  };
   const excludedTitles = [
     ...(plan?.field.excludeTitles ?? []),
     ...market.exclude_title_patterns,
@@ -82,15 +83,16 @@ export function prefilterJobs(jobs: Job[], context: PrefilterContext): Prefilter
   const seen = new Set<string>();
 
   for (const job of jobs) {
-    // Only postings in the selected country, or with remote available, pass.
-    if (!jobAllowedInMarket(job, market, locationOptions)) {
+    // Only postings with positive evidence of the selected country pass;
+    // remote never bypasses the country boundary.
+    if (!jobAllowedInMarket(job, market)) {
       rejected.push({ job, reason: "other-country" });
       continue;
     }
 
     // Selected area filter runs before any model call; unknown locations are
-    // always kept, while remote roles outside the selected areas depend on
-    // the remote-abroad preference.
+    // always kept, while same-country remote roles outside the selected areas
+    // depend on the remote-area preference.
     if (!jobMatchesRegions(job, regions, market, locationOptions)) {
       rejected.push({ job, reason: "outside-region" });
       continue;

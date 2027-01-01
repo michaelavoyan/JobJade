@@ -71,8 +71,9 @@ function marketSearchText(market: IngestCtx["market"]): string {
 
 /**
  * A Workday board is global. Skip detail requests for postings whose list
- * location is outside the selected market; unknown or remote locations still
- * fetch details because the full location may differ from the list summary.
+ * location has no evidence of the selected country. An empty or purely
+ * generic-remote summary stays unknown and may still reveal a country in the
+ * detail payload.
  */
 function postingCouldBeInMarket(
   posting: WorkdayPosting,
@@ -80,8 +81,16 @@ function postingCouldBeInMarket(
 ): boolean {
   const where = pick<string>(posting, ["locationsText"]) ?? "";
   if (!where.trim()) return true;
-  if (/\bremote\b/i.test(where)) return true;
-  return locationsInMarket([where], market);
+  if (locationsInMarket([where], market)) return true;
+  return (
+    where
+      .replace(
+        /\b(?:remote|work from home|work remotely|work remote|remote work|hybrid|anywhere|worldwide|global)\b/gi,
+        " ",
+      )
+      .replace(/[^a-z0-9]+/gi, "")
+      .trim() === ""
+  );
 }
 
 /** One page of the public posting list. The endpoint is POST-only. */

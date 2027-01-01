@@ -119,15 +119,18 @@ config-labelled checkbox rows grouped by region, with per-group **Select all** /
 **Clear** actions and a global **Clear areas** action. Selected areas appear as
 removable full-name chips while the popover is closed; saved areas are area
 keys (US postal codes), and an older saved group key expands to its areas.
-Below the area picker, **Include remote roles outside my country and areas** is
-an unchecked opt-in saved in `profile.locations.remote_abroad_ok` via
-`/api/remote-abroad`; unchecked remote roles tied to another country or outside
-selected areas are hidden, checked they are included (including remote-deny
-regions). Remote roles with no location or marked Worldwide/Anywhere are always
-kept. Empty means everywhere; postings with unknown locations are always
-included, while known postings outside the selected areas (and remote roles
-outside the country/areas when the remote-abroad checkbox is unchecked) are
-dropped before the model (`outside-region` / `other-country`) to save tokens.
+Below the area picker, **Include remote roles outside my selected areas** is an
+unchecked opt-in saved in `profile.locations.remote_abroad_ok` via
+`/api/remote-abroad`. Country eligibility is independent of remote status and
+of this checkbox: only postings with positive evidence of the selected country
+in their locations pass, while foreign-country remote roles, `Remote - EMEA`,
+and generic `Remote`/`Worldwide`/`Anywhere`/no-location roles are dropped as
+`other-country`. The checkbox only controls whether same-country remote roles
+outside the selected areas are allowed; it never includes foreign remote roles
+and does not lift `remote_deny_regions`. Empty means everywhere; postings with
+unknown locations remain included at the area stage, while known postings
+outside the selected areas are dropped before the model (`outside-region`) to
+save tokens.
 US state postal codes are accepted as whole location segments (`Ann Arbor,
 MI`), with a collision guard so foreign country codes like `Berlin, DE` or
 `Tel Aviv, IL` are not mistaken for states. An ambiguous city named without a

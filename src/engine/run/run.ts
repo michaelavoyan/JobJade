@@ -466,12 +466,14 @@ export async function runDigest(db: Db, deps: Partial<PipelineDeps> = {}): Promi
 
   const market = loadMarket();
   const regions = selectedRegions(profile, market);
-  const locationOptions = { includeRemoteAbroad: Boolean(profile.locations.remote_abroad_ok) };
+  const locationOptions = {
+    includeRemoteOutsideAreas: Boolean(profile.locations.remote_abroad_ok),
+  };
   const jobs = topScored(db, {
     minScore,
     limit: 200,
     eligible: (job) =>
-      jobAllowedInMarket(job, market, locationOptions) &&
+      jobAllowedInMarket(job, market) &&
       jobMatchesRegions(job, regions, market, locationOptions),
   });
   const markdown = d.renderDigest(jobs, tracks, { minScore, maxRows });

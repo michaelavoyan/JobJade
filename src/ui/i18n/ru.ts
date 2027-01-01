@@ -51,7 +51,7 @@ export const ru: Record<string, string> = {
   "Copied": "Скопировано",
   "Copy failed": "Не удалось скопировать",
   "No matching areas": "Подходящих регионов нет",
-  "Include remote roles outside my country and areas": "Включать удалённые вакансии за пределами выбранной страны и регионов",
+  "Include remote roles outside my selected areas": "Включать удалённые вакансии за пределами выбранных регионов",
   "could not save remote preference": "Не удалось сохранить настройку удалённых вакансий",
   "Clear areas": "Очистить регионы",
   "Remove {area}": "Удалить: {area}",

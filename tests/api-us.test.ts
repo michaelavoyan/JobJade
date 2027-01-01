@@ -178,7 +178,7 @@ test("US state regions validate, expand groups, filter jobs, and clear again", a
   const cleared = await fetch(`${base}/api/regions`, json({ regions: [] }));
   assert.deepEqual(await cleared.json(), { regions: [] });
   const all = (await (await fetch(`${base}/api/jobs?min=0`)).json()) as { total: number };
-  assert.equal(all.total, 4, "foreign remote stays hidden while remote-abroad is off");
+  assert.equal(all.total, 4, "foreign remote is excluded from the country");
 
   const invalid = await fetch(`${base}/api/remote-abroad`, json({ remoteAbroad: "yes" }));
   assert.equal(invalid.status, 400);
@@ -199,18 +199,17 @@ test("US state regions validate, expand groups, filter jobs, and clear again", a
   };
   assert.deepEqual(opened.jobs.map((entry) => entry.id).sort(), [
     "austin",
-    "emea",
     "ny",
     "remote",
     "unknown",
   ]);
-  assert.equal(opened.total, 5);
+  assert.equal(opened.total, 4, "the area preference never includes foreign remote roles");
 
   await fetch(`${base}/api/regions`, json({ regions: ["west"] }));
   const westOpen = (await (await fetch(`${base}/api/jobs?min=0`)).json()) as {
     jobs: { id: string }[];
   };
-  assert.deepEqual(westOpen.jobs.map((entry) => entry.id).sort(), ["emea", "remote", "unknown"]);
+  assert.deepEqual(westOpen.jobs.map((entry) => entry.id).sort(), ["remote", "unknown"]);
 
   const disabled = await fetch(`${base}/api/remote-abroad`, json({ remoteAbroad: false }));
   assert.deepEqual(await disabled.json(), { remoteAbroad: false });

@@ -51,7 +51,7 @@ export const ka: Record<string, string> = {
   "Copied": "დაკოპირდა",
   "Copy failed": "კოპირება ვერ მოხერხდა",
   "No matching areas": "შესაბამისი რეგიონები არ არის",
-  "Include remote roles outside my country and areas": "შეიყვანე დისტანციური ვაკანსიები არჩეული ქვეყნისა და რეგიონების გარეთ",
+  "Include remote roles outside my selected areas": "შეიყვანე დისტანციური ვაკანსიები არჩეული რეგიონების გარეთ",
   "could not save remote preference": "დისტანციური ვაკანსიების პარამეტრის შენახვა ვერ მოხერხდა",
   "Clear areas": "რეგიონების გასუფთავება",
   "Remove {area}": "წაშალე: {area}",
