@@ -1,6 +1,6 @@
 import { loadMarket, loadProfile, type Market, type Profile } from "../config.ts";
 import type { Job } from "../types.ts";
-import { wholeWordIncludes, wholeWordSpans } from "../location-match.ts";
+import { hasGeographicEvidence, wholeWordIncludes, wholeWordSpans } from "../location-match.ts";
 
 const norm = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -52,7 +52,16 @@ function placeCodeAreas(place: string, market: Market): string[] {
 function countryCodeMention(text: string, code: string): boolean {
   if (!code) return false;
   const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[,\\s(])${escaped}($|[,\\s)])`, "i").test(text);
+  const pattern = new RegExp(`(^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`, "i");
+  if (!pattern.test(text)) return false;
+  // The market code proves the country only when no other geographic evidence
+  // remains. "Chicago, IL" and "Remote - Chicago, IL" carry a foreign city
+  // segment (IL is also a US state code); "Remote - IL" leaves only work-mode text.
+  const withoutCode = text.replace(
+    new RegExp(`(^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`, "gi"),
+    " ",
+  );
+  return !hasGeographicEvidence(withoutCode);
 }
 
 /** True when a posting names a city or country of the selected market. */
@@ -66,10 +75,11 @@ export function locationsInMarket(locations: string[], market: Market): boolean 
   ].map(norm).filter(Boolean);
   const cities = new Set<string>();
   for (const [alias, canonical] of Object.entries(market.city_aliases ?? {})) {
+    // Remote/Hybrid are work modes, not evidence of a country.
+    const canonicalPlace = norm(String(canonical ?? ""));
+    if (canonicalPlace === "remote" || canonicalPlace === "hybrid") continue;
     if (alias) cities.add(norm(alias));
-    if (canonical && canonical !== "Remote" && canonical !== "Hybrid") {
-      cities.add(norm(canonical));
-    }
+    if (canonicalPlace) cities.add(canonicalPlace);
   }
   const code = norm(market.country ?? "");
 
@@ -81,14 +91,6 @@ export function locationsInMarket(locations: string[], market: Market): boolean 
       placeCodeAreas(place, market).length > 0,
   );
 }
-
-/**
- * A posting is shown or scored only when it is in the selected country, or
- * when it offers remote work. Some adapters hold boards with roles in other
- * countries; `job.country` is the market's country for built jobs, so the
- * locations decide. An explicit foreign country on an imported/external job
- * still excludes it.
- */
 
 interface RegionTerm {
   regions: Set<string>;
@@ -222,15 +224,16 @@ export function selectedRegions(
 }
 
 export interface LocationFilterOptions {
-  /** Include remote roles outside the selected country/areas. */
-  includeRemoteAbroad?: boolean;
+  /** Include remote roles outside selected areas within the same country. */
+  includeRemoteOutsideAreas?: boolean;
 }
 
 /**
  * True when a posting passes the optional region filter. Postings with no
  * recognised location ("unknown", including a bare ambiguous city) always
  * pass, as do remote postings in a selected area. Remote postings tied to a
- * known area outside the selection pass only when remote-abroad is enabled.
+ * known area outside the selection pass only when the same-country remote-area
+ * preference is enabled.
  */
 export function jobMatchesRegions(
   job: Pick<Job, "remote" | "locations">,
@@ -239,7 +242,7 @@ export function jobMatchesRegions(
   options: LocationFilterOptions = {},
 ): boolean {
   if (!regions.length) return true;
-  if (job.remote && options.includeRemoteAbroad) return true;
+  if (job.remote && options.includeRemoteOutsideAreas) return true;
   const places = job.locations.map(norm).filter(Boolean);
   if (!places.length) return true;
   const matcher = compileRegionMatcher(market);
@@ -270,46 +273,15 @@ function remoteRegionDenied(locations: string[], market: Market): boolean {
   );
 }
 
-/** Remote-only mentions with no place attached ("Remote", "Worldwide", ...). */
-function remoteGlobalOrGeneric(locations: string[]): boolean {
-  const places = locations.map(norm).filter(Boolean);
-  if (!places.length) return true;
-  return places.every((place) => {
-    if (/\b(?:worldwide|anywhere|global)\b/.test(place)) return true;
-    const rest = place
-      .replace(/\bwork from home\b/g, " ")
-      .replace(/\bwork remotely\b/g, " ")
-      .replace(/\bwork remote\b/g, " ")
-      .replace(/\bremote work\b/g, " ")
-      .replace(/\bremote\b/g, " ")
-      .replace(/\bhybrid\b/g, " ")
-      .replace(/\bhome office\b/g, " ")
-      .replace(/\btelecommut(?:e|ing)\b/g, " ")
-      .replace(/\bvirtual\b/g, " ")
-      .replace(/\bwork\b/g, " ")
-      .replace(/\bfrom home\b/g, " ")
-      .replace(/\bhome\b/g, " ")
-      .replace(/\bonly\b/g, " ")
-      .replace(/\b100\s*%\b/g, " ")
-      .replace(/[^a-z0-9]+/g, " ")
-      .trim();
-    return rest === "";
-  });
-}
-
-export function jobAllowedInMarket(
-  job: Job,
-  market: Market,
-  options: LocationFilterOptions = {},
-): boolean {
-  if (job.remote) {
-    // Opting into remote roles outside the market/areas also lifts the
-    // market's remote-deny region list.
-    if (options.includeRemoteAbroad) return true;
-    if (remoteGlobalOrGeneric(job.locations)) return true;
-    if (!locationsInMarket(job.locations, market)) return false;
-    return !remoteRegionDenied(job.locations, market);
-  }
+/**
+ * A posting is shown or scored only when it is in the selected country.
+ * Remote work never bypasses the country boundary: generic/global remote
+ * locations have no positive country evidence and are excluded. Some adapters
+ * hold boards with roles in other countries; `job.country` is the market's
+ * country for built jobs, so the locations decide. An explicit foreign country
+ * on an imported/external job still excludes it.
+ */
+export function jobAllowedInMarket(job: Job, market: Market): boolean {
   if (
     job.country &&
     market.country &&
@@ -317,11 +289,38 @@ export function jobAllowedInMarket(
   ) {
     return false;
   }
-  return locationsInMarket(job.locations, market);
+  if (!locationsInMarket(job.locations, market)) return false;
+  if (job.remote && remoteRegionDenied(job.locations, market)) return false;
+  return true;
 }
 
-/** The current market's eligibility predicate, or undefined if unreadable. */
-export function marketEligibility(): ((job: Job) => boolean) | undefined {
+export interface MarketLocationPolicy {
+  allowedInMarket(job: Job): boolean;
+  matchesRegions(job: Pick<Job, "remote" | "locations">): boolean;
+  eligible(job: Job): boolean;
+}
+
+/** One composition of country eligibility, selected areas and the area option. */
+export function marketLocationPolicy(
+  market: Market,
+  profile?: Pick<Profile, "locations"> | null,
+): MarketLocationPolicy {
+  const regions = selectedRegions(profile ?? null, market);
+  const options = {
+    includeRemoteOutsideAreas: Boolean(profile?.locations?.remote_abroad_ok),
+  };
+  const allowedInMarket = (job: Job) => jobAllowedInMarket(job, market);
+  const matchesRegions = (job: Pick<Job, "remote" | "locations">) =>
+    jobMatchesRegions(job, regions, market, options);
+  return {
+    allowedInMarket,
+    matchesRegions,
+    eligible: (job) => allowedInMarket(job) && matchesRegions(job),
+  };
+}
+
+/** The current market's fail-closed eligibility predicate. */
+export function marketEligibility(): (job: Job) => boolean {
   try {
     const market = loadMarket();
     let profile: Profile | undefined;
@@ -330,13 +329,8 @@ export function marketEligibility(): ((job: Job) => boolean) | undefined {
     } catch {
       profile = undefined;
     }
-    const regions = selectedRegions(profile, market);
-    const includeRemoteAbroad = Boolean(profile?.locations?.remote_abroad_ok);
-    const options = { includeRemoteAbroad };
-    return (job) =>
-      jobAllowedInMarket(job, market, options) &&
-      jobMatchesRegions(job, regions, market, options);
+    return marketLocationPolicy(market, profile).eligible;
   } catch {
-    return undefined;
+    return () => false;
   }
 }

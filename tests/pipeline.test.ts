@@ -591,18 +591,20 @@ test("the digest renders the matches and does not push when Telegram is off", as
   assert.match(written, /82/);
 });
 
-test("the digest respects the remote-abroad preference", async () => {
+test("the digest excludes foreign and global remote even when the old area preference is true", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");
   upsertJobs(db, [
     job("local", "Engineering Manager"),
     { ...job("foreign", "Foreign Engineering Manager"), locations: ["New York, NY"], remote: true },
+    { ...job("global", "Global Engineering Manager"), locations: ["Worldwide remote"], remote: true },
   ]);
   saveScores(
     db,
     [
       { jobId: "local", track: "b", score: 82, reasons: ["fits"], flags: [] },
       { jobId: "foreign", track: "b", score: 82, reasons: ["fits"], flags: [] },
+      { jobId: "global", track: "b", score: 82, reasons: ["fits"], flags: [] },
     ],
     "stub",
     "hash",
@@ -614,7 +616,7 @@ test("the digest respects the remote-abroad preference", async () => {
       pushTelegram: async () => false,
     }),
   );
-  assert.equal(closed.matches, 1, "foreign remote is excluded by default");
+  assert.equal(closed.matches, 1, "foreign/global remote is excluded by default");
 
   const profile = join(dir, "profile.yaml");
   writeFileSync(
@@ -629,7 +631,7 @@ test("the digest respects the remote-abroad preference", async () => {
       pushTelegram: async () => false,
     }),
   );
-  assert.equal(opened.matches, 2, "opting in includes foreign remote");
+  assert.equal(opened.matches, 1, "opting into remote areas never includes foreign country roles");
 });
 
 test("a full run collects, scores and digests in order", async () => {

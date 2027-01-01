@@ -6,6 +6,7 @@ import { buildJob } from "../enrich/index.ts";
 import { numEnv } from "../util.ts";
 import { scheduler } from "../concurrency.ts";
 import { locationsInMarket } from "../filter/location.ts";
+import { hasGeographicEvidence } from "../location-match.ts";
 import { parseWorkdaySlug, type WorkdayBoard } from "./workday-board.ts";
 import { isWorkdayDomainHost, parseWorkdayHost } from "../../shared/provider-directory.ts";
 import type { Detection } from "./detect.ts";
@@ -71,8 +72,9 @@ function marketSearchText(market: IngestCtx["market"]): string {
 
 /**
  * A Workday board is global. Skip detail requests for postings whose list
- * location is outside the selected market; unknown or remote locations still
- * fetch details because the full location may differ from the list summary.
+ * location has no evidence of the selected country. An empty or purely
+ * generic-remote summary stays unknown and may still reveal a country in the
+ * detail payload.
  */
 function postingCouldBeInMarket(
   posting: WorkdayPosting,
@@ -80,8 +82,8 @@ function postingCouldBeInMarket(
 ): boolean {
   const where = pick<string>(posting, ["locationsText"]) ?? "";
   if (!where.trim()) return true;
-  if (/\bremote\b/i.test(where)) return true;
-  return locationsInMarket([where], market);
+  if (locationsInMarket([where], market)) return true;
+  return !hasGeographicEvidence(where);
 }
 
 /** One page of the public posting list. The endpoint is POST-only. */

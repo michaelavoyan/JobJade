@@ -62,8 +62,8 @@ test("matchAliases keeps a free shorter occurrence after an overlapping longer o
 
 test("remote deny regions use whole-word matching (Indiana is not India)", () => {
   const US = parse(readFileSync(join(templatesDir(), "market.us.yaml"), "utf8")) as Market;
-  const indiana = posting(["Remote - Indiana"]);
-  assert.equal(jobAllowedInMarket({ ...indiana, remote: true }, US), true);
-  const india = posting(["Remote - India"]);
-  assert.equal(jobAllowedInMarket({ ...india, remote: true }, US), false);
+  const indiana = { ...posting(["Remote - Indiana"]), country: "US", remote: true };
+  assert.equal(jobAllowedInMarket(indiana, US), true);
+  const india = { ...posting(["Remote - India"]), country: "US", remote: true };
+  assert.equal(jobAllowedInMarket(india, US), false);
 });

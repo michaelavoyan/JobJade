@@ -913,9 +913,12 @@ test("SmartRecruiters skips detail requests for postings outside the market", as
   });
   const result = await smartrecruiters.fetch(ctx("smartrecruiters", "example-name"));
   assert.equal(result.errors.length, 0);
-  assert.equal(detailUrls.length, 2);
+  assert.equal(detailUrls.length, 1);
   assert.ok(detailUrls.some((url) => url.endsWith("/1")), "in-market posting detail is fetched");
-  assert.ok(detailUrls.some((url) => url.endsWith("/3")), "remote posting detail is fetched");
+  assert.ok(
+    !detailUrls.some((url) => url.endsWith("/3")),
+    "foreign remote posting detail is skipped too",
+  );
   assert.ok(!detailUrls.some((url) => url.endsWith("/2")), "foreign posting detail is skipped");
   const foreign = result.jobs.find((job) => job.title === "Sales Manager");
   assert.equal(foreign?.description, "");
@@ -976,11 +979,13 @@ test("Workday asks for the market country and skips foreign details", async () =
       const body = JSON.parse(String(init?.body ?? "{}")) as { searchText?: string };
       assert.equal(body.searchText, "Israel");
       return respond({
-        total: 3,
+        total: 5,
         jobPostings: [
           { title: "Engineering Manager", externalPath: "/job/Tel-Aviv/Manager_1", locationsText: "Tel Aviv, Israel" },
           { title: "Foreign Role", externalPath: "/job/London/Foreign_1", locationsText: "London, United Kingdom" },
           { title: "Remote Role", externalPath: "/job/Remote/Remote_1", locationsText: "Remote, United States" },
+          { title: "Generic Remote", externalPath: "/job/Remote/Generic_1", locationsText: "Remote" },
+          { title: "Unknown Location", externalPath: "/job/Unknown/Unknown_1", locationsText: "" },
         ],
       });
     }
@@ -1002,12 +1007,18 @@ test("Workday asks for the market country and skips foreign details", async () =
       market: marketWithNames,
     });
     assert.equal(result.errors.length, 0);
-    assert.equal(result.jobs.length, 2, "foreign posting is not emitted");
-    assert.deepEqual(result.jobs.map((job) => job.title), ["Engineering Manager", "Remote Role"]);
-    assert.equal(details.length, 2, "details were fetched only for in-market and remote postings");
+    assert.equal(result.jobs.length, 3, "foreign and foreign-remote postings are not emitted");
+    assert.deepEqual(result.jobs.map((job) => job.title), [
+      "Engineering Manager",
+      "Generic Remote",
+      "Unknown Location",
+    ]);
+    assert.equal(details.length, 3, "details are fetched only for in-country/unknown summaries");
     assert.ok(!details.some((url) => url.includes("Foreign_1")));
     assert.ok(details.some((url) => url.includes("Manager_1")));
-    assert.ok(details.some((url) => url.includes("Remote_1")));
+    assert.ok(!details.some((url) => url.includes("Remote_1")), "foreign remote detail is skipped");
+    assert.ok(details.some((url) => url.includes("Generic_1")), "generic remote detail stays unknown");
+    assert.ok(details.some((url) => url.includes("Unknown_1")), "empty location detail stays unknown");
   } finally {
     globalThis.fetch = real;
   }

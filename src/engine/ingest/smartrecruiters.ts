@@ -2,7 +2,6 @@ import type { Job } from "../types.ts";
 import type { Source, SourceResult, IngestCtx } from "./types.ts";
 import { asArray, companyBoardKey, getJson, pick } from "./types.ts";
 import { buildJob } from "../enrich/index.ts";
-import { canonicalLocation } from "../enrich/location.ts";
 import { locationsInMarket } from "../filter/location.ts";
 import { scheduler } from "../concurrency.ts";
 import { numEnv } from "../util.ts";
@@ -44,13 +43,10 @@ function postingPlace(posting: Record<string, unknown>): { where: string; remote
   return { where, remote };
 }
 
-/** True when the posting could survive the location filter, so its detail is worth requesting. */
+/** True when the posting has country evidence, so its detail is worth requesting. */
 function inMarket(posting: Record<string, unknown>, market: IngestCtx["market"]): boolean {
-  const { where, remote } = postingPlace(posting);
-  if (remote) return true;
-  const canonical = canonicalLocation(where ? [where] : [], market.city_aliases);
-  if (canonical.remote) return true;
-  return locationsInMarket(canonical.cities, market);
+  const { where } = postingPlace(posting);
+  return locationsInMarket(where ? [where] : [], market);
 }
 
 /**

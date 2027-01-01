@@ -319,7 +319,7 @@ try {
       {
         position: "Engineering Manager",
         company: "Acme",
-        location: "Remote",
+        location: "Remote - Israel",
         url: "https://example.com/1",
         description: "Platform engineering leadership role. TypeScript.",
         date: "2026-11-30",
@@ -418,7 +418,7 @@ try {
   // survives a reload and can be turned back off through the web-worker route.
   const remoteAbroad = page.locator("#remote-abroad");
   await remoteAbroad.waitFor({ state: "visible", timeout: 20_000 });
-  assert.equal(await remoteAbroad.isChecked(), false, "remote abroad is off by default");
+  assert.equal(await remoteAbroad.isChecked(), false, "remote-area preference is off by default");
   await remoteAbroad.click();
   await page.waitForFunction(
     async () => {

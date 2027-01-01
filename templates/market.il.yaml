@@ -48,7 +48,7 @@ sources:
     enabled: true
   remoteok:
     enabled: true
-    note: "Global remote feed. Noisy; the model sorts it out."
+    note: "Global remote feed; country-ineligible roles are filtered out before the model."
   workable:
     enabled: true
     note: "Global feed, filtered by the market country."
@@ -173,8 +173,8 @@ city_aliases:
   "Yokneam Illit": "Yokneam Illit"
 
 # Optional broad areas for the Where filter. Each key is a UI label and each
-# list contains canonical city names from city_aliases. Remote postings and
-# postings without a recognised city are always kept.
+# list contains canonical city names from city_aliases. Unknown locations are
+# kept; same-country remote roles follow the area preference.
 location_regions:
   center:
     - "Tel Aviv"
@@ -266,7 +266,7 @@ location_labels:
   jerusalem: "Jerusalem"
 
 # A remote posting restricted to one of these regions is not remote for a
-# candidate in this market. "Worldwide" / "anywhere" overrides the list.
+# candidate in this market. "Worldwide" / "anywhere" / "global" overrides the list.
 remote_deny_regions:
   - "united states"
   - "usa"

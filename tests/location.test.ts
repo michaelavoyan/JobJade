@@ -1,15 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
 import {
   jobAllowedInMarket,
   jobMatchesRegions,
+  marketEligibility,
   marketRegionKeys,
   selectedRegions,
 } from "../src/engine/filter/location.ts";
-import { templatesDir } from "../src/engine/util.ts";
+import { configDir, setConfigDir, templatesDir } from "../src/engine/util.ts";
+import { hasGeographicEvidence } from "../src/engine/location-match.ts";
 import type { Market, Profile } from "../src/engine/config.ts";
 
 const market = {
@@ -52,7 +55,7 @@ test("jobMatchesRegions keeps remote and unknown locations and drops known outsi
   assert.equal(matches(market, ["Tel Aviv"], ["center"]), true);
   assert.equal(jobMatchesRegions(job(["Haifa"], true), ["center"], market), false);
   assert.equal(
-    jobMatchesRegions(job(["Haifa"], true), ["center"], market, { includeRemoteAbroad: true }),
+    jobMatchesRegions(job(["Haifa"], true), ["center"], market, { includeRemoteOutsideAreas: true }),
     true,
   );
   assert.equal(matches(market, [], ["center"]), true);
@@ -61,8 +64,8 @@ test("jobMatchesRegions keeps remote and unknown locations and drops known outsi
   assert.equal(matches(market, ["Haifa", "Tel Aviv"], ["center"]), true);
 });
 
-test("remote-abroad preference gates foreign and out-of-area remote roles", () => {
-  const remote = (locations: string[]) => ({
+test("country eligibility is hard: remote never includes foreign or generic roles", () => {
+  const remote = (locations: string[], country = "IL") => ({
     id: "r",
     source: "test",
     company: "Acme",
@@ -72,48 +75,116 @@ test("remote-abroad preference gates foreign and out-of-area remote roles", () =
     remote: true,
     description: "Remote role.",
     lang: "en",
-    country: "IL",
+    country,
   });
-  // Foreign remote is excluded by default, including market remote-deny regions.
+  // Foreign remote always fails country eligibility, with or without area preference.
   assert.equal(jobAllowedInMarket(remote(["New York, NY"]), ilMarket), false);
   assert.equal(jobAllowedInMarket(remote(["London, United Kingdom"]), ilMarket), false);
   assert.equal(jobAllowedInMarket(remote(["Remote - US"]), ilMarket), false);
   assert.equal(jobAllowedInMarket(remote(["Remote - EMEA"]), usMarket), false);
-  assert.equal(
-    jobAllowedInMarket(remote(["New York, NY"]), ilMarket, { includeRemoteAbroad: true }),
-    true,
-  );
-  assert.equal(
-    jobAllowedInMarket(remote(["Remote - EMEA"]), usMarket, { includeRemoteAbroad: true }),
-    true,
-  );
-  // Worldwide, generic remote and no-location postings always pass.
-  for (const locations of [["Worldwide remote"], ["Anywhere"], ["Remote"], ["Work from home"], []]) {
-    assert.equal(jobAllowedInMarket(remote(locations), ilMarket), true, JSON.stringify(locations));
+  // Generic/global remote has no positive country evidence.
+  for (const locations of [
+    ["Worldwide remote"],
+    ["Anywhere"],
+    ["Remote"],
+    ["Work from home"],
+    [],
+  ]) {
+    assert.equal(jobAllowedInMarket(remote(locations), ilMarket), false, JSON.stringify(locations));
   }
   // A remote role tied to this market passes market eligibility, then the area filter.
   assert.equal(jobAllowedInMarket(remote(["Tel Aviv, Israel"]), ilMarket), true);
   assert.equal(jobAllowedInMarket(remote(["Remote - Israel"]), ilMarket), true);
-  assert.equal(
-    jobMatchesRegions(remote(["Tel Aviv, Israel"]), ["center"], ilMarket),
-    true,
-  );
-  assert.equal(
-    jobMatchesRegions(remote(["Haifa, Israel"]), ["center"], ilMarket),
-    false,
-  );
+  assert.equal(jobMatchesRegions(remote(["Tel Aviv, Israel"]), ["center"], ilMarket), true);
+  assert.equal(jobMatchesRegions(remote(["Haifa, Israel"]), ["center"], ilMarket), false);
   assert.equal(
     jobMatchesRegions(remote(["Haifa, Israel"]), ["center"], ilMarket, {
-      includeRemoteAbroad: true,
+      includeRemoteOutsideAreas: true,
     }),
     true,
   );
-  // Unknown/unmapped remote location is outside the selected country unless opted in.
+  // Unknown/unmapped locations never establish country eligibility.
   assert.equal(jobAllowedInMarket(remote(["Mystery Town"]), ilMarket), false);
-  assert.equal(
-    jobAllowedInMarket(remote(["Mystery Town"]), ilMarket, { includeRemoteAbroad: true }),
-    true,
-  );
+  // Explicit foreign job.country remains a hard rejection even with a local location.
+  assert.equal(jobAllowedInMarket(remote(["Tel Aviv, Israel"], "US"), ilMarket), false);
+  // Remote jobs still respect a market's denied remote regions.
+  assert.equal(jobAllowedInMarket(remote(["New York, NY"], "US"), usMarket), true);
+  assert.equal(jobAllowedInMarket(remote(["Remote - EMEA"], "US"), usMarket), false);
+});
+
+test("country-code evidence rejects subdivision suffixes and remote-deny regions stay isolated", () => {
+  const remote = (locations: string[], country = "IL") => ({
+    id: "r",
+    source: "test",
+    company: "Acme",
+    title: "Role",
+    url: "https://example.com/r",
+    locations,
+    remote: true,
+    description: "Remote role.",
+    lang: "en",
+    country,
+  });
+  // IL is also a US state code: a foreign city segment must not prove Israel.
+  for (const location of [
+    "Chicago, IL",
+    "Chicago,IL",
+    "Chicago; IL",
+    "Chicago | IL",
+    "Remote - Chicago, IL",
+  ]) {
+    assert.equal(jobAllowedInMarket(remote([location]), ilMarket), false, location);
+  }
+  assert.equal(jobAllowedInMarket(remote(["Chicago, IL"], "US"), ilMarket), false);
+  assert.equal(jobAllowedInMarket(remote(["Remote - IL"]), ilMarket), true);
+  assert.equal(jobAllowedInMarket(remote(["Remote, IL"]), ilMarket), true);
+  assert.equal(jobAllowedInMarket(remote(["Remote in IL"]), ilMarket), true);
+  assert.equal(jobAllowedInMarket(remote(["Remote in US"], "US"), usMarket), true);
+  assert.equal(jobAllowedInMarket(remote(["US based"], "US"), usMarket), true);
+  assert.equal(jobAllowedInMarket(remote(["Tel Aviv, IL"]), ilMarket), true);
+
+  // A country-evidenced remote job denied by market remote_deny_regions is rejected.
+  assert.equal(jobAllowedInMarket(remote(["Tel Aviv, Israel", "US only"]), ilMarket), false);
+  assert.equal(jobAllowedInMarket(remote(["Tel Aviv, Israel"]), ilMarket), true);
+  assert.equal(jobAllowedInMarket(remote(["New York, NY", "EMEA"]), usMarket), false);
+  assert.equal(jobAllowedInMarket(remote(["New York, NY"], "US"), usMarket), true);
+
+  assert.equal(hasGeographicEvidence("Remote"), false);
+  assert.equal(hasGeographicEvidence("in"), false);
+  assert.equal(hasGeographicEvidence("Remote in Chicago"), true);
+  assert.equal(hasGeographicEvidence("Work from home"), false);
+  assert.equal(hasGeographicEvidence("100% Remote"), false);
+  assert.equal(hasGeographicEvidence("Hybrid"), false);
+  assert.equal(hasGeographicEvidence("עבודה מהבית"), false);
+  assert.equal(hasGeographicEvidence("Remote - Israel"), true);
+  assert.equal(hasGeographicEvidence(""), false);
+});
+
+test("marketEligibility fails closed when the market config is unreadable", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-market-eligibility-"));
+  const before = configDir();
+  setConfigDir(dir);
+  try {
+    const eligible = marketEligibility();
+    assert.equal(
+      eligible({
+        id: "j",
+        source: "test",
+        company: "Example",
+        title: "Role",
+        url: "https://example.com/j",
+        locations: ["Tel Aviv, Israel"],
+        remote: false,
+        description: "",
+        lang: "en",
+        country: "IL",
+      }),
+      false,
+    );
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("region matching uses whole words and longer phrases, not substrings", () => {
