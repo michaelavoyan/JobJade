@@ -244,7 +244,7 @@ call, with reject reason `outside-region`. Postings with unknown/unmapped
 locations are always kept at the area stage. Remote roles are kept in a
 selected area; same-country remote roles tied to a known area outside the
 selection are dropped unless the legacy `profile.locations.remote_abroad_ok`
-preference (UI: include remote roles outside selected areas) is true. That
+preference (UI: include remote roles outside my selected areas (same country only)) is true. That
 preference defaults to false, is saved by the Where-step checkbox, and only
 affects the area stage — it never includes foreign-country or generic remote
 roles. The same predicate filters the Matches query and digest so existing

@@ -1,15 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
 import {
   jobAllowedInMarket,
   jobMatchesRegions,
+  marketEligibility,
   marketRegionKeys,
   selectedRegions,
 } from "../src/engine/filter/location.ts";
-import { templatesDir } from "../src/engine/util.ts";
+import { configDir, setConfigDir, templatesDir } from "../src/engine/util.ts";
 import { hasGeographicEvidence } from "../src/engine/location-match.ts";
 import type { Market, Profile } from "../src/engine/config.ts";
 
@@ -122,8 +124,16 @@ test("country-code evidence rejects subdivision suffixes and remote-deny regions
     lang: "en",
     country,
   });
-  // IL is also a US state code: "Chicago, IL" must not prove Israel.
-  assert.equal(jobAllowedInMarket(remote(["Chicago, IL"]), ilMarket), false);
+  // IL is also a US state code: a foreign city segment must not prove Israel.
+  for (const location of [
+    "Chicago, IL",
+    "Chicago,IL",
+    "Chicago; IL",
+    "Chicago | IL",
+    "Remote - Chicago, IL",
+  ]) {
+    assert.equal(jobAllowedInMarket(remote([location]), ilMarket), false, location);
+  }
   assert.equal(jobAllowedInMarket(remote(["Chicago, IL"], "US"), ilMarket), false);
   assert.equal(jobAllowedInMarket(remote(["Remote - IL"]), ilMarket), true);
   assert.equal(jobAllowedInMarket(remote(["Remote, IL"]), ilMarket), true);
@@ -137,8 +147,38 @@ test("country-code evidence rejects subdivision suffixes and remote-deny regions
 
   assert.equal(hasGeographicEvidence("Remote"), false);
   assert.equal(hasGeographicEvidence("Work from home"), false);
+  assert.equal(hasGeographicEvidence("100% Remote"), false);
+  assert.equal(hasGeographicEvidence("Hybrid"), false);
+  assert.equal(hasGeographicEvidence("עבודה מהבית"), false);
   assert.equal(hasGeographicEvidence("Remote - Israel"), true);
   assert.equal(hasGeographicEvidence(""), false);
+});
+
+test("marketEligibility fails closed when the market config is unreadable", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-market-eligibility-"));
+  const before = configDir();
+  setConfigDir(dir);
+  try {
+    const eligible = marketEligibility();
+    assert.equal(
+      eligible({
+        id: "j",
+        source: "test",
+        company: "Example",
+        title: "Role",
+        url: "https://example.com/j",
+        locations: ["Tel Aviv, Israel"],
+        remote: false,
+        description: "",
+        lang: "en",
+        country: "IL",
+      }),
+      false,
+    );
+  } finally {
+    setConfigDir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("region matching uses whole words and longer phrases, not substrings", () => {

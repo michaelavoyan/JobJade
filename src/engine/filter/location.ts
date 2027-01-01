@@ -1,6 +1,6 @@
 import { loadMarket, loadProfile, type Market, type Profile } from "../config.ts";
 import type { Job } from "../types.ts";
-import { wholeWordIncludes, wholeWordSpans } from "../location-match.ts";
+import { hasGeographicEvidence, wholeWordIncludes, wholeWordSpans } from "../location-match.ts";
 
 const norm = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -52,19 +52,16 @@ function placeCodeAreas(place: string, market: Market): string[] {
 function countryCodeMention(text: string, code: string): boolean {
   if (!code) return false;
   const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`(^|[,\\s(])${escaped}($|[,\\s)])`, "gi");
-  for (const match of text.matchAll(pattern)) {
-    const start = match.index ?? 0;
-    const before = text.slice(0, start);
-    // A comma-separated suffix like "Chicago, IL" is usually a subdivision
-    // code, not proof of the market country (IL is also a US state code).
-    // Accept a remote/global-scoped mention such as "Remote, IL" instead.
-    if (/,\s*$/.test(before) && !/\b(?:remote|anywhere|global|nationwide|work from home)\b/.test(before)) {
-      continue;
-    }
-    return true;
-  }
-  return false;
+  const pattern = new RegExp(`(^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`, "i");
+  if (!pattern.test(text)) return false;
+  // The market code proves the country only when no other geographic evidence
+  // remains. "Chicago, IL" and "Remote - Chicago, IL" carry a foreign city
+  // segment (IL is also a US state code); "Remote - IL" leaves only work-mode text.
+  const withoutCode = text.replace(
+    new RegExp(`(^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`, "gi"),
+    " ",
+  );
+  return !hasGeographicEvidence(withoutCode);
 }
 
 /** True when a posting names a city or country of the selected market. */
@@ -284,7 +281,6 @@ function remoteRegionDenied(locations: string[], market: Market): boolean {
  * country for built jobs, so the locations decide. An explicit foreign country
  * on an imported/external job still excludes it.
  */
-
 export function jobAllowedInMarket(job: Job, market: Market): boolean {
   if (
     job.country &&
