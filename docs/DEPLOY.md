@@ -197,6 +197,6 @@ Expected: `/` is the app shell, carrying `X-Robots-Tag: noindex, nofollow`, CSP/
 worker need that isolation, or the app will not start); `/app` redirects 301 to
 `/`; retired `/how-it-works/`, `/about/`, `/privacy/` and `/terms/` paths
 redirect 301 to `/`; static docs pages end in a slash and serve generated HTML
-without the app bundle; unknown URLs return HTTP 404; `/he/`, `/ru/` and
+without the app bundle; unknown URLs return HTTP 404; `/en/`, `/he/`, `/ru/` and
 `/ka/` are indexable and listed in the sitemap; the sitemap lists only indexable
 docs pages and excludes `/`.

@@ -119,7 +119,7 @@ test("the static language menu matches the app picker: flag, code, caret and nat
   for (const name of ["English", "עברית", "Русский", "ქართული"]) {
     assert.ok(page.includes(`<span>${name}</span>`), `language option: ${name}`);
   }
-  assert.ok(page.includes('href="/" hreflang="en" lang="en" aria-current="page"'));
+  assert.ok(page.includes('href="/en/" hreflang="en" lang="en" aria-current="true"'));
   assert.ok(page.includes('href="/he/" hreflang="he" lang="he"'));
   assert.ok(page.includes('href="/ru/" hreflang="ru" lang="ru"'));
   assert.ok(page.includes('href="/ka/" hreflang="ka" lang="ka"'));
@@ -178,10 +178,10 @@ test("guides carry Article and BreadcrumbList structured data", () => {
   }
 });
 
-test("reviewed translated landing pages are indexable and in the sitemap", () => {
+test("reviewed landing pages are indexable, cross-linked and in the sitemap", () => {
   assert.equal(DRAFT_PATHS.length, 0);
-  const localizedPaths = ["/he/", "/ru/", "/ka/"];
-  const localized = localizedPaths.map((path) => {
+  const homePaths = ["/en/", "/he/", "/ru/", "/ka/"];
+  const localized = homePaths.map((path) => {
     const page = SEO_PAGES.find((entry) => entry.path === path);
     assert.ok(page, `missing page ${path}`);
     assert.equal(page.indexable, true, `${path}: indexable`);
@@ -195,16 +195,18 @@ test("reviewed translated landing pages are indexable and in the sitemap", () =>
     assert.ok(!html.includes("noindex"), `${page.path}: no noindex`);
     assert.ok(!/draft awaiting native review/i.test(html), `${page.path}: no draft notice`);
     assert.ok(html.includes(`<link rel="canonical" href="https://jobjade.com${page.path}">`));
-    for (const alt of localizedPaths) {
+    for (const alt of homePaths) {
       const lang = alt.replaceAll("/", "");
       assert.ok(html.includes(`<link rel="alternate" hreflang="${lang}" href="https://jobjade.com${alt}">`), `${page.path}: hreflang ${lang}`);
     }
-    assert.ok(html.includes('<link rel="alternate" hreflang="x-default" href="https://jobjade.com/">'), `${page.path}: x-default`);
+    assert.ok(html.includes('<link rel="alternate" hreflang="x-default" href="https://jobjade.com/en/">'), `${page.path}: x-default`);
     assert.ok(sitemap.includes(`<loc>https://jobjade.com${page.path}</loc>`), `${page.path} in sitemap`);
+    assert.ok(sitemap.includes(`hreflang="${page.locale}" href="https://jobjade.com${page.path}"`), `${page.path}: sitemap alternate`);
   }
-  assert.match(renderSeoPage(localized[0]), /<html lang="he" dir="rtl">/);
-  assert.match(renderSeoPage(localized[1]), /<html lang="ru" dir="ltr">/);
-  assert.match(renderSeoPage(localized[2]), /<html lang="ka" dir="ltr">/);
+  assert.match(renderSeoPage(localized[0]), /<html lang="en" dir="ltr">/);
+  assert.match(renderSeoPage(localized[1]), /<html lang="he" dir="rtl">/);
+  assert.match(renderSeoPage(localized[2]), /<html lang="ru" dir="ltr">/);
+  assert.match(renderSeoPage(localized[3]), /<html lang="ka" dir="ltr">/);
 
   for (const path of INDEXABLE_PATHS) {
     assert.ok(sitemap.includes(`<loc>https://jobjade.com${path}</loc>`), `${path} in sitemap`);
@@ -212,6 +214,48 @@ test("reviewed translated landing pages are indexable and in the sitemap", () =>
   assert.ok(!sitemap.includes("<loc>https://jobjade.com/</loc>"), "the app root is noindex");
   assert.ok(!sitemap.includes("/app/"));
   assert.ok(!sitemap.includes("/api/"));
+});
+
+test("landing pages carry WebApplication and Organization structured data", () => {
+  for (const path of ["/en/", "/he/", "/ru/", "/ka/"]) {
+    const page = SEO_PAGES.find((entry) => entry.path === path)!;
+    const html = renderSeoPage(page);
+    const parsed = JSON.parse(
+      /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1],
+    ) as { "@graph": { "@type": string; inLanguage?: string }[] };
+    const types = parsed["@graph"].map((entry) => entry["@type"]);
+    assert.ok(types.includes("WebApplication"), `${path}: WebApplication`);
+    assert.ok(types.includes("Organization"), `${path}: Organization`);
+    const app = parsed["@graph"].find((entry) => entry["@type"] === "WebApplication");
+    assert.equal(app?.inLanguage, page.locale, `${path}: inLanguage`);
+  }
+});
+
+test("social and article metadata are complete", () => {
+  const home = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/he/")!);
+  assert.ok(home.includes('<meta property="og:locale" content="he_IL">'));
+  assert.ok(home.includes('<meta property="og:locale:alternate" content="en_US">'));
+  assert.ok(home.includes('<meta property="og:locale:alternate" content="ru_RU">'));
+  assert.ok(home.includes('<meta property="og:locale:alternate" content="ka_GE">'));
+  assert.ok(home.includes('<meta name="twitter:image:alt" content="JobJade — AI job search that learns you">'));
+  const guide = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/guides/ai-job-search/")!);
+  assert.ok(guide.includes('<meta property="article:published_time" content="2026-12-17T00:00:00Z">'));
+  assert.ok(guide.includes('<meta property="article:modified_time" content="2027-01-01T00:00:00Z">'));
+  assert.ok(guide.includes('<meta name="author" content="Michael Avoyan">'));
+  const hub = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/guides/")!);
+  assert.ok(!hub.includes("article:published_time"));
+});
+
+test("sitemap declares hreflang alternates for the landing group", () => {
+  const sitemap = renderSitemap();
+  assert.match(sitemap, /xmlns:xhtml="http:\/\/www\.w3\.org\/1999\/xhtml"/);
+  for (const path of ["/en/", "/he/", "/ru/", "/ka/"]) {
+    const entry = sitemap.slice(sitemap.indexOf(`<loc>https://jobjade.com${path}</loc>`)).split("</url>")[0];
+    assert.ok(entry.includes('href="https://jobjade.com/en/"') && entry.includes('hreflang="x-default"'), `${path}: x-default`);
+    assert.ok(entry.includes('hreflang="he" href="https://jobjade.com/he/"'), `${path}: he alternate`);
+  }
+  const guide = sitemap.slice(sitemap.indexOf("<loc>https://jobjade.com/guides/</loc>")).split("</url>")[0];
+  assert.ok(!guide.includes("xhtml:link"), "single-language guide needs no alternate links");
 });
 
 test("the 404 page and all output carry no old brand names", () => {
@@ -234,6 +278,7 @@ test("the 404 page and all output carry no old brand names", () => {
 test("output paths map directories to index.html", () => {
   assert.equal(outputPathForPage("/"), "index.html");
   assert.equal(outputPathForPage("/guides/ai-job-search/"), "guides/ai-job-search/index.html");
+  assert.equal(outputPathForPage("/en/"), "en/index.html");
   assert.equal(outputPathForPage("/he/"), "he/index.html");
   assert.equal(outputPathForPage("/ka/"), "ka/index.html");
 });
@@ -250,6 +295,7 @@ test("canonical redirects cover trailing slashes, index files and the app", () =
   assert.equal(staticPathRedirect("/app/how-it-works/"), "/");
   assert.equal(staticPathRedirect("/how-it-works"), "/");
   assert.equal(staticPathRedirect("/guides"), "/guides/");
+  assert.equal(staticPathRedirect("/en"), "/en/");
   assert.equal(staticPathRedirect("/he"), "/he/");
   assert.equal(staticPathRedirect("/ka"), "/ka/");
   assert.equal(staticPathRedirect("/how-it-works/"), "/");
