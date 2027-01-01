@@ -7,6 +7,7 @@ export const APP_PATH = "/";
 
 /** Static pages that are indexable and appear in sitemap.xml. */
 export const INDEXABLE_PATHS = [
+  "/en/",
   "/guides/",
   "/guides/ai-job-search/",
   "/guides/private-job-search/",

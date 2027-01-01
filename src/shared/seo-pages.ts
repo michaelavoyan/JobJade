@@ -34,7 +34,8 @@ export interface SeoAssets {
 
 const DEFAULT_ASSETS: SeoAssets = { css: "/site.css", theme: "/theme.js" };
 
-const UPDATED = "2026-12-17";
+const PUBLISHED = "2026-12-17";
+const UPDATED = "2027-01-01";
 const REPO = "https://github.com/michaelavoyan/JobJade";
 const GITHUB = "https://github.com/michaelavoyan";
 const OG_IMAGE = "/og/jobjade-1200x630.png";
@@ -59,6 +60,45 @@ function breadcrumb(items: [string, string][]): Record<string, unknown> {
   };
 }
 
+function organizationLd(): Record<string, unknown> {
+  return {
+    "@type": "Organization",
+    "@id": `${CANONICAL_ORIGIN}/#organization`,
+    name: "JobJade",
+    url: `${CANONICAL_ORIGIN}/`,
+    logo: {
+      "@type": "ImageObject",
+      url: `${CANONICAL_ORIGIN}${ICON_512}`,
+      width: 512,
+      height: 512,
+    },
+    sameAs: [GITHUB],
+  };
+}
+
+function landingLd(
+  path: string,
+  description: string,
+  locale: SeoLocale,
+): Record<string, unknown>[] {
+  return [
+    {
+      "@type": "WebApplication",
+      name: "JobJade",
+      url: `${CANONICAL_ORIGIN}${path}`,
+      description,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Any modern browser",
+      browserRequirements: "Requires JavaScript, WebAssembly and browser storage",
+      inLanguage: locale,
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      publisher: { "@id": `${CANONICAL_ORIGIN}/#organization` },
+    },
+    organizationLd(),
+  ];
+}
+
 function articleLd(
   page: Pick<SeoPage, "title" | "description" | "path">,
   section: string,
@@ -67,17 +107,12 @@ function articleLd(
     "@type": "Article",
     headline: page.title,
     description: page.description,
-    datePublished: UPDATED,
+    datePublished: PUBLISHED,
     dateModified: UPDATED,
     inLanguage: "en",
     articleSection: section,
     author: AUTHOR,
-    publisher: {
-      "@type": "Organization",
-      name: "JobJade",
-      url: CANONICAL_ORIGIN,
-      logo: { "@type": "ImageObject", url: `${CANONICAL_ORIGIN}${ICON_512}` },
-    },
+    publisher: organizationLd(),
     mainEntityOfPage: { "@type": "WebPage", "@id": `${CANONICAL_ORIGIN}${page.path}` },
   };
 }
@@ -127,10 +162,10 @@ const GUIDES_BODY = `
   <div class="grid three">
     ${GUIDES.map(
       (guide) => `<article class="card">
-      <p class="eyebrow">${guide.kicker}</p>
-      <h3><a href="${guide.path}">${guide.title}</a></h3>
-      <p>${guide.summary}</p>
-      <p class="section-link"><a href="${guide.path}" aria-label="Read ${guide.title}">Read the guide →</a></p>
+      <p class="eyebrow">${escapeHtml(guide.kicker)}</p>
+      <h3><a href="${escapeHtml(guide.path)}">${escapeHtml(guide.title)}</a></h3>
+      <p>${escapeHtml(guide.summary)}</p>
+      <p class="section-link"><a href="${escapeHtml(guide.path)}" aria-label="Read ${escapeHtml(guide.title)}">Read the guide →</a></p>
     </article>`,
     ).join("\n    ")}
   </div>
@@ -155,7 +190,7 @@ const GUIDES_JSONLD: Record<string, unknown>[] = [
     })),
   },
   breadcrumb([
-    ["Home", "/"],
+    ["Home", "/en/"],
     ["Guides", "/guides/"],
   ]),
 ];
@@ -277,8 +312,8 @@ const CV_GUIDE_BODY = `
   <p>Before any model call, a small set of rules drops postings that are clearly not for this search: wrong country, title excluded by the plan, duplicate postings, clearance or citizenship requirements, and below-floor pay where a floor exists. Each dropped posting is recorded with its reason so the funnel is visible in diagnostics. The prefilter is deliberately narrow; it does not decide whether a plausible posting is a good fit.</p>
 
   <h2 id="score-title">Model scoring, 0–100</h2>
-  <p>Every posting that survives the prefilter is sent to the model with your profile and the active tracks. The model returns a 0–100 fit score per track with reasons in plain words. Scores below 20 are stored but never shown. A failed score is never turned into a zero because that would look like a confident verdict. Postings at 20% or above are listed best first, with cards flowing into columns on desktop.</p>
-  <p>Scores are recomputed on every run, never reused from an earlier profile or track set. Scores from different learning rules are not averaged as if they measured the same thing.</p>
+  <p>Every posting that survives the prefilter goes through scoring with your profile and the active tracks. The model returns a 0–100 fit score per track with reasons in plain words. Scores below 20 are stored but never shown. A failed score is never turned into a zero because that would look like a confident verdict. Postings at 20% or above are listed best first, with cards flowing into columns on desktop.</p>
+  <p>A repeat run with the same profile, tracks, prompt and model reuses stored scores and sends only new or changed postings to the model; changing any of those inputs clears and recomputes scores. Scores from different learning rules are not averaged as if they measured the same thing.</p>
 
   <h2 id="learn-title">How your decisions teach it</h2>
   <p>Marking a job <strong>Applied</strong> or <strong>Skip</strong> records a decision; Undo restores it without erasing the log that the choice was made. Once there are at least 5 applied and 10 skipped decisions, later scoring includes those examples with their scores so the model calibrates to where your bar actually sits. This is calibration in the prompt, not training or fine-tuning the model.</p>
@@ -304,6 +339,109 @@ const CV_GUIDE_PAGE = {
   path: "/guides/cv-job-matching/",
 };
 
+const EN_HOME_PAGE = {
+  title: "JobJade — local-first AI job search with clear reasons",
+  description:
+    "JobJade reads your CV, finds matching companies and scores open roles with plain reasons — local-first, private, no account.",
+  path: "/en/",
+};
+
+const EN_HOME_BODY = `
+<section class="page-head">
+  <p class="eyebrow">JobJade · Local-first AI job search</p>
+  <h1>Find the roles worth reading — with your CV in your browser</h1>
+  <p class="lede">JobJade reads your CV, finds companies hiring for your kind of role, and scores their open postings with plain-language reasons. It learns from what you apply to or skip. No account, no server-side CV, and no advertising cookies.</p>
+  <div class="actions">
+    <a class="button button-primary" href="/">Open JobJade</a>
+    <a class="button button-quiet" href="/guides/">Read the guides</a>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="features-title">
+  <h2 id="features-title">What JobJade does</h2>
+  <div class="grid three">
+    <article class="card">
+      <h3>Reads your CV into a search plan</h3>
+      <p>A model extracts your field, level and role tracks from your CV. The plan drives which title words, companies and tracks matter for this search — there is no fixed keyword catalog to maintain.</p>
+    </article>
+    <article class="card">
+      <h3>Finds companies and scores postings</h3>
+      <p>JobJade checks public company directories and job boards, filters to your selected market country, then scores surviving postings 0–100 against your profile with reasons in plain words. Scores below 20 stay hidden.</p>
+    </article>
+    <article class="card">
+      <h3>Learns from your decisions</h3>
+      <p>Applied and Skip decisions anchor later scoring to your own bar. When a note suggests a rule, nothing changes until you confirm it.</p>
+    </article>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="privacy-title">
+  <h2 id="privacy-title">Local-first by design</h2>
+  <div class="split">
+    <div>
+      <p class="section-lede">Your CV file, parsed profile, job history, scores and decisions live in your browser using SQLite in OPFS and browser storage. There is no JobJade account and no server-side database of CVs or results.</p>
+      <p>Model calls send only the text a model needs to read, to the provider you configure (or the deployment's proxy). Public job boards receive requests but never your CV or keys. You can export a backup and clear everything from Settings.</p>
+    </div>
+    <ul class="ticks">
+      <li><strong>No account.</strong> Open the app and drop in your CV.</li>
+      <li><strong>No advertising cookies.</strong> Only optional cookieless aggregate analytics when enabled.</li>
+      <li><strong>You stay in control.</strong> Verify every posting at its source; JobJade never applies for you.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="steps-title">
+  <h2 id="steps-title">How JobJade works</h2>
+  <ol class="steps">
+    <li><h3>Add your CV.</h3><p>JobJade extracts a profile and plans your search. The file stays in this browser.</p></li>
+    <li><h3>Choose your market.</h3><p>Set the country and optional areas. Only roles with positive evidence of that country pass; Remote and Hybrid are separate work-mode filters.</p></li>
+    <li><h3>Search and score.</h3><p>Open postings are scored against your CV with reasons. Anything below 20% is stored for diagnostics but never shown.</p></li>
+    <li><h3>Decide and improve.</h3><p>Mark Applied or Skip, undo mistakes, and let later scoring calibrate to your choices.</p></li>
+  </ol>
+</section>
+
+<section class="section" aria-labelledby="guides-title">
+  <h2 id="guides-title">Go deeper</h2>
+  <div class="grid three">
+    <article class="card">
+      <p class="eyebrow">Guide</p>
+      <h3><a href="/guides/ai-job-search/">AI job search without losing judgement</a></h3>
+      <p>Where AI helps, where it can mislead you, and how to evaluate an AI job-search tool.</p>
+    </article>
+    <article class="card">
+      <p class="eyebrow">Guide</p>
+      <h3><a href="/guides/private-job-search/">Private job search</a></h3>
+      <p>What leaves your browser in a local-first tool and how to verify privacy claims.</p>
+    </article>
+    <article class="card">
+      <p class="eyebrow">Guide</p>
+      <h3><a href="/guides/cv-job-matching/">CV-to-job matching</a></h3>
+      <p>How a CV becomes a search plan, how filtering differs from scoring, and how decisions calibrate later runs.</p>
+    </article>
+  </div>
+</section>
+
+${CTA}
+`;
+
+const HE_HOME_PAGE = {
+  title: "JobJade — חיפוש עבודה חכם",
+  description: "JobJade קורא את קורות החיים שלך, מוצא חברות מתאימות ומנקד משרות פתוחות — בלי חשבון, עם הנתונים בדפדפן.",
+  path: "/he/",
+};
+
+const RU_HOME_PAGE = {
+  title: "JobJade — умный поиск работы",
+  description: "JobJade читает ваше резюме, находит подходящие компании и оценивает открытые вакансии — без аккаунта, данные остаются в браузере.",
+  path: "/ru/",
+};
+
+const KA_HOME_PAGE = {
+  title: "JobJade — ჭკვიანი ვაკანსიების ძიება",
+  description: "JobJade კითხულობს თქვენს რეზიუმეს, პოულობს შესაბამის კომპანიებს და აფასებს ღია ვაკანსიებს — ანგარიშის გარეშე, მონაცემები ბრაუზერში რჩება.",
+  path: "/ka/",
+};
+
 const HE_HOME_BODY = `
 <section class="page-head">
   <p class="eyebrow">JobJade</p>
@@ -311,7 +449,7 @@ const HE_HOME_BODY = `
   <p class="lede">JobJade מוצאת חברות שמגייסות לתפקידים דומים, מנקדת את המשרות הפתוחות שלהן מול קורות החיים שלך ומציגה קודם את המתאימות ביותר.</p>
   <div class="actions">
     <a class="button button-primary" href="/">התחל</a>
-    <a class="button button-quiet" href="/">English</a>
+    <a class="button button-quiet" href="/en/">English</a>
   </div>
 </section>
 
@@ -334,7 +472,7 @@ const RU_HOME_BODY = `
   <p class="lede">JobJade находит компании, которые нанимают на похожие роли, оценивает их открытые вакансии по вашему резюме и сначала показывает самые подходящие.</p>
   <div class="actions">
     <a class="button button-primary" href="/">Начать</a>
-    <a class="button button-quiet" href="/">English</a>
+    <a class="button button-quiet" href="/en/">English</a>
   </div>
 </section>
 
@@ -357,7 +495,7 @@ const KA_HOME_BODY = `
   <p class="lede">JobJade პოულობს კომპანიებს, რომლებიც მსგავს როლებზე ასაქმებენ, აფასებს მათ ღია ვაკანსიებს თქვენი რეზიუმეს მიხედვით და ჯერ ყველაზე შესაბამისებს აჩვენებს.</p>
   <div class="actions">
     <a class="button button-primary" href="/">დაწყება</a>
-    <a class="button button-quiet" href="/">English</a>
+    <a class="button button-quiet" href="/en/">English</a>
   </div>
 </section>
 
@@ -374,6 +512,18 @@ const KA_HOME_BODY = `
 `;
 
 export const SEO_PAGES: SeoPage[] = [
+  {
+    id: "home",
+    locale: "en",
+    path: EN_HOME_PAGE.path,
+    title: EN_HOME_PAGE.title,
+    description: EN_HOME_PAGE.description,
+    indexable: true,
+    reviewed: true,
+    heading: "Find the roles worth reading — with your CV in your browser",
+    body: EN_HOME_BODY,
+    jsonLd: landingLd(EN_HOME_PAGE.path, EN_HOME_PAGE.description, "en"),
+  },
   {
     id: "guides",
     locale: "en",
@@ -400,7 +550,7 @@ export const SEO_PAGES: SeoPage[] = [
     jsonLd: [
       articleLd(AI_GUIDE_PAGE, "AI job search"),
       breadcrumb([
-        ["Home", "/"],
+        ["Home", "/en/"],
         ["Guides", "/guides/"],
         ["AI job search", AI_GUIDE_PAGE.path],
       ]),
@@ -419,7 +569,7 @@ export const SEO_PAGES: SeoPage[] = [
     jsonLd: [
       articleLd(PRIVATE_GUIDE_PAGE, "Private job search"),
       breadcrumb([
-        ["Home", "/"],
+        ["Home", "/en/"],
         ["Guides", "/guides/"],
         ["Private job search", PRIVATE_GUIDE_PAGE.path],
       ]),
@@ -438,7 +588,7 @@ export const SEO_PAGES: SeoPage[] = [
     jsonLd: [
       articleLd(CV_GUIDE_PAGE, "CV-to-job matching"),
       breadcrumb([
-        ["Home", "/"],
+        ["Home", "/en/"],
         ["Guides", "/guides/"],
         ["CV-to-job matching", CV_GUIDE_PAGE.path],
       ]),
@@ -447,38 +597,38 @@ export const SEO_PAGES: SeoPage[] = [
   {
     id: "home",
     locale: "he",
-    path: "/he/",
-    title: "JobJade — חיפוש עבודה חכם",
-    description: "JobJade קורא את קורות החיים שלך, מוצא חברות מתאימות ומנקד משרות פתוחות — בלי חשבון, עם הנתונים בדפדפן.",
+    path: HE_HOME_PAGE.path,
+    title: HE_HOME_PAGE.title,
+    description: HE_HOME_PAGE.description,
     indexable: true,
     reviewed: true,
     heading: "מקורות חיים ועד רשימה קצרה",
     body: HE_HOME_BODY,
-    jsonLd: [],
+    jsonLd: landingLd(HE_HOME_PAGE.path, HE_HOME_PAGE.description, "he"),
   },
   {
     id: "home",
     locale: "ru",
-    path: "/ru/",
-    title: "JobJade — умный поиск работы",
-    description: "JobJade читает ваше резюме, находит подходящие компании и оценивает открытые вакансии — без аккаунта, данные остаются в браузере.",
+    path: RU_HOME_PAGE.path,
+    title: RU_HOME_PAGE.title,
+    description: RU_HOME_PAGE.description,
     indexable: true,
     reviewed: true,
     heading: "От резюме до короткого списка",
     body: RU_HOME_BODY,
-    jsonLd: [],
+    jsonLd: landingLd(RU_HOME_PAGE.path, RU_HOME_PAGE.description, "ru"),
   },
   {
     id: "home",
     locale: "ka",
-    path: "/ka/",
-    title: "JobJade — ჭკვიანი ვაკანსიების ძიება",
-    description: "JobJade კითხულობს თქვენს რეზიუმეს, პოულობს შესაბამის კომპანიებს და აფასებს ღია ვაკანსიებს — ანგარიშის გარეშე, მონაცემები ბრაუზერში რჩება.",
+    path: KA_HOME_PAGE.path,
+    title: KA_HOME_PAGE.title,
+    description: KA_HOME_PAGE.description,
     indexable: true,
     reviewed: true,
     heading: "რეზიუმედან მოკლე სიამდე",
     body: KA_HOME_BODY,
-    jsonLd: [],
+    jsonLd: landingLd(KA_HOME_PAGE.path, KA_HOME_PAGE.description, "ka"),
   },
 ];
 
@@ -612,12 +762,25 @@ function absolute(path: string): string {
   return `${CANONICAL_ORIGIN}${path}`;
 }
 
+const OG_LOCALES: Record<SeoLocale, string> = {
+  en: "en_US",
+  he: "he_IL",
+  ru: "ru_RU",
+  ka: "ka_GE",
+};
+
 /** Reciprocal hreflang links among reviewed translations of the same page. */
-function alternatesFor(page: SeoPage): SeoPage[] {
+function alternatesFor(page: SeoPage, pages: SeoPage[] = SEO_PAGES): SeoPage[] {
   if (!page.indexable) return [];
-  return SEO_PAGES.filter(
+  return pages.filter(
     (candidate) => candidate.id === page.id && candidate.indexable && candidate.reviewed,
   );
+}
+
+function xDefaultPath(alternates: SeoPage[]): string {
+  const preferred = alternates.find((alt) => alt.locale === "en") ?? alternates[0];
+  if (!preferred) throw new Error("x-default requires an indexable alternate");
+  return preferred.path;
 }
 
 function analyticsMeta(assets: SeoAssets): string {
@@ -632,7 +795,6 @@ export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS)
   const alternates = alternatesFor(page);
   const indexable = page.indexable && page.reviewed;
   const robots = indexable ? "index,follow,max-image-preview:large" : "noindex,nofollow";
-  const englishAlternate = alternates.find((alt) => alt.locale === "en");
   const alternateLinks = indexable
     ? [
         ...alternates.map(
@@ -641,12 +803,28 @@ export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS)
         ),
         alternates.length > 0
           ? `<link rel="alternate" hreflang="x-default" href="${escapeHtml(
-              absolute(englishAlternate?.path ?? "/"),
+              absolute(xDefaultPath(alternates)),
             )}">`
           : "",
       ]
         .filter(Boolean)
         .join("\n")
+    : "";
+  const alternateLocaleMeta = indexable
+    ? alternates
+        .filter((alt) => alt.locale !== page.locale)
+        .map(
+          (alt) => `<meta property="og:locale:alternate" content="${OG_LOCALES[alt.locale]}">`,
+        )
+        .join("\n")
+    : "";
+  const isArticle = page.id.startsWith("guide-");
+  const articleMeta = isArticle
+    ? [
+        `<meta property="article:published_time" content="${PUBLISHED}T00:00:00Z">`,
+        `<meta property="article:modified_time" content="${UPDATED}T00:00:00Z">`,
+        `<meta name="author" content="Michael Avoyan">`,
+      ].join("\n")
     : "";
   const jsonLd =
     page.jsonLd.length > 0
@@ -656,14 +834,17 @@ export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS)
             : { "@context": "https://schema.org", "@graph": page.jsonLd },
         ).replaceAll("</", "<\\/")}</script>`
       : "";
+  const homePath = (locale: SeoLocale) =>
+    SEO_PAGES.find((entry) => entry.id === "home" && entry.locale === locale)?.path ??
+    `/${locale}/`;
   const langLinks = [
-    { code: "en", label: "English", short: "EN", flag: "🇺🇸", path: "/" },
-    { code: "he", label: "עברית", short: "HE", flag: "🇮🇱", path: "/he/" },
-    { code: "ru", label: "Русский", short: "RU", flag: "🇷🇺", path: "/ru/" },
-    { code: "ka", label: "ქართული", short: "KA", flag: "🇬🇪", path: "/ka/" },
+    { code: "en", label: "English", short: "EN", flag: "🇺🇸", path: homePath("en") },
+    { code: "he", label: "עברית", short: "HE", flag: "🇮🇱", path: homePath("he") },
+    { code: "ru", label: "Русский", short: "RU", flag: "🇷🇺", path: homePath("ru") },
+    { code: "ka", label: "ქართული", short: "KA", flag: "🇬🇪", path: homePath("ka") },
   ];
   const currentLang = langLinks.find((link) => link.code === page.locale) ?? langLinks[0];
-  const brandHref = page.locale === "en" ? "/" : `/${page.locale}/`;
+  const brandHref = homePath(page.locale);
 
   return `<!doctype html>
 <html lang="${chrome.lang}" dir="${chrome.dir}">
@@ -673,7 +854,7 @@ export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS)
 <title>${escapeHtml(page.title)}</title>
 <meta name="description" content="${escapeHtml(page.description)}">
 <meta name="robots" content="${robots}">
-<link rel="canonical" href="${canonical}">
+<link rel="canonical" href="${escapeHtml(canonical)}">
 ${alternateLinks}
 <meta name="theme-color" content="#0b0d0e">
 <script src="${escapeHtml(assets.theme)}"></script>${analyticsMeta(assets)}
@@ -682,20 +863,21 @@ ${alternateLinks}
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="${escapeHtml(assets.css)}">
-<meta property="og:type" content="${page.id.startsWith("guide-") ? "article" : "website"}">
+<meta property="og:type" content="${isArticle ? "article" : "website"}">
 <meta property="og:site_name" content="JobJade">
 <meta property="og:title" content="${escapeHtml(page.title)}">
 <meta property="og:description" content="${escapeHtml(page.description)}">
-<meta property="og:url" content="${canonical}">
+<meta property="og:url" content="${escapeHtml(canonical)}">
 <meta property="og:image" content="${escapeHtml(absolute(OG_IMAGE))}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="JobJade — AI job search that learns you">
-<meta property="og:locale" content="${{ en: "en_US", he: "he_IL", ru: "ru_RU", ka: "ka_GE" }[page.locale]}">
-<meta name="twitter:card" content="summary_large_image">
+<meta property="og:locale" content="${OG_LOCALES[page.locale]}">
+${alternateLocaleMeta ? `${alternateLocaleMeta}\n` : ""}${articleMeta ? `${articleMeta}\n` : ""}<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${escapeHtml(page.title)}">
 <meta name="twitter:description" content="${escapeHtml(page.description)}">
 <meta name="twitter:image" content="${escapeHtml(absolute(OG_IMAGE))}">
+<meta name="twitter:image:alt" content="JobJade — AI job search that learns you">
 ${jsonLd}
 </head>
 <body>
@@ -718,7 +900,7 @@ ${jsonLd}
           ${langLinks
             .map(
               (link) =>
-                `<li><a class="lang-option${link.code === page.locale ? " active" : ""}" href="${link.path}" hreflang="${link.code}" lang="${link.code}"${link.code === page.locale ? ' aria-current="page"' : ""}><span class="lang-flag" aria-hidden="true">${link.flag}</span><span>${escapeHtml(link.label)}</span></a></li>`,
+                `<li><a class="lang-option${link.code === page.locale ? " active" : ""}" href="${link.path}" hreflang="${link.code}" lang="${link.code}"${link.path === page.path ? ' aria-current="page"' : link.code === page.locale ? ' aria-current="true"' : ""}><span class="lang-flag" aria-hidden="true">${link.flag}</span><span>${escapeHtml(link.label)}</span></a></li>`,
             )
             .join("\n          ")}
         </ul>
@@ -787,12 +969,24 @@ export function renderNotFoundPage(assets: SeoAssets = DEFAULT_ASSETS): string {
 export function renderSitemap(pages: SeoPage[] = SEO_PAGES, lastModified = UPDATED): string {
   const urls = pages
     .filter((page) => page.indexable && page.reviewed)
-    .map(
-      (page) =>
-        `  <url>\n    <loc>${escapeXml(absolute(page.path))}</loc>\n    <lastmod>${lastModified}</lastmod>\n  </url>`,
-    )
+    .map((page) => {
+      const alternates = alternatesFor(page, pages);
+      const links =
+        alternates.length > 1
+          ? [
+              ...alternates.map(
+                (alt) =>
+                  `    <xhtml:link rel="alternate" hreflang="${alt.locale}" href="${escapeXml(absolute(alt.path))}"/>`,
+              ),
+              `    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(
+                absolute(xDefaultPath(alternates)),
+              )}"/>`,
+            ].join("\n")
+          : "";
+      return `  <url>\n    <loc>${escapeXml(absolute(page.path))}</loc>\n    <lastmod>${escapeXml(lastModified)}</lastmod>${links ? `\n${links}` : ""}\n  </url>`;
+    })
     .join("\n");
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls}\n</urlset>\n`;
 }
 
 /** Output file paths relative to dist/web for the build script and tests. */

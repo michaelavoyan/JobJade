@@ -175,7 +175,7 @@ try {
   }
   assert.ok(!sitemapText.includes("<loc>https://jobjade.com/</loc>"), "the app root is noindex");
   assert.ok(!sitemapText.includes("/app/"), "the old app path must not be in the sitemap");
-  for (const localized of ["/he/", "/ru/", "/ka/"]) {
+  for (const localized of ["/en/", "/he/", "/ru/", "/ka/"]) {
     assert.ok(sitemapText.includes(`<loc>https://jobjade.com${localized}</loc>`), `${localized} is in the sitemap`);
   }
 
@@ -208,6 +208,13 @@ try {
   const appShellHtml = await appShell.text();
   assert.match(appShellHtml, /<script src="\/theme\.js\?v=[a-f0-9]{10}"><\/script>/);
   assert.match(appShellHtml, /<div id="root">/);
+  const en = await fetch(`${BASE}/en/`);
+  assert.equal(en.status, 200);
+  assert.equal(en.headers.get("x-robots-tag"), null, "the English landing page is indexable");
+  const enHtml = await en.text();
+  assert.match(enHtml, /<html lang="en" dir="ltr">/);
+  assert.match(enHtml, /<meta name="robots" content="index,follow,max-image-preview:large">/);
+  assert.ok(enHtml.includes('<link rel="alternate" hreflang="x-default" href="https://jobjade.com/en/">'));
   const he = await fetch(`${BASE}/he/`);
   assert.equal(he.status, 200);
   const heHtml = await he.text();

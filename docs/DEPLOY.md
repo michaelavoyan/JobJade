@@ -182,6 +182,7 @@ The database is in each visitor’s browser, so a rollback changes only the code
 
 ```bash
 curl -sI https://jobjade.com/ | grep -iE 'x-robots-tag|cross-origin|cache-control|content-security-policy|x-frame-options|strict-transport-security|x-content-type-options'
+curl -sI https://jobjade.com/en/ | grep -iE 'HTTP/|x-robots-tag'
 curl -sI https://jobjade.com/guides | grep -iE 'HTTP/|location'
 curl -sI https://jobjade.com/how-it-works/ | grep -iE 'HTTP/|location'
 curl -sI https://jobjade.com/privacy/ | grep -iE 'HTTP/|location'
@@ -197,6 +198,6 @@ Expected: `/` is the app shell, carrying `X-Robots-Tag: noindex, nofollow`, CSP/
 worker need that isolation, or the app will not start); `/app` redirects 301 to
 `/`; retired `/how-it-works/`, `/about/`, `/privacy/` and `/terms/` paths
 redirect 301 to `/`; static docs pages end in a slash and serve generated HTML
-without the app bundle; unknown URLs return HTTP 404; `/he/`, `/ru/` and
+without the app bundle; unknown URLs return HTTP 404; `/en/`, `/he/`, `/ru/` and
 `/ka/` are indexable and listed in the sitemap; the sitemap lists only indexable
 docs pages and excludes `/`.
