@@ -186,8 +186,8 @@ Two invariants:
 1. The plan comes from the model, never from a field or keyword catalog.
 2. Every prefilter survivor reaches the model; a deterministic drop is recorded
    in `rejects` with its reason, and scores below 20 are stored but never
-   displayed (the list, digest and Telegram clamp the minimum to 20; Matches defaults
-   to 20 in its min-fit field).
+   displayed (the list, digest and Telegram clamp the minimum to 20; Matches leaves
+   min fit blank while the 20% floor applies).
 
 ### Fields
 
