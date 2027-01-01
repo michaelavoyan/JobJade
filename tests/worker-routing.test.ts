@@ -37,6 +37,7 @@ const PAGE_ROUTES: Record<string, AssetHandler> = {
   "/index.html": '<div id="root">app index</div>',
   "/assets/index-abc.js": "console.log('app')",
   "/guides/": "<h1>Job search guides</h1>",
+  "/en/": '<html lang="en" dir="ltr">landing</html>',
   "/he/": '<html lang="he" dir="rtl">דף</html>',
   "/ru/": '<html lang="ru" dir="ltr">страница</html>',
   "/ka/": '<html lang="ka" dir="ltr">გვერდი</html>',
@@ -73,6 +74,7 @@ test("missing trailing slashes redirect permanently and keep the query", async (
     ["https://jobjade.com/terms", "/"],
     ["https://jobjade.com/terms/", "/"],
     ["https://jobjade.com/guides", "/guides/"],
+    ["https://jobjade.com/en", "/en/"],
     ["https://jobjade.com/he", "/he/"],
     ["https://jobjade.com/index.html", "/"],
     ["https://jobjade.com/app", "/"],
@@ -160,9 +162,9 @@ test("API routes stay JSON and noindex, and unknown API paths never touch assets
   assert.equal(debug.headers.get("cache-control"), "no-store");
 });
 
-test("translated landing pages are indexable; static assets are served normally", async () => {
+test("landing pages are indexable; static assets are served normally", async () => {
   const { env } = assetEnv(PAGE_ROUTES);
-  for (const path of ["/he/", "/ru/", "/ka/"]) {
+  for (const path of ["/en/", "/he/", "/ru/", "/ka/"]) {
     const response = await worker.fetch(new Request(`https://jobjade.com${path}`), env);
     assert.equal(response.status, 200, path);
     assert.equal(response.headers.get("x-robots-tag"), null, `${path} is indexable`);

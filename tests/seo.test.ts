@@ -165,6 +165,24 @@ test("every static page offers the same System, Light and Dark theme picker as t
   assert.ok(notFound.includes('<script src="/theme.js"></script>'));
 });
 
+test("the guide hub carries CollectionPage and BreadcrumbList structured data", () => {
+  const html = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/guides/")!);
+  const parsed = JSON.parse(
+    /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1],
+  ) as { "@graph": { "@type": string }[] };
+  const types = parsed["@graph"].map((entry) => entry["@type"]);
+  assert.ok(types.includes("CollectionPage"));
+  assert.ok(types.includes("BreadcrumbList"));
+  assert.ok(JSON.stringify(parsed).includes("https://jobjade.com/en/"), "breadcrumb Home is the English landing");
+});
+
+test("English-only guides do not claim locale alternates they do not have", () => {
+  for (const path of ["/guides/", "/guides/ai-job-search/", "/guides/private-job-search/", "/guides/cv-job-matching/"]) {
+    const html = renderSeoPage(SEO_PAGES.find((entry) => entry.path === path)!);
+    assert.ok(!html.includes("og:locale:alternate"), `${path}: no locale alternates`);
+  }
+});
+
 test("guides carry Article and BreadcrumbList structured data", () => {
   for (const page of SEO_PAGES.filter((entry) => entry.path.startsWith("/guides/") && entry.path !== "/guides/")) {
     const html = renderSeoPage(page);
@@ -176,6 +194,12 @@ test("guides carry Article and BreadcrumbList structured data", () => {
     assert.ok(types.includes("BreadcrumbList"), `${page.path}: BreadcrumbList`);
     assert.ok(html.includes(`<meta property="og:type" content="article">`));
   }
+});
+
+test("the CV guide reflects prompt-identity score reuse instead of a stale every-run claim", () => {
+  const html = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/guides/cv-job-matching/")!);
+  assert.ok(html.includes("reuses stored scores"));
+  assert.ok(!html.includes("Scores are recomputed on every run, never reused"));
 });
 
 test("reviewed landing pages are indexable, cross-linked and in the sitemap", () => {
@@ -256,6 +280,13 @@ test("sitemap declares hreflang alternates for the landing group", () => {
   }
   const guide = sitemap.slice(sitemap.indexOf("<loc>https://jobjade.com/guides/</loc>")).split("</url>")[0];
   assert.ok(!guide.includes("xhtml:link"), "single-language guide needs no alternate links");
+});
+
+test("x-default never falls back to the noindex app root for a non-English group", () => {
+  const localized = SEO_PAGES.filter((page) => page.id === "home" && page.locale !== "en");
+  const sitemap = renderSitemap(localized);
+  assert.ok(!sitemap.includes('hreflang="x-default" href="https://jobjade.com/"'));
+  assert.ok(sitemap.includes('hreflang="x-default" href="https://jobjade.com/he/"'));
 });
 
 test("the 404 page and all output carry no old brand names", () => {

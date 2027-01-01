@@ -182,6 +182,7 @@ The database is in each visitor’s browser, so a rollback changes only the code
 
 ```bash
 curl -sI https://jobjade.com/ | grep -iE 'x-robots-tag|cross-origin|cache-control|content-security-policy|x-frame-options|strict-transport-security|x-content-type-options'
+curl -sI https://jobjade.com/en/ | grep -iE 'HTTP/|x-robots-tag'
 curl -sI https://jobjade.com/guides | grep -iE 'HTTP/|location'
 curl -sI https://jobjade.com/how-it-works/ | grep -iE 'HTTP/|location'
 curl -sI https://jobjade.com/privacy/ | grep -iE 'HTTP/|location'

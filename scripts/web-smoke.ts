@@ -210,6 +210,7 @@ try {
   assert.match(appShellHtml, /<div id="root">/);
   const en = await fetch(`${BASE}/en/`);
   assert.equal(en.status, 200);
+  assert.equal(en.headers.get("x-robots-tag"), null, "the English landing page is indexable");
   const enHtml = await en.text();
   assert.match(enHtml, /<html lang="en" dir="ltr">/);
   assert.match(enHtml, /<meta name="robots" content="index,follow,max-image-preview:large">/);

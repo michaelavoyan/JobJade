@@ -29,7 +29,7 @@ System/Light/Dark choice before paint.
 | `/404.html` | Static not-found page | No |
 | `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest` | Crawler and install metadata | — |
 
-Trailing-slash paths are canonical. `/guides`, `/he`, `/index.html` and the old
+Trailing-slash paths are canonical. `/guides`, `/en`, `/he`, `/index.html` and the old
 `/app`, `/app/`, `/app/index.html` and `/app/*` paths redirect permanently to
 their canonical root paths (`/app/?q=dev` → `/?q=dev`). The retired
 `/how-it-works/`, `/about/`, `/privacy/` and `/terms/` paths — with or without a
@@ -48,7 +48,7 @@ development hosts) to the canonical apex, and `workers.dev` is disabled.
 | `src/shared/legal.ts` | Privacy and terms paragraphs shared by the app dialogs (the old static legal pages are retired) |
 | `scripts/build-seo.ts` | Cleans `dist/web`, writes every page to `dist/web/<route>/index.html`, `sitemap.xml`, `404.html`, and copies `src/web/public` |
 | `scripts/serve-web.ts` | Local production-like server over `dist/web` used by `preview:web` and the browser smoke test |
-| `src/web/public/` | `robots.txt`, `manifest.webmanifest`, `site.css`, icons, Open Graph image and `_headers` |
+| `src/web/public/` | `robots.txt`, `manifest.webmanifest`, `site.css`, `theme.js`, `favicon-mirror.svg`, icons, Open Graph image and `_headers` |
 | `src/worker/index.ts` | Canonical and legacy `/app` redirects, `/` noindex and isolation headers, API noindex, 404 handling |
 
 `IS_SETTINGS_ON=true npm run build:web` runs in this order:
@@ -73,8 +73,9 @@ Every indexable page includes:
 - `hreflang` alternates: the four landing pages (`/en/`, `/he/`, `/ru/`, `/ka/`)
   cross-link each other and point `x-default` at `/en/`; English guides carry
   `hreflang="en"` and `x-default` pointing at themselves;
-- Open Graph (`og:*`) including `og:locale` and `og:locale:alternate`, and
-  Twitter `summary_large_image` tags (with image alt) pointing at
+- Open Graph (`og:*`) with `og:locale`, plus `og:locale:alternate` when the
+  page has translations (the four landing pages), and Twitter
+  `summary_large_image` tags (with image alt) pointing at
   `/og/jobjade-1200x630.png` (1200×630); guide pages also carry
   `article:published_time`, `article:modified_time` and author metadata;
 - theme color `#0b0d0e`, SVG favicon, 32px PNG icon, 180px Apple touch icon
@@ -93,9 +94,9 @@ salary data are emitted.
 The Hebrew, Russian and Georgian UI and landing pages were reviewed and approved
 by the owner (owner confirmation 2026-12-18; the expanded UI strings added
 2026-12-19 were confirmed 2026-12-20; reviewer names are not recorded in this
-repository). The 2026-12-20 Hosting privacy paragraph update for first-run
-market detection and the 2026-12-27 browser-storage privacy sentence update
-are drafts pending native review. The landing pages at `/en/`, `/he/`, `/ru/`
+repository). Later translation drafts and native-review status are tracked in
+`.opencode/skills/localization-he-ru/references/review-status.md` and
+`docs/WEB.md`, not duplicated here. The landing pages at `/en/`, `/he/`, `/ru/`
 and `/ka/` are indexable, appear in the sitemap, cross-link `hreflang`
 `en`/`he`/`ru`/`ka`, and point `hreflang="x-default"` at
 `https://jobjade.com/en/`. Hebrew sets `lang="he" dir="rtl"`; Russian sets
@@ -126,8 +127,8 @@ header (and the 404 page has it too); the app header has no appearance picker
 and **Settings → Appearance** is the app's theme control. Both sites share the
 `jobjade.theme.v1` localStorage key: choosing a theme on a static page applies in
 the app and vice versa, "System" follows `prefers-color-scheme` while the page
-is open, and the inline-critical `/theme.js` sets `data-theme` before styles
-paint so there is no flash. The language picker still opens with JavaScript
+is open, and the tiny synchronous `/theme.js` in `<head>` sets `data-theme`
+before styles paint so there is no flash. The language picker still opens with JavaScript
 disabled; the theme chooser needs the tiny script to change and persist the
 choice.
 
@@ -190,7 +191,8 @@ change:
   static docs pages have no app JS (only `/theme.js`) and no web fonts.
 - Translations were reviewed and approved (owner confirmation, 2026-12-18;
   expanded 2026-12-19 strings confirmed 2026-12-20); have future copy changes
-  re-reviewed before shipping them.
+  re-reviewed before shipping them and track pending drafts in
+  `review-status.md`.
 - After launch, monitor 404s, indexed pages and non-branded queries in Search
   Console, and improve titles/snippets from real queries instead of generating
   thin city or job-title pages.
@@ -202,13 +204,15 @@ change:
 Automated checks cover:
 
 - every static route has a page, unique title/description, canonical,
-  Open Graph/Twitter (including locale alternates), hreflang/x-default,
-  WebApplication/Organization or Article JSON-LD, sitemap alternates and zero
-  old brand names;
+  Open Graph/Twitter (locale alternates on translated landing pages), hreflang
+  and x-default, JSON-LD (`WebApplication` + `Organization` on landing pages,
+  `CollectionPage` + `BreadcrumbList` on the guide hub, `Article` +
+  `BreadcrumbList` on guides), sitemap alternates and zero old brand names;
 - the app dialogs use the shared legal copy from `src/shared/legal.ts`;
 - the English landing page and reviewed translations are indexable, cross-link
   `hreflang` with `x-default` at `/en/` and appear in the sitemap with
-  alternates; unreviewed drafts would remain `noindex`;
+  alternates; `DRAFT_PATHS` is empty, and the build/serving gate keeps any
+  future unreviewed draft `noindex`;
 - Worker redirects (including `/app` and `/app/*` → root paths and retired
   info pages), 404 status, root app shell headers, asset isolation and API
   noindex;

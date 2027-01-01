@@ -112,14 +112,7 @@ function articleLd(
     inLanguage: "en",
     articleSection: section,
     author: AUTHOR,
-    publisher: {
-      "@type": "Organization",
-      "@id": `${CANONICAL_ORIGIN}/#organization`,
-      name: "JobJade",
-      url: `${CANONICAL_ORIGIN}/`,
-      logo: { "@type": "ImageObject", url: `${CANONICAL_ORIGIN}${ICON_512}` },
-      sameAs: [GITHUB],
-    },
+    publisher: organizationLd(),
     mainEntityOfPage: { "@type": "WebPage", "@id": `${CANONICAL_ORIGIN}${page.path}` },
   };
 }
@@ -169,10 +162,10 @@ const GUIDES_BODY = `
   <div class="grid three">
     ${GUIDES.map(
       (guide) => `<article class="card">
-      <p class="eyebrow">${guide.kicker}</p>
-      <h3><a href="${guide.path}">${guide.title}</a></h3>
-      <p>${guide.summary}</p>
-      <p class="section-link"><a href="${guide.path}" aria-label="Read ${guide.title}">Read the guide →</a></p>
+      <p class="eyebrow">${escapeHtml(guide.kicker)}</p>
+      <h3><a href="${escapeHtml(guide.path)}">${escapeHtml(guide.title)}</a></h3>
+      <p>${escapeHtml(guide.summary)}</p>
+      <p class="section-link"><a href="${escapeHtml(guide.path)}" aria-label="Read ${escapeHtml(guide.title)}">Read the guide →</a></p>
     </article>`,
     ).join("\n    ")}
   </div>
@@ -197,7 +190,7 @@ const GUIDES_JSONLD: Record<string, unknown>[] = [
     })),
   },
   breadcrumb([
-    ["Home", "/"],
+    ["Home", "/en/"],
     ["Guides", "/guides/"],
   ]),
 ];
@@ -319,8 +312,8 @@ const CV_GUIDE_BODY = `
   <p>Before any model call, a small set of rules drops postings that are clearly not for this search: wrong country, title excluded by the plan, duplicate postings, clearance or citizenship requirements, and below-floor pay where a floor exists. Each dropped posting is recorded with its reason so the funnel is visible in diagnostics. The prefilter is deliberately narrow; it does not decide whether a plausible posting is a good fit.</p>
 
   <h2 id="score-title">Model scoring, 0–100</h2>
-  <p>Every posting that survives the prefilter is sent to the model with your profile and the active tracks. The model returns a 0–100 fit score per track with reasons in plain words. Scores below 20 are stored but never shown. A failed score is never turned into a zero because that would look like a confident verdict. Postings at 20% or above are listed best first, with cards flowing into columns on desktop.</p>
-  <p>Scores are recomputed on every run, never reused from an earlier profile or track set. Scores from different learning rules are not averaged as if they measured the same thing.</p>
+  <p>Every posting that survives the prefilter goes through scoring with your profile and the active tracks. The model returns a 0–100 fit score per track with reasons in plain words. Scores below 20 are stored but never shown. A failed score is never turned into a zero because that would look like a confident verdict. Postings at 20% or above are listed best first, with cards flowing into columns on desktop.</p>
+  <p>A repeat run with the same profile, tracks, prompt and model reuses stored scores and sends only new or changed postings to the model; changing any of those inputs clears and recomputes scores. Scores from different learning rules are not averaged as if they measured the same thing.</p>
 
   <h2 id="learn-title">How your decisions teach it</h2>
   <p>Marking a job <strong>Applied</strong> or <strong>Skip</strong> records a decision; Undo restores it without erasing the log that the choice was made. Once there are at least 5 applied and 10 skipped decisions, later scoring includes those examples with their scores so the model calibrates to where your bar actually sits. This is calibration in the prompt, not training or fine-tuning the model.</p>
@@ -557,7 +550,7 @@ export const SEO_PAGES: SeoPage[] = [
     jsonLd: [
       articleLd(AI_GUIDE_PAGE, "AI job search"),
       breadcrumb([
-        ["Home", "/"],
+        ["Home", "/en/"],
         ["Guides", "/guides/"],
         ["AI job search", AI_GUIDE_PAGE.path],
       ]),
@@ -576,7 +569,7 @@ export const SEO_PAGES: SeoPage[] = [
     jsonLd: [
       articleLd(PRIVATE_GUIDE_PAGE, "Private job search"),
       breadcrumb([
-        ["Home", "/"],
+        ["Home", "/en/"],
         ["Guides", "/guides/"],
         ["Private job search", PRIVATE_GUIDE_PAGE.path],
       ]),
@@ -595,7 +588,7 @@ export const SEO_PAGES: SeoPage[] = [
     jsonLd: [
       articleLd(CV_GUIDE_PAGE, "CV-to-job matching"),
       breadcrumb([
-        ["Home", "/"],
+        ["Home", "/en/"],
         ["Guides", "/guides/"],
         ["CV-to-job matching", CV_GUIDE_PAGE.path],
       ]),
@@ -785,7 +778,9 @@ function alternatesFor(page: SeoPage, pages: SeoPage[] = SEO_PAGES): SeoPage[] {
 }
 
 function xDefaultPath(alternates: SeoPage[]): string {
-  return alternates.find((alt) => alt.locale === "en")?.path ?? "/";
+  const preferred = alternates.find((alt) => alt.locale === "en") ?? alternates[0];
+  if (!preferred) throw new Error("x-default requires an indexable alternate");
+  return preferred.path;
 }
 
 function analyticsMeta(assets: SeoAssets): string {
@@ -839,14 +834,17 @@ export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS)
             : { "@context": "https://schema.org", "@graph": page.jsonLd },
         ).replaceAll("</", "<\\/")}</script>`
       : "";
+  const homePath = (locale: SeoLocale) =>
+    SEO_PAGES.find((entry) => entry.id === "home" && entry.locale === locale)?.path ??
+    `/${locale}/`;
   const langLinks = [
-    { code: "en", label: "English", short: "EN", flag: "🇺🇸", path: "/en/" },
-    { code: "he", label: "עברית", short: "HE", flag: "🇮🇱", path: "/he/" },
-    { code: "ru", label: "Русский", short: "RU", flag: "🇷🇺", path: "/ru/" },
-    { code: "ka", label: "ქართული", short: "KA", flag: "🇬🇪", path: "/ka/" },
+    { code: "en", label: "English", short: "EN", flag: "🇺🇸", path: homePath("en") },
+    { code: "he", label: "עברית", short: "HE", flag: "🇮🇱", path: homePath("he") },
+    { code: "ru", label: "Русский", short: "RU", flag: "🇷🇺", path: homePath("ru") },
+    { code: "ka", label: "ქართული", short: "KA", flag: "🇬🇪", path: homePath("ka") },
   ];
   const currentLang = langLinks.find((link) => link.code === page.locale) ?? langLinks[0];
-  const brandHref = `/${page.locale}/`;
+  const brandHref = homePath(page.locale);
 
   return `<!doctype html>
 <html lang="${chrome.lang}" dir="${chrome.dir}">
@@ -856,7 +854,7 @@ export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS)
 <title>${escapeHtml(page.title)}</title>
 <meta name="description" content="${escapeHtml(page.description)}">
 <meta name="robots" content="${robots}">
-<link rel="canonical" href="${canonical}">
+<link rel="canonical" href="${escapeHtml(canonical)}">
 ${alternateLinks}
 <meta name="theme-color" content="#0b0d0e">
 <script src="${escapeHtml(assets.theme)}"></script>${analyticsMeta(assets)}
@@ -869,7 +867,7 @@ ${alternateLinks}
 <meta property="og:site_name" content="JobJade">
 <meta property="og:title" content="${escapeHtml(page.title)}">
 <meta property="og:description" content="${escapeHtml(page.description)}">
-<meta property="og:url" content="${canonical}">
+<meta property="og:url" content="${escapeHtml(canonical)}">
 <meta property="og:image" content="${escapeHtml(absolute(OG_IMAGE))}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -985,7 +983,7 @@ export function renderSitemap(pages: SeoPage[] = SEO_PAGES, lastModified = UPDAT
               )}"/>`,
             ].join("\n")
           : "";
-      return `  <url>\n    <loc>${escapeXml(absolute(page.path))}</loc>\n    <lastmod>${lastModified}</lastmod>${links ? `\n${links}` : ""}\n  </url>`;
+      return `  <url>\n    <loc>${escapeXml(absolute(page.path))}</loc>\n    <lastmod>${escapeXml(lastModified)}</lastmod>${links ? `\n${links}` : ""}\n  </url>`;
     })
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls}\n</urlset>\n`;
