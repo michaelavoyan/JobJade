@@ -380,6 +380,7 @@ test("remote and hybrid filters are sent to the server", async () => {
   expect(screen.getByRole("button", { name: "Hybrid" }).getAttribute("aria-pressed")).toBe(
     "true",
   );
+  expect(window.location.search).toContain("hybrid=1");
   expect(screen.getByRole("button", { name: "Remote" }).getAttribute("aria-pressed")).toBe(
     "false",
   );

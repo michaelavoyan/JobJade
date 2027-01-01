@@ -224,6 +224,7 @@ function job(id: string, title: string): Job {
     url: "https://example.com/job",
     locations: ["Tel Aviv"],
     remote: true,
+    hybrid: false,
     description: "Lead the team.",
     lang: "en",
     country: "IL",

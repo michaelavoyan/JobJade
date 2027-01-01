@@ -243,9 +243,9 @@ say worldwide/anywhere/global); opting into remote areas does not lift the count
 boundary or that deny list.
 
 Location enrichment records `remote` and `hybrid` separately: remote/hybrid
-locale terms and configured aliases (`Remote`, `Hybrid`), plus explicit adapter
-workplace flags (Workable, Comeet, HiBob, SmartRecruiters), set only their own
-flag. A posting can match both filters; selecting Remote and Hybrid together
+locale terms and any configured `Remote`/`Hybrid` city aliases, plus explicit
+adapter workplace flags (Workable, Comeet, HiBob, SmartRecruiters), set only
+their own flag. A posting can match both filters; selecting Remote and Hybrid together
 lists either work mode as a union. Historical rows default to non-hybrid until
 their source is collected again. When at least one area is selected, a deterministic prefilter drops postings
 whose recognised cities are all outside the selected areas before any model

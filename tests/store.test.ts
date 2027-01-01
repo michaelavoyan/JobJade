@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+  activeJobCandidates,
+  getJob,
   open,
   upsertJobs,
   unscoredJobs,
@@ -272,6 +274,29 @@ test("topScored returns reasons and locations parsed from JSON", () => {  const 
   assert.deepEqual(row.locations, ["Tel Aviv", "Herzliya"]);
   assert.deepEqual(row.reasons, ["a", "b"]);
   assert.deepEqual(row.flags, ["remote"]);
+});
+
+test("activeJobCandidates keeps the stored hybrid flag", () => {
+  const db = open(":memory:");
+  upsertJobs(db, [
+    makeJob({ id: "hybrid", hybrid: true }),
+    makeJob({ id: "onsite" }),
+  ]);
+  const candidates = new Map(activeJobCandidates(db, 10).map((job) => [job.id, job]));
+  assert.equal(candidates.get("hybrid")?.hybrid, true);
+  assert.equal(candidates.get("onsite")?.hybrid, false);
+});
+
+test("changing only the work mode rewrites the row and content hash", () => {
+  const db = open(":memory:");
+  upsertJobs(db, [makeJob({ id: "old", remote: true })]);
+  const before = getJob(db, "old");
+  assert.equal(before?.remote, true);
+  assert.equal(before?.hybrid, false);
+  upsertJobs(db, [makeJob({ id: "old", remote: false, hybrid: true })]);
+  const after = getJob(db, "old");
+  assert.equal(after?.remote, false);
+  assert.equal(after?.hybrid, true);
 });
 
 test("topScored and countScored filter hybrid and combine work modes as a union", () => {
@@ -587,32 +612,53 @@ test("migrating the hybrid column rehashes existing rows so non-hybrid jobs stay
         content_hash TEXT NOT NULL
       );
     `);
-    legacy
-      .prepare(
-        `INSERT INTO jobs (id, source, company, title, url, locations, remote, description,
-                           description_hash, posted_at, comp, lang, country, first_seen, last_seen, active)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        "legacy",
-        "test",
-        "Acme",
-        "Engineering Manager",
-        "https://example.com/1",
-        JSON.stringify(["Tel Aviv"]),
-        0,
-        description,
-        descriptionHash,
-        null,
-        null,
-        "en",
-        "IL",
-        ts,
-        ts,
-        1,
-      );
+    const insertLegacy = legacy.prepare(
+      `INSERT INTO jobs (id, source, company, title, url, locations, remote, description,
+                         description_hash, posted_at, comp, lang, country, first_seen, last_seen, active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    insertLegacy.run(
+      "legacy",
+      "test",
+      "Acme",
+      "Engineering Manager",
+      "https://example.com/1",
+      JSON.stringify(["Tel Aviv"]),
+      0,
+      description,
+      descriptionHash,
+      null,
+      null,
+      "en",
+      "IL",
+      ts,
+      ts,
+      1,
+    );
+    insertLegacy.run(
+      "old-hybrid",
+      "test",
+      "Acme",
+      "Engineering Manager",
+      "https://example.com/2",
+      JSON.stringify(["Tel Aviv"]),
+      1,
+      description,
+      descriptionHash,
+      null,
+      null,
+      "en",
+      "IL",
+      ts,
+      ts,
+      1,
+    );
     legacy.prepare("INSERT INTO job_hashes (job_id, content_hash) VALUES (?, ?)").run(
       "legacy",
+      "pre-hybrid-hash",
+    );
+    legacy.prepare("INSERT INTO job_hashes (job_id, content_hash) VALUES (?, ?)").run(
+      "old-hybrid",
       "pre-hybrid-hash",
     );
   } finally {
@@ -630,6 +676,11 @@ test("migrating the hybrid column rehashes existing rows so non-hybrid jobs stay
       last_seen: string;
     };
     assert.equal(after.last_seen, ts, "unchanged non-hybrid legacy row is not rewritten");
+    assert.equal(getJob(db, "old-hybrid")?.remote, true);
+    assert.equal(getJob(db, "old-hybrid")?.hybrid, false);
+    upsertJobs(db, [makeJob({ id: "old-hybrid", remote: false, hybrid: true })]);
+    assert.equal(getJob(db, "old-hybrid")?.remote, false);
+    assert.equal(getJob(db, "old-hybrid")?.hybrid, true);
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });

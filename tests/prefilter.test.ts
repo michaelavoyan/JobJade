@@ -46,6 +46,7 @@ function job(over: Partial<Job> = {}): Job {
     url: "https://example.com/a",
     locations: ["Tel Aviv"],
     remote: false,
+    hybrid: false,
     description: "A role.",
     lang: "en",
     country: "IL",
@@ -170,6 +171,7 @@ test("the best signal is scored first", () => {
     title: "Operations Lead",
     locations: ["Tel Aviv"],
     remote: true,
+    hybrid: false,
   });
   const { keep } = prefilterJobs([weak, strong], context);
   assert.deepEqual(keep.map((entry) => entry.id), ["strong", "weak"]);

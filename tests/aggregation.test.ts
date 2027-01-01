@@ -140,6 +140,7 @@ test("board evidence uses sampled open-role titles", async () => {
             url: "",
             locations: [],
             remote: false,
+            hybrid: false,
             description: "",
             lang: "en",
             country: "IL",

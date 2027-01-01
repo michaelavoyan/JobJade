@@ -6,6 +6,7 @@ import type { Field } from "../fields.ts";
 import { fieldById } from "../fields.ts";
 import { renderLearning } from "../learn.ts";
 import type { LearningProfile } from "../learn.ts";
+import { workMode } from "../../shared/work-mode.ts";
 
 /** Characters of each posting description shown to the scoring prompt. */
 export const DESCRIPTION_CHARS = 800;
@@ -96,6 +97,7 @@ function buildProfileBlock(p: Profile, fieldOverride?: Field): string {
     lines.push(`Commute radius: ${p.locations.allowed.join(", ")}`);
   }
   lines.push(`Remote acceptable: ${p.locations.remote_ok ? "yes" : "no"}`);
+  lines.push(`Hybrid acceptable: ${p.locations.hybrid_ok ? "yes" : "no"}`);
   return lines.join("\n");
 }
 
@@ -143,7 +145,8 @@ export function buildUser(
           const j = item.job;
           const meta: string[] = [];
           if (j.locations.length) meta.push(j.locations.join(", "));
-          if (j.remote) meta.push("remote");
+          const mode = workMode(j);
+          if (mode) meta.push(mode);
           meta.push(`lang=${j.lang}`);
           const comp = formatComp(j.comp);
           if (comp) meta.push(comp);

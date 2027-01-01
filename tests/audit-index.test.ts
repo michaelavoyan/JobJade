@@ -239,6 +239,7 @@ test("audit funnel reports jobs, scored and matches by source", () => {
     url: "https://example.com/1",
     locations: ["Tel Aviv"],
     remote: false,
+    hybrid: false,
     description: "A description long enough for a posting.",
     lang: "en" as const,
     country: "IL",

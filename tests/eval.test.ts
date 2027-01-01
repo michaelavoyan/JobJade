@@ -14,6 +14,7 @@ function job(id: string): Job {
     url: "",
     locations: ["Tel Aviv"],
     remote: true,
+    hybrid: false,
     description: "Lead.",
     lang: "en",
     country: "IL",

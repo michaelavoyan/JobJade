@@ -695,7 +695,7 @@ export function unscoredJobs(db: Db, limit: number): Job[] {
 export function activeJobCandidates(db: Db, limit: number): Job[] {
   const rows = db
     .prepare(
-      `SELECT id, source, company, title, url, locations, remote, '' AS description,
+      `SELECT id, source, company, title, url, locations, remote, hybrid, '' AS description,
               posted_at, comp, lang, country
        FROM jobs
        WHERE active = 1

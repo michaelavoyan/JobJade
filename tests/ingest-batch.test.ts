@@ -33,6 +33,7 @@ function job(id: string, source: string, company: string): Job {
     url: `https://example.com/${id}`,
     locations: ["Tel Aviv"],
     remote: false,
+    hybrid: false,
     description: "Lead the team.",
     lang: "en",
     country: "IL",

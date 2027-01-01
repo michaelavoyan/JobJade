@@ -336,6 +336,7 @@ test("Workable fetches per-company widgets and dedupes feed overlap", async () =
             title: "Product Manager",
             shortcode: "job-2",
             location: { city: "Tel Aviv", country: "Israel" },
+            workplace: "hybrid",
             requirements: "<ul><li>Product</li></ul>",
           },
         ],
@@ -368,6 +369,9 @@ test("Workable fetches per-company widgets and dedupes feed overlap", async () =
       "Engineering Manager",
       "Product Manager",
     ]);
+    const product = result.jobs.find((job) => job.title === "Product Manager");
+    assert.equal(product?.remote, false);
+    assert.equal(product?.hybrid, true);
     assert.ok(requests.some((url) => url.includes("widget/accounts/acme")), "widget is fetched");
     assert.ok(requests.some((url) => url.includes("jobs.workable.com")), "feed is fetched");
   } finally {

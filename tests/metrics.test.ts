@@ -120,6 +120,7 @@ function job(id: string): Job {
     url: "https://example.com",
     locations: [],
     remote: true,
+    hybrid: false,
     description: "x",
     lang: "en",
     country: "IL",

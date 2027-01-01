@@ -109,9 +109,14 @@ test("canonicalLocation detects remote and hybrid separately", () => {
   const hybrid = canonicalLocation(["Hybrid - Tel Aviv"], {});
   assert.equal(hybrid.remote, false);
   assert.equal(hybrid.hybrid, true);
+  assert.deepEqual(hybrid.cities, [], "hybrid work-mode text is not a city");
   const hebrew = canonicalLocation(["היברידי"], {});
   assert.equal(hebrew.remote, false);
   assert.equal(hebrew.hybrid, true);
+  assert.deepEqual(hebrew.cities, []);
+  const withAlias = canonicalLocation(["Hybrid", "Tel Aviv"], { "Tel Aviv": "Tel Aviv" });
+  assert.deepEqual(withAlias.cities, ["Tel Aviv"]);
+  assert.equal(withAlias.hybrid, true);
 });
 
 test("buildJob stores hybrid from the location and raw adapter flag", () => {
