@@ -40,12 +40,20 @@ const payload = [
     url_active_page: "",
     details: [],
   },
+  {
+    uid: "AA.125",
+    name: "Platform Lead",
+    workplace_type: "Hybrid",
+    location: { name: "Tel Aviv, Israel", city: "Tel Aviv", country: "IL" },
+    url_active_page: "https://acme.com/job/2",
+    details: [],
+  },
   { name: "", workplace_type: "Remote" },
 ];
 
 test("mapPositions handles a top-level array", () => {
   const jobs = mapPositions(payload, company, market);
-  assert.equal(jobs.length, 2, "the untitled posting is skipped");
+  assert.equal(jobs.length, 3, "the untitled posting is skipped");
   assert.equal(jobs[0].title, "Mobile Team Lead");
 });
 
@@ -56,10 +64,14 @@ test("mapPositions reads descriptors from the details array", () => {
   assert.ok(!job.description.includes("<p>"), "html must be stripped");
 });
 
-test("mapPositions maps workplace_type to remote", () => {
-  const [remoteJob, onSite] = mapPositions(payload, company, market);
+test("mapPositions maps workplace_type to remote and hybrid", () => {
+  const [remoteJob, onSite, hybridJob] = mapPositions(payload, company, market);
   assert.equal(remoteJob.remote, true);
+  assert.equal(remoteJob.hybrid, false);
   assert.equal(onSite.remote, false);
+  assert.equal(onSite.hybrid, false);
+  assert.equal(hybridJob.remote, false);
+  assert.equal(hybridJob.hybrid, true);
 });
 
 test("mapPositions keeps a Hebrew title and detects the language", () => {

@@ -77,6 +77,7 @@ export function mapPositions(data: unknown, company: Company, market: Market): J
 
     const workplace = String(pick<string>(p, ["workplace_type"]) ?? "").toLowerCase();
     const isRemote = workplace.includes("remote") || Boolean(pick<boolean>(loc, ["is_remote"]));
+    const isHybrid = workplace.includes("hybrid") || Boolean(pick<boolean>(loc, ["is_hybrid"]));
 
     const description = asArray<ComeetDetail>(pick(p, ["details", "description_details"]))
       .map((d) => {
@@ -101,6 +102,7 @@ export function mapPositions(data: unknown, company: Company, market: Market): J
           url,
           locations: locName ? [locName] : [],
           remote: isRemote,
+          hybrid: isHybrid,
           description,
           postedAt:
             pick<string>(p, ["time_updated", "updated_at", "created_at"]) ?? undefined,

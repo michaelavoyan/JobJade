@@ -80,6 +80,7 @@ export const hibob: Source = {
             .filter(Boolean);
           const site = pick<string>(raw, ["site"]) ?? "";
           const countryName = pick<string>(raw, ["country"]) ?? "";
+          const workspace = String(pick<string>(raw, ["workspaceType"]) ?? "").toLowerCase();
 
           out.push(
             buildJob(
@@ -91,7 +92,8 @@ export const hibob: Source = {
                 locations: locations.length
                   ? locations
                   : [site, countryName].filter(Boolean),
-                remote: pick<string>(raw, ["workspaceType"]) === "remote",
+                remote: workspace === "remote",
+                hybrid: workspace === "hybrid",
                 description: [
                   pick<string>(raw, ["description"]),
                   pick<string>(raw, ["requirements"]),

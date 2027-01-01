@@ -136,6 +136,7 @@ function collectResults(db: Db): Record<string, unknown> {
     title: j.title,
     locations: j.locations,
     remote: j.remote,
+    hybrid: j.hybrid,
     url: j.url,
     reasons: j.reasons,
     flags: j.flags,

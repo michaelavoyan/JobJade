@@ -2,6 +2,7 @@ import type { ScoredJob } from "../../../shared/api.ts";
 import { useFeedback } from "../../hooks/useFeedback.ts";
 import { useI18n } from "../../i18n/index.ts";
 import { monogramFor } from "./companyMonogram.ts";
+import { workModeLabel } from "../../../shared/work-mode.ts";
 
 /**
  * Three bands: the card's left rule carries the band, the number stays ink.
@@ -42,7 +43,8 @@ export function JobCard({
   // The feed repeats one city in several spellings; the card shows one and
   // keeps the rest in the tooltip.
   const places = [...new Set(job.locations ?? [])];
-  const where = job.remote ? t("Remote") : places[0] || t("location n/a");
+  const mode = workModeLabel(job);
+  const where = mode ? t(mode) : places[0] || t("location n/a");
 
   const band = scoreBand(job.score);
   const monogram = monogramFor(job.company);

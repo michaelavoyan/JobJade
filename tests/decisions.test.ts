@@ -95,6 +95,7 @@ function scoredJob(id: string) {
     url: "",
     locations: ["Tel Aviv"],
     remote: true,
+    hybrid: false,
     description: "Lead.",
     lang: "en",
     country: "IL",

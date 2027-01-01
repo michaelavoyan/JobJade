@@ -14,6 +14,7 @@ function job(over: Partial<ScoredJob> = {}): ScoredJob {
     url: "https://example.com/1",
     locations: ["Tel Aviv"],
     remote: false,
+    hybrid: false,
     description: "x",
     lang: "en",
     country: "IL",
@@ -70,7 +71,7 @@ test("pushTelegram posts the digest to the Telegram API", async () => {
         TELEGRAM_API_BASE: `http://127.0.0.1:${port}`,
       },
       async () => {
-        const ok = await pushTelegram([job()], 5);
+        const ok = await pushTelegram([job({ hybrid: true })], 5);
         assert.equal(ok, true);
       },
     );
@@ -82,6 +83,7 @@ test("pushTelegram posts the digest to the Telegram API", async () => {
     assert.equal(payload.parse_mode, "HTML");
     assert.match(String(payload.text), /Acme/);
     assert.match(String(payload.text), /84/);
+    assert.match(String(payload.text), /Hybrid/);
   } finally {
     server.close();
   }

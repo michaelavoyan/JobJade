@@ -33,7 +33,7 @@ and explained. No keyword lists to maintain, no filters to tune.
 | 1 | **Plan** | The model reads the CV and decides the field, the tracks, the segments, the roles to exclude and the filter policies. The plan is reused until the CV or the market changes. |
 | 2 | **Find companies** | JobJade starts from a signed company directory rebuilt weekly. If no directory is available yet, one explicit scan probes the public company lists and ATS slugs; curated Comeet and Workday seeds are carried in the weekly signed index; no jobs are fetched or scored. You can refresh the directory whenever you want. The US market remains owner-debug/coming soon. |
 | 3 | **Fetch** | **Find jobs** reads every stored company and its open postings. Collection does not drop by title; the deterministic prefilter decides what reaches the model. |
-| 4 | **Score** | A deterministic prefilter drops wrong-country, excluded-title, clearance/citizenship-required, duplicate and below-floor postings first (each with a recorded reason). Every survivor goes to the model, 0–100 against your profile, with reasons in plain words. A score of 0 means "not for this candidate": stored, never shown. Everything above 0 is listed, best first. Cards flow in three columns on desktop, under the form once it ends; search, min fit and Remote only stay in the address bar. |
+| 4 | **Score** | A deterministic prefilter drops wrong-country, excluded-title, clearance/citizenship-required, duplicate and below-floor postings first (each with a recorded reason). Every survivor goes to the model, 0–100 against your profile, with reasons in plain words. A score of 0 means "not for this candidate": stored, never shown. Everything above 0 is listed, best first. Cards flow in three columns on desktop, under the form once it ends; search, min fit, Remote and Hybrid stay in the address bar. |
 | 5 | **Learn** | Your **Applied** and **Skip** decisions become calibration: the next run is scored against your own choices. |
 
 The plan is the model's, not a config file: no forced field catalog and no
@@ -158,7 +158,7 @@ enabled, anonymous aggregate analytics and sanitized error reports also go to
 Cloudflare and Sentry without CV, job or profile content; the privacy notice
 lists the full details.
 
-**Settings** in the header holds the keys (with Show/Hide), appearance, data and the guide: export a copy, import one with confirmation, open the privacy notice or terms, or clear everything in this browser. Clear data also resets the address filters (min fit, search, Remote only); import does the same.
+**Settings** in the header holds the keys (with Show/Hide), appearance, data and the guide: export a copy, import one with confirmation, open the privacy notice or terms, or clear everything in this browser. Clear data also resets the address filters (min fit, search, Remote, Hybrid); import does the same.
 
 ## 👋 After you decide
 

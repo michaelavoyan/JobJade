@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   url              TEXT NOT NULL,
   locations        TEXT NOT NULL,
   remote           INTEGER NOT NULL DEFAULT 0,
+  hybrid           INTEGER NOT NULL DEFAULT 0,
   description      TEXT NOT NULL,
   description_hash TEXT NOT NULL,
   posted_at        TEXT,
@@ -325,6 +326,52 @@ function migrate(db: Db): void {
   if (!columns.some((c) => String(c.name) === "evaluated")) {
     db.exec("ALTER TABLE jobs ADD COLUMN evaluated INTEGER NOT NULL DEFAULT 0");
   }
+  if (!columns.some((c) => String(c.name) === "hybrid")) {
+    db.exec("ALTER TABLE jobs ADD COLUMN hybrid INTEGER NOT NULL DEFAULT 0");
+    // Keep existing content hashes valid for non-hybrid rows: rehash with the
+    // new field defaulted to false so the next collection only writes rows
+    // whose hybrid state actually changed.
+    const hashRows = db
+      .prepare(
+        `SELECT j.id, j.source, j.company, j.title, j.url, j.locations, j.remote, j.hybrid,
+                j.description_hash, j.posted_at, j.comp, j.lang, j.country, j.active
+         FROM jobs j JOIN job_hashes h ON h.job_id = j.id`,
+      )
+      .all() as Row[];
+    if (hashRows.length) {
+      const updateHash = db.prepare("UPDATE job_hashes SET content_hash = ? WHERE job_id = ?");
+      db.exec("BEGIN");
+      try {
+        for (const row of hashRows) {
+          updateHash.run(
+            jobContentHash({
+              source: String(row.source),
+              company: String(row.company),
+              title: String(row.title),
+              url: String(row.url),
+              locations: String(row.locations),
+              remote: Number(row.remote),
+              hybrid: Number(row.hybrid ?? 0),
+              description_hash: String(row.description_hash),
+              posted_at:
+                row.posted_at === null || row.posted_at === undefined
+                  ? null
+                  : String(row.posted_at),
+              comp: row.comp === null || row.comp === undefined ? null : String(row.comp),
+              lang: String(row.lang),
+              country: String(row.country),
+              active: Number(row.active),
+            }),
+            String(row.id),
+          );
+        }
+        db.exec("COMMIT");
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+    }
+  }
   const decisionColumns = db.prepare("PRAGMA table_info(decisions)").all() as Row[];
   if (!decisionColumns.some((c) => String(c.name) === "updated_at")) {
     db.exec("ALTER TABLE decisions ADD COLUMN updated_at TEXT");
@@ -408,6 +455,7 @@ interface JobContentFields {
   url: string;
   locations: string;
   remote: number;
+  hybrid: number;
   description_hash: string;
   posted_at: string | null;
   comp: string | null;
@@ -426,6 +474,7 @@ function jobContentHash(fields: JobContentFields): string {
         fields.url,
         fields.locations,
         fields.remote,
+        fields.hybrid,
         fields.description_hash,
         fields.posted_at,
         fields.comp,
@@ -470,7 +519,7 @@ export function upsertJobs(
   if (missingHash) {
     const legacyRows = db
       .prepare(
-        `SELECT id, source, company, title, url, locations, remote, description_hash,
+        `SELECT id, source, company, title, url, locations, remote, hybrid, description_hash,
                 posted_at, comp, lang, country, active
          FROM jobs`,
       )
@@ -486,6 +535,7 @@ export function upsertJobs(
         url: String(row.url),
         locations: String(row.locations),
         remote: Number(row.remote),
+        hybrid: Number(row.hybrid ?? 0),
         description_hash: String(row.description_hash),
         posted_at:
           row.posted_at === null || row.posted_at === undefined ? null : String(row.posted_at),
@@ -500,13 +550,14 @@ export function upsertJobs(
   }
 
   const insert = db.prepare(`
-    INSERT INTO jobs (id, source, company, title, url, locations, remote, description,
+    INSERT INTO jobs (id, source, company, title, url, locations, remote, hybrid, description,
                       description_hash, posted_at, comp, lang, country, first_seen, last_seen, active)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
     ON CONFLICT(id) DO UPDATE SET
       url = excluded.url,
       locations = excluded.locations,
       remote = excluded.remote,
+      hybrid = excluded.hybrid,
       description = excluded.description,
       description_hash = excluded.description_hash,
       posted_at = excluded.posted_at,
@@ -540,6 +591,7 @@ export function upsertJobs(
         url: j.url,
         locations: locationsJson,
         remote: j.remote ? 1 : 0,
+        hybrid: j.hybrid ? 1 : 0,
         description_hash: dh,
         posted_at: j.postedAt ?? null,
         comp: compJson,
@@ -561,6 +613,7 @@ export function upsertJobs(
         j.url,
         locationsJson,
         j.remote ? 1 : 0,
+        j.hybrid ? 1 : 0,
         j.description,
         dh,
         j.postedAt ?? null,
@@ -642,7 +695,7 @@ export function unscoredJobs(db: Db, limit: number): Job[] {
 export function activeJobCandidates(db: Db, limit: number): Job[] {
   const rows = db
     .prepare(
-      `SELECT id, source, company, title, url, locations, remote, '' AS description,
+      `SELECT id, source, company, title, url, locations, remote, hybrid, '' AS description,
               posted_at, comp, lang, country
        FROM jobs
        WHERE active = 1
@@ -1024,6 +1077,7 @@ function rowToJob(r: Row): Job {
     url: String(r.url),
     locations: parseJsonArray(String(r.locations)),
     remote: Number(r.remote) === 1,
+    hybrid: Number(r.hybrid ?? 0) === 1,
     description: String(r.description ?? ""),
     postedAt: r.posted_at ? String(r.posted_at) : undefined,
     comp: r.comp ? (JSON.parse(String(r.comp)) as Job["comp"]) : undefined,
@@ -1216,16 +1270,29 @@ export function dropScores(db: Db, pairs: { jobId: string; track: string }[]): v
   }
 }
 
+export interface JobFilterOptions {
+  query?: string;
+  /** Show remote roles; with `hybrid` both work modes are a union. */
+  remote?: boolean;
+  /** Show hybrid roles; with `remote` both work modes are a union. */
+  hybrid?: boolean;
+  /** Display-level eligibility, applied before the limit and the count. */
+  eligible?: (job: Job) => boolean;
+}
+
+const WORK_MODE_FILTER =
+  "AND ((? = 0 AND ? = 0) OR (j.remote = 1 AND ? = 1) OR (j.hybrid = 1 AND ? = 1))";
+
 /** How many scored postings meet a threshold, ignoring the display limit. */
 export function countScored(
   db: Db,
   minScore: number,
-  query = "",
-  remote = false,
-  eligible?: (job: Job) => boolean,
+  options: JobFilterOptions = {},
 ): number {
-  const search = `%${query.trim().toLowerCase()}%`;
-  if (eligible) {
+  const search = `%${(options.query ?? "").trim().toLowerCase()}%`;
+  const remote = options.remote ? 1 : 0;
+  const hybrid = options.hybrid ? 1 : 0;
+  if (options.eligible) {
     const rows = db
       .prepare(
         `SELECT j.* FROM job_best jb
@@ -1233,20 +1300,21 @@ export function countScored(
          LEFT JOIN decisions d ON d.job_id = jb.job_id
          WHERE jb.score >= ? AND d.job_id IS NULL AND jb.active = 1
            AND (? = '%%' OR jb.title_lower LIKE ? OR jb.company_lower LIKE ?)
-           AND (? = 0 OR jb.remote = 1)`,
+           ${WORK_MODE_FILTER}`,
       )
-      .all(minScore, search, search, search, remote ? 1 : 0) as Row[];
-    return rows.map(rowToJob).filter(eligible).length;
+      .all(minScore, search, search, search, remote, hybrid, remote, hybrid) as Row[];
+    return rows.map(rowToJob).filter(options.eligible).length;
   }
   const row = db
     .prepare(
       `SELECT COUNT(*) AS n FROM job_best jb
+       JOIN jobs j ON j.id = jb.job_id
        LEFT JOIN decisions d ON d.job_id = jb.job_id
        WHERE jb.score >= ? AND d.job_id IS NULL AND jb.active = 1
          AND (? = '%%' OR jb.title_lower LIKE ? OR jb.company_lower LIKE ?)
-         AND (? = 0 OR jb.remote = 1)`,
+         ${WORK_MODE_FILTER}`,
     )
-    .get(minScore, search, search, search, remote ? 1 : 0) as Row;
+    .get(minScore, search, search, search, remote, hybrid, remote, hybrid) as Row;
   return Number(row.n);
 }
 
@@ -1903,17 +1971,15 @@ export function recordAttempts(db: Db, names: string[], outcome = "probed"): num
   return names.length;
 }
 
-export interface JobListOptions {
+export interface JobListOptions extends JobFilterOptions {
   minScore: number;
   limit: number;
-  query?: string;
-  remote?: boolean;
-  /** Display-level eligibility, applied before the limit and the count. */
-  eligible?: (job: Job) => boolean;
 }
 
 export function topScored(db: Db, options: JobListOptions): ScoredJob[] {
   const search = `%${(options.query ?? "").trim().toLowerCase()}%`;
+  const remote = options.remote ? 1 : 0;
+  const hybrid = options.hybrid ? 1 : 0;
   const rows = db
     .prepare(
       `SELECT jb.track, jb.score, s.reasons, s.flags, j.*
@@ -1923,7 +1989,7 @@ export function topScored(db: Db, options: JobListOptions): ScoredJob[] {
        LEFT JOIN decisions d ON d.job_id = jb.job_id
        WHERE jb.score >= ? AND d.job_id IS NULL AND jb.active = 1
          AND (? = '%%' OR jb.title_lower LIKE ? OR jb.company_lower LIKE ?)
-         AND (? = 0 OR jb.remote = 1)
+         ${WORK_MODE_FILTER}
        ORDER BY jb.score DESC, jb.job_id
        LIMIT ?`,
     )
@@ -1932,7 +1998,10 @@ export function topScored(db: Db, options: JobListOptions): ScoredJob[] {
       search,
       search,
       search,
-      options.remote ? 1 : 0,
+      remote,
+      hybrid,
+      remote,
+      hybrid,
       options.eligible ? -1 : options.limit,
     ) as Row[];
   const jobs = rows.map((r) => ({

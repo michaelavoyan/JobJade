@@ -92,6 +92,7 @@ const job = {
   url: "https://example.com/job",
   locations: ["Tel Aviv"],
   remote: false,
+  hybrid: false,
   description: "Lead the team",
   lang: "en",
   country: "IL",
@@ -298,6 +299,8 @@ test("invalid state, jobs and profile payloads are rejected", () => {
   rejects(parseJobsResponse, { jobs: [{ ...job, comp: { period: "week" } }], total: 1, postings: 1 }, /invalid compensation response/, "job comp period");
   rejects(parseJobsResponse, { jobs: [{ ...job, comp: null }], total: 1, postings: 1 }, /invalid compensation response/, "job comp null");
   rejects(parseJobsResponse, { jobs: [{ ...job, postedAt: 5 }], total: 1, postings: 1 }, /invalid jobs response/, "job postedAt");
+  rejects(parseJobsResponse, { jobs: [{ ...job, hybrid: "yes" }], total: 1, postings: 1 }, /invalid jobs response/, "job hybrid");
+  rejects(parseJobsResponse, { jobs: [{ ...job, hybrid: undefined }], total: 1, postings: 1 }, /invalid jobs response/, "job hybrid missing");
 });
 
 test("invalid decisions, learning and settings payloads are rejected", () => {

@@ -31,6 +31,7 @@ function job(id: string, over: Partial<Job> = {}): Job {
     url: "https://example.com",
     locations: ["Tel Aviv"],
     remote: false,
+    hybrid: false,
     description: "Lead the team.",
     lang: "en",
     country: "IL",

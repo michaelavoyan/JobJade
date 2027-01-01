@@ -30,10 +30,9 @@ export function canonicalLocation(
     if (!text) continue;
 
     const isRemote = includesLocaleTerm(text, REMOTE_LOCALE_TERMS);
-    if (isRemote) {
-      remote = true;
-      if (includesLocaleTerm(text, HYBRID_LOCALE_TERMS)) hybrid = true;
-    }
+    const isHybrid = includesLocaleTerm(text, HYBRID_LOCALE_TERMS);
+    if (isRemote) remote = true;
+    if (isHybrid) hybrid = true;
 
     let matched = false;
     for (const [, canonical] of matchAliases(text, aliases)) {
@@ -42,7 +41,7 @@ export function canonicalLocation(
       else cities.add(canonical);
       matched = true;
     }
-    if (!matched && !isRemote) cities.add(titleCaseCity(text));
+    if (!matched && !isRemote && !isHybrid) cities.add(titleCaseCity(text));
   }
 
   return { cities: [...cities], remote, hybrid };

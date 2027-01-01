@@ -102,9 +102,51 @@ test("canonicalLocation maps Hebrew city names", () => {
   assert.equal(r.remote, false);
 });
 
-test("canonicalLocation detects remote and hybrid", () => {
-  const r = canonicalLocation(["Remote - Israel"], {});
-  assert.equal(r.remote, true);
+test("canonicalLocation detects remote and hybrid separately", () => {
+  const remote = canonicalLocation(["Remote - Israel"], {});
+  assert.equal(remote.remote, true);
+  assert.equal(remote.hybrid, false);
+  const hybrid = canonicalLocation(["Hybrid - Tel Aviv"], {});
+  assert.equal(hybrid.remote, false);
+  assert.equal(hybrid.hybrid, true);
+  assert.deepEqual(hybrid.cities, [], "hybrid work-mode text is not a city");
+  const hebrew = canonicalLocation(["היברידי"], {});
+  assert.equal(hebrew.remote, false);
+  assert.equal(hebrew.hybrid, true);
+  assert.deepEqual(hebrew.cities, []);
+  const withAlias = canonicalLocation(["Hybrid", "Tel Aviv"], { "Tel Aviv": "Tel Aviv" });
+  assert.deepEqual(withAlias.cities, ["Tel Aviv"]);
+  assert.equal(withAlias.hybrid, true);
+});
+
+test("buildJob stores hybrid from the location and raw adapter flag", () => {
+  const fromLocation = buildJob(
+    {
+      source: "test",
+      company: "Acme",
+      title: "Engineering Manager",
+      url: "https://example.com/job",
+      locations: ["Hybrid - Tel Aviv"],
+      description: "Lead the team.",
+    },
+    { ...IL, city_aliases: {}, country: "IL", currency: "ILS", comp_period: "month", currency_markers: MARKERS } as unknown as Market,
+  );
+  assert.equal(fromLocation.hybrid, true);
+  assert.equal(fromLocation.remote, false);
+  const fromAdapter = buildJob(
+    {
+      source: "test",
+      company: "Acme",
+      title: "Engineering Manager",
+      url: "https://example.com/job",
+      locations: ["Tel Aviv"],
+      hybrid: true,
+      description: "Lead the team.",
+    },
+    { ...IL, city_aliases: {}, country: "IL", currency: "ILS", comp_period: "month", currency_markers: MARKERS } as unknown as Market,
+  );
+  assert.equal(fromAdapter.hybrid, true);
+  assert.equal(fromAdapter.remote, false);
 });
 
 

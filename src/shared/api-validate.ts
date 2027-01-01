@@ -195,6 +195,7 @@ function parseJob(value: unknown): ScoredJob {
     !isStr(value.url) ||
     !isStrArray(value.locations) ||
     !isBool(value.remote) ||
+    !isBool(value.hybrid) ||
     !isStr(value.description) ||
     !(value.postedAt === undefined || isStr(value.postedAt)) ||
     !isLang(value.lang) ||

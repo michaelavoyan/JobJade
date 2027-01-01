@@ -77,6 +77,7 @@ function job(id: string): Job {
     url: "",
     locations: [],
     remote: true,
+    hybrid: false,
     description: "x",
     lang: "en",
     country: "IL",

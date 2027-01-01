@@ -58,6 +58,7 @@ function job(id: string): Job {
     url: "https://example.com",
     locations: ["Tel Aviv, Israel"],
     remote: false,
+    hybrid: false,
     description: "A team of eight engineers building mobile apps.",
     lang: "en",
     country: "IL",
@@ -325,6 +326,21 @@ test("adaptive scoring concurrency respects the configured cap", async () => {
   } finally {
     scheduler.reset();
   }
+});
+
+test("the scoring prompt states hybrid work mode and the candidate's hybrid preference", async () => {
+  const dir = configWithMarket();
+  await withConfig(dir, async () => {
+    const prompt = buildUser(
+      loadProfile(),
+      loadTracks(),
+      [{ job: { ...job("hybrid"), hybrid: true }, tracks: ["b"] }],
+    );
+    assert.ok(prompt.includes("Remote acceptable: yes"));
+    assert.ok(prompt.includes("Hybrid acceptable: yes"));
+    assert.ok(prompt.includes("Tel Aviv, Israel | hybrid | lang=en"));
+    assert.ok(!prompt.includes("Tel Aviv, Israel | remote | lang=en"));
+  });
 });
 
 test("the scoring prompt uses the fixed 800-character description excerpt", async () => {

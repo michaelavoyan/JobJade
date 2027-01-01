@@ -11,6 +11,7 @@ export interface RawJob {
   url: string;
   locations: string[];
   remote?: boolean;
+  hybrid?: boolean;
   description: string;
   postedAt?: string;
   comp?: Comp;
@@ -33,7 +34,7 @@ function safeJobUrl(value: string): string {
 export function buildJob(raw: RawJob, market: Market): Job {
   const description = clean(raw.description ?? "");
   const rawLocations = (raw.locations ?? []).map((s) => repairMojibake(s ?? ""));
-  const { cities, remote } = canonicalLocation(rawLocations, market.city_aliases);
+  const { cities, remote, hybrid } = canonicalLocation(rawLocations, market.city_aliases);
   const locations = cities.length ? cities : rawLocations.map((s) => s.trim()).filter(Boolean);
 
   return {
@@ -44,6 +45,7 @@ export function buildJob(raw: RawJob, market: Market): Job {
     url: safeJobUrl(raw.url || ""),
     locations,
     remote: Boolean(raw.remote) || remote,
+    hybrid: Boolean(raw.hybrid) || hybrid,
     description,
     postedAt: raw.postedAt,
     comp:

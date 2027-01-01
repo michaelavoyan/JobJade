@@ -793,6 +793,7 @@ export class ApiBackend {
     const threshold = Number.isFinite(min) ? Math.min(100, Math.max(1, min)) : 1;
     const query = String(url.searchParams.get("q") ?? "").trim().slice(0, 80);
     const remote = url.searchParams.get("remote") === "1";
+    const hybrid = url.searchParams.get("hybrid") === "1";
     const eligible = marketEligibility();
     const payload = {
       jobs: topScored(this.db, {
@@ -800,9 +801,10 @@ export class ApiBackend {
         limit: Number.isFinite(limit) ? Math.min(500, Math.max(1, limit)) : 100,
         query,
         remote,
+        hybrid,
         eligible,
       }),
-      total: countScored(this.db, threshold, query, remote, eligible),
+      total: countScored(this.db, threshold, { query, remote, hybrid, eligible }),
       postings: stats(this.db).active,
     } satisfies JobsResponse;
     return { status: 200, body: payload };

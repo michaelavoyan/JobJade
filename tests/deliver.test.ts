@@ -21,6 +21,7 @@ function scored(over: Partial<ScoredJob> = {}): ScoredJob {
     url: "https://example.com",
     locations: ["Tel Aviv"],
     remote: false,
+    hybrid: false,
     description: "Great role.",
     lang: "en",
     country: "IL",
@@ -77,6 +78,20 @@ test("empty digest explains what to do next", () => {
 test("digest renders a markdown link", () => {
   const md = renderDigest([scored()], tracks, { minScore: 65, maxRows: 15 });
   assert.ok(md.includes("[Apply](https://example.com)"));
+});
+
+test("digest shows Hybrid for hybrid roles and Remote wins when both flags are set", () => {
+  const hybrid = renderDigest([scored({ hybrid: true })], tracks, {
+    minScore: 65,
+    maxRows: 15,
+  });
+  assert.ok(hybrid.includes("Hybrid"));
+  const both = renderDigest([scored({ remote: true, hybrid: true })], tracks, {
+    minScore: 65,
+    maxRows: 15,
+  });
+  assert.ok(both.includes("Remote"));
+  assert.ok(!both.includes("Hybrid"));
 });
 
 test("detect parses supported ATS hosts, including Workday", async () => {

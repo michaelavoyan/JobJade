@@ -16,6 +16,7 @@ function job(): Job {
     url: "https://example.com/1",
     locations: ["Tel Aviv"],
     remote: false,
+    hybrid: false,
     description: "x",
     lang: "en",
     country: "IL",

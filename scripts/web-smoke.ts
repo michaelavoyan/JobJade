@@ -663,6 +663,19 @@ try {
   const score = (await page.locator(".job .score").first().textContent())?.trim();
   if (score !== "84%") throw new Error(`expected score 84%, saw ${score}`);
 
+  // Work-mode filters: Hybrid hides the remote posting, clearing it brings it back.
+  const controls = page.locator(".controls");
+  await controls.getByRole("button", { name: "Remote", exact: true }).waitFor({ state: "visible" });
+  const hybridFilter = controls.getByRole("button", { name: "Hybrid", exact: true });
+  await hybridFilter.click();
+  await page.waitForFunction(() => window.location.search.includes("hybrid=1"));
+  await page.waitForFunction(() => document.querySelectorAll(".job").length === 0, null, {
+    timeout: 15_000,
+  });
+  await hybridFilter.click();
+  await page.waitForFunction(() => !window.location.search.includes("hybrid="));
+  await page.waitForSelector(".job", { timeout: 15_000 });
+
   await page.locator(".job button.skipped").first().click();
   await page.waitForSelector("[role=status]");
   await page.waitForFunction(

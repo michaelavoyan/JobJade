@@ -21,6 +21,8 @@ context and add it here once settled.
 | Terms | תנאים | Условия | პირობები | Terms of use. |
 | model key | מפתח דגם | ключ модели | მოდელის გასაღები | BYOK provider key. |
 | run / scan / search | ריצה / סריקה / חיפוש | запуск / сканирование / поиск | გაშვება / სკანირება / ძიება | Keep the stage meanings distinct. |
+| Remote (work mode) | עבודה מרחוק | Удалённо | დისტანციური | Filter/button and card label; existing translation. |
+| Hybrid (work mode) | היברידי | Гибрид | ჰიბრიდული | Filter/button and card label; draft pending native review. |
 
 Web-search discovery was removed (decision 108): there is no discovery search
 provider key or search-query UI string to translate. The remaining “search”

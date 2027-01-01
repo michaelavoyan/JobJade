@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ScoredJob } from "../types.ts";
+import { workModeLabel } from "../../shared/work-mode.ts";
 import type { Track } from "../config.ts";
 import { formatComp } from "../enrich/comp.ts";
 import { excerpt } from "../enrich/normalize.ts";
@@ -80,7 +81,7 @@ function trackFor(job: ScoredJob, tracks: Track[]): string | undefined {
 
 function renderRow(job: ScoredJob): string {
   // ATS feeds repeat the same city in several spellings; a digest shows one.
-  const where = job.remote ? "Remote" : (job.locations[0] ?? "") || "location n/a";
+  const where = workModeLabel(job) ?? ((job.locations[0] ?? "") || "location n/a");
   const comp = formatComp(job.comp);
   const meta = [where, comp, job.lang !== "en" ? `lang:${job.lang}` : ""].filter(Boolean).join(" · ");
 

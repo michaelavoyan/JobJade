@@ -16,7 +16,8 @@ Snapshots live in `config/backups/` (Node/CLI only; browser runs skip snapshots 
 │ id             hash PK │      │ job_id           PK    │
 │ source · company       │      │ content_hash           │
 │ title · url            │      └────────────────────────┘
-│ locations · remote     │        compact fingerprint for
+│ locations · remote     │
+│ hybrid                 │        compact fingerprint for
 │ description            │        the unchanged-row check
 │ description_hash       │
 │ comp · lang · country  │
@@ -219,7 +220,7 @@ once and rescores the survivors.
   the shortlist                       prefilter candidates
   ─────────────                       ────────────────────
   SELECT jb.track, jb.score,          SELECT id, source, company, title,
-         s.reasons, s.flags, j.*        url, locations, remote,
+         s.reasons, s.flags, j.*        url, locations, remote, hybrid,
     FROM job_best jb                    '' AS description, posted_at,
     JOIN jobs j ON j.id = jb.job_id     comp, lang, country
     JOIN scores s                       FROM jobs

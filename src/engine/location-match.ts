@@ -65,8 +65,6 @@ export const REMOTE_LOCALE_TERMS = [
   "distributed",
   "מרחוק",
   "עבודה מהבית",
-  "היברידי",
-  "hybrid",
 ];
 export const HYBRID_LOCALE_TERMS = ["היברידי", "hybrid"];
 

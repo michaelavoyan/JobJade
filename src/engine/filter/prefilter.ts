@@ -139,7 +139,7 @@ export function prefilterJobs(jobs: Job[], context: PrefilterContext): Prefilter
       }
     }
     if (cities.some((city) => job.locations.some((l) => wholeWordIncludes(norm(l), city)))) value += 2;
-    if (job.remote) value += 1;
+    if (job.remote || job.hybrid) value += 1;
     const posted = job.postedAt ? Date.parse(job.postedAt) : Number.NaN;
     if (Number.isFinite(posted) && now - posted < 14 * 24 * 60 * 60 * 1000) value += 2;
     return value;
