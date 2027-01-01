@@ -7,23 +7,20 @@ import { useRunStore } from "../../state/run.ts";
 import { JobCard } from "./JobCard.tsx";
 import { useI18n } from "../../i18n/index.ts";
 import { JobSkeletonCards, LoadingBar, ResultsLoading } from "../Loading.tsx";
+import { MIN_DISPLAY_SCORE, normalizeMinDisplayScore } from "../../../shared/score.ts";
 
-/**
- * Every posting the model judged above zero, best fit first. There is no
- * manual floor: a score of 0 means "not for this candidate" and never appears.
- */
 /** The view survives a refresh: band and search live in the address. */
 function fromUrl(): { band: number; q: string; remote: boolean; hybrid: boolean } {
   const params = new URLSearchParams(window.location.search);
-  const band = Number(params.get("min") ?? 1);
   return {
-    band: Number.isFinite(band) && band > 1 ? Math.min(100, band) : 1,
+    band: normalizeMinDisplayScore(params.get("min")),
     q: (params.get("q") ?? "").slice(0, 80),
     remote: params.get("remote") === "1",
     hybrid: params.get("hybrid") === "1",
   };
 }
 
+/** Every posting at or above the display floor (20%), best fit first. */
 export function Matches({ children }: { children?: ReactNode }) {
   // A run replaces these cards when it finishes; until then they are the
   // previous answer, so they stay readable but clearly not current.
@@ -35,6 +32,7 @@ export function Matches({ children }: { children?: ReactNode }) {
 
   const initial = fromUrl();
   const [band, setBand] = useState(initial.band);
+  const [bandText, setBandText] = useState(String(initial.band));
   const [query, setQuery] = useState(initial.q);
   const [draft, setDraft] = useState(initial.q);
   const [remote, setRemote] = useState(initial.remote);
@@ -48,7 +46,7 @@ export function Matches({ children }: { children?: ReactNode }) {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (band > 1) params.set("min", String(band));
+    if (band > MIN_DISPLAY_SCORE) params.set("min", String(band));
     else params.delete("min");
     if (query) params.set("q", query);
     else params.delete("q");
@@ -83,7 +81,8 @@ export function Matches({ children }: { children?: ReactNode }) {
   const live = running && Boolean(jobs.data?.jobs.length) && !uploading;
   const stale = uploading || outdated || (running && !live);
   const loadingJobs = !noCv && jobs.isPending;
-  const liveEmpty = running && !uploading && !query && band <= 1 && !remote && !hybrid;
+  const liveEmpty =
+    running && !uploading && !query && band <= MIN_DISPLAY_SCORE && !remote && !hybrid;
   let hint = "";
   if (state.isError) {
     hint = t("Could not open local storage");
@@ -101,19 +100,21 @@ export function Matches({ children }: { children?: ReactNode }) {
     } else if (shown) {
       const parts = [t(shown === 1 ? "{count} posting" : "{count} postings", { count: shown.toLocaleString() })];
       if (query) parts.push(t("for “{query}”", { query }));
-      if (band > 1) parts.push(t("at {band}% or above", { band }));
+      if (band > MIN_DISPLAY_SCORE) parts.push(t("at {band}% or above", { band }));
       if (remote) parts.push(t("remote"));
       if (hybrid) parts.push(t("hybrid"));
       hint = parts.length === 1 ? t("{parts}, best fit first", { parts: parts[0] }) : parts.join(" ");
-    } else if (query || band > 1 || remote || hybrid) {
+    } else if (query || band > MIN_DISPLAY_SCORE || remote || hybrid) {
       const filters: string[] = [];
       if (query) filters.push(t("search “{query}”", { query }));
-      if (band > 1) filters.push(t("min fit {band}%", { band }));
+      if (band > MIN_DISPLAY_SCORE) filters.push(t("min fit {band}%", { band }));
       if (remote) filters.push(t("Remote"));
       if (hybrid) filters.push(t("Hybrid"));
       hint = t("No posting matches these filters: {filters}.", { filters: filters.join(", ") });
     } else {
-      hint = t("No posting scored above zero — press Find jobs to try again.");
+      hint = t("No posting scored {min}% or above — press Find jobs to try again.", {
+        min: MIN_DISPLAY_SCORE,
+      });
     }
   }
 
@@ -151,20 +152,18 @@ export function Matches({ children }: { children?: ReactNode }) {
           <input
             type="number"
             aria-label={t("min fit")}
-            min="0"
+            min={MIN_DISPLAY_SCORE}
             max="100"
             className="tiny"
             placeholder={t("min fit %")}
-            value={band > 1 ? String(band) : ""}
+            value={bandText}
             disabled={uploading || !hasJobs}
             onChange={(event) => {
-              const next = Number(event.target.value);
-              setBand(
-                event.target.value.trim() === "" || !Number.isFinite(next)
-                  ? 1
-                  : Math.min(100, Math.max(1, Math.round(next))),
-              );
+              const raw = event.target.value;
+              setBandText(raw);
+              setBand(normalizeMinDisplayScore(raw));
             }}
+            onBlur={() => setBandText(String(band))}
           />
           <button
             type="button"

@@ -2,6 +2,7 @@ import type { ScoredJob } from "../types.ts";
 import { workModeLabel } from "../../shared/work-mode.ts";
 import { env, warn } from "../util.ts";
 import { scheduler } from "../concurrency.ts";
+import { MIN_DISPLAY_SCORE } from "../../shared/score.ts";
 
 function escapeHtml(s: string): string {
   return s
@@ -20,10 +21,11 @@ export async function pushTelegram(jobs: ScoredJob[], top = 5): Promise<boolean>
   const token = env("TELEGRAM_BOT_TOKEN");
   const chatId = env("TELEGRAM_CHAT_ID");
   if (!token || !chatId) return false;
-  if (!jobs.length) return false;
+  const visible = jobs.filter((job) => job.score >= MIN_DISPLAY_SCORE);
+  if (!visible.length) return false;
 
-  const lines: string[] = [`<b>JobJade — ${jobs.length} matches</b>`, ""];
-  for (const job of jobs.slice(0, top)) {
+  const lines: string[] = [`<b>JobJade — ${visible.length} matches</b>`, ""];
+  for (const job of visible.slice(0, top)) {
     const where = workModeLabel(job) ?? (job.locations.join(", ") || "—");
     lines.push(`<b>${job.score}</b> · ${escapeHtml(job.company)} · ${escapeHtml(job.title)}`);
     lines.push(`<i>${escapeHtml(where)}</i>`);

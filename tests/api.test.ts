@@ -18,6 +18,7 @@ import type { Job } from "../src/engine/types.ts";
 import { startServer } from "../src/server/server.ts";
 import { CONTENT_SECURITY_POLICY } from "../src/shared/security-headers.ts";
 import { MAX_INTEREST_LENGTH, MAX_INTERESTS } from "../src/shared/profile.ts";
+import { MIN_DISPLAY_SCORE } from "../src/shared/score.ts";
 
 /**
  * A disposable config. The suite must never read or write the installation the
@@ -639,4 +640,40 @@ test("state freshness applies plan segments, enabled sources and collection tuni
     if (previous === undefined) delete process.env.COLLECTION_STALE_MS;
     else process.env.COLLECTION_STALE_MS = previous;
   }
+});
+
+
+test("jobs never lists scores below 20 and clamps lower minimums to the floor", async () => {
+  upsertJobs(db, [job("job-low", "Low Lead"), job("job-floor", "Floor Lead")]);
+  saveScores(
+    db,
+    [
+      { jobId: "job-low", track: "b", score: 19, reasons: ["low"], flags: [] },
+      { jobId: "job-floor", track: "b", score: MIN_DISPLAY_SCORE, reasons: ["floor"], flags: [] },
+    ],
+    "stub",
+    "hash",
+  );
+  const get = async (min: string) =>
+    (await (await fetch(`${base}/api/jobs?min=${min}&limit=50`)).json()) as {
+      jobs: { id: string; score: number }[];
+      total: number;
+    };
+  const low = await get("0");
+  assert.ok(low.jobs.every((entry) => entry.score >= MIN_DISPLAY_SCORE));
+  assert.ok(low.jobs.some((entry) => entry.id === "job-floor"));
+  assert.ok(!low.jobs.some((entry) => entry.id === "job-low"));
+  const below = await get("19");
+  assert.deepEqual(below, low, "a lower requested minimum is clamped to 20");
+  const floor = await get(String(MIN_DISPLAY_SCORE));
+  assert.deepEqual(floor, low);
+  const above = await get(String(MIN_DISPLAY_SCORE + 1));
+  assert.ok(!above.jobs.some((entry) => entry.id === "job-floor"));
+  assert.ok(above.total < floor.total);
+  assert.deepEqual(await get("abc"), low, "a non-numeric minimum falls back to the floor");
+  assert.deepEqual(await get(""), low, "an empty minimum falls back to the floor");
+  assert.deepEqual(await get("Infinity"), low);
+  assert.deepEqual(await get("20.4"), low, "fractional minimums round like the UI");
+  assert.ok(!(await get("20.6")).jobs.some((entry) => entry.id === "job-floor"));
+  assert.ok((await get("150")).jobs.every((entry) => entry.score >= 100));
 });

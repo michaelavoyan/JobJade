@@ -43,7 +43,7 @@ test("a decision updates the match count", async () => {
   fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
 
   expect(
-    await screen.findByText("No posting scored above zero — press Find jobs to try again."),
+    await screen.findByText("No posting scored 20% or above — press Find jobs to try again."),
   ).toBeTruthy();
 });
 
@@ -135,7 +135,7 @@ test("collected but unscored postings leave filters disabled", async () => {
   });
   renderWithClient(<App />);
   expect(
-    await screen.findByText("No posting scored above zero — press Find jobs to try again."),
+    await screen.findByText("No posting scored 20% or above — press Find jobs to try again."),
   ).toBeTruthy();
   expect((screen.getByLabelText("Search jobs") as HTMLInputElement).disabled).toBe(true);
   expect((screen.getByLabelText("min fit") as HTMLInputElement).disabled).toBe(true);
@@ -189,7 +189,7 @@ test("a retired directory with postings is not called empty", async () => {
   renderWithClient(<App />);
 
   expect(
-    await screen.findByText("No posting scored above zero — press Find jobs to try again."),
+    await screen.findByText("No posting scored 20% or above — press Find jobs to try again."),
   ).toBeTruthy();
   expect(screen.queryByText(/Nothing collected yet/)).toBeNull();
 });
@@ -302,7 +302,7 @@ test("a live run with no scored matches yet explains what is happening", async (
     expect((screen.getByRole("button", { name: "Remote" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
-    expect(screen.queryByText(/No posting scored above zero/)).toBeNull();
+    expect(screen.queryByText(/No posting scored 20% or above/)).toBeNull();
   } finally {
     useRunStore.setState({ status: "idle", label: "" });
   }
@@ -313,9 +313,9 @@ test("the fit input narrows the list and the address", async () => {
   renderWithClient(<App />);
   await screen.findByText("1 posting, best fit first");
 
-  const input = screen.getByLabelText("min fit");
-  // Empty means every score.
-  expect((input as HTMLInputElement).value).toBe("");
+  const input = screen.getByLabelText("min fit") as HTMLInputElement;
+  expect(input.value).toBe("20");
+  expect(input.min).toBe("20");
   fireEvent.change(input, { target: { value: "70" } });
 
   await waitFor(() => {
@@ -324,6 +324,85 @@ test("the fit input narrows the list and the address", async () => {
     ).toBe(true);
   });
   expect(await screen.findByText(/at 70% or above/)).toBeTruthy();
+});
+
+test("jobs under 20% are never shown and min fit defaults to 20", async () => {
+  const low = { ...jobFixture, id: "low", title: "Low Fit", score: 19 };
+  const floor = { ...jobFixture, id: "floor", title: "Floor Fit", score: 20 };
+  const server = fakeServer({ jobs: [low, floor] });
+  renderWithClient(<App />);
+
+  expect(await screen.findByText("Floor Fit")).toBeTruthy();
+  expect(screen.queryByText("Low Fit")).toBeNull();
+  const input = screen.getByLabelText("min fit") as HTMLInputElement;
+  expect(input.value).toBe("20");
+  expect(input.min).toBe("20");
+  expect(await screen.findByText("1 posting, best fit first")).toBeTruthy();
+
+  fireEvent.change(input, { target: { value: "5" } });
+  await waitFor(() => {
+    expect(
+      server.calls.some(
+        (call) => call.url.includes("/api/jobs") && /[?&]min=20(?:&|$)/.test(call.url),
+      ),
+    ).toBe(true);
+  });
+  fireEvent.blur(input);
+  expect(input.value).toBe("20");
+  expect(screen.queryByText("Low Fit")).toBeNull();
+
+  fireEvent.change(input, { target: { value: "" } });
+  fireEvent.blur(input);
+  expect(input.value).toBe("20");
+  expect(screen.queryByText("Low Fit")).toBeNull();
+});
+
+test("a below-floor min in the address is clamped to 20 and cleaned up", async () => {
+  window.history.replaceState(null, "", "/?min=19");
+  const server = fakeServer();
+  renderWithClient(<App />);
+  expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
+  expect((screen.getByLabelText("min fit") as HTMLInputElement).value).toBe("20");
+  await waitFor(() => expect(window.location.search).toBe(""));
+  await waitFor(() =>
+    expect(
+      server.calls.some(
+        (call) => call.url.includes("/api/jobs") && /[?&]min=20(?:&|$)/.test(call.url),
+      ),
+    ).toBe(true),
+  );
+});
+
+test("a fractional min in the address rounds like the input", async () => {
+  window.history.replaceState(null, "", "/?min=20.6");
+  const server = fakeServer();
+  renderWithClient(<App />);
+  expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
+  expect((screen.getByLabelText("min fit") as HTMLInputElement).value).toBe("21");
+  await waitFor(() => expect(window.location.search).toBe("?min=21"));
+  await waitFor(() =>
+    expect(
+      server.calls.some(
+        (call) => call.url.includes("/api/jobs") && /[?&]min=21(?:&|$)/.test(call.url),
+      ),
+    ).toBe(true),
+  );
+});
+
+test("an invalid min in the address falls back to the floor", async () => {
+  window.history.replaceState(null, "", "/?min=abc");
+  const server = fakeServer();
+  renderWithClient(<App />);
+  expect(await screen.findByText("Mobile Team Lead")).toBeTruthy();
+  expect((screen.getByLabelText("min fit") as HTMLInputElement).value).toBe("20");
+  await waitFor(() => expect(window.location.search).toBe(""));
+  await waitFor(() =>
+    expect(
+      server.calls.some(
+        (call) => call.url.includes("/api/jobs") && /[?&]min=20(?:&|$)/.test(call.url),
+      ),
+    ).toBe(true),
+  );
 });
 
 test("search asks the server for the whole directory", async () => {

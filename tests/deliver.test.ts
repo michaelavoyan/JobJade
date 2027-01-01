@@ -80,6 +80,20 @@ test("digest renders a markdown link", () => {
   assert.ok(md.includes("[Apply](https://example.com)"));
 });
 
+test("digest filters out scores below the 20% floor", () => {
+  const md = renderDigest(
+    [
+      scored({ id: "low", company: "LowCo", score: 19 }),
+      scored({ id: "floor", company: "FloorCo", score: 20 }),
+    ],
+    tracks,
+    { minScore: 5, maxRows: 15 },
+  );
+  assert.ok(md.includes("FloorCo"));
+  assert.ok(!md.includes("LowCo"));
+  assert.ok(md.includes("1 scored above 20"));
+});
+
 test("digest shows Hybrid for hybrid roles and Remote wins when both flags are set", () => {
   const hybrid = renderDigest([scored({ hybrid: true })], tracks, {
     minScore: 65,

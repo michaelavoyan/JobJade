@@ -59,6 +59,7 @@ import type {
 } from "../shared/api.ts";
 import { isRunAction } from "../shared/api-routes.ts";
 import { normalizeInterests } from "../shared/profile.ts";
+import { normalizeMinDisplayScore } from "../shared/score.ts";
 import { addCompanyFromUrl } from "./discover-add.ts";
 import {
   CONFIG_BUNDLE_FILES,
@@ -785,12 +786,11 @@ export class ApiBackend {
   }
 
   private jobs(url: URL): ApiResponse {
-    // A score of 0 is the model's "not for this candidate"; it is stored but
-    // never listed. Bands and search narrow the list; search covers the whole
-    // database, not only the page.
+    // Scores below 20 are stored for diagnostics but never listed. Bands and
+    // search narrow the list; search covers the whole database, not only the
+    // page.
     const limit = Number(url.searchParams.get("limit") ?? 100);
-    const min = Number(url.searchParams.get("min") ?? 1);
-    const threshold = Number.isFinite(min) ? Math.min(100, Math.max(1, min)) : 1;
+    const threshold = normalizeMinDisplayScore(url.searchParams.get("min"));
     const query = String(url.searchParams.get("q") ?? "").trim().slice(0, 80);
     const remote = url.searchParams.get("remote") === "1";
     const hybrid = url.searchParams.get("hybrid") === "1";

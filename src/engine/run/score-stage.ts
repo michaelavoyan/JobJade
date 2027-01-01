@@ -252,8 +252,9 @@ export async function runScore(
     return summary;
   }
 
-  // Every pending posting is judged by the model. A score of 0 means "not for
-  // this candidate" and is dropped; anything above it is shown, best first.
+  // Every pending posting is judged by the model. Scores below the 20% display
+  // floor are stored but never listed; a score of 0 means "not for this
+  // candidate".
   const requests: ScoreRequest[] = pending.map((job) => ({
     job,
     tracks: tracks.map((track) => track.key),

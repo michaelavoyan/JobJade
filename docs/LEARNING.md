@@ -250,8 +250,9 @@ Learning
 - **Every constraint is confirmed** before it changes a score.
 - **Reset is one command**, and labels survive it.
 - **Variants are recorded**, so a regression is attributable, not mysterious.
-- **Nothing hides a posting by score.** The bar is reported, not applied; a
-  score of 0 is the only thing the model drops.
+- **The learning bar is reported, not applied.** A learned threshold never hides
+  a posting by itself; the fixed 20% display floor hides low scores, and a
+  score of 0 still means "not for this candidate".
 - **The learning version is hashed** from the derivation gates, so a rules
   change invalidates old comparisons instead of silently mixing them.
 

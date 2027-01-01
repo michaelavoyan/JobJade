@@ -592,6 +592,38 @@ test("the digest renders the matches and does not push when Telegram is off", as
   assert.match(written, /82/);
 });
 
+test("the digest never lists postings below the 20% display floor", async () => {
+  const dir = quietConfigDir();
+  const db = open(":memory:");
+  upsertJobs(db, [
+    job("low", "Low Fit Manager"),
+    job("floor", "Floor Fit Manager"),
+  ]);
+  saveScores(
+    db,
+    [
+      { jobId: "low", track: "b", score: 19, reasons: ["weak"], flags: [] },
+      { jobId: "floor", track: "b", score: 20, reasons: ["edge"], flags: [] },
+    ],
+    "stub",
+    "hash",
+  );
+  let written = "";
+  const summary = await withConfig(dir, async () =>
+    runDigest(db, {
+      options: { ...defaultOptions("search"), minScore: 5 },
+      writeDigest: (markdown) => {
+        written = markdown;
+        return "out/digest.md";
+      },
+      pushTelegram: async () => false,
+    }),
+  );
+  assert.equal(summary.matches, 1);
+  assert.match(written, /Floor Fit Manager/);
+  assert.doesNotMatch(written, /Low Fit Manager/);
+});
+
 test("the digest excludes foreign and global remote even when the old area preference is true", async () => {
   const dir = quietConfigDir();
   const db = open(":memory:");

@@ -141,7 +141,9 @@ are found; it promises matches rather than a button that cannot be pressed; the
 drop zone is the only action before a CV. While a rerun replaces existing
 results, the filters stay usable and only the decision buttons lock. The
 **Remote** and **Hybrid** work-mode toggles combine as a union and keep their
-state in the address bar (`remote=1`, `hybrid=1`).
+state in the address bar (`remote=1`, `hybrid=1`). **min fit** starts at 20 and
+can be raised to 100; scores below 20 are stored but never displayed, and the
+API clamps any lower request to the 20% floor.
 
 On a fresh install with a CV and no directory the page shows a compact
 **first-run screen** with the **Start setup and search** button and the
@@ -367,8 +369,10 @@ collection freshness/progress/remaining strings added 2026-12-28, the
 2027-01-01 remote-area checkbox label update (`Include remote roles outside my
 selected areas (same country only)`), the 2027-01-01 area-stage helper note
 update (`No area selected means all areas. Unknown locations are kept when
-country matches.`), and the 2027-01-01 work-mode filter and hint labels
-(`Hybrid`, `hybrid`) are drafts pending native review; use
+country matches.`), the 2027-01-01 work-mode filter and hint labels
+(`Hybrid`, `hybrid`), and the 2027-01-01 minimum-score empty-state message
+(`No posting scored {min}% or above — press Find jobs to try again.`) are drafts
+pending native review; use
 the project-local `.opencode/skills/localization-he-ru` skill and its
 glossary/QA checklist before editing translations, and update its
 `review-status.md` after a review. The

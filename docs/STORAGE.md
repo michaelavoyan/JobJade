@@ -139,10 +139,10 @@ and constraints from the page and CLI through shared storage functions.
                                         └─ yes ──▶ keep score
                                                    │
                                     ┌──────────────┴──────────────┐
-                                    │ score = 0                   │ score > 0
+                                    │ score < 20                  │ score ≥ 20
                                     ▼                             ▼
-                          stored, never listed           job_best row
-                                                         appears in the list
+                          job_best row stored,           job_best row stored,
+                          read query hides it            read query lists it
                                                               │
                                              ┌────────────────┴───────────┐
                                              │ applied / skipped          │ nothing yet
@@ -157,9 +157,10 @@ and constraints from the page and CLI through shared storage functions.
 
 Two things to notice:
 
-- a **score of 0** is stored and never listed, so the model's "not for this
-  candidate" is auditable without appearing in the list; a **failed score** is
-  never stored as zero
+- every scored posting gets a `job_best` row, but the read query applies the
+  **20% display floor**: scores below 20 are stored and never listed, so low or
+  "not for this candidate" scores stay auditable without appearing in the list;
+  a **failed score** is never stored as zero
 - a decision **hides** the posting at read time, and undo deletes the row — but
   `decision_log` is append-only, so the fact that a choice was made survives
 - undo also **withdraws unconfirmed constraints** proposed from that decision's

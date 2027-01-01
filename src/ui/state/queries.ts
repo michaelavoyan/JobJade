@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { MIN_DISPLAY_SCORE } from "../../shared/score.ts";
 
 /** Scopes for profile writes whose owning control stays live during its save. */
 export const profileWriteScopes = {
@@ -18,7 +19,7 @@ export const keys = {
   state: ["state"] as const,
   settings: ["settings"] as const,
   jobsRoot: ["jobs"] as const,
-  jobs: (min = 1, q = "", remote = false, hybrid = false) =>
+  jobs: (min = MIN_DISPLAY_SCORE, q = "", remote = false, hybrid = false) =>
     ["jobs", min, q, remote, hybrid] as const,
   decisions: ["decisions"] as const,
   learning: ["learning"] as const,
