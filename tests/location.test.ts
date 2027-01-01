@@ -111,6 +111,7 @@ test("country eligibility is hard: remote never includes foreign or generic role
   assert.equal(jobAllowedInMarket(remote(["New York, NY"], "US"), usMarket), true);
   assert.equal(jobAllowedInMarket(remote(["Remote - EMEA"], "US"), usMarket), false);
 });
+
 test("country-code evidence rejects subdivision suffixes and remote-deny regions stay isolated", () => {
   const remote = (locations: string[], country = "IL") => ({
     id: "r",
@@ -137,6 +138,9 @@ test("country-code evidence rejects subdivision suffixes and remote-deny regions
   assert.equal(jobAllowedInMarket(remote(["Chicago, IL"], "US"), ilMarket), false);
   assert.equal(jobAllowedInMarket(remote(["Remote - IL"]), ilMarket), true);
   assert.equal(jobAllowedInMarket(remote(["Remote, IL"]), ilMarket), true);
+  assert.equal(jobAllowedInMarket(remote(["Remote in IL"]), ilMarket), true);
+  assert.equal(jobAllowedInMarket(remote(["Remote in US"], "US"), usMarket), true);
+  assert.equal(jobAllowedInMarket(remote(["US based"], "US"), usMarket), true);
   assert.equal(jobAllowedInMarket(remote(["Tel Aviv, IL"]), ilMarket), true);
 
   // A country-evidenced remote job denied by market remote_deny_regions is rejected.
@@ -146,6 +150,8 @@ test("country-code evidence rejects subdivision suffixes and remote-deny regions
   assert.equal(jobAllowedInMarket(remote(["New York, NY"], "US"), usMarket), true);
 
   assert.equal(hasGeographicEvidence("Remote"), false);
+  assert.equal(hasGeographicEvidence("in"), false);
+  assert.equal(hasGeographicEvidence("Remote in Chicago"), true);
   assert.equal(hasGeographicEvidence("Work from home"), false);
   assert.equal(hasGeographicEvidence("100% Remote"), false);
   assert.equal(hasGeographicEvidence("Hybrid"), false);

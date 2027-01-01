@@ -89,6 +89,12 @@ export const GENERIC_WORK_MODE_TERMS = [
   "worldwide",
   "global",
   "100%",
+  "in",
+  "within",
+  "across",
+  "based",
+  "from",
+  "at",
 ];
 
 /** True when text still names a place/country after removing generic work-mode words. */
