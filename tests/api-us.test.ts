@@ -58,6 +58,7 @@ function job(id: string, title: string, over: Partial<Job> = {}): Job {
     url: `https://example.com/${id}`,
     locations: ["New York"],
     remote: false,
+    hybrid: false,
     description: "Lead the team.",
     lang: "en",
     country: "US",
@@ -68,7 +69,7 @@ function job(id: string, title: string, over: Partial<Job> = {}): Job {
 const db = open();
 upsertJobs(db, [
   job("ny", "Engineering Manager"),
-  job("austin", "Platform Lead", { locations: ["Austin"] }),
+  job("austin", "Platform Lead", { locations: ["Austin"], hybrid: true }),
   job("remote", "Remote Lead", { locations: ["Austin"], remote: true }),
   job("unknown", "US Lead", { locations: ["United States"] }),
   job("emea", "EMEA Lead", { locations: ["Remote - EMEA"], remote: true }),
@@ -179,6 +180,26 @@ test("US state regions validate, expand groups, filter jobs, and clear again", a
   assert.deepEqual(await cleared.json(), { regions: [] });
   const all = (await (await fetch(`${base}/api/jobs?min=0`)).json()) as { total: number };
   assert.equal(all.total, 4, "foreign remote is excluded from the country");
+
+  const hybrid = (await (await fetch(`${base}/api/jobs?min=0&hybrid=1`)).json()) as {
+    jobs: { id: string; hybrid: boolean }[];
+    total: number;
+  };
+  assert.deepEqual(hybrid.jobs.map((entry) => entry.id), ["austin"]);
+  assert.equal(hybrid.jobs[0].hybrid, true);
+  assert.equal(hybrid.total, 1);
+  const remoteOnly = (await (await fetch(`${base}/api/jobs?min=0&remote=1`)).json()) as {
+    jobs: { id: string }[];
+    total: number;
+  };
+  assert.deepEqual(remoteOnly.jobs.map((entry) => entry.id), ["remote"]);
+  assert.equal(remoteOnly.total, 1);
+  const bothModes = (await (await fetch(`${base}/api/jobs?min=0&remote=1&hybrid=1`)).json()) as {
+    jobs: { id: string }[];
+    total: number;
+  };
+  assert.deepEqual(bothModes.jobs.map((entry) => entry.id).sort(), ["austin", "remote"]);
+  assert.equal(bothModes.total, 2, "remote and hybrid combine as a union");
 
   const invalid = await fetch(`${base}/api/remote-abroad`, json({ remoteAbroad: "yes" }));
   assert.equal(invalid.status, 400);

@@ -23,7 +23,11 @@ export async function pushTelegram(jobs: ScoredJob[], top = 5): Promise<boolean>
 
   const lines: string[] = [`<b>JobJade — ${jobs.length} matches</b>`, ""];
   for (const job of jobs.slice(0, top)) {
-    const where = job.remote ? "Remote" : job.locations.join(", ") || "—";
+    const where = job.remote
+      ? "Remote"
+      : job.hybrid
+        ? "Hybrid"
+        : job.locations.join(", ") || "—";
     lines.push(`<b>${job.score}</b> · ${escapeHtml(job.company)} · ${escapeHtml(job.title)}`);
     lines.push(`<i>${escapeHtml(where)}</i>`);
     if (job.url) lines.push(`<a href="${escapeHtml(job.url)}">apply</a>`);

@@ -45,6 +45,8 @@ export interface Job {
   /** Canonical city names, empty when unknown. */
   locations: string[];
   remote: boolean;
+  /** Hybrid work arrangement (some days on-site). */
+  hybrid: boolean;
   description: string;
   postedAt?: string;
   comp?: Comp;

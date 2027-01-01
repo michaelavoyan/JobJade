@@ -58,10 +58,12 @@ function widgetJob(
   ]
     .filter(Boolean)
     .join(", ");
+  const workplace = String(pick<string>(raw, ["workplace"]) ?? "").toLowerCase();
   const remote =
     pick<boolean>(raw, ["remote"]) === true ||
     pick<boolean>(location, ["remote"]) === true ||
-    /\bremote\b/i.test(pick<string>(raw, ["workplace"]) ?? "");
+    workplace === "remote" ||
+    /\bremote\b/i.test(workplace);
   const description = [
     pick<string>(raw, ["description"]),
     pick<string>(raw, ["requirements"]),
@@ -77,6 +79,7 @@ function widgetJob(
       url,
       locations: locations.length ? locations : place ? [place] : [],
       remote,
+      hybrid: workplace === "hybrid",
       description,
       postedAt: pick<string>(raw, ["published_on", "published", "created_at"]) ?? undefined,
     },
@@ -140,7 +143,8 @@ export const workable: Source = {
                   title,
                   url: pick<string>(raw, ["url"]) ?? "",
                   locations: locations.length ? locations : place ? [place] : [],
-                  remote: pick<string>(raw, ["workplace"]) === "remote",
+                  remote: String(pick<string>(raw, ["workplace"]) ?? "").toLowerCase() === "remote",
+                  hybrid: String(pick<string>(raw, ["workplace"]) ?? "").toLowerCase() === "hybrid",
                   description: pick<string>(raw, ["description"]) ?? "",
                   postedAt: pick<string>(raw, ["created", "updated"]) ?? undefined,
                 },

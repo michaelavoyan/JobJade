@@ -147,6 +147,7 @@ export const api = {
       min?: number;
       q?: string;
       remote?: boolean;
+      hybrid?: boolean;
       limit?: number;
     } = {},
     signal?: AbortSignal,
@@ -155,6 +156,7 @@ export const api = {
     if (options.min !== undefined) params.set("min", String(options.min));
     if (options.q) params.set("q", options.q);
     if (options.remote) params.set("remote", "1");
+    if (options.hybrid) params.set("hybrid", "1");
     params.set("limit", String(options.limit ?? 300));
     return getJson(`/api/jobs?${params.toString()}`, parseJobsResponse, signal);
   },

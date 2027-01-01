@@ -13,13 +13,14 @@ import { JobSkeletonCards, LoadingBar, ResultsLoading } from "../Loading.tsx";
  * manual floor: a score of 0 means "not for this candidate" and never appears.
  */
 /** The view survives a refresh: band and search live in the address. */
-function fromUrl(): { band: number; q: string; remote: boolean } {
+function fromUrl(): { band: number; q: string; remote: boolean; hybrid: boolean } {
   const params = new URLSearchParams(window.location.search);
   const band = Number(params.get("min") ?? 1);
   return {
     band: Number.isFinite(band) && band > 1 ? Math.min(100, band) : 1,
     q: (params.get("q") ?? "").slice(0, 80),
     remote: params.get("remote") === "1",
+    hybrid: params.get("hybrid") === "1",
   };
 }
 
@@ -37,6 +38,7 @@ export function Matches({ children }: { children?: ReactNode }) {
   const [query, setQuery] = useState(initial.q);
   const [draft, setDraft] = useState(initial.q);
   const [remote, setRemote] = useState(initial.remote);
+  const [hybrid, setHybrid] = useState(initial.hybrid);
 
   // Typing narrows the list after a pause; the address keeps the view.
   useEffect(() => {
@@ -52,14 +54,16 @@ export function Matches({ children }: { children?: ReactNode }) {
     else params.delete("q");
     if (remote) params.set("remote", "1");
     else params.delete("remote");
+    if (hybrid) params.set("hybrid", "1");
+    else params.delete("hybrid");
     const next = params.toString();
     window.history.replaceState(null, "", next ? `?${next}` : window.location.pathname);
-  }, [band, query, remote]);
+  }, [band, query, remote, hybrid]);
 
   const state = useQuery({ queryKey: keys.state, queryFn: ({ signal }) => api.getState(signal) });
   const jobs = useQuery({
-    queryKey: keys.jobs(band, query, remote),
-    queryFn: ({ signal }) => api.getJobs({ min: band, q: query, remote }, signal),
+    queryKey: keys.jobs(band, query, remote, hybrid),
+    queryFn: ({ signal }) => api.getJobs({ min: band, q: query, remote, hybrid }, signal),
     placeholderData: (previous) => previous,
     enabled: !state.isPending,
   });
@@ -79,7 +83,7 @@ export function Matches({ children }: { children?: ReactNode }) {
   const live = running && Boolean(jobs.data?.jobs.length) && !uploading;
   const stale = uploading || outdated || (running && !live);
   const loadingJobs = !noCv && jobs.isPending;
-  const liveEmpty = running && !uploading && !query && band <= 1 && !remote;
+  const liveEmpty = running && !uploading && !query && band <= 1 && !remote && !hybrid;
   let hint = "";
   if (state.isError) {
     hint = t("Could not open local storage");
@@ -99,12 +103,14 @@ export function Matches({ children }: { children?: ReactNode }) {
       if (query) parts.push(t("for “{query}”", { query }));
       if (band > 1) parts.push(t("at {band}% or above", { band }));
       if (remote) parts.push(t("remote"));
+      if (hybrid) parts.push(t("hybrid"));
       hint = parts.length === 1 ? t("{parts}, best fit first", { parts: parts[0] }) : parts.join(" ");
-    } else if (query || band > 1 || remote) {
+    } else if (query || band > 1 || remote || hybrid) {
       const filters: string[] = [];
       if (query) filters.push(t("search “{query}”", { query }));
       if (band > 1) filters.push(t("min fit {band}%", { band }));
-      if (remote) filters.push(t("Remote only"));
+      if (remote) filters.push(t("Remote"));
+      if (hybrid) filters.push(t("Hybrid"));
       hint = t("No posting matches these filters: {filters}.", { filters: filters.join(", ") });
     } else {
       hint = t("No posting scored above zero — press Find jobs to try again.");
@@ -167,7 +173,16 @@ export function Matches({ children }: { children?: ReactNode }) {
             disabled={uploading || !hasJobs}
             onClick={() => setRemote((value) => !value)}
           >
-            {t("Remote only")}
+            {t("Remote")}
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            aria-pressed={hybrid}
+            disabled={uploading || !hasJobs}
+            onClick={() => setHybrid((value) => !value)}
+          >
+            {t("Hybrid")}
           </button>
       </div>
 

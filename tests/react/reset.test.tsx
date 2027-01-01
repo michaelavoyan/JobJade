@@ -39,7 +39,7 @@ test("confirming clears everything and says it cannot be undone", async () => {
 
 
 test("clearing data also resets the min fit and search filters in the address", async () => {
-  window.history.replaceState(null, "", "/?min=85&q=lead&remote=1");
+  window.history.replaceState(null, "", "/?min=85&q=lead&remote=1&hybrid=1");
   const server = fakeServer();
   renderWithClient(<App />);
   await screen.findByRole("button", { name: "Find jobs" });

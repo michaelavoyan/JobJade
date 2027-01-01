@@ -29,6 +29,7 @@ export const jobFixture: ScoredJob = {
   url: "https://example.com/1",
   locations: ["Tel Aviv"],
   remote: false,
+  hybrid: false,
   description: "",
   lang: "en",
   country: "IL",
@@ -178,13 +179,16 @@ export function fakeServer(options: Options = {}) {
         const min = Number(params.get("min") ?? 1);
         const query = (params.get("q") ?? "").toLowerCase();
         const remoteOnly = params.get("remote") === "1";
+        const hybridOnly = params.get("hybrid") === "1";
         const decided = new Set(server.decisions.map((d) => d.jobId));
         const visible = server.jobs
           .filter(
             (job) =>
               job.score >= min &&
               !decided.has(job.id) &&
-              (!remoteOnly || job.remote) &&
+              ((!remoteOnly && !hybridOnly) ||
+                (remoteOnly && job.remote) ||
+                (hybridOnly && job.hybrid)) &&
               (!query ||
                 job.title.toLowerCase().includes(query) ||
                 job.company.toLowerCase().includes(query)),

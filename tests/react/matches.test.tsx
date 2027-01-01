@@ -98,10 +98,12 @@ test("before a CV the pane offers no preview run, only disabled filters and a hi
   ).toBeTruthy();
   const search = screen.getByLabelText("Search jobs") as HTMLInputElement;
   const band = screen.getByLabelText("min fit") as HTMLInputElement;
-  const remote = screen.getByRole("button", { name: "Remote only" }) as HTMLButtonElement;
+  const remote = screen.getByRole("button", { name: "Remote" }) as HTMLButtonElement;
+  const hybrid = screen.getByRole("button", { name: "Hybrid" }) as HTMLButtonElement;
   expect(search.disabled).toBe(true);
   expect(band.disabled).toBe(true);
   expect(remote.disabled).toBe(true);
+  expect(hybrid.disabled).toBe(true);
   // No manual Refresh: the list refreshes on every batch, decision and focus.
   expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Preview open roles" })).toBeNull();
@@ -120,7 +122,7 @@ test("filters stay disabled after a CV until jobs are found", async () => {
   expect(await screen.findByText(/Nothing collected yet/)).toBeTruthy();
   expect((screen.getByLabelText("Search jobs") as HTMLInputElement).disabled).toBe(true);
   expect((screen.getByLabelText("min fit") as HTMLInputElement).disabled).toBe(true);
-  expect((screen.getByRole("button", { name: "Remote only" }) as HTMLButtonElement).disabled).toBe(
+  expect((screen.getByRole("button", { name: "Remote" }) as HTMLButtonElement).disabled).toBe(
     true,
   );
 });
@@ -137,7 +139,7 @@ test("collected but unscored postings leave filters disabled", async () => {
   ).toBeTruthy();
   expect((screen.getByLabelText("Search jobs") as HTMLInputElement).disabled).toBe(true);
   expect((screen.getByLabelText("min fit") as HTMLInputElement).disabled).toBe(true);
-  expect((screen.getByRole("button", { name: "Remote only" }) as HTMLButtonElement).disabled).toBe(
+  expect((screen.getByRole("button", { name: "Remote" }) as HTMLButtonElement).disabled).toBe(
     true,
   );
 });
@@ -148,7 +150,7 @@ test("filters become enabled once jobs are found", async () => {
   await screen.findByText("Mobile Team Lead");
   expect((screen.getByLabelText("Search jobs") as HTMLInputElement).disabled).toBe(false);
   expect((screen.getByLabelText("min fit") as HTMLInputElement).disabled).toBe(false);
-  expect((screen.getByRole("button", { name: "Remote only" }) as HTMLButtonElement).disabled).toBe(
+  expect((screen.getByRole("button", { name: "Remote" }) as HTMLButtonElement).disabled).toBe(
     false,
   );
 });
@@ -274,7 +276,7 @@ test("a run shows live cards without emptying the list and locks decisions", asy
     expect((screen.getByRole("button", { name: /Skip/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByLabelText("Search jobs") as HTMLInputElement).disabled).toBe(false);
     expect((screen.getByLabelText("min fit") as HTMLInputElement).disabled).toBe(false);
-    expect((screen.getByRole("button", { name: "Remote only" }) as HTMLButtonElement).disabled).toBe(
+    expect((screen.getByRole("button", { name: "Remote" }) as HTMLButtonElement).disabled).toBe(
       false,
     );
     expect(screen.getByRole("link", { name: /Open posting/ })).toBeTruthy();
@@ -297,7 +299,7 @@ test("a live run with no scored matches yet explains what is happening", async (
     ).toBeTruthy();
     expect((screen.getByLabelText("Search jobs") as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByLabelText("min fit") as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Remote only" }) as HTMLButtonElement).disabled).toBe(
+    expect((screen.getByRole("button", { name: "Remote" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
     expect(screen.queryByText(/No posting scored above zero/)).toBeNull();
@@ -351,29 +353,53 @@ test("an empty filtered list names the active filters instead of asking for a ru
 
   fireEvent.change(screen.getByLabelText("Search jobs"), { target: { value: "zzz" } });
   fireEvent.change(screen.getByLabelText("min fit"), { target: { value: "90" } });
-  fireEvent.click(screen.getByRole("button", { name: "Remote only" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remote" }));
 
   expect(
     await screen.findByText(
-      "No posting matches these filters: search “zzz”, min fit 90%, Remote only.",
+      "No posting matches these filters: search “zzz”, min fit 90%, Remote.",
     ),
   ).toBeTruthy();
   expect((screen.getByLabelText("Search jobs") as HTMLInputElement).disabled).toBe(false);
 });
 
-test("remote only is sent to the server", async () => {
-  const server = fakeServer();
+test("remote and hybrid filters are sent to the server", async () => {
+  const remoteJob = { ...jobFixture, id: "remote", title: "Remote Lead", score: 90, remote: true };
+  const hybridJob = { ...jobFixture, id: "hybrid", title: "Hybrid Lead", score: 80, hybrid: true };
+  const onsiteJob = { ...jobFixture, id: "onsite", title: "Onsite Lead", score: 70 };
+  const server = fakeServer({ jobs: [remoteJob, hybridJob, onsiteJob] });
   renderWithClient(<App />);
-  await screen.findByText("1 posting, best fit first");
+  await screen.findByText("3 postings, best fit first");
 
-  fireEvent.click(screen.getByRole("button", { name: "Remote only" }));
+  fireEvent.click(screen.getByRole("button", { name: "Hybrid" }));
   await waitFor(() => {
     expect(
-      server.calls.some((call) => call.url.includes("/api/jobs") && call.url.includes("remote=1")),
+      server.calls.some((call) => call.url.includes("/api/jobs") && call.url.includes("hybrid=1")),
     ).toBe(true);
   });
-
-  expect(screen.getByRole("button", { name: "Remote only" }).getAttribute("aria-pressed")).toBe(
+  expect(screen.getByRole("button", { name: "Hybrid" }).getAttribute("aria-pressed")).toBe(
     "true",
   );
+  expect(screen.getByRole("button", { name: "Remote" }).getAttribute("aria-pressed")).toBe(
+    "false",
+  );
+  await waitFor(() => expect(screen.queryByText("Remote Lead")).toBeNull());
+  expect(screen.getByText("Hybrid Lead")).toBeTruthy();
+  expect(screen.queryByText("Onsite Lead")).toBeNull();
+  expect(screen.getByText(/Example Corp · Hybrid/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Remote" }));
+  await waitFor(() => {
+    expect(
+      server.calls.some(
+        (call) =>
+          call.url.includes("/api/jobs") &&
+          call.url.includes("remote=1") &&
+          call.url.includes("hybrid=1"),
+      ),
+    ).toBe(true);
+  });
+  expect(await screen.findByText("Remote Lead")).toBeTruthy();
+  expect(screen.getByText("Hybrid Lead")).toBeTruthy();
+  expect(screen.queryByText("Onsite Lead")).toBeNull();
 });

@@ -48,6 +48,7 @@ function makeJob(over: Partial<Job> = {}): Job {
     url: "https://example.com/1",
     locations: ["Tel Aviv"],
     remote: false,
+    hybrid: false,
     description: "A description long enough to be hashed and compared across runs.",
     lang: "en",
     country: "IL",
@@ -273,6 +274,44 @@ test("topScored returns reasons and locations parsed from JSON", () => {  const 
   assert.deepEqual(row.flags, ["remote"]);
 });
 
+test("topScored and countScored filter hybrid and combine work modes as a union", () => {
+  const db = open(":memory:");
+  upsertJobs(db, [
+    makeJob({ id: "remote", remote: true }),
+    makeJob({ id: "hybrid", hybrid: true }),
+    makeJob({ id: "both", remote: true, hybrid: true }),
+    makeJob({ id: "onsite" }),
+  ]);
+  saveScores(
+    db,
+    [
+      { jobId: "remote", track: "t", score: 90, reasons: [], flags: [] },
+      { jobId: "hybrid", track: "t", score: 80, reasons: [], flags: [] },
+      { jobId: "both", track: "t", score: 70, reasons: [], flags: [] },
+      { jobId: "onsite", track: "t", score: 60, reasons: [], flags: [] },
+    ],
+    "m",
+    "h",
+  );
+
+  assert.deepEqual(
+    topScored(db, { minScore: 1, limit: 10, hybrid: true }).map((j) => j.id),
+    ["hybrid", "both"],
+  );
+  assert.equal(countScored(db, 1, { hybrid: true }), 2);
+  assert.deepEqual(
+    topScored(db, { minScore: 1, limit: 10, remote: true, hybrid: true }).map((j) => j.id),
+    ["remote", "hybrid", "both"],
+  );
+  assert.equal(countScored(db, 1, { remote: true, hybrid: true }), 3);
+  assert.equal(countScored(db, 1), 4);
+  assert.equal(
+    topScored(db, { minScore: 1, limit: 10 }).find((j) => j.id === "hybrid")?.hybrid,
+    true,
+    "stored hybrid status returns on read",
+  );
+});
+
 test("topScored filters remote roles", () => {
   const db = open(":memory:");
   upsertJobs(db, [
@@ -295,7 +334,7 @@ test("topScored filters remote roles", () => {
     topScored(db, { minScore: 1, limit: 10, remote: true }).map((j) => j.id),
     ["c", "a"],
   );
-  assert.equal(countScored(db, 1, "", true), 2, "the count honours the remote filter");
+  assert.equal(countScored(db, 1, { remote: true }), 2, "the count honours the remote filter");
 });
 
 test("topScored and countScored apply an eligibility predicate before the limit", () => {
@@ -320,7 +359,7 @@ test("topScored and countScored apply an eligibility predicate before the limit"
     topScored(db, { minScore: 1, limit: 1, eligible }).map((job) => job.id),
     ["a"],
   );
-  assert.equal(countScored(db, 1, "", false, eligible), 1);
+  assert.equal(countScored(db, 1, { eligible }), 1);
 });
 
 test("reject recording keeps all counts but only bounded sample rows", () => {
@@ -492,6 +531,8 @@ test("first upsert backfills legacy job hashes without rewriting rows on open", 
 
   const db = open(path);
   try {
+    const columns = db.prepare("PRAGMA table_info(jobs)").all() as { name: string }[];
+    assert.ok(columns.some((column) => column.name === "hybrid"), "hybrid column migrates in");
     const before = db.prepare("SELECT COUNT(*) AS n FROM job_hashes").get() as { n: number };
     assert.equal(Number(before.n), 0, "opening does not backfill or rewrite job rows");
     db.prepare("UPDATE jobs SET last_seen = ? WHERE id = 'legacy'").run(ts);
@@ -512,6 +553,88 @@ test("first upsert backfills legacy job hashes without rewriting rows on open", 
   }
 });
 
+
+test("migrating the hybrid column rehashes existing rows so non-hybrid jobs stay untouched", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jobjade-hybrid-migration-"));
+  const path = join(dir, "jobs.db");
+  const description = "A description long enough to be hashed and compared across runs.";
+  const descriptionHash = createHash("sha1").update(description).digest("hex").slice(0, 24);
+  const ts = "2026-12-24T00:00:00.000Z";
+  const legacy = new DatabaseSync(path);
+  try {
+    legacy.exec(`
+      CREATE TABLE jobs (
+        id TEXT PRIMARY KEY,
+        source TEXT NOT NULL,
+        company TEXT NOT NULL,
+        title TEXT NOT NULL,
+        url TEXT NOT NULL,
+        locations TEXT NOT NULL,
+        remote INTEGER NOT NULL DEFAULT 0,
+        description TEXT NOT NULL,
+        description_hash TEXT NOT NULL,
+        posted_at TEXT,
+        comp TEXT,
+        lang TEXT NOT NULL DEFAULT 'und',
+        country TEXT NOT NULL DEFAULT '',
+        first_seen TEXT NOT NULL,
+        last_seen TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        evaluated INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE job_hashes (
+        job_id TEXT PRIMARY KEY,
+        content_hash TEXT NOT NULL
+      );
+    `);
+    legacy
+      .prepare(
+        `INSERT INTO jobs (id, source, company, title, url, locations, remote, description,
+                           description_hash, posted_at, comp, lang, country, first_seen, last_seen, active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        "legacy",
+        "test",
+        "Acme",
+        "Engineering Manager",
+        "https://example.com/1",
+        JSON.stringify(["Tel Aviv"]),
+        0,
+        description,
+        descriptionHash,
+        null,
+        null,
+        "en",
+        "IL",
+        ts,
+        ts,
+        1,
+      );
+    legacy.prepare("INSERT INTO job_hashes (job_id, content_hash) VALUES (?, ?)").run(
+      "legacy",
+      "pre-hybrid-hash",
+    );
+  } finally {
+    legacy.close();
+  }
+
+  const db = open(path);
+  try {
+    const migrated = db
+      .prepare("SELECT content_hash FROM job_hashes WHERE job_id = 'legacy'")
+      .get() as { content_hash: string };
+    assert.notEqual(migrated.content_hash, "pre-hybrid-hash");
+    upsertJobs(db, [makeJob({ id: "legacy" })]);
+    const after = db.prepare("SELECT last_seen FROM jobs WHERE id = 'legacy'").get() as {
+      last_seen: string;
+    };
+    assert.equal(after.last_seen, ts, "unchanged non-hybrid legacy row is not rewritten");
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("clearScores removes scores, rejects and reject stats but keeps jobs", () => {
   const db = open(":memory:");

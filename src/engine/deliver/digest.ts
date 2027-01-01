@@ -80,7 +80,11 @@ function trackFor(job: ScoredJob, tracks: Track[]): string | undefined {
 
 function renderRow(job: ScoredJob): string {
   // ATS feeds repeat the same city in several spellings; a digest shows one.
-  const where = job.remote ? "Remote" : (job.locations[0] ?? "") || "location n/a";
+  const where = job.remote
+    ? "Remote"
+    : job.hybrid
+      ? "Hybrid"
+      : (job.locations[0] ?? "") || "location n/a";
   const comp = formatComp(job.comp);
   const meta = [where, comp, job.lang !== "en" ? `lang:${job.lang}` : ""].filter(Boolean).join(" · ");
 

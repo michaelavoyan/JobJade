@@ -421,7 +421,7 @@ test("Workable pages through the country feed", async () => {
                 description: "<p>Lead.</p>",
                 locations: ["Tel Aviv, Israel"],
                 location: { city: "Tel Aviv", countryName: "Israel" },
-                workplace: "on_site",
+                workplace: "hybrid",
                 company: { title: "Example Name" },
                 created: "2026-12-01T00:00:00Z",
               },
@@ -438,6 +438,8 @@ test("Workable pages through the country feed", async () => {
     assert.equal(result.jobs.length, 1);
     assert.equal(result.jobs[0].company, "Example Name");
     assert.deepEqual(result.jobs[0].locations, ["Tel Aviv, Israel"]);
+    assert.equal(result.jobs[0].remote, false);
+    assert.equal(result.jobs[0].hybrid, true);
     assert.match(seen[0], /location=Israel/);
     assert.match(seen[1], /pageToken=next/);
     assert.equal(result.errors.length, 0);
@@ -461,7 +463,7 @@ test("HiBob reads a tenant with the company header", async () => {
           description: "<p>Lead.</p>",
           country: "Israel",
           site: "Tel Aviv",
-          workspaceType: "on_site",
+          workspaceType: "hybrid",
           publishedAt: "2026-12-01",
           postingLocations: [{ city: "Tel Aviv", country: "Israel" }],
         },
@@ -475,6 +477,8 @@ test("HiBob reads a tenant with the company header", async () => {
     assert.equal(result.jobs.length, 1);
     assert.equal(result.jobs[0].url, "https://example-name.careers.hibob.com/jobs/job-1");
     assert.deepEqual(result.jobs[0].locations, ["Tel Aviv, Israel"]);
+    assert.equal(result.jobs[0].remote, false);
+    assert.equal(result.jobs[0].hybrid, true);
   } finally {
     globalThis.fetch = real;
   }
@@ -585,7 +589,13 @@ test("SmartRecruiters maps a posting and reads its detail", async () => {
           id: "7440001",
           name: "Engineering Manager",
           releasedDate: "2026-12-01T00:00:00Z",
-          location: { city: "Tel Aviv", country: "il", remote: false, fullLocation: "Tel Aviv, Israel" },
+          location: {
+            city: "Tel Aviv",
+            country: "il",
+            remote: false,
+            hybrid: true,
+            fullLocation: "Tel Aviv, Israel",
+          },
         },
       ],
     });
@@ -600,6 +610,8 @@ test("SmartRecruiters maps a posting and reads its detail", async () => {
     assert.match(result.jobs[0].description, /Lead the platform team/);
     assert.match(result.jobs[0].description, /Example Name builds things/);
     assert.deepEqual(result.jobs[0].locations, ["Tel Aviv, Israel"]);
+    assert.equal(result.jobs[0].remote, false);
+    assert.equal(result.jobs[0].hybrid, true);
   } finally {
     globalThis.fetch = real;
   }

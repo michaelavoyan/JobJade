@@ -18,7 +18,8 @@ export const keys = {
   state: ["state"] as const,
   settings: ["settings"] as const,
   jobsRoot: ["jobs"] as const,
-  jobs: (min = 1, q = "", remote = false) => ["jobs", min, q, remote] as const,
+  jobs: (min = 1, q = "", remote = false, hybrid = false) =>
+    ["jobs", min, q, remote, hybrid] as const,
   decisions: ["decisions"] as const,
   learning: ["learning"] as const,
 };

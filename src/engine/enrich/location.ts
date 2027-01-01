@@ -30,10 +30,8 @@ export function canonicalLocation(
     if (!text) continue;
 
     const isRemote = includesLocaleTerm(text, REMOTE_LOCALE_TERMS);
-    if (isRemote) {
-      remote = true;
-      if (includesLocaleTerm(text, HYBRID_LOCALE_TERMS)) hybrid = true;
-    }
+    if (isRemote) remote = true;
+    if (includesLocaleTerm(text, HYBRID_LOCALE_TERMS)) hybrid = true;
 
     let matched = false;
     for (const [, canonical] of matchAliases(text, aliases)) {

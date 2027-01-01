@@ -42,7 +42,7 @@ export function JobCard({
   // The feed repeats one city in several spellings; the card shows one and
   // keeps the rest in the tooltip.
   const places = [...new Set(job.locations ?? [])];
-  const where = job.remote ? t("Remote") : places[0] || t("location n/a");
+  const where = job.remote ? t("Remote") : job.hybrid ? t("Hybrid") : places[0] || t("location n/a");
 
   const band = scoreBand(job.score);
   const monogram = monogramFor(job.company);

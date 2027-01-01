@@ -32,7 +32,11 @@ export function smartRecruitersPostingUrl(slug: string, id: string): string {
   return `${BASE}/${encodeURIComponent(slug)}/postings/${encodeURIComponent(id)}`;
 }
 
-function postingPlace(posting: Record<string, unknown>): { where: string; remote: boolean } {
+function postingPlace(posting: Record<string, unknown>): {
+  where: string;
+  remote: boolean;
+  hybrid: boolean;
+} {
   const location = pick<Record<string, unknown>>(posting, ["location"]);
   const where =
     pick<string>(location, ["fullLocation"]) ??
@@ -40,7 +44,8 @@ function postingPlace(posting: Record<string, unknown>): { where: string; remote
       .filter(Boolean)
       .join(", ");
   const remote = pick<boolean>(location, ["remote"]) === true || /\bremote\b/i.test(where);
-  return { where, remote };
+  const hybrid = pick<boolean>(location, ["hybrid"]) === true || /\bhybrid\b/i.test(where);
+  return { where, remote, hybrid };
 }
 
 /** True when the posting has country evidence, so its detail is worth requesting. */
@@ -144,7 +149,7 @@ export const smartrecruiters: Source = {
           const id = pick<string>(posting, ["id", "uuid"]) ?? "";
           if (!title || !id) continue;
 
-          const { where, remote } = postingPlace(posting);
+          const { where, remote, hybrid } = postingPlace(posting);
 
           out.push(
             buildJob(
@@ -155,6 +160,7 @@ export const smartrecruiters: Source = {
                 url: `${PROVIDER_URLS.smartRecruitersJobs}/${encodeURIComponent(slug)}/${encodeURIComponent(id)}`,
                 locations: where ? [where] : [],
                 remote,
+                hybrid,
                 description: descriptions.get(id) ?? "",
                 postedAt: pick<string>(posting, ["releasedDate"]) ?? undefined,
               },

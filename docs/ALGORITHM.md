@@ -167,13 +167,17 @@ keyed feed proxy (`adzuna`, `jooble`, `usajobs`) starts at 2 (max 4).
 The list is a separate query, not part of the run:
 
 ```text
-LIST(min = 1, q = "", remote = false):
+LIST(min = 1, q = "", remote = false, hybrid = false):
 
   jobs = active postings
          where best track score ≥ min
          and no Applied/Skip decision
          and title or company matches q
-         and (not remote OR the posting is remote)
+         and (
+           (not remote and not hybrid)
+           OR (remote and the posting is remote)
+           OR (hybrid and the posting is hybrid)
+         )
   order by score descending
 ```
 
@@ -238,7 +242,12 @@ remote roles tied to another country, `Remote - EMEA`, and generic
 say worldwide/anywhere/global); opting into remote areas does not lift the country
 boundary or that deny list.
 
-When at least one area is selected, a deterministic prefilter drops postings
+Location enrichment records `remote` and `hybrid` separately: remote/hybrid
+locale terms and configured aliases (`Remote`, `Hybrid`), plus explicit adapter
+workplace flags (Workable, Comeet, HiBob, SmartRecruiters), set only their own
+flag. A posting can match both filters; selecting Remote and Hybrid together
+lists either work mode as a union. Historical rows default to non-hybrid until
+their source is collected again. When at least one area is selected, a deterministic prefilter drops postings
 whose recognised cities are all outside the selected areas before any model
 call, with reject reason `outside-region`. Postings with unknown/unmapped
 locations are always kept at the area stage. Remote roles are kept in a
