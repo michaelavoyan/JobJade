@@ -177,9 +177,9 @@ test("the guide hub carries CollectionPage and BreadcrumbList structured data", 
 });
 
 test("English-only guides do not claim locale alternates they do not have", () => {
-  for (const path of ["/guides/", "/guides/ai-job-search/", "/guides/private-job-search/", "/guides/cv-job-matching/"]) {
-    const html = renderSeoPage(SEO_PAGES.find((entry) => entry.path === path)!);
-    assert.ok(!html.includes("og:locale:alternate"), `${path}: no locale alternates`);
+  for (const page of SEO_PAGES.filter((entry) => entry.locale === "en" && entry.path.startsWith("/guides/"))) {
+    const html = renderSeoPage(page);
+    assert.ok(!html.includes("og:locale:alternate"), `${page.path}: no locale alternates`);
   }
 });
 
@@ -264,7 +264,7 @@ test("social and article metadata are complete", () => {
   assert.ok(home.includes('<meta name="twitter:image:alt" content="JobJade — AI job search that learns you">'));
   const guide = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/guides/ai-job-search/")!);
   assert.ok(guide.includes('<meta property="article:published_time" content="2026-12-17T00:00:00Z">'));
-  assert.ok(guide.includes('<meta property="article:modified_time" content="2027-01-01T00:00:00Z">'));
+  assert.ok(guide.includes('<meta property="article:modified_time" content="2027-01-02T00:00:00Z">'));
   assert.ok(guide.includes('<meta name="author" content="Michael Avoyan">'));
   const hub = renderSeoPage(SEO_PAGES.find((entry) => entry.path === "/guides/")!);
   assert.ok(!hub.includes("article:published_time"));
@@ -304,6 +304,107 @@ test("the 404 page and all output carry no old brand names", () => {
   assert.match(notFound, /<meta name="robots" content="noindex">/);
   assert.match(notFound, /That page is not here/);
   assert.ok(notFound.includes('href="/"'));
+});
+
+test("FAQ pages expose matching visible questions and FAQPage structured data", () => {
+  const faqPages = SEO_PAGES.filter((page) => renderSeoPage(page).includes('"@type":"FAQPage"'));
+  assert.ok(faqPages.length >= 6, "landing, hub and guides carry FAQPage data");
+  for (const page of faqPages) {
+    const html = renderSeoPage(page);
+    const parsed = JSON.parse(
+      /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1],
+    ) as {
+      "@graph": {
+        "@type": string;
+        mainEntity?: { "@type": string; name: string; acceptedAnswer: { "@type": string; text: string } }[];
+      }[];
+    };
+    const faq = parsed["@graph"].find((entry) => entry["@type"] === "FAQPage");
+    assert.ok(faq?.mainEntity, `${page.path}: FAQPage mainEntity`);
+    assert.ok(faq.mainEntity.length >= 3, `${page.path}: enough questions`);
+    const questions = faq.mainEntity.map((item) => item.name);
+    assert.equal(new Set(questions).size, questions.length, `${page.path}: unique questions`);
+    for (const item of faq.mainEntity) {
+      assert.equal(item["@type"], "Question");
+      assert.equal(item.acceptedAnswer["@type"], "Answer");
+      assert.ok(item.name.length >= 10 && item.acceptedAnswer.text.length >= 40);
+      const escape = (value: string) =>
+        value
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+      assert.ok(html.includes(`<summary>${escape(item.name)}</summary>`), `${page.path}: visible question`);
+      assert.ok(html.includes(`<p>${escape(item.acceptedAnswer.text)}</p>`), `${page.path}: visible answer`);
+    }
+  }
+});
+
+test("new content guides are indexable, linked and described consistently", () => {
+  const newPaths = [
+    "/guides/job-search-without-uploading-cv/",
+    "/guides/ats-job-search/",
+  ];
+  const sitemap = renderSitemap();
+  const hub = renderSeoPage(SEO_PAGES.find((page) => page.path === "/guides/")!);
+  const home = renderSeoPage(SEO_PAGES.find((page) => page.path === "/en/")!);
+  for (const path of newPaths) {
+    assert.ok((INDEXABLE_PATHS as readonly string[]).includes(path));
+    const page = SEO_PAGES.find((entry) => entry.path === path);
+    assert.ok(page, path);
+    assert.equal(page.indexable, true);
+    assert.equal(page.reviewed, true);
+    const html = renderSeoPage(page);
+    assert.ok(html.includes('content="index,follow,max-image-preview:large"'));
+    assert.ok(html.includes(`<link rel="canonical" href="https://jobjade.com${path}">`));
+    assert.ok(sitemap.includes(`<loc>https://jobjade.com${path}</loc>`));
+    assert.ok(hub.includes(`href="${path}"`), `${path} linked from guide hub`);
+    assert.ok(home.includes(`href="${path}"`), `${path} linked from English landing`);
+    const types = (
+      JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]) as {
+        "@graph": { "@type": string; articleSection?: string }[];
+      }
+    )["@graph"].map((entry) => entry["@type"]);
+    assert.ok(types.includes("Article"));
+    assert.ok(types.includes("BreadcrumbList"));
+    assert.ok(types.includes("FAQPage"));
+    for (const other of newPaths.filter((candidate) => candidate !== path)) {
+      assert.ok(html.includes(`href="${other}"`), `${path} related link to ${other}`);
+    }
+  }
+  assert.ok(home.includes('"@type":"FAQPage"'));
+  assert.ok(hub.includes('"@type":"FAQPage"'));
+});
+
+test("sitemap lastmod and article dates come from per-page content dates", () => {
+  const sitemap = renderSitemap();
+  for (const page of SEO_PAGES) {
+    assert.match(page.published, /^\d{4}-\d{2}-\d{2}$/, `${page.path}: published`);
+    assert.match(page.modified, /^\d{4}-\d{2}-\d{2}$/, `${page.path}: modified`);
+    assert.ok(page.published <= page.modified, `${page.path}: dates ordered`);
+    if (!page.indexable || !page.reviewed) continue;
+    const entry = sitemap
+      .slice(sitemap.indexOf(`<loc>https://jobjade.com${page.path}</loc>`))
+      .split("</url>")[0];
+    assert.ok(entry.includes(`<lastmod>${page.modified}</lastmod>`), `${page.path}: sitemap lastmod`);
+    if (page.id.startsWith("guide-")) {
+      const html = renderSeoPage(page);
+      assert.ok(html.includes(`content="${page.published}T00:00:00Z"`), `${page.path}: article published`);
+      assert.ok(html.includes(`content="${page.modified}T00:00:00Z"`), `${page.path}: article modified`);
+    }
+  }
+});
+
+test("internal links on static pages resolve to the app or an indexable page", () => {
+  const routes = new Set<string>(["/", ...INDEXABLE_PATHS]);
+  for (const page of SEO_PAGES) {
+    const html = renderSeoPage(page);
+    const hrefs = [...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map((match) => match[1]);
+    for (const href of hrefs) {
+      if (!href.startsWith("/")) continue;
+      assert.ok(routes.has(href), `${page.path}: unresolved internal link ${href}`);
+    }
+  }
 });
 
 test("output paths map directories to index.html", () => {

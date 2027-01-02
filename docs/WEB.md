@@ -4,7 +4,7 @@ The app is a static site at `/`. There is no JobJade application server, no
 account and no database outside the browser; the Cloudflare Worker relays
 allowlisted ATS/feed requests in every mode and proxies model calls in owner
 mode. Everything the product knows lives in the browser profile that opened it. The site opens directly in the app; static docs
-pages (`/en/`, `/guides/`, its three guides and the translated landing pages
+pages (`/en/`, `/guides/`, its five guides and the translated landing pages
 `/he/`, `/ru/`, `/ka/`) remain at their own paths with no app bundle, and only a tiny
 `/theme.js` applies the shared theme before paint. The how-it-works guide,
 About, privacy notice and terms live in the app. See [`SEO.md`](./SEO.md).
@@ -348,7 +348,7 @@ browser's `fetch` and `EventSource` are bridged to that worker in
 `src/web/bridge.ts`. The postMessage control contract is scoped:
 `cancel-upload` aborts only that upload, `cancel-run` cancels only the active
 run whose id matches, and abort listeners are removed when a request settles so
-a completed upload's timeout cannot cancel a later search. The static pages at `/en/`, `/guides/` and its three guides, plus the
+a completed upload's timeout cannot cancel a later search. The static pages at `/en/`, `/guides/` and its five guides, plus the
 translated `/he/`, `/ru/` and `/ka/` landing pages, are plain generated HTML
 under `src/shared/seo-pages.ts` and share no runtime with the app bundle. The "how it works" explanation is inline before a CV and
 reopenable as a popup; About lives in Settings, while Privacy and Terms are

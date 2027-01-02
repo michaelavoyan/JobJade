@@ -12,6 +12,8 @@ export const INDEXABLE_PATHS = [
   "/guides/ai-job-search/",
   "/guides/private-job-search/",
   "/guides/cv-job-matching/",
+  "/guides/job-search-without-uploading-cv/",
+  "/guides/ats-job-search/",
   "/he/",
   "/ru/",
   "/ka/",
