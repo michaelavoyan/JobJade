@@ -16,12 +16,23 @@ export interface SeoPage {
   path: string;
   title: string;
   description: string;
+  /** ISO date the page's content was first published. */
+  published: string;
+  /** ISO date the page's content last materially changed. */
+  modified: string;
   indexable: boolean;
   /** Locale-specific copy is not indexed until a native speaker signs off. */
   reviewed: boolean;
   heading: string;
   body: string;
   jsonLd: Record<string, unknown>[];
+  /** Visible FAQ copied into FAQPage JSON-LD by the renderer. */
+  faq?: readonly SeoFaqItem[];
+}
+
+export interface SeoFaqItem {
+  question: string;
+  answer: string;
 }
 
 /** Versioned public asset URLs; build-seo passes content hashes. */
@@ -34,8 +45,6 @@ export interface SeoAssets {
 
 const DEFAULT_ASSETS: SeoAssets = { css: "/site.css", theme: "/theme.js" };
 
-const PUBLISHED = "2026-12-17";
-const UPDATED = "2027-01-01";
 const REPO = "https://github.com/michaelavoyan/JobJade";
 const GITHUB = "https://github.com/michaelavoyan";
 const OG_IMAGE = "/og/jobjade-1200x630.png";
@@ -100,15 +109,15 @@ function landingLd(
 }
 
 function articleLd(
-  page: Pick<SeoPage, "title" | "description" | "path">,
+  page: Pick<SeoPage, "title" | "description" | "path" | "published" | "modified">,
   section: string,
 ): Record<string, unknown> {
   return {
     "@type": "Article",
     headline: page.title,
     description: page.description,
-    datePublished: PUBLISHED,
-    dateModified: UPDATED,
+    datePublished: page.published,
+    dateModified: page.modified,
     inLanguage: "en",
     articleSection: section,
     author: AUTHOR,
@@ -125,6 +134,36 @@ const CTA = `
   </div>
   <a class="button button-primary" href="/">Open JobJade</a>
 </section>`;
+
+const FAQ_MARKER = "<!--faq-->";
+
+function faqSection(id: string, items: readonly SeoFaqItem[]): string {
+  return `
+<section class="section prose" aria-labelledby="${id}">
+  <h2 id="${id}">Questions and answers</h2>
+  <div class="faq">
+    ${items
+      .map(
+        (item) => `<details>
+      <summary>${escapeHtml(item.question)}</summary>
+      <p>${escapeHtml(item.answer)}</p>
+    </details>`,
+      )
+      .join("\n    ")}
+  </div>
+</section>`;
+}
+
+function faqLd(items: readonly SeoFaqItem[]): Record<string, unknown> {
+  return {
+    "@type": "FAQPage",
+    mainEntity: items.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: { "@type": "Answer", text: item.answer },
+    })),
+  };
+}
 
 const GUIDES = [
   {
@@ -148,13 +187,45 @@ const GUIDES = [
     summary:
       "How a CV becomes a search plan, how deterministic prefiltering differs from model scoring, and how your decisions calibrate later runs.",
   },
+  {
+    path: "/guides/job-search-without-uploading-cv/",
+    title: "Job search without uploading your CV",
+    kicker: "Guide",
+    summary:
+      "How a local-first job search can use your CV without storing the file on a job-search server, and what still reaches a model or job board.",
+  },
+  {
+    path: "/guides/ats-job-search/",
+    title: "ATS job search: how JobJade finds open roles",
+    kicker: "Guide",
+    summary:
+      "How JobJade reads public ATS job boards and a signed company directory, filters by market and avoids scraping or board logins.",
+  },
 ] as const;
+
+const GUIDES_FAQ: SeoFaqItem[] = [
+  {
+    question: "Which job search guide should I start with?",
+    answer:
+      "Start with “AI job search: use AI without losing judgement” for how to evaluate an AI tool, or “Private job search” if your first question is where your CV goes. The guides link to each other so you can follow the detail you need.",
+  },
+  {
+    question: "Are these guides specific to JobJade?",
+    answer:
+      "They explain the general problem and show how JobJade handles it. The privacy and CV-matching guides describe its actual data flow and scoring pipeline, including limits, rather than promising outcomes.",
+  },
+  {
+    question: "Are the guides available in other languages?",
+    answer:
+      "The guides are written in English. The JobJade product landing pages are available in English, Hebrew, Russian and Georgian; localized guides are not published yet.",
+  },
+];
 
 const GUIDES_BODY = `
 <section class="page-head">
   <p class="eyebrow">Guides</p>
   <h1>Job search guides</h1>
-  <p class="lede">Practical explanations of AI-assisted job search, privacy and CV matching — grounded in how JobJade actually works, without promising more than the tool can do.</p>
+  <p class="lede">Practical explanations of AI-assisted job search, privacy, CV matching, local-first CV handling and ATS job sources — grounded in how JobJade actually works, without promising more than the tool can do.</p>
 </section>
 
 <section class="section" aria-labelledby="guide-list-title">
@@ -172,6 +243,8 @@ const GUIDES_BODY = `
   <p class="fineprint">More guides will be added when they answer a real question. We do not generate thin pages for every city or job title.</p>
 </section>
 
+${FAQ_MARKER}
+
 ${CTA}
 `;
 
@@ -180,7 +253,7 @@ const GUIDES_JSONLD: Record<string, unknown>[] = [
     "@type": "CollectionPage",
     name: "Job search guides",
     description:
-      "Guides to AI job search, private job search and CV-to-job matching from JobJade.",
+      "Guides to AI job search, private job search, CV-to-job matching, local-first CV handling and ATS job sources from JobJade.",
     url: `${CANONICAL_ORIGIN}/guides/`,
     inLanguage: "en",
     hasPart: GUIDES.map((guide) => ({
@@ -193,6 +266,24 @@ const GUIDES_JSONLD: Record<string, unknown>[] = [
     ["Home", "/en/"],
     ["Guides", "/guides/"],
   ]),
+];
+
+const AI_GUIDE_FAQ: SeoFaqItem[] = [
+  {
+    question: "Can AI job search guarantee an interview or an offer?",
+    answer:
+      "No. A model can read a CV, plan a search and score postings, but it cannot promise interviews, offers or employment. Treat every score as a suggestion and verify the posting before applying.",
+  },
+  {
+    question: "What should I check before trusting an AI job-search score?",
+    answer:
+      "Look for reasons behind the score, check what was filtered before scoring, confirm that a failed model call is not shown as a confident zero, and verify the company and requirements at the original posting.",
+  },
+  {
+    question: "Does JobJade use an open-ended agent?",
+    answer:
+      "No. JobJade is a fixed pipeline: the model plans the search and scores postings, while code controls the order, deterministic filters, storage and limits. It never submits applications on your behalf.",
+  },
 ];
 
 const AI_GUIDE_BODY = `
@@ -227,13 +318,17 @@ const AI_GUIDE_BODY = `
 
   <h2 id="jobjade-title">How JobJade fits</h2>
   <p>JobJade is a fixed pipeline, not an open-ended agent. The model plans the search from your CV and scores postings; code decides the order, filters obvious mismatches with a recorded reason, and keeps your data in your browser. It never submits applications. It is an early prototype for a hi-tech job search in Israel, free to use, with no account and no tracking cookies.</p>
-  <p>Next: <a href="/guides/cv-job-matching/">how CV-to-job matching scores postings</a> or <a href="/guides/private-job-search/">private job search in practice</a>.</p>
+  <p>Next: <a href="/guides/cv-job-matching/">how CV-to-job matching scores postings</a>, <a href="/guides/private-job-search/">private job search in practice</a> or <a href="/guides/ats-job-search/">where JobJade finds open roles</a>.</p>
 </section>
+
+${FAQ_MARKER}
 
 <section class="related" aria-label="Related pages">
   <a href="/guides/">Job search guides</a>
   <a href="/guides/private-job-search/">Private job search guide</a>
   <a href="/guides/cv-job-matching/">CV-to-job matching guide</a>
+  <a href="/guides/job-search-without-uploading-cv/">Job search without uploading a CV</a>
+  <a href="/guides/ats-job-search/">ATS job search guide</a>
 </section>
 
 ${CTA}
@@ -244,7 +339,32 @@ const AI_GUIDE_PAGE = {
   description:
     "Where AI helps a job search, where it can mislead you, and a practical checklist for evaluating an AI job-search tool before trusting it.",
   path: "/guides/ai-job-search/",
+  published: "2026-12-17",
+  modified: "2027-01-02",
 };
+
+const PRIVATE_GUIDE_FAQ: SeoFaqItem[] = [
+  {
+    question: "Is my CV sent to the model provider?",
+    answer:
+      "When you add a CV or score postings, the text the model needs to read goes to the provider configured in Settings (or the deployment's proxy in owner mode). The extracted profile and results stay in your browser; the original file is discarded, and JobJade has no server-side CV database.",
+  },
+  {
+    question: "What is stored in my browser?",
+    answer:
+      "Your extracted profile, jobs, scores, decisions, notes, settings and any local keys live in browser storage using SQLite in OPFS, IndexedDB and local storage. The original CV file is read during setup and not kept. You can export a zip backup, which excludes API keys, or clear everything from Settings.",
+  },
+  {
+    question: "Does private job search mean nothing leaves my browser?",
+    answer:
+      "No. Model calls need text, public job boards and company directories receive requests and your IP address, and optional cookieless analytics and sanitized error reports may be sent when enabled. Private means the design avoids accounts, server-side CV storage and advertising cookies.",
+  },
+  {
+    question: "Can I delete everything JobJade stored?",
+    answer:
+      "Yes. Open Settings → Clear data and confirm. That deletes the browser database, config and cached settings; export a backup first if you want to keep the history.",
+  },
+];
 
 const PRIVATE_GUIDE_BODY = `
 <section class="page-head">
@@ -256,7 +376,7 @@ const PRIVATE_GUIDE_BODY = `
 <section class="section prose" aria-labelledby="what-private-title">
   <h2 id="what-private-title">What “private” should mean</h2>
   <p>Privacy in a job search is not one switch. It is a set of concrete answers: Is there an account? Where is the CV stored? Which third parties receive text, and when? Can you delete it and export it? A local-first design answers those questions by keeping the database in the browser instead of on a server.</p>
-  <p>For JobJade, your CV file, parsed profile, jobs, scores, decisions, notes and settings are stored in the browser using SQLite in OPFS, IndexedDB and browser storage. There is no JobJade account and no server-side database of CVs or results.</p>
+  <p>For JobJade, your CV is read in the browser and only the extracted profile, original filename, jobs, scores, decisions, notes and settings are stored locally using SQLite in OPFS, IndexedDB and browser storage. The original file is discarded, there is no JobJade account and no server-side database of CVs or results.</p>
 
   <h2 id="leaves-title">What still leaves the browser</h2>
   <p>“Local-first” does not mean nothing leaves. A model cannot score a posting without reading text. In JobJade there are two kinds of feature request, and only when a feature needs them:</p>
@@ -277,13 +397,17 @@ const PRIVATE_GUIDE_BODY = `
 
   <h2 id="jobjade-privacy-title">How JobJade fits</h2>
   <p>JobJade is free, has no account and no tracking cookies, and clears its database, config and cached settings from Settings → Clear data after a confirmation dialog. Export produces a zip backup that deliberately excludes API keys. The full wording is in the Privacy notice dialog in the app.</p>
-  <p>Next: <a href="/guides/ai-job-search/">using AI without losing judgement</a> or <a href="/guides/cv-job-matching/">how CV-to-job matching works</a>.</p>
+  <p>Next: <a href="/guides/ai-job-search/">using AI without losing judgement</a>, <a href="/guides/cv-job-matching/">how CV-to-job matching works</a> or <a href="/guides/job-search-without-uploading-cv/">searching jobs without uploading your CV</a>.</p>
 </section>
+
+${FAQ_MARKER}
 
 <section class="related" aria-label="Related pages">
   <a href="/guides/">Job search guides</a>
   <a href="/guides/ai-job-search/">AI job search guide</a>
   <a href="/guides/cv-job-matching/">CV-to-job matching guide</a>
+  <a href="/guides/job-search-without-uploading-cv/">Job search without uploading a CV</a>
+  <a href="/guides/ats-job-search/">ATS job search guide</a>
 </section>
 
 ${CTA}
@@ -294,7 +418,32 @@ const PRIVATE_GUIDE_PAGE = {
   description:
     "What private job search should mean, what leaves your browser in a local-first tool, and a checklist to verify a job-search tool's privacy claims.",
   path: "/guides/private-job-search/",
+  published: "2026-12-17",
+  modified: "2027-01-02",
 };
+
+const CV_GUIDE_FAQ: SeoFaqItem[] = [
+  {
+    question: "What does the 0–100 fit score mean?",
+    answer:
+      "It is one model's estimate of how well a posting matches your profile and active role track, with reasons in plain words. It is a suggestion rather than a probability of an offer, and scores below 20 are stored but never shown.",
+  },
+  {
+    question: "Why was a posting dropped before scoring?",
+    answer:
+      "The deterministic prefilter drops clear mismatches before any model call: wrong market country, a location outside your selected areas, an excluded title from the search plan, duplicates, clearance or citizenship requirements, and below-floor pay where a floor is set. Each drop records its reason in diagnostics.",
+  },
+  {
+    question: "Does marking jobs Applied or Skipped train the model?",
+    answer:
+      "No model training or fine-tuning happens. Once there are at least 5 applied and 10 skipped decisions, later scoring includes those examples in the prompt so the model can calibrate to your bar. Skipping with a note can propose a rule, but nothing changes until you confirm it.",
+  },
+  {
+    question: "What happens when I change my CV, tracks or model?",
+    answer:
+      "Changing the profile, tracks, prompt or model invalidates the old scores so they are not mixed with results from a different input. A repeat run with the same inputs reuses stored scores and only scores new or changed postings.",
+  },
+];
 
 const CV_GUIDE_BODY = `
 <section class="page-head">
@@ -309,7 +458,7 @@ const CV_GUIDE_BODY = `
   <p>This is why there is no shipped field catalog or keyword list to maintain in the interface. The adapters and safety limits are code; the target is the model's answer about your CV.</p>
 
   <h2 id="prefilter-title">A deterministic prefilter with recorded reasons</h2>
-  <p>Before any model call, a small set of rules drops postings that are clearly not for this search: wrong country, title excluded by the plan, duplicate postings, clearance or citizenship requirements, and below-floor pay where a floor exists. Each dropped posting is recorded with its reason so the funnel is visible in diagnostics. The prefilter is deliberately narrow; it does not decide whether a plausible posting is a good fit.</p>
+  <p>Before any model call, a small set of rules drops postings that are clearly not for this search: wrong country, locations outside your selected areas, title excluded by the plan, duplicate postings, clearance or citizenship requirements, and below-floor pay where a floor exists. Each dropped posting is recorded with its reason so the funnel is visible in diagnostics. The prefilter is deliberately narrow; it does not decide whether a plausible posting is a good fit.</p>
 
   <h2 id="score-title">Model scoring, 0–100</h2>
   <p>Every posting that survives the prefilter goes through scoring with your profile and the active tracks. The model returns a 0–100 fit score per track with reasons in plain words. Scores below 20 are stored but never shown. A failed score is never turned into a zero because that would look like a confident verdict. Postings at 20% or above are listed best first, with cards flowing into columns on desktop.</p>
@@ -323,10 +472,14 @@ const CV_GUIDE_BODY = `
   <p>A score is a suggestion from one model reading limited posting text. It can be wrong, incomplete or biased, and a posting filtered before scoring is not judged at all. Verify the company, location, requirements and pay on the original posting; JobJade never applies on your behalf and promises no interview or offer.</p>
 </section>
 
+${FAQ_MARKER}
+
 <section class="related" aria-label="Related pages">
   <a href="/guides/">Job search guides</a>
   <a href="/guides/ai-job-search/">AI job search guide</a>
   <a href="/guides/private-job-search/">Private job search guide</a>
+  <a href="/guides/job-search-without-uploading-cv/">Job search without uploading a CV</a>
+  <a href="/guides/ats-job-search/">ATS job search guide</a>
 </section>
 
 ${CTA}
@@ -337,19 +490,211 @@ const CV_GUIDE_PAGE = {
   description:
     "How a CV becomes a search plan, how deterministic prefiltering differs from model scoring, and how Applied and Skipped decisions calibrate later runs.",
   path: "/guides/cv-job-matching/",
+  published: "2026-12-17",
+  modified: "2027-01-02",
 };
+
+const NO_UPLOAD_GUIDE_FAQ: SeoFaqItem[] = [
+  {
+    question: "Can I use JobJade fully offline?",
+    answer:
+      "Not fully. The static guide pages need no app JavaScript, but reading a new CV, planning, scoring and searching public job sources require network and model access. Local-first means the extracted profile and results stay in your browser, not that every feature works offline.",
+  },
+  {
+    question: "Is my CV uploaded to a JobJade server?",
+    answer:
+      "No. The file is read in your browser for extraction and is not kept. Only the extracted profile and filename are stored locally. When you add a CV or score postings, the text a model needs goes to the configured provider or the deployment's proxy. JobJade has no account and no server-side database of CVs or results.",
+  },
+  {
+    question: "How do I delete my profile and job history?",
+    answer:
+      "Open Settings → Clear data and confirm. That clears the browser database, config and cached settings. Export produces a zip backup first if you want one; API keys are excluded from exports.",
+  },
+  {
+    question: "Does local-first mean I never upload my CV when applying?",
+    answer:
+      "JobJade never submits applications. If a job board or employer asks you to upload a CV during an application, that upload is between you and them, not part of the JobJade search.",
+  },
+];
+
+const NO_UPLOAD_GUIDE_PAGE = {
+  title: "Job search without uploading your CV",
+  description:
+    "How local-first job search uses your CV without storing the file on a job-search server, what still goes to the model, and how to verify it.",
+  path: "/guides/job-search-without-uploading-cv/",
+  published: "2027-01-02",
+  modified: "2027-01-02",
+};
+
+const NO_UPLOAD_GUIDE_BODY = `
+<section class="page-head">
+  <p class="eyebrow">Guide · Local-first CV search</p>
+  <h1>Job search without uploading your CV</h1>
+  <p class="lede">You can use your CV to search jobs without opening an account or storing the file on a job-search server. The useful question is not just “is it uploaded?” but which text stays in your browser and which text reaches a model or a job board.</p>
+</section>
+
+<section class="section prose" aria-labelledby="meaning-title">
+  <h2 id="meaning-title">What “without uploading” can mean</h2>
+  <p>Uploading usually means sending a file to a service that keeps it on a server so a recruiter or search tool can read it later. A local-first job search changes that path: the browser reads the file on your device, keeps the parsed profile and search results in local storage, and sends only the text a model needs when a feature calls the model.</p>
+  <p>That distinction matters because “private” and “no upload” are often used loosely. A tool that reads a CV in the browser but uploads it to its own server for parsing is not local-first. A tool that keeps everything local but cannot function without a remote model is local-first, not offline. Both claims should be specific about where the file, the text and the results go.</p>
+
+  <h2 id="where-cv-goes-title">Where your CV goes in JobJade</h2>
+  <ol class="steps">
+    <li><h3>The file is read in your browser.</h3><p>PDF, DOCX or Markdown CVs are read locally. The original file is not stored; only the extracted profile and original filename are saved, along with jobs, scores, decisions and notes in browser storage using SQLite in OPFS, IndexedDB and local storage.</p></li>
+    <li><h3>Text goes to the configured model when needed.</h3><p>Planning from your CV and scoring a posting need a model to read text. That text goes to the provider you configure in Settings, or to the deployment's proxy in owner mode. Request bodies contain the text the model needs, not your password or account credentials, and JobJade has no account or server-side CV database.</p></li>
+    <li><h3>Search results stay local too.</h3><p>Scores and explanations are stored in the browser database so a repeat search can reuse them. Nothing in the app sends your whole profile or decision history to a JobJade analytics service.</p></li>
+    <li><h3>You can export or erase it.</h3><p>Export creates a zip backup of your data and deliberately excludes API keys. Clear data deletes the browser database, config and cached settings after a confirmation dialog.</p></li>
+  </ol>
+
+  <h2 id="leaves-title-no-upload">What still leaves your browser</h2>
+  <p>Local-first is not a promise that no request leaves the device. It describes where the data is stored and who receives it. In practice:</p>
+  <ul class="ticks">
+    <li><strong>Model provider.</strong> CV text, profile details and posting text go to the model provider when planning or scoring. The provider's own retention rules apply to those requests.</li>
+    <li><strong>Public job sources.</strong> Finding companies and postings requests public ATS boards, company directories and allowlisted feeds. Those sites see requests and your IP address, never your CV or model key. Some requests go through a Cloudflare relay limited to allowlisted endpoints.</li>
+    <li><strong>Optional diagnostics.</strong> Cloudflare Web Analytics is cookieless and aggregate when enabled, and sanitized error reports to Sentry are scrubbed for secrets, emails and query strings.</li>
+  </ul>
+  <p>For the full list, read <a href="/guides/private-job-search/">private job search in practice</a>.</p>
+
+  <h2 id="verify-title-no-upload">How to verify a no-upload claim</h2>
+  <ol class="steps">
+    <li><h3>Watch the network panel.</h3><p>Open your browser developer tools and load a CV. Look for a request carrying the CV text to a model or proxy host. If a request goes to an unknown host before any search begins, ask what it is for.</p></li>
+    <li><h3>Check what persists.</h3><p>Reload the page: your profile should still be there without creating an account. Clear site data and confirm the profile and job history disappear.</p></li>
+    <li><h3>Read the deletion path.</h3><p>A real local-first tool gives you Export and Clear data controls without emailing support. Export should tell you whether keys are included; JobJade excludes API keys.</p></li>
+    <li><h3>Separate job search from applying.</h3><p>No job-search tool can stop an employer or ATS asking for your CV when you apply. JobJade never submits an application or uploads your CV to a job board for you.</p></li>
+  </ol>
+</section>
+
+${FAQ_MARKER}
+
+<section class="related" aria-label="Related pages">
+  <a href="/guides/">Job search guides</a>
+  <a href="/guides/private-job-search/">Private job search guide</a>
+  <a href="/guides/ai-job-search/">AI job search guide</a>
+  <a href="/guides/cv-job-matching/">CV-to-job matching guide</a>
+  <a href="/guides/ats-job-search/">ATS job search guide</a>
+</section>
+
+${CTA}
+`;
+
+const ATS_GUIDE_FAQ: SeoFaqItem[] = [
+  {
+    question: "What is an ATS?",
+    answer:
+      "An applicant tracking system is software employers use to publish and manage job openings and applications, such as Greenhouse, Lever, Ashby, Comeet, Workable, SmartRecruiters or Workday. Some ATS platforms expose public board endpoints that can be read without logging in.",
+  },
+  {
+    question: "Does JobJade scrape job boards or log into job-site accounts?",
+    answer:
+      "No. JobJade uses a signed company directory and public ATS or allowlisted feed endpoints for the selected market. It does not log into job-board accounts, bypass access controls or scrape sites that forbid it.",
+  },
+  {
+    question: "Why did a posting disappear before getting a score?",
+    answer:
+      "It failed the deterministic prefilter: for example its locations did not show the selected market country or fell outside your selected areas, its title was excluded by the search plan, it was a duplicate, it required clearance or citizenship, or it was below a configured pay floor. The drop reason is recorded in diagnostics.",
+  },
+  {
+    question: "Does JobJade submit applications to an ATS?",
+    answer:
+      "No. It reads postings and ranks them with reasons. You verify the posting at the source and submit the application yourself; JobJade never fills in or sends an application.",
+  },
+];
+
+const ATS_GUIDE_PAGE = {
+  title: "ATS job search: how JobJade finds open roles",
+  description:
+    "How JobJade reads public ATS job boards and a signed company directory, filters roles by market, and avoids scraping or job-board logins.",
+  path: "/guides/ats-job-search/",
+  published: "2027-01-02",
+  modified: "2027-01-02",
+};
+
+const ATS_GUIDE_BODY = `
+<section class="page-head">
+  <p class="eyebrow">Guide · Job sources</p>
+  <h1>ATS job search: how JobJade finds open roles</h1>
+  <p class="lede">Most company career pages are powered by an applicant tracking system, or ATS. Reading public ATS postings is a cleaner way to find open roles than scraping job boards — provided the tool respects access controls and does not pretend to be you.</p>
+</section>
+
+<section class="section prose" aria-labelledby="ats-title">
+  <h2 id="ats-title">What an ATS is — and is not</h2>
+  <p>An applicant tracking system is software an employer uses to publish openings and manage applications. Common platforms include Greenhouse, Lever, Ashby, Comeet, Workable, SmartRecruiters and Workday. When a company posts a job on its careers page, an ATS often supplies the listing and receives the application.</p>
+  <p>Many ATS platforms expose public board endpoints for their customers' open postings. That is different from the employer's private applicant database and different from a logged-in job-board account. JobJade reads the public posting side; it never signs into an ATS or job board as a candidate.</p>
+
+  <h2 id="sources-title">Where JobJade gets postings</h2>
+  <ul class="ticks">
+    <li><strong>Signed company directory.</strong> JobJade verifies and syncs a signed weekly directory of companies and their public ATS boards for the selected market. If no directory is available yet, a first-run scan probes public company name lists against ATS endpoints that accept a slug and keeps only boards that report open roles; web-search scraping is not used.</li>
+    <li><strong>Public ATS and feed endpoints.</strong> Platform adapters read open postings from public board endpoints such as Greenhouse, Lever, Ashby, Comeet, Workable, SmartRecruiters, Workday, HiBob and allowlisted feeds such as Remote OK where the market's configuration enables them.</li>
+    <li><strong>Allowlisted relay when required.</strong> Some public endpoints cannot be fetched directly from a browser because of cross-origin rules. Those requests may go through a Cloudflare relay limited to fixed, allowlisted ATS and feed routes; it does not accept arbitrary URLs.</li>
+    <li><strong>No job-board logins or forbidden scraping.</strong> JobJade does not store job-board credentials, does not log into candidate accounts, and does not bypass paywalls, CAPTCHAs or terms that forbid automated access.</li>
+  </ul>
+
+  <h2 id="pipeline-title">How a posting reaches your list</h2>
+  <ol class="steps">
+    <li><h3>Collect the open postings.</h3><p>Each configured board or feed is read on its own schedule, respecting freshness and rate limits. The raw posting text and company metadata are stored locally.</p></li>
+    <li><h3>Filter to your market.</h3><p>A posting needs positive evidence of the selected market country in its locations. Remote and Hybrid are separate work-mode filters, and foreign-country remote roles do not pass as local.</p></li>
+    <li><h3>Apply the deterministic prefilter.</h3><p>Before any model call, code drops wrong-country roles, roles outside your selected areas, titles excluded by the search plan, duplicates, clearance or citizenship requirements and below-floor pay where a floor exists. Each dropped posting records its reason so you can inspect the funnel.</p></li>
+    <li><h3>Score the survivors.</h3><p>The model scores each surviving posting 0–100 against your extracted profile and active tracks, with reasons in plain words. Scores below 20 are stored for diagnostics but never shown. Applied and Skipped decisions calibrate later scoring.</p></li>
+  </ol>
+
+  <h2 id="never-title">What JobJade will not do</h2>
+  <p>It will not create job-board accounts, upload your CV to an ATS, auto-apply or promise an interview. It reads public postings, explains a fit score and leaves the application to you. Verify the company, location, requirements and pay on the original posting before applying.</p>
+</section>
+
+${FAQ_MARKER}
+
+<section class="related" aria-label="Related pages">
+  <a href="/guides/">Job search guides</a>
+  <a href="/guides/private-job-search/">Private job search guide</a>
+  <a href="/guides/ai-job-search/">AI job search guide</a>
+  <a href="/guides/cv-job-matching/">CV-to-job matching guide</a>
+  <a href="/guides/job-search-without-uploading-cv/">Job search without uploading a CV</a>
+</section>
+
+${CTA}
+`;
 
 const EN_HOME_PAGE = {
   title: "JobJade — local-first AI job search with clear reasons",
   description:
     "JobJade reads your CV, finds matching companies and scores open roles with plain reasons — local-first, private, no account.",
   path: "/en/",
+  published: "2026-12-17",
+  modified: "2027-01-02",
 };
+
+const EN_HOME_FAQ: SeoFaqItem[] = [
+  {
+    question: "Is JobJade free to use?",
+    answer:
+      "Yes. JobJade has no account and no paid plan. Model access comes from the deployment in owner mode, or you can add your own provider key in Settings.",
+  },
+  {
+    question: "What happens to my CV file?",
+    answer:
+      "JobJade reads it in your browser to extract your profile and does not keep the original file. The extracted profile, filename, jobs, scores, decisions and notes stay in your browser using SQLite in OPFS, IndexedDB and browser storage. When planning or scoring, the text a model needs goes to the configured provider; JobJade keeps no server-side database of CVs or results.",
+  },
+  {
+    question: "Does JobJade apply to jobs for me?",
+    answer:
+      "No. JobJade never submits applications. You review the fit reasons, verify each posting at its source and apply directly.",
+  },
+  {
+    question: "Which job sources does JobJade search?",
+    answer:
+      "JobJade uses a signed company directory and public ATS and feed endpoints for the selected market, including Greenhouse, Lever, Ashby, Comeet, Workable, SmartRecruiters, Workday, HiBob and Remote OK where configured. If no directory exists yet, a first-run scan keeps only ATS boards that report open roles. It does not log into job boards or scrape sites that forbid it.",
+  },
+  {
+    question: "How is a match score calculated?",
+    answer:
+      "A deterministic prefilter drops clear mismatches with recorded reasons. Surviving postings are scored 0–100 by the configured model against your profile with plain-language reasons. Scores below 20 stay hidden, and your Applied and Skipped decisions calibrate later scoring.",
+  },
+];
 
 const EN_HOME_BODY = `
 <section class="page-head">
   <p class="eyebrow">JobJade · Local-first AI job search</p>
-  <h1>Find the roles worth reading — with your CV in your browser</h1>
+  <h1>Find the roles worth reading — with your CV read locally</h1>
   <p class="lede">JobJade reads your CV, finds companies hiring for your kind of role, and scores their open postings with plain-language reasons. It learns from what you apply to or skip. No account, no server-side CV, and no advertising cookies.</p>
   <div class="actions">
     <a class="button button-primary" href="/">Open JobJade</a>
@@ -379,7 +724,7 @@ const EN_HOME_BODY = `
   <h2 id="privacy-title">Local-first by design</h2>
   <div class="split">
     <div>
-      <p class="section-lede">Your CV file, parsed profile, job history, scores and decisions live in your browser using SQLite in OPFS and browser storage. There is no JobJade account and no server-side database of CVs or results.</p>
+      <p class="section-lede">Your CV is read in your browser and not kept as a file; your extracted profile, job history, scores and decisions stay in your browser using SQLite in OPFS and browser storage. There is no JobJade account and no server-side database of CVs or results.</p>
       <p>Model calls send only the text a model needs to read, to the provider you configure (or the deployment's proxy). Public job boards receive requests but never your CV or keys. You can export a backup and clear everything from Settings.</p>
     </div>
     <ul class="ticks">
@@ -393,9 +738,9 @@ const EN_HOME_BODY = `
 <section class="section" aria-labelledby="steps-title">
   <h2 id="steps-title">How JobJade works</h2>
   <ol class="steps">
-    <li><h3>Add your CV.</h3><p>JobJade extracts a profile and plans your search. The file stays in this browser.</p></li>
+    <li><h3>Add your CV.</h3><p>JobJade reads the file in this browser, extracts your profile and plans your search. The original file is not kept.</p></li>
     <li><h3>Choose your market.</h3><p>Set the country and optional areas. Only roles with positive evidence of that country pass; Remote and Hybrid are separate work-mode filters.</p></li>
-    <li><h3>Search and score.</h3><p>Open postings are scored against your CV with reasons. Anything below 20% is stored for diagnostics but never shown.</p></li>
+    <li><h3>Search and score.</h3><p>Open postings are scored against your extracted profile with reasons. Anything below 20% is stored for diagnostics but never shown.</p></li>
     <li><h3>Decide and improve.</h3><p>Mark Applied or Skip, undo mistakes, and let later scoring calibrate to your choices.</p></li>
   </ol>
 </section>
@@ -418,8 +763,20 @@ const EN_HOME_BODY = `
       <h3><a href="/guides/cv-job-matching/">CV-to-job matching</a></h3>
       <p>How a CV becomes a search plan, how filtering differs from scoring, and how decisions calibrate later runs.</p>
     </article>
+    <article class="card">
+      <p class="eyebrow">Guide</p>
+      <h3><a href="/guides/job-search-without-uploading-cv/">Job search without uploading your CV</a></h3>
+      <p>What stays in your browser, what reaches the model, and how to check a local-first job-search claim.</p>
+    </article>
+    <article class="card">
+      <p class="eyebrow">Guide</p>
+      <h3><a href="/guides/ats-job-search/">ATS job search</a></h3>
+      <p>How public ATS boards and a signed company directory are read for open roles without logging into job boards.</p>
+    </article>
   </div>
 </section>
+
+${FAQ_MARKER}
 
 ${CTA}
 `;
@@ -428,18 +785,24 @@ const HE_HOME_PAGE = {
   title: "JobJade — חיפוש עבודה חכם",
   description: "JobJade קורא את קורות החיים שלך, מוצא חברות מתאימות ומנקד משרות פתוחות — בלי חשבון, עם הנתונים בדפדפן.",
   path: "/he/",
+  published: "2026-12-17",
+  modified: "2027-01-02",
 };
 
 const RU_HOME_PAGE = {
   title: "JobJade — умный поиск работы",
   description: "JobJade читает ваше резюме, находит подходящие компании и оценивает открытые вакансии — без аккаунта, данные остаются в браузере.",
   path: "/ru/",
+  published: "2026-12-17",
+  modified: "2027-01-02",
 };
 
 const KA_HOME_PAGE = {
   title: "JobJade — ჭკვიანი ვაკანსიების ძიება",
   description: "JobJade კითხულობს თქვენს რეზიუმეს, პოულობს შესაბამის კომპანიებს და აფასებს ღია ვაკანსიებს — ანგარიშის გარეშე, მონაცემები ბრაუზერში რჩება.",
   path: "/ka/",
+  published: "2026-12-17",
+  modified: "2027-01-02",
 };
 
 const HE_HOME_BODY = `
@@ -456,11 +819,11 @@ const HE_HOME_BODY = `
 <section class="section" aria-labelledby="he-steps-title">
   <h2 id="he-steps-title">איך זה עובד</h2>
   <ol class="steps">
-    <li><h3>הוסף את קורות החיים שלך.</h3><p>JobJade קורא מהם את התחום, הרמה והתפקידים שלך. הקובץ נשאר בדפדפן הזה.</p></li>
+    <li><h3>הוסף את קורות החיים שלך.</h3><p>JobJade קורא מהם את התחום, הרמה והתפקידים שלך.</p></li>
     <li><h3>מצא חברות.</h3><p>הוא בודק ספריות חברות ציבוריות ולוחות משרות אחרי חברות שמגייסות לתפקידים האלה.</p></li>
     <li><h3>חפש ונקד.</h3><p>משרות פתוחות מקבלות ניקוד מול קורות החיים שלך, עם הסבר לכל ניקוד. אתה מחליט על מה להגיש בקשה.</p></li>
   </ol>
-  <p class="fineprint">קורות החיים, המשרות וההחלטות שלך נשארים בדפדפן הזה. רק הטקסט שהמודל קורא והשאילתות שלך נשלחים לספק שתבחר.</p>
+  <p class="fineprint">המשרות וההחלטות שלך נשארות בדפדפן הזה. רק הטקסט שהמודל קורא והשאילתות שלך נשלחים לספק שתבחר.</p>
 </section>
 
 `;
@@ -479,11 +842,11 @@ const RU_HOME_BODY = `
 <section class="section" aria-labelledby="ru-steps-title">
   <h2 id="ru-steps-title">Как это работает</h2>
   <ol class="steps">
-    <li><h3>Добавьте резюме.</h3><p>JobJade считывает из него вашу сферу, уровень и роли. Файл остаётся в этом браузере.</p></li>
+    <li><h3>Добавьте резюме.</h3><p>JobJade считывает из него вашу сферу, уровень и роли.</p></li>
     <li><h3>Найдите компании.</h3><p>Он проверяет публичные каталоги компаний и доски вакансий в поисках компаний, которые нанимают на такие роли.</p></li>
     <li><h3>Ищите и оценивайте.</h3><p>Открытые вакансии оцениваются по вашему резюме с объяснением каждой оценки. Вы сами решаете, на какие вакансии откликаться.</p></li>
   </ol>
-  <p class="fineprint">Ваше резюме, вакансии и решения остаются в этом браузере. Провайдеру, которого вы выберете, отправляются только текст, который читает модель, и ваши поисковые запросы.</p>
+  <p class="fineprint">Ваши вакансии и решения остаются в этом браузере. Провайдеру, которого вы выберете, отправляются только текст, который читает модель, и ваши поисковые запросы.</p>
 </section>
 
 `;
@@ -502,11 +865,11 @@ const KA_HOME_BODY = `
 <section class="section" aria-labelledby="ka-steps-title">
   <h2 id="ka-steps-title">როგორ მუშაობს</h2>
   <ol class="steps">
-    <li><h3>დაამატეთ რეზიუმე.</h3><p>JobJade მისგან კითხულობს თქვენს სფეროს, დონესა და როლებს. ფაილი ამ ბრაუზერში რჩება.</p></li>
+    <li><h3>დაამატეთ რეზიუმე.</h3><p>JobJade მისგან კითხულობს თქვენს სფეროს, დონესა და როლებს.</p></li>
     <li><h3>იპოვეთ კომპანიები.</h3><p>ის ამოწმებს საჯარო კომპანიების სიებსა და ვაკანსიების დაფებს კომპანიებისთვის, რომლებიც ამ როლებზე ასაქმებენ.</p></li>
     <li><h3>მოძებნეთ და შეაფასეთ.</h3><p>ღია ვაკანსიები იღებენ შესაბამისობის ქულას თქვენი რეზიუმეს მიხედვით, თითოეული ქულის მიზეზით. თქვენ წყვეტთ, სად მიმართოთ.</p></li>
   </ol>
-  <p class="fineprint">თქვენი რეზიუმე, ვაკანსიები და გადაწყვეტილებები ამ ბრაუზერში რჩება. მხოლოდ ტექსტი, რომელსაც მოდელი კითხულობს, და თქვენი საძიებო მოთხოვნები მიდის თქვენ მიერ არჩეულ პროვაიდერთან.</p>
+  <p class="fineprint">თქვენი ვაკანსიები და გადაწყვეტილებები ამ ბრაუზერში რჩება. მხოლოდ ტექსტი, რომელსაც მოდელი კითხულობს, და თქვენი საძიებო მოთხოვნები მიდის თქვენ მიერ არჩეულ პროვაიდერთან.</p>
 </section>
 
 `;
@@ -518,11 +881,14 @@ export const SEO_PAGES: SeoPage[] = [
     path: EN_HOME_PAGE.path,
     title: EN_HOME_PAGE.title,
     description: EN_HOME_PAGE.description,
+    published: EN_HOME_PAGE.published,
+    modified: EN_HOME_PAGE.modified,
     indexable: true,
     reviewed: true,
-    heading: "Find the roles worth reading — with your CV in your browser",
+    heading: "Find the roles worth reading — with your CV read locally",
     body: EN_HOME_BODY,
     jsonLd: landingLd(EN_HOME_PAGE.path, EN_HOME_PAGE.description, "en"),
+    faq: EN_HOME_FAQ,
   },
   {
     id: "guides",
@@ -530,12 +896,15 @@ export const SEO_PAGES: SeoPage[] = [
     path: "/guides/",
     title: "Job search guides — JobJade",
     description:
-      "Practical guides to AI job search, private job search and CV-to-job matching, grounded in how JobJade actually works and what it cannot do.",
+      "Practical guides to AI job search, private local-first CV search, ATS job sources and CV-to-job matching, grounded in how JobJade works.",
+    published: "2026-12-17",
+    modified: "2027-01-02",
     indexable: true,
     reviewed: true,
     heading: "Job search guides",
     body: GUIDES_BODY,
     jsonLd: GUIDES_JSONLD,
+    faq: GUIDES_FAQ,
   },
   {
     id: "guide-ai-job-search",
@@ -543,6 +912,8 @@ export const SEO_PAGES: SeoPage[] = [
     path: AI_GUIDE_PAGE.path,
     title: AI_GUIDE_PAGE.title,
     description: AI_GUIDE_PAGE.description,
+    published: AI_GUIDE_PAGE.published,
+    modified: AI_GUIDE_PAGE.modified,
     indexable: true,
     reviewed: true,
     heading: AI_GUIDE_PAGE.title,
@@ -555,6 +926,7 @@ export const SEO_PAGES: SeoPage[] = [
         ["AI job search", AI_GUIDE_PAGE.path],
       ]),
     ],
+    faq: AI_GUIDE_FAQ,
   },
   {
     id: "guide-private-job-search",
@@ -562,6 +934,8 @@ export const SEO_PAGES: SeoPage[] = [
     path: PRIVATE_GUIDE_PAGE.path,
     title: PRIVATE_GUIDE_PAGE.title,
     description: PRIVATE_GUIDE_PAGE.description,
+    published: PRIVATE_GUIDE_PAGE.published,
+    modified: PRIVATE_GUIDE_PAGE.modified,
     indexable: true,
     reviewed: true,
     heading: PRIVATE_GUIDE_PAGE.title,
@@ -574,6 +948,7 @@ export const SEO_PAGES: SeoPage[] = [
         ["Private job search", PRIVATE_GUIDE_PAGE.path],
       ]),
     ],
+    faq: PRIVATE_GUIDE_FAQ,
   },
   {
     id: "guide-cv-job-matching",
@@ -581,6 +956,8 @@ export const SEO_PAGES: SeoPage[] = [
     path: CV_GUIDE_PAGE.path,
     title: CV_GUIDE_PAGE.title,
     description: CV_GUIDE_PAGE.description,
+    published: CV_GUIDE_PAGE.published,
+    modified: CV_GUIDE_PAGE.modified,
     indexable: true,
     reviewed: true,
     heading: CV_GUIDE_PAGE.title,
@@ -593,6 +970,51 @@ export const SEO_PAGES: SeoPage[] = [
         ["CV-to-job matching", CV_GUIDE_PAGE.path],
       ]),
     ],
+    faq: CV_GUIDE_FAQ,
+  },
+  {
+    id: "guide-job-search-without-uploading-cv",
+    locale: "en",
+    path: NO_UPLOAD_GUIDE_PAGE.path,
+    title: NO_UPLOAD_GUIDE_PAGE.title,
+    description: NO_UPLOAD_GUIDE_PAGE.description,
+    published: NO_UPLOAD_GUIDE_PAGE.published,
+    modified: NO_UPLOAD_GUIDE_PAGE.modified,
+    indexable: true,
+    reviewed: true,
+    heading: NO_UPLOAD_GUIDE_PAGE.title,
+    body: NO_UPLOAD_GUIDE_BODY,
+    jsonLd: [
+      articleLd(NO_UPLOAD_GUIDE_PAGE, "Local-first CV search"),
+      breadcrumb([
+        ["Home", "/en/"],
+        ["Guides", "/guides/"],
+        ["Job search without uploading a CV", NO_UPLOAD_GUIDE_PAGE.path],
+      ]),
+    ],
+    faq: NO_UPLOAD_GUIDE_FAQ,
+  },
+  {
+    id: "guide-ats-job-search",
+    locale: "en",
+    path: ATS_GUIDE_PAGE.path,
+    title: ATS_GUIDE_PAGE.title,
+    description: ATS_GUIDE_PAGE.description,
+    published: ATS_GUIDE_PAGE.published,
+    modified: ATS_GUIDE_PAGE.modified,
+    indexable: true,
+    reviewed: true,
+    heading: ATS_GUIDE_PAGE.title,
+    body: ATS_GUIDE_BODY,
+    jsonLd: [
+      articleLd(ATS_GUIDE_PAGE, "Job sources"),
+      breadcrumb([
+        ["Home", "/en/"],
+        ["Guides", "/guides/"],
+        ["ATS job search", ATS_GUIDE_PAGE.path],
+      ]),
+    ],
+    faq: ATS_GUIDE_FAQ,
   },
   {
     id: "home",
@@ -600,6 +1022,8 @@ export const SEO_PAGES: SeoPage[] = [
     path: HE_HOME_PAGE.path,
     title: HE_HOME_PAGE.title,
     description: HE_HOME_PAGE.description,
+    published: HE_HOME_PAGE.published,
+    modified: HE_HOME_PAGE.modified,
     indexable: true,
     reviewed: true,
     heading: "מקורות חיים ועד רשימה קצרה",
@@ -612,6 +1036,8 @@ export const SEO_PAGES: SeoPage[] = [
     path: RU_HOME_PAGE.path,
     title: RU_HOME_PAGE.title,
     description: RU_HOME_PAGE.description,
+    published: RU_HOME_PAGE.published,
+    modified: RU_HOME_PAGE.modified,
     indexable: true,
     reviewed: true,
     heading: "От резюме до короткого списка",
@@ -624,6 +1050,8 @@ export const SEO_PAGES: SeoPage[] = [
     path: KA_HOME_PAGE.path,
     title: KA_HOME_PAGE.title,
     description: KA_HOME_PAGE.description,
+    published: KA_HOME_PAGE.published,
+    modified: KA_HOME_PAGE.modified,
     indexable: true,
     reviewed: true,
     heading: "რეზიუმედან მოკლე სიამდე",
@@ -741,7 +1169,7 @@ function themeMenuHtml(chrome: Pick<Chrome, "appearance" | "themeSystem" | "them
       </details>`;
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -821,18 +1249,25 @@ export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS)
   const isArticle = page.id.startsWith("guide-");
   const articleMeta = isArticle
     ? [
-        `<meta property="article:published_time" content="${PUBLISHED}T00:00:00Z">`,
-        `<meta property="article:modified_time" content="${UPDATED}T00:00:00Z">`,
+        `<meta property="article:published_time" content="${page.published}T00:00:00Z">`,
+        `<meta property="article:modified_time" content="${page.modified}T00:00:00Z">`,
         `<meta name="author" content="Michael Avoyan">`,
       ].join("\n")
     : "";
+  if (page.faq && !page.body.includes(FAQ_MARKER)) {
+    throw new Error(`SEO page ${page.path} has FAQ data without a FAQ slot`);
+  }
+  const body = page.body.replace(FAQ_MARKER, () =>
+    page.faq ? faqSection("faq-title", page.faq) : "",
+  );
+  const jsonLdEntries = page.faq ? [...page.jsonLd, faqLd(page.faq)] : page.jsonLd;
   const jsonLd =
-    page.jsonLd.length > 0
+    jsonLdEntries.length > 0
       ? `<script type="application/ld+json">${JSON.stringify(
-          page.jsonLd.length === 1
-            ? { "@context": "https://schema.org", ...page.jsonLd[0] }
-            : { "@context": "https://schema.org", "@graph": page.jsonLd },
-        ).replaceAll("</", "<\\/")}</script>`
+          jsonLdEntries.length === 1
+            ? { "@context": "https://schema.org", ...jsonLdEntries[0] }
+            : { "@context": "https://schema.org", "@graph": jsonLdEntries },
+        ).replaceAll("<", "\\u003c")}</script>`
       : "";
   const homePath = (locale: SeoLocale) =>
     SEO_PAGES.find((entry) => entry.id === "home" && entry.locale === locale)?.path ??
@@ -911,7 +1346,7 @@ ${jsonLd}
   </div>
 </header>
 <main id="main" class="wrap">
-${page.body}
+${body}
 </main>
 <footer class="site-foot">
   <div class="wrap foot-row">
@@ -966,7 +1401,7 @@ export function renderNotFoundPage(assets: SeoAssets = DEFAULT_ASSETS): string {
 `;
 }
 
-export function renderSitemap(pages: SeoPage[] = SEO_PAGES, lastModified = UPDATED): string {
+export function renderSitemap(pages: SeoPage[] = SEO_PAGES): string {
   const urls = pages
     .filter((page) => page.indexable && page.reviewed)
     .map((page) => {
@@ -983,7 +1418,7 @@ export function renderSitemap(pages: SeoPage[] = SEO_PAGES, lastModified = UPDAT
               )}"/>`,
             ].join("\n")
           : "";
-      return `  <url>\n    <loc>${escapeXml(absolute(page.path))}</loc>\n    <lastmod>${escapeXml(lastModified)}</lastmod>${links ? `\n${links}` : ""}\n  </url>`;
+      return `  <url>\n    <loc>${escapeXml(absolute(page.path))}</loc>\n    <lastmod>${escapeXml(page.modified)}</lastmod>${links ? `\n${links}` : ""}\n  </url>`;
     })
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls}\n</urlset>\n`;

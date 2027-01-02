@@ -1,6 +1,6 @@
 /**
  * Builds the static SEO site into dist/web after Vite has emitted the app to
- * dist/web/app. Run through `npm run build:web`; `--clean` removes the old
+ * dist/web. Run through `npm run build:web`; `--clean` removes the old
  * dist/web before Vite builds.
  */
 import { createHash } from "node:crypto";
@@ -51,7 +51,6 @@ if (process.argv.includes("--clean")) {
 mkdirSync(OUT, { recursive: true });
 if (existsSync(PUBLIC)) cpSync(PUBLIC, OUT, { recursive: true });
 
-const lastModified = new Date().toISOString().slice(0, 10);
 const assetVersion = (file: string): string =>
   createHash("sha256").update(readFileSync(join(PUBLIC, file))).digest("hex").slice(0, 10);
 const analyticsToken = analyticsTokenFromEnv();
@@ -68,7 +67,7 @@ for (const page of pages) {
   );
 }
 write("404.html", renderNotFoundPage(assets));
-write("sitemap.xml", renderSitemap(pages, lastModified));
+write("sitemap.xml", renderSitemap(pages));
 
 // Vite emits the app shell with the public /theme.js reference; version it
 // with the same content hash so browsers do not keep an old theme script.

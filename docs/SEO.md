@@ -3,7 +3,7 @@
 `https://jobjade.com/` opens directly in the local-first app and is `noindex`:
 a text-heavy landing page confused non-technical first-time visitors, so the
 app is now the main page with a more informative welcome guide. Static pages
-remain at their own URLs (`/en/` English landing, `/guides/` and its three
+remain at their own URLs (`/en/` English landing, `/guides/` and its five
 guides, and the translated landing pages `/he/`, `/ru/`, `/ka/`); search
 engines get immediate HTML there without loading React, SQLite or PDF.js. The in-app
 welcome guide is the single "how it works" explanation; About lives in Settings
@@ -24,14 +24,18 @@ System/Light/Dark choice before paint.
 | `/guides/ai-job-search/` | Using AI without losing judgement | Yes |
 | `/guides/private-job-search/` | Local-first privacy and verification checklist | Yes |
 | `/guides/cv-job-matching/` | CV → plan → prefilter → score → calibration | Yes |
+| `/guides/job-search-without-uploading-cv/` | Local-first CV handling, model boundaries, verification checklist | Yes |
+| `/guides/ats-job-search/` | ATS job boards, signed directory, market filtering, no logins/scraping | Yes |
 | `/he/`, `/ru/`, `/ka/` | Translated landing pages (x-default points at `/en/`) | Yes |
 | `/api/*`, `/debug` | Worker/API endpoints | No (`X-Robots-Tag: noindex`) |
 | `/404.html` | Static not-found page | No |
 | `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest` | Crawler and install metadata | — |
 
-Trailing-slash paths are canonical. `/guides`, `/en`, `/he`, `/index.html` and the old
-`/app`, `/app/`, `/app/index.html` and `/app/*` paths redirect permanently to
-their canonical root paths (`/app/?q=dev` → `/?q=dev`). The retired
+Trailing-slash paths are canonical. Every static route redirects its no-slash
+form (for example `/guides`, `/guides/ats-job-search`, `/en`, `/he`, `/ru`,
+`/ka`), `/index.html` and the old `/app`, `/app/`, `/app/index.html` and
+`/app/*` paths redirect permanently to their canonical root paths
+(`/app/?q=dev` → `/?q=dev`). The retired
 `/how-it-works/`, `/about/`, `/privacy/` and `/terms/` paths — with or without a
 trailing slash or `/app` prefix — redirect permanently to `/`. Unknown paths
 return the 404 page with HTTP 404 instead of the app shell (`wrangler.jsonc`
@@ -44,7 +48,7 @@ development hosts) to the canonical apex, and `workers.dev` is disabled.
 | File | Role |
 |---|---|
 | `src/shared/seo-routes.ts` | Pure route lists and redirect helper shared by Worker, build and preview server |
-| `src/shared/seo-pages.ts` | Page content, metadata, JSON-LD and HTML rendering |
+| `src/shared/seo-pages.ts` | Page content, metadata, JSON-LD (including FAQPage), per-page dates and HTML rendering |
 | `src/shared/legal.ts` | Privacy and terms paragraphs shared by the app dialogs (the old static legal pages are retired) |
 | `scripts/build-seo.ts` | Cleans `dist/web`, writes every page to `dist/web/<route>/index.html`, `sitemap.xml`, `404.html`, and copies `src/web/public` |
 | `scripts/serve-web.ts` | Local production-like server over `dist/web` used by `preview:web` and the browser smoke test |
@@ -82,9 +86,16 @@ Every indexable page includes:
   and web manifest;
 - JSON-LD: `WebApplication` + `Organization` on every landing page (`/en/`,
   `/he/`, `/ru/`, `/ka/`); `CollectionPage` + `BreadcrumbList` on `/guides/`;
-  `Article` + `BreadcrumbList` on each guide.
+  `Article` + `BreadcrumbList` on each guide. The English landing page, guide
+  hub and all five guides also emit `FAQPage` structured data whose
+  `Question`/`Answer` entries match the visible FAQ list on the page.
+- Content pages are grounded in the product: the five guides cover AI job
+  search, private job search, CV-to-job matching, searching without uploading a
+  CV, and ATS job sources. Landing, hub and guides link to the related guides
+  so crawlers reach every guide from `/en/` within two clicks.
 - `sitemap.xml` carries `xhtml:link` hreflang alternates (including
-  `x-default`) for the four-page landing group.
+  `x-default`) for the four-page landing group, and each `<url>` uses that
+  page's explicit `modified` date rather than the build timestamp.
 
 No aggregate ratings, review counts, invented job counts, fake employers or
 salary data are emitted.
@@ -104,8 +115,11 @@ and `/ka/` are indexable, appear in the sitemap, cross-link `hreflang`
 translated landing-page English buttons link to `/en/` rather than the noindex
 app root.
 
-No unreviewed landing-page drafts remain (`DRAFT_PATHS` is empty). If a future
-translation has not been reviewed:
+No unreviewed landing-page drafts remain (`DRAFT_PATHS` is empty). The
+2027-01-02 deletion of the false CV-file-storage sentence from the `/he/`,
+`/ru/` and `/ka/` landing pages is pending owner/native confirmation in
+`review-status.md`; it adds no new translated wording, so those reviewed pages
+remain indexable. If a future translation has not been reviewed:
 
 1. Have a native speaker review and correct the copy in
    `src/shared/seo-pages.ts`.
@@ -169,7 +183,7 @@ The Worker mirrors the important rules from `src/web/public/_headers`:
 Analytics uses only free, cookieless Cloudflare Web Analytics and a first-party
 aggregate event endpoint; there are no advertising pixels and no tracking
 cookies. Sanitized error reports are sent to Sentry (EU for Israel/default, US
-for the US market) without CV, job, profile or API-key content. The shared
+for the US market) with secrets, emails and URL query strings scrubbed. The shared
 privacy notice describes both behaviors, and analytics stays off unless the
 deploy workflow's `ANALYTICS_ON` variable is set. Details and privacy limits
 are in [`ANALYTICS.md`](./ANALYTICS.md).
@@ -181,8 +195,9 @@ change:
 
 - Done (2026-12-25): verified `jobjade.com` in Google Search Console (Domain
   property via DNS TXT) and submitted `https://jobjade.com/sitemap.xml`
-  (7 discovered pages at the time). Resubmit the sitemap to pick up `/en/`
-  (8 indexable pages); the app root is deliberately `noindex`.
+  (7 discovered pages at the time). Resubmit the sitemap to pick up the new
+  guides and updated `lastmod` dates (10 indexable pages); the app root is
+  deliberately `noindex`.
 - Verify the domain in Bing Webmaster Tools and Yandex Webmaster (for Russian)
   and submit the same sitemap.
 - Run Lighthouse mobile on `/en/`, `/guides/` and the app root `/`; target
@@ -207,7 +222,9 @@ Automated checks cover:
   Open Graph/Twitter (locale alternates on translated landing pages), hreflang
   and x-default, JSON-LD (`WebApplication` + `Organization` on landing pages,
   `CollectionPage` + `BreadcrumbList` on the guide hub, `Article` +
-  `BreadcrumbList` on guides), sitemap alternates and zero old brand names;
+  `BreadcrumbList` on guides, and `FAQPage` whose questions/answers match the
+  visible FAQ copy), per-page article/sitemap dates, internal guide links,
+  sitemap alternates and zero old brand names;
 - the app dialogs use the shared legal copy from `src/shared/legal.ts`;
 - the English landing page and reviewed translations are indexable, cross-link
   `hreflang` with `x-default` at `/en/` and appear in the sitemap with
