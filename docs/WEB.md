@@ -152,7 +152,7 @@ expansion, and restore clears the decision to bring the posting back. While a
 search is active, results highlight the actual matched words in title/company
 and show a short bounded snippet from the note, location, description or stage
 when those fields explain terms the title/company do not, plus a `Showing
-{shown} of {total} hidden` count.
+{shown} of {total} hidden` count on non-empty results.
 
 On a fresh install with a CV and no directory the page shows a compact
 **first-run screen** with the **Start setup and search** button and the

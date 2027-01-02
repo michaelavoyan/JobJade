@@ -19,6 +19,7 @@ import { startServer } from "../src/server/server.ts";
 import { CONTENT_SECURITY_POLICY } from "../src/shared/security-headers.ts";
 import { MAX_INTEREST_LENGTH, MAX_INTERESTS } from "../src/shared/profile.ts";
 import { MIN_DISPLAY_SCORE } from "../src/shared/score.ts";
+import { parseDecisionSearchResponse } from "../src/shared/api-validate.ts";
 
 /**
  * A disposable config. The suite must never read or write the installation the
@@ -693,16 +694,9 @@ test("hidden decisions can be searched by related free text", async () => {
     assert.equal(res.status, 200);
   }
   const search = async (q: string) =>
-    (await (await fetch(`${base}/api/decisions?q=${encodeURIComponent(q)}`)).json()) as {
-      decisions: {
-        jobId: string;
-        label: string;
-        company: string;
-        title: string;
-        at: string;
-        matches: { field: string; segments: { text: string; matched: boolean }[] }[];
-      }[];
-    };
+    parseDecisionSearchResponse(
+      await (await fetch(`${base}/api/decisions?q=${encodeURIComponent(q)}`)).json(),
+    );
   const result = await search("javascript developer");
   assert.ok(result.decisions.some((entry) => entry.jobId === "job-js"));
   assert.ok(!result.decisions.some((entry) => entry.jobId === "job-py"));
@@ -732,6 +726,37 @@ test("hidden decisions can be searched by related free text", async () => {
   assert.match(descMatch.segments.map((segment) => segment.text).join(""), /browser/i);
   assert.ok(descMatch.segments.some((segment) => segment.matched && segment.text === "React"));
   assert.ok(descMatch.segments.map((segment) => segment.text).join("").length <= 200);
+
+  const longNote = `javascript ${"note ".repeat(80)}`;
+  const longDescription = `kubernetes ${"cluster ".repeat(80)}`;
+  upsertJobs(db, [
+    {
+      ...job("job-long", "Platform Engineer"),
+      description: longDescription,
+    },
+  ]);
+  const longFeedback = await fetch(
+    `${base}/api/feedback`,
+    json({ jobId: "job-long", label: "skipped", note: longNote }),
+  );
+  assert.equal(longFeedback.status, 200);
+  const longHit = (await search("javascript kubernetes")).decisions.find(
+    (entry) => entry.jobId === "job-long",
+  );
+  assert.ok(longHit);
+  const longContexts = longHit.matches.filter((match) =>
+    ["note", "description"].includes(match.field),
+  );
+  assert.equal(longContexts.length, 2);
+  for (const context of longContexts) {
+    const text = context.segments.map((segment) => segment.text).join("");
+    assert.ok(text.length <= 140, `${context.field} snippet too long: ${text.length}`);
+    assert.notEqual(text, context.field === "note" ? longNote : longDescription);
+  }
+  const contextTotal = longContexts
+    .map((context) => context.segments.map((segment) => segment.text).join("").length)
+    .reduce((total, length) => total + length, 0);
+  assert.ok(contextTotal > 200);
 
   assert.deepEqual((await search("the and")).decisions, []);
   const unfiltered = (await (await fetch(`${base}/api/decisions`)).json()) as {

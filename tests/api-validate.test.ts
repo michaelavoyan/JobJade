@@ -194,6 +194,24 @@ test("valid response payloads parse and minimal optional fields pass", () => {
   assert.deepEqual(parseDecisionSearchResponse({ decisions: [searchHit] }), {
     decisions: [searchHit],
   });
+  const longContext = "x".repeat(140);
+  const multiContext = {
+    ...searchHit,
+    matches: [
+      searchHit.matches[0],
+      { field: "note", segments: [{ text: longContext, matched: true }] },
+      { field: "location", segments: [{ text: longContext, matched: true }] },
+      { field: "description", segments: [{ text: longContext, matched: true }] },
+    ],
+  };
+  assert.equal(
+    parseDecisionSearchResponse({ decisions: [multiContext] }).decisions[0].matches.length,
+    4,
+  );
+  const stripped = parseDecisionSearchResponse({
+    decisions: [{ ...searchHit, note: "full secret note", description: "full secret description" }],
+  }).decisions[0];
+  assert.ok(!("note" in stripped) && !("description" in stripped));
   assert.deepEqual(parseLearningResponse(learning), learning);
   assert.deepEqual(
     parseLearningResponse({ ...learning, shadow: null, tracks: [{ track: "b", applied: 1, skipped: 2 }] }),

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { searchDecisions, type DecisionSearchSource } from "../src/engine/decision-search.ts";
+import { parseDecisionSearchResponse } from "../src/shared/api-validate.ts";
 import {
   DECISION_QUERY_MAX_LENGTH,
   JOB_QUERY_MAX_LENGTH,
@@ -108,6 +109,9 @@ test("queries are capped to 120 characters and shared query helpers agree", () =
   assert.equal(JOB_QUERY_MAX_LENGTH, 80);
   assert.equal(normalizeDecisionQuery(`  ${"a".repeat(130)}  `).length, 120);
   assert.equal(normalizeJobQuery(`  ${"b".repeat(100)}  `).length, 80);
+  const cappedSurrogate = normalizeDecisionQuery(`${"a".repeat(119)}😀`);
+  assert.equal(cappedSurrogate.length, 119);
+  assert.equal([...cappedSurrogate].pop(), "a");
   const token = "x".repeat(100);
   const description = `javascript developer ${token} zzz`;
   assert.ok(description.length > DECISION_QUERY_MAX_LENGTH);
@@ -370,4 +374,58 @@ test("snippets preserve surrogate pairs and RTL text while highlighting", () => 
   assert.ok(rtlTitle);
   assert.equal(matchedText(rtlTitle.segments), "JavaScript");
   assert.equal(textOf(rtlTitle.segments), "מפתח JavaScript");
+});
+
+test("engine output round-trips through the shared parser for long multi-field context and dense matches", () => {
+  const longNote = `javascript ${"needle ".repeat(60)}`;
+  const longLocation = `Herzliya ${"place ".repeat(60)}`;
+  const longDescription = `Kubernetes ${"cluster ".repeat(60)}`;
+  const hits = searchDecisions(
+    [
+      row({
+        jobId: "split-long",
+        title: "Platform Role",
+        company: "Example Corp",
+        note: longNote,
+        locations: [longLocation],
+        description: longDescription,
+      }),
+    ],
+    "javascript herzliya kubernetes",
+  );
+  const parsed = parseDecisionSearchResponse({ decisions: hits });
+  assert.equal(parsed.decisions.length, 1);
+  const contexts = parsed.decisions[0].matches.filter((match) =>
+    ["note", "location", "description"].includes(match.field),
+  );
+  assert.equal(contexts.length, 3);
+  const lengths = contexts.map((match) =>
+    match.segments.map((segment) => segment.text).join("").length,
+  );
+  assert.ok(lengths.every((length) => length <= 140));
+  assert.ok(lengths.reduce((total, length) => total + length, 0) > 200);
+  assert.notEqual(
+    contexts.find((match) => match.field === "note")!.segments.map((s) => s.text).join(""),
+    longNote,
+  );
+
+  const dense = searchDecisions(
+    [row({ jobId: "dense", title: "Role", company: "Example", description: "js ".repeat(100) })],
+    "javascript",
+  );
+  const denseMatch = dense[0].matches.find((match) => match.field === "description");
+  assert.ok(denseMatch);
+  assert.ok(denseMatch.segments.length > 64);
+  assert.doesNotThrow(() => parseDecisionSearchResponse({ decisions: dense }));
+});
+
+test("snippets do not leave trailing whitespace before the closing ellipsis", () => {
+  const description = `${"word ".repeat(60)}JavaScript ${"word ".repeat(60)}`;
+  const [hit] = searchDecisions(
+    [row({ jobId: "space", title: "Role", description })],
+    "javascript",
+  );
+  const text = textOf(hit.matches.find((match) => match.field === "description")!.segments);
+  assert.ok(!/\s…$/.test(text), JSON.stringify(text));
+  assert.ok(text.length <= 140);
 });

@@ -178,7 +178,8 @@ Defaults: `staleTime: 0` (the API sends `no-store`), `gcTime: 5 min`,
 `retry: 1`, `refetchOnWindowFocus: true`. `state` also polls every 20 seconds,
 replacing the old `setInterval`; `jobs` keeps the previous page while a new
 threshold loads. Queries pass React Query's `AbortSignal` into `api.getState`,
-`api.getJobs`, `api.getDecisions`, `api.getLearning` and `api.getSettings`, so
+`api.getJobs`, `api.getDecisions`, `api.searchDecisions`, `api.getLearning` and
+`api.getSettings`, so
 unmounting or cancelling a query cancels its fetch. Every client response passes
 through the shared runtime validators in `shared/api-validate.ts`; malformed
 JSON or payloads fail as typed `ApiError` kinds (`invalid-json`,
@@ -216,7 +217,7 @@ evidence; `MatchedText` renders server-provided `{ text, matched }` segments as
 text plus `<mark>` (never HTML), `HiddenRow` shows title/company highlights and
 bounded context snippets for note/location/description/stage when they explain
 uncovered query terms, and `HiddenPanel` announces `Showing {shown} of {total}
-hidden` on successful searches. `decisionSearch` keys share the `["decisions"]`
+hidden` on successful non-empty searches. `decisionSearch` keys share the `["decisions"]`
 prefix so `invalidateAfterDecision` refreshes both the full and searched lists. Constraint decisions disable their action buttons until the
 save settles and report failure in a toast rather than toggling optimistically.
 

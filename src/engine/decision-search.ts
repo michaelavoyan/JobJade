@@ -1,4 +1,6 @@
 import {
+  DECISION_MATCH_CONTEXT_FIELDS,
+  DECISION_MATCH_MAX_SNIPPET_CHARS,
   isStage,
   type Decision,
   type DecisionMatch,
@@ -120,16 +122,9 @@ const QUERY_RELATIONS = new Map<string, readonly string[]>([
 /** Bound work on untrusted posting text. */
 const MAX_FIELD_CHARS = 20_000;
 /** Longest rendered note/location/description context snippet. */
-const MAX_CONTEXT_CHARS = 140;
+const MAX_CONTEXT_CHARS = DECISION_MATCH_MAX_SNIPPET_CHARS;
 /** How far a snippet edge may move to finish a word. */
 const SNIPPET_EDGE_TRIM = 12;
-
-const CONTEXT_FIELDS: readonly DecisionMatchField[] = [
-  "note",
-  "location",
-  "description",
-  "stage",
-];
 
 function normalize(value: string): string {
   return value.normalize("NFKC").toLowerCase();
@@ -192,7 +187,11 @@ interface QueryTerm {
  * highlights preserve the posting's own casing and Unicode characters.
  */
 function tokenizeValue(raw: string): TokenizedValue {
-  const source = raw.slice(0, MAX_FIELD_CHARS);
+  let source = raw.slice(0, MAX_FIELD_CHARS);
+  if (source.length < raw.length) {
+    const last = source.charCodeAt(source.length - 1);
+    if (last >= 0xd800 && last <= 0xdbff) source = source.slice(0, -1);
+  }
   const tokens: FieldToken[] = [];
   for (const chunk of source.matchAll(/[\p{L}\p{N}\p{M}_-]+/gu)) {
     const chunkStart = chunk.index ?? 0;
@@ -396,6 +395,7 @@ function buildSnippet(
     }
     start = wordEdgeStart(text, start, token.start);
     end = wordEdgeEnd(text, end, token.end);
+    while (end > token.end && /\s/.test(text[end - 1])) end--;
     if (start > 0 && isLowSurrogate(text.charCodeAt(start))) start--;
     if (end < text.length && isLowSurrogate(text.charCodeAt(end))) end++;
     while (
@@ -451,7 +451,7 @@ function buildMatches(
   const selected = new Set<DecisionMatchField>();
   while (uncovered.size) {
     let best: { field: SearchField; hits: Set<number> } | null = null;
-    for (const name of CONTEXT_FIELDS) {
+    for (const name of DECISION_MATCH_CONTEXT_FIELDS) {
       if (selected.has(name)) continue;
       const field = byField.get(name);
       if (!field) continue;

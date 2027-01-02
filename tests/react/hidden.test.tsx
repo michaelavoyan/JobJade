@@ -255,6 +255,46 @@ test("restoring a searched hidden job updates the count and keeps the query", as
   expect(screen.getByText("No hidden job matches that search.")).toBeTruthy();
 });
 
+test("matched markup renders as literal text inside hidden rows", async () => {
+  const jobs = [
+    {
+      ...jobFixture,
+      id: "markup",
+      company: "<img src=x onerror=alert(1)> Corp",
+      title: "Engineer <script>alert(1)</script>",
+      description: "Build <img src=x onerror=alert(2)> things.",
+    },
+  ];
+  const decisions: Decision[] = [
+    {
+      jobId: "markup",
+      label: "skipped",
+      company: jobs[0].company,
+      title: jobs[0].title,
+      at: "2026-01-02",
+    },
+  ];
+  fakeServer({
+    jobs,
+    decisions,
+    decisionNotes: { markup: "javascript <img src=x onerror=alert(3)>" },
+  });
+  const { container } = renderWithClient(<App />);
+  await screen.findByText("1 hidden");
+  fireEvent.change(screen.getByLabelText("Search hidden jobs"), {
+    target: { value: "javascript engineer" },
+  });
+  await waitFor(() =>
+    expect(container.querySelector(".hidden-context")?.textContent).toMatch(/Your note:/),
+  );
+  const row = container.querySelector(".hidden-row") as HTMLElement;
+  expect(row.querySelector("img")).toBeNull();
+  expect(row.querySelector("script")).toBeNull();
+  expect(row.textContent).toContain("<script>alert(1)</script>");
+  expect(row.textContent).toContain("<img src=x onerror=alert(3)>");
+  expect(row.querySelectorAll("mark").length).toBeGreaterThan(0);
+});
+
 test("a decided job's stage can change without restoring it", async () => {
   const server = fakeServer({ jobs: [], decisions: [hiddenJobs[0]] });
   renderWithClient(<App />);
