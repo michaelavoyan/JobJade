@@ -17,6 +17,7 @@ import {
   listBoards,
   listConstraints,
   listDecisions,
+  listDecisionsForSearch,
   open,
   proposeConstraints,
   recordDecision,
@@ -60,6 +61,7 @@ import type {
 import { isRunAction } from "../shared/api-routes.ts";
 import { normalizeInterests } from "../shared/profile.ts";
 import { normalizeMinDisplayScore } from "../shared/score.ts";
+import { normalizeDecisionQuery, normalizeJobQuery } from "../shared/search.ts";
 import { addCompanyFromUrl } from "./discover-add.ts";
 import {
   CONFIG_BUNDLE_FILES,
@@ -76,6 +78,7 @@ import { shadowStats } from "./report.ts";
 import { runAll, runFollow, runScan } from "./pipeline.ts";
 import { runSummary } from "./run/summary.ts";
 import { clearAllDecisions, clearDecision } from "./decisions.ts";
+import { searchDecisions } from "./decision-search.ts";
 import { enabledSources } from "./ingest/index.ts";
 import { collectionFreshness, collectionPolicyFor } from "./collection-policy.ts";
 import { defaultOptions } from "./run/types.ts";
@@ -237,7 +240,15 @@ export class ApiBackend {
       return { status: 200, body: { ok: true, running: this.running } };
     }
     if (path === "/api/decisions" && method === "GET") {
-      return { status: 200, body: { decisions: listDecisions(this.db) } };
+      const query = normalizeDecisionQuery(String(parsed.searchParams.get("q") ?? ""));
+      return {
+        status: 200,
+        body: {
+          decisions: query
+            ? searchDecisions(listDecisionsForSearch(this.db), query)
+            : listDecisions(this.db),
+        },
+      };
     }
     if (path === "/api/learning" && method === "GET") return this.learning();
     if (path === "/api/learning/constraint" && method === "POST") {
@@ -791,7 +802,7 @@ export class ApiBackend {
     // page.
     const limit = Number(url.searchParams.get("limit") ?? 100);
     const threshold = normalizeMinDisplayScore(url.searchParams.get("min"));
-    const query = String(url.searchParams.get("q") ?? "").trim().slice(0, 80);
+    const query = normalizeJobQuery(String(url.searchParams.get("q") ?? ""));
     const remote = url.searchParams.get("remote") === "1";
     const hybrid = url.searchParams.get("hybrid") === "1";
     const eligible = marketEligibility();

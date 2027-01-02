@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useDecisions, useRestoreAll } from "../../hooks/useDecisions.ts";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue.ts";
 import { HiddenRow } from "./HiddenRow.tsx";
 import { useI18n } from "../../i18n/index.ts";
 import { Dialog } from "../Dialog.tsx";
+import { DECISION_QUERY_MAX_LENGTH, normalizeDecisionQuery } from "../../../shared/search.ts";
 
 /** Every posting the user has labelled, with a way back. */
 export function HiddenPanel() {
@@ -11,19 +13,19 @@ export function HiddenPanel() {
   const [query, setQuery] = useState("");
   const [confirming, setConfirming] = useState(false);
   const { t } = useI18n();
-
+  const term = normalizeDecisionQuery(useDebouncedValue(query, 200));
+  const searched = useDecisions(term);
   const hidden = decisions.data?.decisions ?? [];
   // A convenience, not a feature to fail on: no data, no panel.
   if (!hidden.length) return null;
 
-  const needle = query.trim().toLowerCase();
-  const shown = hidden.filter(
-    (entry) =>
-      !needle ||
-      `${entry.company ?? ""} ${entry.title ?? ""} ${entry.label ?? ""}`
-        .toLowerCase()
-        .includes(needle),
-  );
+  const searchFailed = Boolean(term && searched.isError);
+  const searchPending = Boolean(term && searched.isPending);
+  const shown = term
+    ? searchFailed || searchPending
+      ? []
+      : (searched.data?.decisions ?? [])
+    : hidden;
 
   const onRestoreAll = () => {
     const count = hidden.length;
@@ -38,9 +40,10 @@ export function HiddenPanel() {
         <input
           id="hiddenSearch"
           type="search"
-          placeholder={t("Search company or title")}
+          placeholder={t("Search title, skills or company")}
           aria-label={t("Search hidden jobs")}
           value={query}
+          maxLength={DECISION_QUERY_MAX_LENGTH}
           onChange={(event) => setQuery(event.target.value)}
         />
         <button type="button" className="ghost" onClick={() => setConfirming(true)}>
@@ -53,7 +56,13 @@ export function HiddenPanel() {
         ))}
         {!shown.length && (
           <div className="hidden-empty">
-            {needle ? t("No hidden job matches that search.") : t("Nothing hidden.")}
+            {searchFailed
+              ? t("Could not reach the server. Is it still running?")
+              : searchPending
+                ? t("Searching…")
+                : term
+                  ? t("No hidden job matches that search.")
+                  : t("Nothing hidden.")}
           </div>
         )}
       </div>

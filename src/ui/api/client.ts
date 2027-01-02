@@ -161,8 +161,14 @@ export const api = {
     return getJson(`/api/jobs?${params.toString()}`, parseJobsResponse, signal);
   },
 
-  getDecisions: (signal?: AbortSignal): Promise<DecisionsResponse> =>
-    getJson("/api/decisions", parseDecisionsResponse, signal),
+  getDecisions: (query?: string, signal?: AbortSignal): Promise<DecisionsResponse> => {
+    const q = query?.trim();
+    return getJson(
+      q ? `/api/decisions?q=${encodeURIComponent(q)}` : "/api/decisions",
+      parseDecisionsResponse,
+      signal,
+    );
+  },
 
   getLearning: (signal?: AbortSignal): Promise<LearningResponse> =>
     getJson("/api/learning", parseLearningResponse, signal),

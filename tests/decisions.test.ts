@@ -5,6 +5,7 @@ import {
   decisionHistory,
   listConstraints,
   listDecisions,
+  listDecisionsForSearch,
   open,
   proposedConstraintIdsForJobs,
   proposeConstraints,
@@ -66,6 +67,26 @@ test("the log can be limited without losing the newest entry", () => {
   const recent = decisionHistory(db, 2);
   assert.equal(recent.length, 2);
   assert.equal(recent[0].jobId, "c");
+});
+
+test("search source rows include note, locations and description for hidden jobs", () => {
+  const db = open(":memory:");
+  upsertJobs(db, [
+    {
+      ...scoredJob("a"),
+      locations: ["Tel Aviv", "Herzliya"],
+      description: "Build interfaces with JavaScript.",
+    },
+  ]);
+  recordDecision(db, "a", "skipped", "too junior");
+  const [row] = listDecisionsForSearch(db);
+  assert.equal(row.jobId, "a");
+  assert.equal(row.label, "skipped");
+  assert.equal(row.company, "Acme");
+  assert.equal(row.title, "Engineering Manager");
+  assert.equal(row.note, "too junior");
+  assert.deepEqual(row.locations, ["Tel Aviv", "Herzliya"]);
+  assert.match(row.description, /JavaScript/);
 });
 
 test("restoring everything clears the decisions and records each one", () => {

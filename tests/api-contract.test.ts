@@ -42,6 +42,7 @@ const FIXTURE_REQUESTS: FixtureRequest[] = [
   { url: "/api/remote-abroad", method: "POST", body: { remoteAbroad: true } },
   { url: "/api/interests", method: "POST", body: { interests: ["platform", " node "] } },
   { url: "/api/feedback", method: "POST", body: { jobId: "job-1", label: "skipped", note: "too far and no more adtech" } },
+  { url: "/api/decisions?q=lead" },
   { url: "/api/learning" },
   {
     url: "/api/learning/constraint",

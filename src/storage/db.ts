@@ -7,6 +7,7 @@ import {
   isStage,
   SEGMENT_IDS,
   STAGES,
+  type DecisionSearchSource,
   type Job,
   type Lang,
   type ScoredJob,
@@ -2181,6 +2182,30 @@ export function listDecisions(
     company: r.company ? String(r.company) : "",
     title: r.title ? String(r.title) : "",
     at: String(r.at),
+  }));
+}
+
+/** Hidden decisions joined with the posting content searched by the UI. */
+export function listDecisionsForSearch(db: Db): DecisionSearchSource[] {
+  return (
+    db
+      .prepare(
+        `SELECT d.job_id AS jobId, d.label AS label, d.note AS note, d.at AS at,
+                j.company AS company, j.title AS title, j.locations AS locations,
+                j.description AS description
+         FROM decisions d LEFT JOIN jobs j ON j.id = d.job_id
+         ORDER BY d.at DESC`,
+      )
+      .all() as Row[]
+  ).map((r) => ({
+    jobId: String(r.jobId),
+    label: String(r.label),
+    company: r.company ? String(r.company) : "",
+    title: r.title ? String(r.title) : "",
+    at: String(r.at),
+    note: r.note ? String(r.note) : undefined,
+    locations: parseJsonArray(String(r.locations ?? "[]")),
+    description: r.description ? String(r.description) : "",
   }));
 }
 

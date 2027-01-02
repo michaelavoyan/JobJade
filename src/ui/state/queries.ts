@@ -22,6 +22,7 @@ export const keys = {
   jobs: (min = MIN_DISPLAY_SCORE, q = "", remote = false, hybrid = false) =>
     ["jobs", min, q, remote, hybrid] as const,
   decisions: ["decisions"] as const,
+  decisionSearch: (query: string) => ["decisions", "search", query] as const,
   learning: ["learning"] as const,
 };
 

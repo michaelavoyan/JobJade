@@ -143,7 +143,12 @@ results, the filters stay usable and only the decision buttons lock. The
 **Remote** and **Hybrid** work-mode toggles combine as a union and keep their
 state in the address bar (`remote=1`, `hybrid=1`). **min fit** is blank at the
 20% floor and can be raised to 100; scores below 20 are stored but never
-displayed, and the API clamps any lower request to the 20% floor.
+displayed, and the API clamps any lower request to the 20% floor. The hidden
+jobs panel lists decided postings with a free-text search for jobs related to a
+description such as “javascript developer”: it matches title, company, your
+decision note, locations, posting description and stage with English stemming,
+abbreviation/role aliases and a one-way JavaScript→related-technology
+expansion, and restore clears the decision to bring the posting back.
 
 On a fresh install with a CV and no directory the page shows a compact
 **first-run screen** with the **Start setup and search** button and the
@@ -370,9 +375,10 @@ collection freshness/progress/remaining strings added 2026-12-28, the
 selected areas (same country only)`), the 2027-01-01 area-stage helper note
 update (`No area selected means all areas. Unknown locations are kept when
 country matches.`), the 2027-01-01 work-mode filter and hint labels
-(`Hybrid`, `hybrid`), and the 2027-01-01 minimum-score empty-state message
-(`No posting scored {min}% or above — press Find jobs to try again.`) are drafts
-pending native review; use
+(`Hybrid`, `hybrid`), the 2027-01-01 minimum-score empty-state message
+(`No posting scored {min}% or above — press Find jobs to try again.`), and the
+2027-01-02 hidden-search placeholder (`Search title, skills or company`) are
+drafts pending native review; use
 the project-local `.opencode/skills/localization-he-ru` skill and its
 glossary/QA checklist before editing translations, and update its
 `review-status.md` after a review. The

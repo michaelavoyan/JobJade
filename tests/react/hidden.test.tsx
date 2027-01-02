@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Decision } from "../../src/shared/api.ts";
 import App from "../../src/ui/App.tsx";
 import { renderWithClient } from "./helpers.tsx";
-import { fakeServer } from "./server.ts";
+import { fakeServer, jobFixture } from "./server.ts";
 
 const hiddenJobs: Decision[] = [
   { jobId: "a", label: "skipped", company: "Example Corp", title: "Mobile Team Lead", at: "2026-01-01" },
@@ -43,17 +43,87 @@ test("hidden jobs are listed with a stage and a way back", async () => {
 });
 
 test("hidden jobs can be searched before restoring one", async () => {
-  fakeServer({ jobs: [], decisions: hiddenJobs });
+  const server = fakeServer({ jobs: [], decisions: hiddenJobs });
   const { container } = renderWithClient(<App />);
   await screen.findByText("2 hidden");
 
   const search = screen.getByLabelText("Search hidden jobs");
   fireEvent.change(search, { target: { value: "example holdings" } });
-  expect(container.querySelectorAll(".hidden-row").length).toBe(1);
+  await waitFor(() => expect(container.querySelectorAll(".hidden-row").length).toBe(1));
   expect(container.querySelector(".hidden-row")?.textContent).toMatch(/Example Holdings/);
+  await waitFor(() =>
+    expect(server.calls.some((call) => call.url.includes("/api/decisions?q=example"))).toBe(true),
+  );
 
   fireEvent.change(search, { target: { value: "nothing-like-it" } });
+  await waitFor(() => expect(container.querySelectorAll(".hidden-row").length).toBe(0));
+  expect(await screen.findByText("No hidden job matches that search.")).toBeTruthy();
+});
+
+test("free-text search finds hidden jobs from their description and skills", async () => {
+  const jobs = [
+    { ...jobFixture, id: "js", company: "Example Corp", title: "Frontend Developer", description: "Build interfaces with JavaScript and React." },
+    { ...jobFixture, id: "py", company: "Example Labs", title: "Python Engineer", description: "Django services and data pipelines." },
+  ];
+  const decisions: Decision[] = [
+    { jobId: "js", label: "skipped", company: "Example Corp", title: "Frontend Developer", at: "2026-01-02" },
+    { jobId: "py", label: "skipped", company: "Example Labs", title: "Python Engineer", at: "2026-01-01" },
+  ];
+  const server = fakeServer({ jobs, decisions });
+  const { container } = renderWithClient(<App />);
+  await screen.findByText("2 hidden");
+
+  const search = screen.getByLabelText("Search hidden jobs");
+  expect(search.getAttribute("placeholder")).toBe("Search title, skills or company");
+  fireEvent.change(search, { target: { value: "javascript developer" } });
+
+  await waitFor(() => expect(container.querySelectorAll(".hidden-row").length).toBe(1));
+  expect(container.querySelector(".hidden-row")?.textContent).toMatch(/Frontend Developer/);
+  expect(container.querySelector("#hiddenSummary")?.textContent).toBe("2 hidden");
+  await waitFor(() =>
+    expect(
+      server.calls.some((call) =>
+        call.url.includes("/api/decisions?q=javascript%20developer"),
+      ),
+    ).toBe(true),
+  );
+});
+
+test("a failed hidden search reports the error instead of showing unrelated rows", async () => {
+  fakeServer({ jobs: [], decisions: hiddenJobs, failDecisionSearch: true });
+  const { container } = renderWithClient(<App />);
+  await screen.findByText("2 hidden");
+
+  fireEvent.change(screen.getByLabelText("Search hidden jobs"), {
+    target: { value: "example" },
+  });
+  expect(await screen.findByText("Could not reach the server. Is it still running?")).toBeTruthy();
   expect(container.querySelectorAll(".hidden-row").length).toBe(0);
+});
+
+test("restoring a searched hidden job updates the count and keeps the query", async () => {
+  const jobs = [
+    { ...jobFixture, id: "js", company: "Example Corp", title: "Frontend Developer", description: "JavaScript and React." },
+    { ...jobFixture, id: "py", company: "Example Labs", title: "Python Engineer", description: "Django APIs." },
+  ];
+  const decisions: Decision[] = [
+    { jobId: "js", label: "skipped", company: "Example Corp", title: "Frontend Developer", at: "2026-01-02" },
+    { jobId: "py", label: "skipped", company: "Example Labs", title: "Python Engineer", at: "2026-01-01" },
+  ];
+  const server = fakeServer({ jobs, decisions });
+  const { container } = renderWithClient(<App />);
+  await screen.findByText("2 hidden");
+  const search = screen.getByLabelText("Search hidden jobs") as HTMLInputElement;
+  fireEvent.change(search, { target: { value: "javascript developer" } });
+  await waitFor(() => expect(container.querySelectorAll(".hidden-row").length).toBe(1));
+
+  fireEvent.click(within(container.querySelector(".hidden-row") as HTMLElement).getByRole("button", { name: "Restore" }));
+  await waitFor(() =>
+    expect(server.calls.some((call) => call.url.includes("/api/undo") && call.body?.includes('"js"'))).toBe(true),
+  );
+  await waitFor(() => expect(screen.getByText("1 hidden")).toBeTruthy());
+  await waitFor(() => expect(container.querySelectorAll(".hidden-row").length).toBe(0));
+  expect(search.value).toBe("javascript developer");
   expect(screen.getByText("No hidden job matches that search.")).toBeTruthy();
 });
 
