@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   parseCvResponse,
+  parseDecisionSearchResponse,
   parseDecisionsResponse,
   parseInterestsResponse,
   parseJobsResponse,
@@ -166,6 +167,33 @@ test("valid response payloads parse and minimal optional fields pass", () => {
     }).decisions.length,
     1,
   );
+  const searchHit = {
+    jobId: "a",
+    label: "skipped",
+    company: "Example",
+    title: "Role",
+    at: "2026-01-01",
+    matches: [
+      {
+        field: "title",
+        segments: [
+          { text: "R", matched: true },
+          { text: "ole", matched: false },
+        ],
+      },
+      {
+        field: "note",
+        segments: [
+          { text: "…prefer ", matched: false },
+          { text: "Java", matched: true },
+          { text: "…", matched: false },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(parseDecisionSearchResponse({ decisions: [searchHit] }), {
+    decisions: [searchHit],
+  });
   assert.deepEqual(parseLearningResponse(learning), learning);
   assert.deepEqual(
     parseLearningResponse({ ...learning, shadow: null, tracks: [{ track: "b", applied: 1, skipped: 2 }] }),
@@ -310,6 +338,107 @@ test("invalid decisions, learning and settings payloads are rejected", () => {
     { decisions: [{ jobId: "a", label: "hired", company: "E", title: "T", at: "now" }] },
     /invalid decisions response/,
     "decision stage",
+  );
+  const baseHit = {
+    jobId: "a",
+    label: "skipped",
+    company: "Example",
+    title: "Role",
+    at: "2026-01-01",
+    matches: [
+      {
+        field: "title",
+        segments: [{ text: "Role", matched: true }],
+      },
+    ],
+  };
+  rejects(parseDecisionSearchResponse, { decisions: [{}] }, /invalid decisions response/, "search decision shape");
+  rejects(parseDecisionSearchResponse, { decisions: [{ ...baseHit, matches: "none" }] }, /invalid decisions response/, "search matches shape");
+  rejects(
+    parseDecisionSearchResponse,
+    { decisions: [{ ...baseHit, matches: [{ field: "other", segments: [{ text: "x", matched: true }] }] }] },
+    /invalid decisions response/,
+    "search match field",
+  );
+  rejects(
+    parseDecisionSearchResponse,
+    { decisions: [{ ...baseHit, matches: [{ field: "title", segments: [{ text: "Role", matched: "yes" }] }] }] },
+    /invalid decisions response/,
+    "search match flag",
+  );
+  rejects(
+    parseDecisionSearchResponse,
+    { decisions: [{ ...baseHit, matches: [{ field: "title", segments: [{ text: "", matched: true }] }] }] },
+    /invalid decisions response/,
+    "search empty segment",
+  );
+  rejects(
+    parseDecisionSearchResponse,
+    { decisions: [{ ...baseHit, matches: [{ field: "title", segments: [{ text: "Role", matched: false }] }] }] },
+    /invalid decisions response/,
+    "search match without mark",
+  );
+  rejects(
+    parseDecisionSearchResponse,
+    {
+      decisions: [
+        {
+          ...baseHit,
+          matches: [
+            ...baseHit.matches,
+            { field: "title", segments: [{ text: "Role", matched: true }] },
+          ],
+        },
+      ],
+    },
+    /invalid decisions response/,
+    "search duplicate field",
+  );
+  rejects(
+    parseDecisionSearchResponse,
+    {
+      decisions: [
+        {
+          ...baseHit,
+          matches: [{ field: "title", segments: [{ text: "Other", matched: true }] }],
+        },
+      ],
+    },
+    /invalid decisions response/,
+    "search title mismatch",
+  );
+  rejects(
+    parseDecisionSearchResponse,
+    {
+      decisions: [
+        {
+          ...baseHit,
+          matches: [
+            {
+              field: "note",
+              segments: [{ text: "x".repeat(201), matched: true }],
+            },
+          ],
+        },
+      ],
+    },
+    /invalid decisions response/,
+    "search context bound",
+  );
+  rejects(
+    parseDecisionSearchResponse,
+    {
+      decisions: [
+        {
+          ...baseHit,
+          matches: [
+            { field: "stage", segments: [{ text: "applied", matched: true }] },
+          ],
+        },
+      ],
+    },
+    /invalid decisions response/,
+    "search stage mismatch",
   );
   rejects(parseLearningResponse, { ...learning, tracks: [{ ...learning.tracks[0], appliedMedian: "85" }] }, /invalid learning response/, "track median");
   rejects(parseLearningResponse, { ...learning, preferences: [{ term: "x" }] }, /invalid learning response/, "preference");

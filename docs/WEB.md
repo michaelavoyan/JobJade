@@ -148,7 +148,11 @@ jobs panel lists decided postings with a free-text search for jobs related to a
 description such as “javascript developer”: it matches title, company, your
 decision note, locations, posting description and stage with English stemming,
 abbreviation/role aliases and a one-way JavaScript→related-technology
-expansion, and restore clears the decision to bring the posting back.
+expansion, and restore clears the decision to bring the posting back. While a
+search is active, results highlight the actual matched words in title/company
+and show a short bounded snippet from the note, location, description or stage
+when those fields explain terms the title/company do not, plus a `Showing
+{shown} of {total} hidden` count.
 
 On a fresh install with a CV and no directory the page shows a compact
 **first-run screen** with the **Start setup and search** button and the
@@ -376,9 +380,11 @@ selected areas (same country only)`), the 2027-01-01 area-stage helper note
 update (`No area selected means all areas. Unknown locations are kept when
 country matches.`), the 2027-01-01 work-mode filter and hint labels
 (`Hybrid`, `hybrid`), the 2027-01-01 minimum-score empty-state message
-(`No posting scored {min}% or above — press Find jobs to try again.`), and the
-2027-01-02 hidden-search placeholder (`Search title, skills or company`) are
-drafts pending native review; use
+(`No posting scored {min}% or above — press Find jobs to try again.`), the
+2027-01-02 hidden-search placeholder (`Search title, skills or company`), and
+the 2027-01-02 hidden-search match context labels (`Your note:`, `Location:`,
+`Stage:`, `Showing {shown} of {total} hidden`) are drafts pending native
+review; use
 the project-local `.opencode/skills/localization-he-ru` skill and its
 glossary/QA checklist before editing translations, and update its
 `review-status.md` after a review. The

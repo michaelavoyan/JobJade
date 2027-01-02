@@ -412,4 +412,8 @@ export const he: Record<string, string> = {
   "Send a one-time tip via {provider}": "שליחת טיפ חד-פעמי דרך {provider}",
   "Sponsor on GitHub Sponsors": "תמיכה ב-GitHub Sponsors",
   "the support page": "דף התמיכה",
+  "Your note:": "ההערה שלך:",
+  "Location:": "מיקום:",
+  "Stage:": "שלב:",
+  "Showing {shown} of {total} hidden": "מציג {shown} מתוך {total} מוסתרים",
 };

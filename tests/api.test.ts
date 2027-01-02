@@ -694,12 +694,48 @@ test("hidden decisions can be searched by related free text", async () => {
   }
   const search = async (q: string) =>
     (await (await fetch(`${base}/api/decisions?q=${encodeURIComponent(q)}`)).json()) as {
-      decisions: { jobId: string; label: string; company: string; title: string; at: string }[];
+      decisions: {
+        jobId: string;
+        label: string;
+        company: string;
+        title: string;
+        at: string;
+        matches: { field: string; segments: { text: string; matched: boolean }[] }[];
+      }[];
     };
   const result = await search("javascript developer");
   assert.ok(result.decisions.some((entry) => entry.jobId === "job-js"));
   assert.ok(!result.decisions.some((entry) => entry.jobId === "job-py"));
   assert.ok(!result.decisions.some((entry) => entry.jobId === "job-design"), "role and skill both matter");
   assert.ok(result.decisions.every((entry) => !("note" in entry) && !("description" in entry)));
+  const jsHit = result.decisions.find((entry) => entry.jobId === "job-js");
+  assert.ok(jsHit);
+  assert.ok(jsHit.matches.some((match) => match.field === "title"));
+  assert.ok(jsHit.matches.some((match) =>
+    match.field === "title" && match.segments.some((segment) => segment.matched && segment.text === "JavaScript"),
+  ));
+
+  const noteHit = (await search("wrong stack")).decisions.find((entry) => entry.jobId === "job-js");
+  assert.ok(noteHit);
+  const noteMatch = noteHit.matches.find((match) => match.field === "note");
+  assert.ok(noteMatch);
+  assert.equal(noteMatch.segments.map((segment) => segment.text).join(""), "wrong stack");
+  assert.equal(
+    noteMatch.segments.filter((segment) => segment.matched).map((segment) => segment.text).join(""),
+    "wrongstack",
+  );
+
+  const descHit = (await search("browser react")).decisions.find((entry) => entry.jobId === "job-js");
+  assert.ok(descHit);
+  const descMatch = descHit.matches.find((match) => match.field === "description");
+  assert.ok(descMatch);
+  assert.match(descMatch.segments.map((segment) => segment.text).join(""), /browser/i);
+  assert.ok(descMatch.segments.some((segment) => segment.matched && segment.text === "React"));
+  assert.ok(descMatch.segments.map((segment) => segment.text).join("").length <= 200);
+
   assert.deepEqual((await search("the and")).decisions, []);
+  const unfiltered = (await (await fetch(`${base}/api/decisions`)).json()) as {
+    decisions: Record<string, unknown>[];
+  };
+  assert.ok(unfiltered.decisions.every((entry) => !("matches" in entry)));
 });

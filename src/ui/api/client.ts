@@ -3,6 +3,7 @@ import { INDEX_SYNC_REQUEST_TIMEOUT_MS } from "../../shared/index-sync.ts";
 import type { AnalyticsPayload } from "../../shared/analytics.ts";
 import {
   parseCvResponse,
+  parseDecisionSearchResponse,
   parseDecisionsResponse,
   parseInterestsResponse,
   parseJobsResponse,
@@ -17,6 +18,7 @@ import {
 } from "../../shared/api-validate.ts";
 import type {
   CvResponse,
+  DecisionSearchResponse,
   DecisionsResponse,
   InterestsResponse,
   JobsResponse,
@@ -161,14 +163,15 @@ export const api = {
     return getJson(`/api/jobs?${params.toString()}`, parseJobsResponse, signal);
   },
 
-  getDecisions: (query?: string, signal?: AbortSignal): Promise<DecisionsResponse> => {
-    const q = query?.trim();
-    return getJson(
-      q ? `/api/decisions?q=${encodeURIComponent(q)}` : "/api/decisions",
-      parseDecisionsResponse,
+  getDecisions: (signal?: AbortSignal): Promise<DecisionsResponse> =>
+    getJson("/api/decisions", parseDecisionsResponse, signal),
+
+  searchDecisions: (query: string, signal?: AbortSignal): Promise<DecisionSearchResponse> =>
+    getJson(
+      `/api/decisions?q=${encodeURIComponent(query)}`,
+      parseDecisionSearchResponse,
       signal,
-    );
-  },
+    ),
 
   getLearning: (signal?: AbortSignal): Promise<LearningResponse> =>
     getJson("/api/learning", parseLearningResponse, signal),

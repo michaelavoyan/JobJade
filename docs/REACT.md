@@ -113,7 +113,7 @@ src/
       wizard/              CvStep, FieldStep, MarketStep, InterestsStep, Wizard,
                            HowItWorks
       matches/             Matches, JobCard
-      hidden/              HiddenPanel, HiddenRow
+      hidden/              HiddenPanel, HiddenRow, MatchedText
       learning/            LearningPanel, ConstraintRow
     i18n/                  en, he, ru, ka dictionaries
     styles.css             the two theme palettes and all component styles
@@ -210,11 +210,14 @@ and interest chips stay live while `useQueuedSave` serializes and coalesces
 writes to the newest value, rolling back to the last saved value on failure;
 the interest field also keeps focus while chips are added. Restoring hidden
 rows is not optimistic: the list updates after the refetch, with no busy
-indicator. Hidden-panel search uses `useDebouncedValue` and asks
-`GET /api/decisions?q=` for related hidden jobs instead of filtering only the
-already-loaded title/company/stage rows; `decisionSearch` keys share the
-`["decisions"]` prefix so `invalidateAfterDecision` refreshes both the full and
-searched lists. Constraint decisions disable their action buttons until the
+indicator. Hidden-panel search uses `useDebouncedValue`, `useDecisions` for the
+full count and `useDecisionSearch` for `GET /api/decisions?q=` hits with match
+evidence; `MatchedText` renders server-provided `{ text, matched }` segments as
+text plus `<mark>` (never HTML), `HiddenRow` shows title/company highlights and
+bounded context snippets for note/location/description/stage when they explain
+uncovered query terms, and `HiddenPanel` announces `Showing {shown} of {total}
+hidden` on successful searches. `decisionSearch` keys share the `["decisions"]`
+prefix so `invalidateAfterDecision` refreshes both the full and searched lists. Constraint decisions disable their action buttons until the
 save settles and report failure in a toast rather than toggling optimistically.
 
 ### 5.3 Stores

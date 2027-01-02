@@ -1,16 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Stage } from "../../shared/api.ts";
+import { normalizeDecisionQuery } from "../../shared/search.ts";
 import { api } from "../api/client.ts";
 import { invalidateAfterDecision, keys } from "../state/queries.ts";
 import { useToastStore } from "../state/toast.ts";
 import { useI18n } from "../i18n/index.ts";
 
-/** Every posting the user has labelled, or a free-text search of them. */
-export function useDecisions(query = "") {
-  const q = query.trim();
+/** Every posting the user has labelled. */
+export function useDecisions() {
   return useQuery({
-    queryKey: q ? keys.decisionSearch(q) : keys.decisions,
-    queryFn: ({ signal }) => api.getDecisions(q || undefined, signal),
+    queryKey: keys.decisions,
+    queryFn: ({ signal }) => api.getDecisions(signal),
+  });
+}
+
+/** A free-text search over labelled postings with match evidence. */
+export function useDecisionSearch(query: string) {
+  const q = normalizeDecisionQuery(query);
+  return useQuery({
+    queryKey: keys.decisionSearch(q),
+    queryFn: ({ signal }) => api.searchDecisions(q, signal),
+    enabled: q.length > 0,
   });
 }
 

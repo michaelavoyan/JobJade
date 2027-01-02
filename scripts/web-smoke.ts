@@ -698,6 +698,20 @@ try {
   await page.waitForFunction(() => document.querySelectorAll(".hidden-row").length === 1, null, {
     timeout: 15_000,
   });
+  await page.waitForFunction(
+    () => {
+      const marks = Array.from(document.querySelectorAll(".hidden-row mark")).map((mark) =>
+        (mark.textContent ?? "").toLowerCase(),
+      );
+      const context = document.querySelector(".hidden-row .hidden-context")?.textContent ?? "";
+      return (
+        marks.includes("typescript") &&
+        context.includes("Platform engineering leadership role")
+      );
+    },
+    null,
+    { timeout: 15_000 },
+  );
 
   await page.waitForTimeout(800);
   await page.reload({ waitUntil: "domcontentloaded" });

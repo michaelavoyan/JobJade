@@ -412,4 +412,8 @@ export const ru: Record<string, string> = {
   "Send a one-time tip via {provider}": "Отправить одноразовый перевод через {provider}",
   "Sponsor on GitHub Sponsors": "Стать спонсором на GitHub Sponsors",
   "the support page": "страница поддержки",
+  "Your note:": "Ваша заметка:",
+  "Location:": "Локация:",
+  "Stage:": "Этап:",
+  "Showing {shown} of {total} hidden": "Показано {shown} из {total} скрытых",
 };

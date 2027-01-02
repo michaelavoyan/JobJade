@@ -186,6 +186,32 @@ export interface DecisionsResponse {
   decisions: Decision[];
 }
 
+export type DecisionMatchField =
+  | "title"
+  | "company"
+  | "note"
+  | "location"
+  | "description"
+  | "stage";
+
+export interface DecisionMatchSegment {
+  text: string;
+  matched: boolean;
+}
+
+export interface DecisionMatch {
+  field: DecisionMatchField;
+  segments: DecisionMatchSegment[];
+}
+
+export interface DecisionSearchHit extends Decision {
+  matches: DecisionMatch[];
+}
+
+export interface DecisionSearchResponse {
+  decisions: DecisionSearchHit[];
+}
+
 export interface TrackCalibration {
   track: string;
   applied: number;
