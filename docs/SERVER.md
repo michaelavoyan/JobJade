@@ -77,8 +77,12 @@ plus the built page and its hashed assets. Writes are only ever in response to
 an explicit user action. The local server transports requests to the shared
 `engine/api.ts` backend; it holds no route-specific domain logic.
 
-`POST /api/undo` takes either `{ "jobId": "…" }` or `{ "all": true }`; the
-second clears every decision in one transaction and returns the count.
+`GET /api/decisions` returns every hidden decision; with `?q=<free text>` it
+returns hidden jobs related to the query (title, company, note, locations,
+description and stage with light stemming and role/technology synonyms), ranked
+by relevance. `POST /api/undo` takes either `{ "jobId": "…" }` or
+`{ "all": true }`; the second clears every decision in one transaction and
+returns the count.
 
 `POST /api/cv` accepts only `.pdf`, `.docx`, `.md` or `.markdown` filenames up
 to 12 MB; the filename is sanitized before use. DOCX archives are bounded in

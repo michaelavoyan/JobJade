@@ -241,7 +241,7 @@ export const ru: Record<string, string> = {
   "Scoring matches against your CV": "Оценка совпадений по вашему резюме",
   "Scoring postings against your CV…": "Оценка вакансий по вашему резюме…",
   "Scoring postings — {done} of {total} checked": "Оценка вакансий — проверено {done} из {total}",
-  "Search company or title": "Поиск компании или должности",
+  "Search title, skills or company": "Поиск по должности, навыкам или компании",
   "Search hidden jobs": "Поиск скрытых вакансий",
   "Search jobs": "Поиск вакансий",
   "Search queries": "Поисковые запросы",

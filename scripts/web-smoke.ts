@@ -692,6 +692,12 @@ try {
     () => document.querySelector("#hiddenSummary")?.textContent === "1 hidden",
     { timeout: 10_000 },
   );
+  // The hidden search matches posting content, not only title/company.
+  await page.locator("#hiddenSummary").click();
+  await page.locator("#hiddenSearch").fill("typescript");
+  await page.waitForFunction(() => document.querySelectorAll(".hidden-row").length === 1, null, {
+    timeout: 15_000,
+  });
 
   await page.waitForTimeout(800);
   await page.reload({ waitUntil: "domcontentloaded" });

@@ -81,7 +81,7 @@ src/
       useBusy.ts           disables conflicting controls during writes/runs; a scope keeps its own save live
       useQueuedSave.ts     serializes/coalesces fast local writes with rollback
       useFeedback.ts       optimistic decision, rollback, Undo
-      useDecisions.ts      hidden rows, restore, stage change
+      useDecisions.ts      hidden rows, free-text search, restore, stage change
       useLearning.ts       learning read and constraint writes
       useProfileMutations.ts  CV, market, regions, remote-abroad, interests
       useRunStream.ts      run start/stop wiring
@@ -168,6 +168,7 @@ keys = {
   jobs: (min = MIN_DISPLAY_SCORE, q = "", remote = false, hybrid = false) =>
     ["jobs", min, q, remote, hybrid],
   decisions: ["decisions"],
+  decisionSearch: (query: string) => ["decisions", "search", query],
   learning: ["learning"],
 }
 ```
@@ -208,8 +209,11 @@ and interest chips stay live while `useQueuedSave` serializes and coalesces
 writes to the newest value, rolling back to the last saved value on failure;
 the interest field also keeps focus while chips are added. Restoring hidden
 rows is not optimistic: the list updates after the refetch, with no busy
-indicator. Constraint decisions disable their action buttons until the save
-settles and report failure in a toast rather than toggling optimistically.
+indicator. Hidden-panel search debounces the input and asks
+`GET /api/decisions?q=` for related hidden jobs instead of filtering only the
+already-loaded title/company rows. Constraint decisions disable their action
+buttons until the save settles and report failure in a toast rather than
+toggling optimistically.
 
 ### 5.3 Stores
 

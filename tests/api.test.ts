@@ -677,3 +677,29 @@ test("jobs never lists scores below 20 and clamps lower minimums to the floor", 
   assert.ok(!(await get("20.6")).jobs.some((entry) => entry.id === "job-floor"));
   assert.ok((await get("150")).jobs.every((entry) => entry.score >= 100));
 });
+
+
+test("hidden decisions can be searched by related free text", async () => {
+  const jsDev = { ...job("job-js", "Engineering Manager"), title: "JavaScript Developer", description: "Build browser apps with JavaScript and React." };
+  const pythonDev = { ...job("job-py", "Engineering Manager"), title: "Python Developer", description: "Django APIs and pandas." };
+  const designer = { ...job("job-design", "Engineering Manager"), title: "Product Designer", description: "Prototype flows in JavaScript." };
+  upsertJobs(db, [jsDev, pythonDev, designer]);
+  for (const [jobId, note] of [
+    ["job-js", "wrong stack"],
+    ["job-py", ""],
+    ["job-design", "no design roles"],
+  ] as const) {
+    const res = await fetch(`${base}/api/feedback`, json({ jobId, label: "skipped", ...(note ? { note } : {}) }));
+    assert.equal(res.status, 200);
+  }
+  const search = async (q: string) =>
+    (await (await fetch(`${base}/api/decisions?q=${encodeURIComponent(q)}`)).json()) as {
+      decisions: { jobId: string; label: string; company: string; title: string; at: string }[];
+    };
+  const result = await search("javascript developer");
+  assert.ok(result.decisions.some((entry) => entry.jobId === "job-js"));
+  assert.ok(!result.decisions.some((entry) => entry.jobId === "job-py"));
+  assert.ok(!result.decisions.some((entry) => entry.jobId === "job-design"), "role and skill both matter");
+  assert.ok(result.decisions.every((entry) => !("note" in entry) && !("description" in entry)));
+  assert.deepEqual((await search("the and")).decisions, []);
+});

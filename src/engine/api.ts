@@ -17,6 +17,7 @@ import {
   listBoards,
   listConstraints,
   listDecisions,
+  listDecisionsForSearch,
   open,
   proposeConstraints,
   recordDecision,
@@ -76,6 +77,7 @@ import { shadowStats } from "./report.ts";
 import { runAll, runFollow, runScan } from "./pipeline.ts";
 import { runSummary } from "./run/summary.ts";
 import { clearAllDecisions, clearDecision } from "./decisions.ts";
+import { searchDecisions } from "./decision-search.ts";
 import { enabledSources } from "./ingest/index.ts";
 import { collectionFreshness, collectionPolicyFor } from "./collection-policy.ts";
 import { defaultOptions } from "./run/types.ts";
@@ -237,7 +239,15 @@ export class ApiBackend {
       return { status: 200, body: { ok: true, running: this.running } };
     }
     if (path === "/api/decisions" && method === "GET") {
-      return { status: 200, body: { decisions: listDecisions(this.db) } };
+      const query = String(parsed.searchParams.get("q") ?? "").trim().slice(0, 120);
+      return {
+        status: 200,
+        body: {
+          decisions: query
+            ? searchDecisions(listDecisionsForSearch(this.db), query)
+            : listDecisions(this.db),
+        },
+      };
     }
     if (path === "/api/learning" && method === "GET") return this.learning();
     if (path === "/api/learning/constraint" && method === "POST") {

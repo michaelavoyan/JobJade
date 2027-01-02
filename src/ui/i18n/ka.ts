@@ -241,7 +241,7 @@ export const ka: Record<string, string> = {
   "Scoring matches against your CV": "შესაბამისობების შეფასება თქვენი რეზიუმეს მიხედვით",
   "Scoring postings against your CV…": "ვაკანსიები ფასდება თქვენი რეზიუმეს მიხედვით…",
   "Scoring postings — {done} of {total} checked": "ვაკანსიების შეფასება — შემოწმდა {done} / {total}",
-  "Search company or title": "კომპანიის ან პოზიციის ძიება",
+  "Search title, skills or company": "ძიება პოზიციის, უნარების ან კომპანიის მიხედვით",
   "Search hidden jobs": "დამალული ვაკანსიების ძიება",
   "Search jobs": "ვაკანსიების ძიება",
   "Search queries": "საძიებო მოთხოვნები",

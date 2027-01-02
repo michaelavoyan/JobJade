@@ -2184,6 +2184,39 @@ export function listDecisions(
   }));
 }
 
+/** Hidden decisions joined with the posting content searched by the UI. */
+export function listDecisionsForSearch(db: Db): {
+  jobId: string;
+  label: string;
+  company: string;
+  title: string;
+  at: string;
+  note?: string;
+  locations: string[];
+  description: string;
+}[] {
+  return (
+    db
+      .prepare(
+        `SELECT d.job_id AS jobId, d.label AS label, d.note AS note, d.at AS at,
+                j.company AS company, j.title AS title, j.locations AS locations,
+                j.description AS description
+         FROM decisions d LEFT JOIN jobs j ON j.id = d.job_id
+         ORDER BY d.at DESC`,
+      )
+      .all() as Row[]
+  ).map((r) => ({
+    jobId: String(r.jobId),
+    label: String(r.label),
+    company: r.company ? String(r.company) : "",
+    title: r.title ? String(r.title) : "",
+    at: String(r.at),
+    note: r.note ? String(r.note) : undefined,
+    locations: parseJsonArray(String(r.locations ?? "[]")),
+    description: r.description ? String(r.description) : "",
+  }));
+}
+
 export function decisions(
   db: Db,
 ): { jobId: string; label: string; note?: string; at: string; updatedAt: string }[] {

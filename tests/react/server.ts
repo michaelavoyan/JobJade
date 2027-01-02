@@ -198,7 +198,26 @@ export function fakeServer(options: Options = {}) {
         return json({ jobs: visible, total: visible.length, postings: 1726 });
       }
 
-      if (url.includes("/api/decisions")) return json({ decisions: server.decisions });
+      if (url.includes("/api/decisions")) {
+        const params = new URL(url, "http://localhost").searchParams;
+        const query = (params.get("q") ?? "").trim().toLowerCase();
+        if (!query) return json({ decisions: server.decisions });
+        const terms = query.split(/\s+/).filter(Boolean);
+        const decisions = server.decisions.filter((entry) => {
+          const job = server.jobs.find((candidate) => candidate.id === entry.jobId);
+          const haystack = [
+            entry.company,
+            entry.title,
+            entry.label,
+            job?.description ?? "",
+            ...(job?.locations ?? []),
+          ]
+            .join(" ")
+            .toLowerCase();
+          return terms.every((term) => haystack.includes(term));
+        });
+        return json({ decisions });
+      }
 
       if (url.includes("/api/settings")) {
         if (method === "POST") {

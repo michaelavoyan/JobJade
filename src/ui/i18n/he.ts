@@ -241,7 +241,7 @@ export const he: Record<string, string> = {
   "Scoring matches against your CV": "מדרג התאמות מול קורות החיים שלך",
   "Scoring postings against your CV…": "מנקד משרות מול קורות החיים שלך…",
   "Scoring postings — {done} of {total} checked": "מנקד משרות — נבדקו {done} מתוך {total}",
-  "Search company or title": "חפש חברה או תפקיד",
+  "Search title, skills or company": "חפש לפי תפקיד, כישורים או חברה",
   "Search hidden jobs": "חפש משרות מוסתרות",
   "Search jobs": "חפש משרות",
   "Search queries": "שאילתות חיפוש",
