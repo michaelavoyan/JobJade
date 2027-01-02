@@ -1,16 +1,8 @@
 import { isStage, type Decision } from "../shared/api.ts";
+import { normalizeDecisionQuery } from "../shared/search.ts";
+import type { DecisionSearchSource } from "./types.ts";
 
-/** A hidden decision with the job fields needed for free-text relatedness. */
-export interface DecisionSearchSource {
-  jobId: string;
-  label: string;
-  company: string;
-  title: string;
-  at: string;
-  note?: string;
-  locations: string[];
-  description: string;
-}
+export type { DecisionSearchSource };
 
 const STOP_WORDS = new Set([
   "a",
@@ -79,41 +71,47 @@ const SUFFIXES = [
   "s",
 ] as const;
 
-const CONCEPTS: Record<string, string> = {
-  js: "javascript",
-  ecmascript: "javascript",
-  ts: "typescript",
-  develop: "dev-role",
-  engine: "dev-role",
-  programm: "dev-role",
-  cod: "dev-role",
-  code: "dev-role",
-  dev: "dev-role",
-  reactjs: "react",
-  vuejs: "vue",
-  angularjs: "angular",
-  nodejs: "node",
-  nextjs: "next",
-  sr: "senior",
-  jr: "junior",
-};
+const CONCEPTS = new Map<string, string>([
+  ["js", "javascript"],
+  ["ecmascript", "javascript"],
+  ["ts", "typescript"],
+  ["develop", "dev-role"],
+  ["engine", "dev-role"],
+  ["programm", "dev-role"],
+  ["cod", "dev-role"],
+  ["code", "dev-role"],
+  ["dev", "dev-role"],
+  ["reactjs", "react"],
+  ["vuejs", "vue"],
+  ["angularjs", "angular"],
+  ["nodejs", "node"],
+  ["nextjs", "next"],
+  ["sr", "senior"],
+  ["jr", "junior"],
+]);
 
 /** Related technologies a search for the key should surface too. */
-const QUERY_RELATIONS: Record<string, readonly string[]> = {
-  javascript: [
+const QUERY_RELATIONS = new Map<string, readonly string[]>([
+  [
     "javascript",
-    "typescript",
-    "react",
-    "vue",
-    "angular",
-    "node",
-    "next",
-    "jquery",
-    "svelte",
-    "ember",
-    "backbone",
+    [
+      "javascript",
+      "typescript",
+      "react",
+      "vue",
+      "angular",
+      "node",
+      "next",
+      "jquery",
+      "svelte",
+      "ember",
+      "backbone",
+    ],
   ],
-};
+]);
+
+/** Bound work on untrusted posting text. */
+const MAX_FIELD_CHARS = 20_000;
 
 function normalize(value: string): string {
   return value.normalize("NFKC").toLowerCase();
@@ -136,10 +134,10 @@ function stem(token: string): string {
 }
 
 function concept(token: string): string {
-  const direct = CONCEPTS[token];
+  const direct = CONCEPTS.get(token);
   if (direct) return direct;
   const base = stem(token);
-  return CONCEPTS[base] ?? base;
+  return CONCEPTS.get(base) ?? base;
 }
 
 /** Query tokens normalize hyphenated terms into one compound token. */
@@ -151,11 +149,13 @@ function queryTokens(query: string): string[] {
 
 /** Field tokens include the hyphenated compound and its separate parts. */
 function fieldTokens(text: string): string[] {
-  const normalized = normalize(text);
-  const tokens: string[] = normalized.match(/[\p{L}\p{N}]+/gu) ?? [];
-  const compounds: string[] = normalized.match(/\p{L}+(?:[-_]\p{L}+)+/gu) ?? [];
-  for (const compound of compounds) {
-    tokens.push(compound.replace(/[-_]+/g, ""));
+  const normalized = normalize(text.slice(0, MAX_FIELD_CHARS));
+  const tokens: string[] = [];
+  for (const chunk of normalized.match(/[\p{L}\p{N}_-]+/gu) ?? []) {
+    const parts = chunk.split(/[-_]+/).filter(Boolean);
+    tokens.push(...parts);
+    const joined = parts.join("");
+    if (parts.length > 1 && joined) tokens.push(joined);
   }
   return tokens;
 }
@@ -195,11 +195,14 @@ export function searchDecisions(
   rows: readonly DecisionSearchSource[],
   rawQuery: string,
 ): Decision[] {
-  const query = rawQuery.trim().slice(0, 120);
+  const query = normalizeDecisionQuery(rawQuery);
   if (!query) return rows.map(toDecision).filter((entry): entry is Decision => entry !== null);
 
   const terms = [...new Set(queryTokens(query).map(concept))];
   if (!terms.length) return [];
+  const queryTerms = terms.map((term) => ({
+    accepted: new Set([term, ...(QUERY_RELATIONS.get(term) ?? [])]),
+  }));
 
   const matches: { row: DecisionSearchSource; decision: Decision; score: number }[] = [];
   for (const row of rows) {
@@ -215,15 +218,12 @@ export function searchDecisions(
     ];
     let total = 0;
     let allMatched = true;
-    for (const term of terms) {
-      const accepted = new Set([term, ...(QUERY_RELATIONS[term] ?? [])]);
+    for (const { accepted } of queryTerms) {
       let termMatched = false;
       let termScore = 0;
       for (const field of fields) {
         let hits = 0;
-        for (const [key, count] of field.counts) {
-          if (accepted.has(key)) hits += count;
-        }
+        for (const key of accepted) hits += field.counts.get(key) ?? 0;
         if (!hits) continue;
         termMatched = true;
         termScore += field.weight + Math.min(4, Math.floor(Math.log2(hits + 1)));

@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { searchDecisions, type DecisionSearchSource } from "../src/engine/decision-search.ts";
+import {
+  DECISION_QUERY_MAX_LENGTH,
+  JOB_QUERY_MAX_LENGTH,
+  normalizeDecisionQuery,
+  normalizeJobQuery,
+} from "../src/shared/search.ts";
 
 function row(over: Partial<DecisionSearchSource> = {}): DecisionSearchSource {
   return {
@@ -26,7 +32,7 @@ const rows: DecisionSearchSource[] = [
   row({
     jobId: "fullstack",
     title: "Full-Stack Developer",
-    description: "Services in Node.js and TypeScript.",
+    description: "Services in TypeScript and React.", // no JavaScript/JS token
   }),
   row({
     jobId: "python",
@@ -87,6 +93,42 @@ test("an empty query returns every decision and invalid labels are skipped", () 
   const all = searchDecisions([...rows, row({ jobId: "bad", label: "unknown" })], "  ");
   assert.equal(all.length, rows.length);
   assert.ok(!all.some((entry) => entry.jobId === "bad"));
+});
+
+test("very long posting text stays linear and bounded", () => {
+  const result = searchDecisions(
+    [row({ description: `javascript developer ${"a".repeat(200_000)}` })],
+    "javascript developer",
+  );
+  assert.equal(result.length, 1);
+});
+
+test("queries are capped to 120 characters and shared query helpers agree", () => {
+  assert.equal(DECISION_QUERY_MAX_LENGTH, 120);
+  assert.equal(JOB_QUERY_MAX_LENGTH, 80);
+  assert.equal(normalizeDecisionQuery(`  ${"a".repeat(130)}  `).length, 120);
+  assert.equal(normalizeJobQuery(`  ${"b".repeat(100)}  `).length, 80);
+  const token = "x".repeat(100);
+  const description = `javascript developer ${token} zzz`;
+  assert.ok(description.length > DECISION_QUERY_MAX_LENGTH);
+  assert.deepEqual(searchDecisions([row({ description })], description), []);
+});
+
+test("company, locations and stage are searchable fields", () => {
+  const company = row({ jobId: "co", company: "Acme Labs" });
+  assert.equal(searchDecisions([company], "acme").length, 1);
+  const located = row({ jobId: "loc", locations: ["Herzliya"] });
+  assert.equal(searchDecisions([located], "herzliya").length, 1);
+  assert.equal(searchDecisions([located], "tel aviv").length, 0);
+  const applied = row({ jobId: "applied", label: "applied", title: "Manager" });
+  assert.equal(searchDecisions([applied], "applied").length, 1);
+});
+
+test("the JavaScript query expands to related technologies one way", () => {
+  const reactOnly = row({ jobId: "react", title: "Frontend Developer", description: "React apps." });
+  assert.equal(searchDecisions([reactOnly], "javascript developer").length, 1);
+  const jsOnly = row({ jobId: "js", title: "JavaScript Developer", description: "Browser apps." });
+  assert.equal(searchDecisions([jsOnly], "react").length, 0);
 });
 
 test("title matches rank above description-only matches, then newest first", () => {

@@ -8,6 +8,8 @@ import type {
 } from "../../src/shared/api.ts";
 import { IL_LABELS, stateFixture, US_LABELS } from "./helpers.tsx";
 import { normalizeMinDisplayScore } from "../../src/shared/score.ts";
+import { normalizeDecisionQuery } from "../../src/shared/search.ts";
+import { searchDecisions } from "../../src/engine/decision-search.ts";
 
 export const US_GROUPS: Record<string, string[]> = {
   northeast: ["ct", "me", "ma", "nh", "nj", "ny", "pa", "ri", "vt"],
@@ -60,6 +62,7 @@ interface Options {
   state?: Partial<StateResponse>;
   failJobs?: boolean;
   failFeedback?: boolean;
+  failDecisionSearch?: boolean;
   failCv?: boolean;
   failRegions?: boolean;
   failInterests?: boolean;
@@ -118,6 +121,7 @@ export function fakeServer(options: Options = {}) {
     learning: options.learning ?? emptyLearning,
     failJobs: options.failJobs ?? false,
     failFeedback: options.failFeedback ?? false,
+    failDecisionSearch: options.failDecisionSearch ?? false,
     failCv: options.failCv ?? false,
     failRegions: options.failRegions ?? false,
     failInterests: options.failInterests ?? false,
@@ -200,23 +204,19 @@ export function fakeServer(options: Options = {}) {
 
       if (url.includes("/api/decisions")) {
         const params = new URL(url, "http://localhost").searchParams;
-        const query = (params.get("q") ?? "").trim().toLowerCase();
+        const query = normalizeDecisionQuery(params.get("q") ?? "");
         if (!query) return json({ decisions: server.decisions });
-        const terms = query.split(/\s+/).filter(Boolean);
-        const decisions = server.decisions.filter((entry) => {
+        if (server.failDecisionSearch) return json({ error: "offline" }, 500);
+        const rows = server.decisions.map((entry) => {
           const job = server.jobs.find((candidate) => candidate.id === entry.jobId);
-          const haystack = [
-            entry.company,
-            entry.title,
-            entry.label,
-            job?.description ?? "",
-            ...(job?.locations ?? []),
-          ]
-            .join(" ")
-            .toLowerCase();
-          return terms.every((term) => haystack.includes(term));
+          return {
+            ...entry,
+            note: undefined,
+            locations: job?.locations ?? [],
+            description: job?.description ?? "",
+          };
         });
-        return json({ decisions });
+        return json({ decisions: searchDecisions(rows, query) });
       }
 
       if (url.includes("/api/settings")) {

@@ -8,13 +8,15 @@ import { JobCard } from "./JobCard.tsx";
 import { useI18n } from "../../i18n/index.ts";
 import { JobSkeletonCards, LoadingBar, ResultsLoading } from "../Loading.tsx";
 import { MIN_DISPLAY_SCORE, normalizeMinDisplayScore } from "../../../shared/score.ts";
+import { normalizeJobQuery } from "../../../shared/search.ts";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue.ts";
 
 /** The view survives a refresh: band and search live in the address. */
 function fromUrl(): { band: number; q: string; remote: boolean; hybrid: boolean } {
   const params = new URLSearchParams(window.location.search);
   return {
     band: normalizeMinDisplayScore(params.get("min")),
-    q: (params.get("q") ?? "").slice(0, 80),
+    q: normalizeJobQuery(params.get("q") ?? ""),
     remote: params.get("remote") === "1",
     hybrid: params.get("hybrid") === "1",
   };
@@ -35,16 +37,10 @@ export function Matches({ children }: { children?: ReactNode }) {
   const [bandText, setBandText] = useState(
     initial.band > MIN_DISPLAY_SCORE ? String(initial.band) : "",
   );
-  const [query, setQuery] = useState(initial.q);
   const [draft, setDraft] = useState(initial.q);
+  const query = useDebouncedValue(draft.trim(), 300);
   const [remote, setRemote] = useState(initial.remote);
   const [hybrid, setHybrid] = useState(initial.hybrid);
-
-  // Typing narrows the list after a pause; the address keeps the view.
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(draft.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [draft]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

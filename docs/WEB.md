@@ -146,9 +146,9 @@ state in the address bar (`remote=1`, `hybrid=1`). **min fit** is blank at the
 displayed, and the API clamps any lower request to the 20% floor. The hidden
 jobs panel lists decided postings with a free-text search for jobs related to a
 description such as “javascript developer”: it matches title, company, your
-decision note, locations, posting description and stage with stemming and
-common role/technology synonyms, and restore clears the decision to bring the
-posting back.
+decision note, locations, posting description and stage with English stemming,
+abbreviation/role aliases and a one-way JavaScript→related-technology
+expansion, and restore clears the decision to bring the posting back.
 
 On a fresh install with a CV and no directory the page shows a compact
 **first-run screen** with the **Start setup and search** button and the

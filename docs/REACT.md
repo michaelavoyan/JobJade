@@ -80,6 +80,7 @@ src/
     hooks/
       useBusy.ts           disables conflicting controls during writes/runs; a scope keeps its own save live
       useQueuedSave.ts     serializes/coalesces fast local writes with rollback
+      useDebouncedValue.ts delays fast-changing inputs (Matches, HiddenPanel)
       useFeedback.ts       optimistic decision, rollback, Undo
       useDecisions.ts      hidden rows, free-text search, restore, stage change
       useLearning.ts       learning read and constraint writes
@@ -209,11 +210,12 @@ and interest chips stay live while `useQueuedSave` serializes and coalesces
 writes to the newest value, rolling back to the last saved value on failure;
 the interest field also keeps focus while chips are added. Restoring hidden
 rows is not optimistic: the list updates after the refetch, with no busy
-indicator. Hidden-panel search debounces the input and asks
+indicator. Hidden-panel search uses `useDebouncedValue` and asks
 `GET /api/decisions?q=` for related hidden jobs instead of filtering only the
-already-loaded title/company rows. Constraint decisions disable their action
-buttons until the save settles and report failure in a toast rather than
-toggling optimistically.
+already-loaded title/company/stage rows; `decisionSearch` keys share the
+`["decisions"]` prefix so `invalidateAfterDecision` refreshes both the full and
+searched lists. Constraint decisions disable their action buttons until the
+save settles and report failure in a toast rather than toggling optimistically.
 
 ### 5.3 Stores
 

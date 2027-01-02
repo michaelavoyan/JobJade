@@ -79,8 +79,10 @@ an explicit user action. The local server transports requests to the shared
 
 `GET /api/decisions` returns every hidden decision; with `?q=<free text>` it
 returns hidden jobs related to the query (title, company, note, locations,
-description and stage with light stemming and role/technology synonyms), ranked
-by relevance. `POST /api/undo` takes either `{ "jobId": "…" }` or
+description and stage, with English stemming, abbreviation/role aliases and a
+one-way JavaScript→related-technology expansion), ranked by relevance. An
+empty/whitespace `q` returns the full list; queries are trimmed and truncated to
+120 characters. `POST /api/undo` takes either `{ "jobId": "…" }` or
 `{ "all": true }`; the second clears every decision in one transaction and
 returns the count.
 

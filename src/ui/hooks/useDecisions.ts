@@ -11,7 +11,6 @@ export function useDecisions(query = "") {
   return useQuery({
     queryKey: q ? keys.decisionSearch(q) : keys.decisions,
     queryFn: ({ signal }) => api.getDecisions(q || undefined, signal),
-    placeholderData: (previous) => previous,
   });
 }
 

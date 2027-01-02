@@ -9,6 +9,18 @@ export type {
 export { isStage, STAGES } from "../shared/api.ts";
 export { SEGMENT_IDS } from "../shared/segments.ts";
 
+/** A hidden decision with the job fields needed for free-text relatedness. */
+export interface DecisionSearchSource {
+  jobId: string;
+  label: string;
+  company: string;
+  title: string;
+  at: string;
+  note?: string;
+  locations: string[];
+  description: string;
+}
+
 export interface Score {
   jobId: string;
   track: string;

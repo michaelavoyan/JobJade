@@ -61,6 +61,7 @@ import type {
 import { isRunAction } from "../shared/api-routes.ts";
 import { normalizeInterests } from "../shared/profile.ts";
 import { normalizeMinDisplayScore } from "../shared/score.ts";
+import { normalizeDecisionQuery, normalizeJobQuery } from "../shared/search.ts";
 import { addCompanyFromUrl } from "./discover-add.ts";
 import {
   CONFIG_BUNDLE_FILES,
@@ -239,7 +240,7 @@ export class ApiBackend {
       return { status: 200, body: { ok: true, running: this.running } };
     }
     if (path === "/api/decisions" && method === "GET") {
-      const query = String(parsed.searchParams.get("q") ?? "").trim().slice(0, 120);
+      const query = normalizeDecisionQuery(String(parsed.searchParams.get("q") ?? ""));
       return {
         status: 200,
         body: {
@@ -801,7 +802,7 @@ export class ApiBackend {
     // page.
     const limit = Number(url.searchParams.get("limit") ?? 100);
     const threshold = normalizeMinDisplayScore(url.searchParams.get("min"));
-    const query = String(url.searchParams.get("q") ?? "").trim().slice(0, 80);
+    const query = normalizeJobQuery(String(url.searchParams.get("q") ?? ""));
     const remote = url.searchParams.get("remote") === "1";
     const hybrid = url.searchParams.get("hybrid") === "1";
     const eligible = marketEligibility();

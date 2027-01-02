@@ -7,6 +7,7 @@ import {
   isStage,
   SEGMENT_IDS,
   STAGES,
+  type DecisionSearchSource,
   type Job,
   type Lang,
   type ScoredJob,
@@ -2185,16 +2186,7 @@ export function listDecisions(
 }
 
 /** Hidden decisions joined with the posting content searched by the UI. */
-export function listDecisionsForSearch(db: Db): {
-  jobId: string;
-  label: string;
-  company: string;
-  title: string;
-  at: string;
-  note?: string;
-  locations: string[];
-  description: string;
-}[] {
+export function listDecisionsForSearch(db: Db): DecisionSearchSource[] {
   return (
     db
       .prepare(
