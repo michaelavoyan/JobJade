@@ -384,7 +384,9 @@ country matches.`), the 2027-01-01 work-mode filter and hint labels
 2027-01-02 hidden-search placeholder (`Search title, skills or company`), and
 the 2027-01-02 hidden-search match context labels (`Your note:`, `Location:`,
 `Stage:`, `Showing {shown} of {total} hidden`) are drafts pending native
-review; use
+review; the 2027-01-02 deletion of the false CV-file-stays-in-browser sentence
+from the Hebrew, Russian and Georgian landing pages (`src/shared/seo-pages.ts`)
+is pending owner/native confirmation (no new translated wording was added); use
 the project-local `.opencode/skills/localization-he-ru` skill and its
 glossary/QA checklist before editing translations, and update its
 `review-status.md` after a review. The

@@ -115,8 +115,11 @@ and `/ka/` are indexable, appear in the sitemap, cross-link `hreflang`
 translated landing-page English buttons link to `/en/` rather than the noindex
 app root.
 
-No unreviewed landing-page drafts remain (`DRAFT_PATHS` is empty). If a future
-translation has not been reviewed:
+No unreviewed landing-page drafts remain (`DRAFT_PATHS` is empty). The
+2027-01-02 deletion of the false CV-file-storage sentence from the `/he/`,
+`/ru/` and `/ka/` landing pages is pending owner/native confirmation in
+`review-status.md`; it adds no new translated wording, so those reviewed pages
+remain indexable. If a future translation has not been reviewed:
 
 1. Have a native speaker review and correct the copy in
    `src/shared/seo-pages.ts`.
@@ -180,7 +183,7 @@ The Worker mirrors the important rules from `src/web/public/_headers`:
 Analytics uses only free, cookieless Cloudflare Web Analytics and a first-party
 aggregate event endpoint; there are no advertising pixels and no tracking
 cookies. Sanitized error reports are sent to Sentry (EU for Israel/default, US
-for the US market) without CV, job, profile or API-key content. The shared
+for the US market) with secrets, emails and URL query strings scrubbed. The shared
 privacy notice describes both behaviors, and analytics stays off unless the
 deploy workflow's `ANALYTICS_ON` variable is set. Details and privacy limits
 are in [`ANALYTICS.md`](./ANALYTICS.md).

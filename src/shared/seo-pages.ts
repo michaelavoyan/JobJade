@@ -1257,8 +1257,7 @@ export function renderSeoPage(page: SeoPage, assets: SeoAssets = DEFAULT_ASSETS)
   if (page.faq && !page.body.includes(FAQ_MARKER)) {
     throw new Error(`SEO page ${page.path} has FAQ data without a FAQ slot`);
   }
-  const body = page.body.replace(
-    FAQ_MARKER,
+  const body = page.body.replace(FAQ_MARKER, () =>
     page.faq ? faqSection("faq-title", page.faq) : "",
   );
   const jsonLdEntries = page.faq ? [...page.jsonLd, faqLd(page.faq)] : page.jsonLd;
