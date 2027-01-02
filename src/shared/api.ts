@@ -186,6 +186,37 @@ export interface DecisionsResponse {
   decisions: Decision[];
 }
 
+export const DECISION_MATCH_HEADLINE_FIELDS = ["title", "company"] as const;
+export const DECISION_MATCH_CONTEXT_FIELDS = ["note", "location", "description", "stage"] as const;
+export const DECISION_MATCH_FIELDS = [
+  ...DECISION_MATCH_HEADLINE_FIELDS,
+  ...DECISION_MATCH_CONTEXT_FIELDS,
+] as const;
+export type DecisionMatchField = (typeof DECISION_MATCH_FIELDS)[number];
+/** Bound for one note/location/description/stage context entry. */
+export const DECISION_MATCH_MAX_SNIPPET_CHARS = 140;
+/** Aggregate bound for all context entries on one search hit. */
+export const DECISION_MATCH_MAX_CONTEXT_CHARS =
+  DECISION_MATCH_CONTEXT_FIELDS.length * DECISION_MATCH_MAX_SNIPPET_CHARS;
+
+export interface DecisionMatchSegment {
+  text: string;
+  matched: boolean;
+}
+
+export interface DecisionMatch {
+  field: DecisionMatchField;
+  segments: DecisionMatchSegment[];
+}
+
+export interface DecisionSearchHit extends Decision {
+  matches: DecisionMatch[];
+}
+
+export interface DecisionSearchResponse {
+  decisions: DecisionSearchHit[];
+}
+
 export interface TrackCalibration {
   track: string;
   applied: number;

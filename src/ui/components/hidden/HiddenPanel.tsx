@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useDecisions, useRestoreAll } from "../../hooks/useDecisions.ts";
+import { useDecisionSearch, useDecisions, useRestoreAll } from "../../hooks/useDecisions.ts";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue.ts";
 import { HiddenRow } from "./HiddenRow.tsx";
 import { useI18n } from "../../i18n/index.ts";
@@ -14,18 +14,17 @@ export function HiddenPanel() {
   const [confirming, setConfirming] = useState(false);
   const { t } = useI18n();
   const term = normalizeDecisionQuery(useDebouncedValue(query, 200));
-  const searched = useDecisions(term);
+  const searched = useDecisionSearch(term);
   const hidden = decisions.data?.decisions ?? [];
   // A convenience, not a feature to fail on: no data, no panel.
   if (!hidden.length) return null;
 
   const searchFailed = Boolean(term && searched.isError);
   const searchPending = Boolean(term && searched.isPending);
-  const shown = term
-    ? searchFailed || searchPending
-      ? []
-      : (searched.data?.decisions ?? [])
-    : hidden;
+  const hits = term && !searchFailed && !searchPending ? (searched.data?.decisions ?? []) : [];
+  const shown = term ? hits : hidden;
+  const matchesByJob = new Map(hits.map((hit) => [hit.jobId, hit.matches]));
+  const showCount = Boolean(term && !searchFailed && !searchPending && hits.length > 0);
 
   const onRestoreAll = () => {
     const count = hidden.length;
@@ -50,12 +49,24 @@ export function HiddenPanel() {
           {t("Restore all")}
         </button>
       </div>
+      {showCount && (
+        <div className="hidden-count" role="status" aria-live="polite">
+          {t("Showing {shown} of {total} hidden", {
+            shown: hits.length,
+            total: hidden.length,
+          })}
+        </div>
+      )}
       <div id="hiddenList">
         {shown.map((entry) => (
-          <HiddenRow key={entry.jobId} entry={entry} />
+          <HiddenRow
+            key={entry.jobId}
+            entry={entry}
+            matches={term ? matchesByJob.get(entry.jobId) : undefined}
+          />
         ))}
         {!shown.length && (
-          <div className="hidden-empty">
+          <div className="hidden-empty" role="status">
             {searchFailed
               ? t("Could not reach the server. Is it still running?")
               : searchPending

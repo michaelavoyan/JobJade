@@ -412,4 +412,8 @@ export const ka: Record<string, string> = {
   "Send a one-time tip via {provider}": "ერთჯერადი შენატანის გაგზავნა {provider}-ის მეშვეობით",
   "Sponsor on GitHub Sponsors": "GitHub Sponsors-ზე სპონსორობა",
   "the support page": "მხარდაჭერის გვერდი",
+  "Your note:": "თქვენი შენიშვნა:",
+  "Location:": "მდებარეობა:",
+  "Stage:": "ეტაპი:",
+  "Showing {shown} of {total} hidden": "ნაჩვენებია {shown} {total} დამალულიდან",
 };

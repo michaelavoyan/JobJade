@@ -82,9 +82,16 @@ returns hidden jobs related to the query (title, company, note, locations,
 description and stage, with English stemming, abbreviation/role aliases and a
 one-way JavaScript→related-technology expansion), ranked by relevance. An
 empty/whitespace `q` returns the full list; queries are trimmed and truncated to
-120 characters. `POST /api/undo` takes either `{ "jobId": "…" }` or
-`{ "all": true }`; the second clears every decision in one transaction and
-returns the count.
+120 characters. Search hits add `matches`: structured `{ field, segments }`
+display evidence for matched title/company text plus bounded context snippets
+from note, location, description or stage when those fields explain query terms
+not already shown in title/company. Shared contract constants in
+`shared/api.ts` bound each context entry to 140 characters (560 aggregate across
+the four context fields) and shared validation enforces those limits and
+non-empty `{ text, matched }` runs, not HTML; the unfiltered response shape is
+unchanged. `POST /api/undo` takes either
+`{ "jobId": "…" }` or `{ "all": true }`; the second clears every decision in one
+transaction and returns the count.
 
 `POST /api/cv` accepts only `.pdf`, `.docx`, `.md` or `.markdown` filenames up
 to 12 MB; the filename is sanitized before use. DOCX archives are bounded in

@@ -52,6 +52,8 @@ interface Options {
   jobs?: ScoredJob[];
   sharedBoards?: { ats: string; ident: string; name: string }[];
   decisions?: Decision[];
+  decisionNotes?: Record<string, string>;
+  decisionSearchGate?: Promise<void> | null;
   boards?: number;
   syncBoards?: number;
   failSync?: boolean;
@@ -111,6 +113,8 @@ export function fakeServer(options: Options = {}) {
     syncGate: options.syncGate ?? (null as Promise<void> | null),
     jobs: options.jobs ?? [jobFixture],
     decisions: options.decisions ?? [],
+    decisionNotes: options.decisionNotes ?? {},
+    decisionSearchGate: options.decisionSearchGate ?? null,
     state: {
       ...stateFixture,
       boards: options.boards ?? stateFixture.boards,
@@ -207,11 +211,12 @@ export function fakeServer(options: Options = {}) {
         const query = normalizeDecisionQuery(params.get("q") ?? "");
         if (!query) return json({ decisions: server.decisions });
         if (server.failDecisionSearch) return json({ error: "offline" }, 500);
+        if (server.decisionSearchGate) await server.decisionSearchGate;
         const rows = server.decisions.map((entry) => {
           const job = server.jobs.find((candidate) => candidate.id === entry.jobId);
           return {
             ...entry,
-            note: undefined,
+            note: server.decisionNotes[entry.jobId],
             locations: job?.locations ?? [],
             description: job?.description ?? "",
           };

@@ -19,6 +19,7 @@ import { startServer } from "../src/server/server.ts";
 import { CONTENT_SECURITY_POLICY } from "../src/shared/security-headers.ts";
 import { MAX_INTEREST_LENGTH, MAX_INTERESTS } from "../src/shared/profile.ts";
 import { MIN_DISPLAY_SCORE } from "../src/shared/score.ts";
+import { parseDecisionSearchResponse } from "../src/shared/api-validate.ts";
 
 /**
  * A disposable config. The suite must never read or write the installation the
@@ -693,13 +694,73 @@ test("hidden decisions can be searched by related free text", async () => {
     assert.equal(res.status, 200);
   }
   const search = async (q: string) =>
-    (await (await fetch(`${base}/api/decisions?q=${encodeURIComponent(q)}`)).json()) as {
-      decisions: { jobId: string; label: string; company: string; title: string; at: string }[];
-    };
+    parseDecisionSearchResponse(
+      await (await fetch(`${base}/api/decisions?q=${encodeURIComponent(q)}`)).json(),
+    );
   const result = await search("javascript developer");
   assert.ok(result.decisions.some((entry) => entry.jobId === "job-js"));
   assert.ok(!result.decisions.some((entry) => entry.jobId === "job-py"));
   assert.ok(!result.decisions.some((entry) => entry.jobId === "job-design"), "role and skill both matter");
   assert.ok(result.decisions.every((entry) => !("note" in entry) && !("description" in entry)));
+  const jsHit = result.decisions.find((entry) => entry.jobId === "job-js");
+  assert.ok(jsHit);
+  assert.ok(jsHit.matches.some((match) => match.field === "title"));
+  assert.ok(jsHit.matches.some((match) =>
+    match.field === "title" && match.segments.some((segment) => segment.matched && segment.text === "JavaScript"),
+  ));
+
+  const noteHit = (await search("wrong stack")).decisions.find((entry) => entry.jobId === "job-js");
+  assert.ok(noteHit);
+  const noteMatch = noteHit.matches.find((match) => match.field === "note");
+  assert.ok(noteMatch);
+  assert.equal(noteMatch.segments.map((segment) => segment.text).join(""), "wrong stack");
+  assert.equal(
+    noteMatch.segments.filter((segment) => segment.matched).map((segment) => segment.text).join(""),
+    "wrongstack",
+  );
+
+  const descHit = (await search("browser react")).decisions.find((entry) => entry.jobId === "job-js");
+  assert.ok(descHit);
+  const descMatch = descHit.matches.find((match) => match.field === "description");
+  assert.ok(descMatch);
+  assert.match(descMatch.segments.map((segment) => segment.text).join(""), /browser/i);
+  assert.ok(descMatch.segments.some((segment) => segment.matched && segment.text === "React"));
+  assert.ok(descMatch.segments.map((segment) => segment.text).join("").length <= 200);
+
+  const longNote = `javascript ${"note ".repeat(80)}`;
+  const longDescription = `kubernetes ${"cluster ".repeat(80)}`;
+  upsertJobs(db, [
+    {
+      ...job("job-long", "Platform Engineer"),
+      description: longDescription,
+    },
+  ]);
+  const longFeedback = await fetch(
+    `${base}/api/feedback`,
+    json({ jobId: "job-long", label: "skipped", note: longNote }),
+  );
+  assert.equal(longFeedback.status, 200);
+  const longHit = (await search("javascript kubernetes")).decisions.find(
+    (entry) => entry.jobId === "job-long",
+  );
+  assert.ok(longHit);
+  const longContexts = longHit.matches.filter((match) =>
+    ["note", "description"].includes(match.field),
+  );
+  assert.equal(longContexts.length, 2);
+  for (const context of longContexts) {
+    const text = context.segments.map((segment) => segment.text).join("");
+    assert.ok(text.length <= 140, `${context.field} snippet too long: ${text.length}`);
+    assert.notEqual(text, context.field === "note" ? longNote : longDescription);
+  }
+  const contextTotal = longContexts
+    .map((context) => context.segments.map((segment) => segment.text).join("").length)
+    .reduce((total, length) => total + length, 0);
+  assert.ok(contextTotal > 200);
+
   assert.deepEqual((await search("the and")).decisions, []);
+  const unfiltered = (await (await fetch(`${base}/api/decisions`)).json()) as {
+    decisions: Record<string, unknown>[];
+  };
+  assert.ok(unfiltered.decisions.every((entry) => !("matches" in entry)));
 });

@@ -663,15 +663,28 @@ button.ghost.skipped:not(:disabled):active {
 .hidden-jobs { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 12px; }
 .hidden-jobs summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .hidden-row {
-  display: flex; align-items: center; gap: 10px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center; column-gap: 10px; row-gap: 3px;
   padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px;
 }
 .hidden-row:last-child { border-bottom: 0; }
 .hidden-stage-select {
   font-size: 12px; padding: 3px 6px; min-width: 110px;
 }
-.hidden-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hidden-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hidden-row button { padding: 3px 10px; font-size: 12px; }
+.hidden-context {
+  grid-column: 2 / 4; display: flex; flex-direction: column; gap: 2px;
+  min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.hidden-context-item { min-width: 0; }
+.hidden-context-label { color: var(--muted); font-weight: 600; }
+.hidden-row mark {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: inherit; border-radius: 3px; padding: 0 2px; font-weight: 600;
+}
+.hidden-count { margin: 4px 0 2px; color: var(--muted); font-size: 12px; }
 
 .learning { margin-top: 22px; border-top: 1px solid var(--border); padding-top: 14px; }
 .learning h2 { font-size: 14px; font-weight: 600; color: var(--text); margin: 0 0 8px; }

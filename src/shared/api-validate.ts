@@ -1,8 +1,17 @@
 import {
+  DECISION_MATCH_CONTEXT_FIELDS,
+  DECISION_MATCH_FIELDS,
+  DECISION_MATCH_MAX_CONTEXT_CHARS,
+  DECISION_MATCH_MAX_SNIPPET_CHARS,
   isStage,
   type ConstraintView,
   type CvResponse,
   type Decision,
+  type DecisionMatch,
+  type DecisionMatchField,
+  type DecisionMatchSegment,
+  type DecisionSearchHit,
+  type DecisionSearchResponse,
   type DecisionsResponse,
   type Job,
   type JobsResponse,
@@ -243,6 +252,73 @@ export function parseDecisionsResponse(value: unknown): DecisionsResponse {
   if (!isRec(value) || !Array.isArray(value.decisions)) invalid("decisions");
   value.decisions.forEach(parseDecision);
   return value as unknown as DecisionsResponse;
+}
+
+const DECISION_MATCH_FIELD_SET = new Set<string>(DECISION_MATCH_FIELDS);
+const DECISION_CONTEXT_FIELD_SET = new Set<string>(DECISION_MATCH_CONTEXT_FIELDS);
+
+function parseDecisionSegment(value: unknown): DecisionMatchSegment {
+  if (!isRec(value) || !isStr(value.text) || !value.text || !isBool(value.matched)) {
+    invalid("decisions");
+  }
+  return value as unknown as DecisionMatchSegment;
+}
+
+function parseDecisionMatch(value: unknown): DecisionMatch {
+  if (!isRec(value) || !isStr(value.field)) invalid("decisions");
+  const field = value.field as DecisionMatchField;
+  if (!DECISION_MATCH_FIELD_SET.has(field)) invalid("decisions");
+  if (!Array.isArray(value.segments) || !value.segments.length) invalid("decisions");
+  const segments = value.segments.map(parseDecisionSegment);
+  const text = segments.map((segment) => segment.text).join("");
+  if (segments.length > text.length) invalid("decisions");
+  if (!segments.some((segment) => segment.matched)) invalid("decisions");
+  if (
+    DECISION_CONTEXT_FIELD_SET.has(field) &&
+    text.length > DECISION_MATCH_MAX_SNIPPET_CHARS
+  ) {
+    invalid("decisions");
+  }
+  return { field, segments };
+}
+
+function parseDecisionSearchHit(value: unknown): DecisionSearchHit {
+  const decision = parseDecision(value);
+  if (
+    !isRec(value) ||
+    !Array.isArray(value.matches) ||
+    value.matches.length > DECISION_MATCH_FIELDS.length
+  ) {
+    invalid("decisions");
+  }
+  const matches = value.matches.map(parseDecisionMatch);
+  const fields = new Set<DecisionMatchField>();
+  let contextChars = 0;
+  for (const match of matches) {
+    if (fields.has(match.field)) invalid("decisions");
+    fields.add(match.field);
+    const text = match.segments.map((segment) => segment.text).join("");
+    if (match.field === "title" && text !== decision.title) invalid("decisions");
+    if (match.field === "company" && text !== decision.company) invalid("decisions");
+    if (match.field === "stage" && text !== decision.label) invalid("decisions");
+    if (DECISION_CONTEXT_FIELD_SET.has(match.field)) {
+      contextChars += text.length;
+      if (contextChars > DECISION_MATCH_MAX_CONTEXT_CHARS) invalid("decisions");
+    }
+  }
+  return {
+    jobId: decision.jobId,
+    label: decision.label,
+    company: decision.company,
+    title: decision.title,
+    at: decision.at,
+    matches,
+  };
+}
+
+export function parseDecisionSearchResponse(value: unknown): DecisionSearchResponse {
+  if (!isRec(value) || !Array.isArray(value.decisions)) invalid("decisions");
+  return { decisions: value.decisions.map(parseDecisionSearchHit) };
 }
 
 function parseTrackCalibration(value: unknown): TrackCalibration {
