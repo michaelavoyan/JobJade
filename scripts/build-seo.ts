@@ -1,6 +1,6 @@
 /**
  * Builds the static SEO site into dist/web after Vite has emitted the app to
- * dist/web/app. Run through `npm run build:web`; `--clean` removes the old
+ * dist/web. Run through `npm run build:web`; `--clean` removes the old
  * dist/web before Vite builds.
  */
 import { createHash } from "node:crypto";

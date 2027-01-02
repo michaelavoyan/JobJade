@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   SEO_PAGES,
+  escapeHtml,
   outputPathForPage,
   renderNotFoundPage,
   renderSeoPage,
@@ -306,9 +307,26 @@ test("the 404 page and all output carry no old brand names", () => {
   assert.ok(notFound.includes('href="/"'));
 });
 
-test("FAQ pages expose matching visible questions and FAQPage structured data", () => {
-  const faqPages = SEO_PAGES.filter((page) => renderSeoPage(page).includes('"@type":"FAQPage"'));
-  assert.ok(faqPages.length >= 6, "landing, hub and guides carry FAQPage data");
+test("FAQ pages expose exactly matching visible questions and FAQPage structured data", () => {
+  const expectedFaqPaths = [
+    "/en/",
+    "/guides/",
+    "/guides/ai-job-search/",
+    "/guides/private-job-search/",
+    "/guides/cv-job-matching/",
+    "/guides/job-search-without-uploading-cv/",
+    "/guides/ats-job-search/",
+  ].sort();
+  const faqPages = SEO_PAGES.filter((page) => page.faq && page.faq.length > 0);
+  assert.deepEqual(
+    faqPages.map((page) => page.path).sort(),
+    expectedFaqPaths,
+    "FAQ data covers the English landing, hub and all five guides",
+  );
+  for (const page of SEO_PAGES.filter((entry) => entry.locale !== "en")) {
+    assert.equal(page.faq, undefined, `${page.path}: localized pages have no FAQ yet`);
+    assert.ok(!renderSeoPage(page).includes('"@type":"FAQPage"'), `${page.path}: no FAQPage`);
+  }
   for (const page of faqPages) {
     const html = renderSeoPage(page);
     const parsed = JSON.parse(
@@ -321,6 +339,7 @@ test("FAQ pages expose matching visible questions and FAQPage structured data", 
     };
     const faq = parsed["@graph"].find((entry) => entry["@type"] === "FAQPage");
     assert.ok(faq?.mainEntity, `${page.path}: FAQPage mainEntity`);
+    assert.equal(faq.mainEntity.length, page.faq!.length, `${page.path}: all FAQ items in schema`);
     assert.ok(faq.mainEntity.length >= 3, `${page.path}: enough questions`);
     const questions = faq.mainEntity.map((item) => item.name);
     assert.equal(new Set(questions).size, questions.length, `${page.path}: unique questions`);
@@ -328,15 +347,19 @@ test("FAQ pages expose matching visible questions and FAQPage structured data", 
       assert.equal(item["@type"], "Question");
       assert.equal(item.acceptedAnswer["@type"], "Answer");
       assert.ok(item.name.length >= 10 && item.acceptedAnswer.text.length >= 40);
-      const escape = (value: string) =>
-        value
-          .replaceAll("&", "&amp;")
-          .replaceAll("<", "&lt;")
-          .replaceAll(">", "&gt;")
-          .replaceAll('"', "&quot;");
-      assert.ok(html.includes(`<summary>${escape(item.name)}</summary>`), `${page.path}: visible question`);
-      assert.ok(html.includes(`<p>${escape(item.acceptedAnswer.text)}</p>`), `${page.path}: visible answer`);
     }
+    const visible = [
+      ...html.matchAll(/<details>\s*<summary>([\s\S]*?)<\/summary>\s*<p>([\s\S]*?)<\/p>\s*<\/details>/g),
+    ].map((match) => ({ question: match[1], answer: match[2] }));
+    assert.equal(visible.length, faq.mainEntity.length, `${page.path}: exact visible FAQ count`);
+    faq.mainEntity.forEach((item, index) => {
+      assert.equal(visible[index].question, escapeHtml(item.name), `${page.path}: visible question ${index}`);
+      assert.equal(
+        visible[index].answer,
+        escapeHtml(item.acceptedAnswer.text),
+        `${page.path}: visible answer ${index}`,
+      );
+    });
   }
 });
 
@@ -376,6 +399,23 @@ test("new content guides are indexable, linked and described consistently", () =
   assert.ok(hub.includes('"@type":"FAQPage"'));
 });
 
+test("every guide links to the guide hub and every sibling guide", () => {
+  const guides = SEO_PAGES.filter(
+    (page) => page.path.startsWith("/guides/") && page.path !== "/guides/",
+  );
+  for (const page of guides) {
+    const html = renderSeoPage(page);
+    const related = /<section class="related"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? "";
+    assert.ok(related.includes('href="/guides/"'), `${page.path}: guide hub link`);
+    for (const sibling of guides.filter((entry) => entry.path !== page.path)) {
+      assert.ok(
+        related.includes(`href="${sibling.path}"`),
+        `${page.path}: related link to ${sibling.path}`,
+      );
+    }
+  }
+});
+
 test("sitemap lastmod and article dates come from per-page content dates", () => {
   const sitemap = renderSitemap();
   for (const page of SEO_PAGES) {
@@ -405,6 +445,22 @@ test("internal links on static pages resolve to the app or an indexable page", (
       assert.ok(routes.has(href), `${page.path}: unresolved internal link ${href}`);
     }
   }
+});
+
+test("public copy does not claim the original CV file is stored or plain-text CVs are supported", () => {
+  const rendered = SEO_PAGES.map((page) => renderSeoPage(page)).join("\n");
+  for (const forbidden of [
+    "Your CV file",
+    "file is read and stored",
+    "plain-text CVs",
+    "הקובץ נשאר",
+    "Файл остаётся",
+    "ფაილი ამ ბრაუზერში რჩება",
+  ]) {
+    assert.ok(!rendered.includes(forbidden), `public copy still says: ${forbidden}`);
+  }
+  assert.ok(rendered.includes("PDF, DOCX or Markdown CVs"));
+  assert.ok(rendered.includes("not kept"));
 });
 
 test("output paths map directories to index.html", () => {

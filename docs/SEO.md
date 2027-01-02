@@ -31,9 +31,11 @@ System/Light/Dark choice before paint.
 | `/404.html` | Static not-found page | No |
 | `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest` | Crawler and install metadata | — |
 
-Trailing-slash paths are canonical. `/guides`, `/en`, `/he`, `/index.html` and the old
-`/app`, `/app/`, `/app/index.html` and `/app/*` paths redirect permanently to
-their canonical root paths (`/app/?q=dev` → `/?q=dev`). The retired
+Trailing-slash paths are canonical. Every static route redirects its no-slash
+form (for example `/guides`, `/guides/ats-job-search`, `/en`, `/he`, `/ru`,
+`/ka`), `/index.html` and the old `/app`, `/app/`, `/app/index.html` and
+`/app/*` paths redirect permanently to their canonical root paths
+(`/app/?q=dev` → `/?q=dev`). The retired
 `/how-it-works/`, `/about/`, `/privacy/` and `/terms/` paths — with or without a
 trailing slash or `/app` prefix — redirect permanently to `/`. Unknown paths
 return the 404 page with HTTP 404 instead of the app shell (`wrangler.jsonc`
@@ -86,7 +88,7 @@ Every indexable page includes:
   `/he/`, `/ru/`, `/ka/`); `CollectionPage` + `BreadcrumbList` on `/guides/`;
   `Article` + `BreadcrumbList` on each guide. The English landing page, guide
   hub and all five guides also emit `FAQPage` structured data whose
-  `Question`/`Answer` entries match the visible expansion list on the page.
+  `Question`/`Answer` entries match the visible FAQ list on the page.
 - Content pages are grounded in the product: the five guides cover AI job
   search, private job search, CV-to-job matching, searching without uploading a
   CV, and ATS job sources. Landing, hub and guides link to the related guides
@@ -191,8 +193,8 @@ change:
 - Done (2026-12-25): verified `jobjade.com` in Google Search Console (Domain
   property via DNS TXT) and submitted `https://jobjade.com/sitemap.xml`
   (7 discovered pages at the time). Resubmit the sitemap to pick up the new
-  guides and FAQ updates (10 indexable pages); the app root is deliberately
-  `noindex`.
+  guides and updated `lastmod` dates (10 indexable pages); the app root is
+  deliberately `noindex`.
 - Verify the domain in Bing Webmaster Tools and Yandex Webmaster (for Russian)
   and submit the same sitemap.
 - Run Lighthouse mobile on `/en/`, `/guides/` and the app root `/`; target
